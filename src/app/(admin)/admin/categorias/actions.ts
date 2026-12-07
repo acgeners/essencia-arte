@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { createClient } from "@/lib/supabase/server"
+import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 
 function generateSlug(name: string) {
   return name
@@ -14,6 +14,9 @@ function generateSlug(name: string) {
 }
 
 export async function createCategory(formData: FormData) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
   const name = formData.get("name") as string
 
   if (!name) {
@@ -21,7 +24,7 @@ export async function createCategory(formData: FormData) {
   }
 
   const slug = generateSlug(name)
-  const supabase = await createClient()
+  const { supabase } = admin
   
   const { error } = await supabase.from("categories").insert({
     name,
@@ -39,6 +42,9 @@ export async function createCategory(formData: FormData) {
 }
 
 export async function updateCategory(id: string, formData: FormData) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
   const name = formData.get("name") as string
 
   if (!name) {
@@ -46,7 +52,7 @@ export async function updateCategory(id: string, formData: FormData) {
   }
 
   const slug = generateSlug(name)
-  const supabase = await createClient()
+  const { supabase } = admin
   
   const { error } = await supabase
     .from("categories")
@@ -64,7 +70,10 @@ export async function updateCategory(id: string, formData: FormData) {
 }
 
 export async function deleteCategory(id: string) {
-  const supabase = await createClient()
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
+  const { supabase } = admin
   
   // O Supabase (via foreign key sem cascade) impediria deletar categorias com produtos.
   // Vamos deixar a tentativa e exibir o erro (ou seria melhor dar update em cascade, mas a regra do DB é segura).

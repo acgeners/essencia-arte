@@ -1,9 +1,12 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { createClient } from "@/lib/supabase/server"
+import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 
 export async function createOption(formData: FormData) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
   const name = formData.get("name") as string
   const type = formData.get("type") as string
   const price = parseFloat(formData.get("price") as string) || 0
@@ -13,7 +16,7 @@ export async function createOption(formData: FormData) {
     return { success: false, error: "Nome e Tipo são obrigatórios." }
   }
 
-  const supabase = await createClient()
+  const { supabase } = admin
   
   // 1. Criar a opção
   const { data: option, error: optionError } = await supabase
@@ -46,7 +49,10 @@ export async function createOption(formData: FormData) {
 }
 
 export async function toggleOptionActive(id: string, currentStatus: boolean) {
-  const supabase = await createClient()
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
+  const { supabase } = admin
   const { error } = await supabase
     .from("options")
     .update({ is_active: !currentStatus })
@@ -62,7 +68,10 @@ export async function toggleOptionActive(id: string, currentStatus: boolean) {
 }
 
 export async function updateOptionProducts(optionId: string, productIds: string[]) {
-  const supabase = await createClient()
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
+  const { supabase } = admin
   
   // Excluir vínculos antigos
   await supabase.from("product_options").delete().eq("option_id", optionId)

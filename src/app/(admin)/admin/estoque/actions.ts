@@ -1,14 +1,17 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { createClient } from "@/lib/supabase/server"
+import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 
 export async function updateInventory(optionId: string, newQuantity: number) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
   if (newQuantity < 0) {
     return { success: false, error: "A quantidade não pode ser negativa." }
   }
 
-  const supabase = await createClient()
+  const { supabase } = admin
   
   // Tentar atualizar
   const { error } = await supabase

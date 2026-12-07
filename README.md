@@ -19,9 +19,27 @@ cp .env.example .env.local   # preencha os valores
 pnpm dev                     # http://localhost:3000
 ```
 
-Outros comandos: `pnpm build` (build de produção) e `pnpm lint`.
+Outros comandos: `pnpm build` (build de produção), `pnpm lint` e `pnpm test:rls` (ver abaixo).
 
 As variáveis de ambiente estão documentadas em [`.env.example`](.env.example). Sem `PIX_KEY`, o checkout não gera QR e orienta o cliente a combinar o pagamento pelo WhatsApp.
+
+## Administradores
+
+Admin é quem tem `app_metadata.role = "admin"` no Supabase Auth. A mesma regra vale no app ([`src/lib/auth/admin.ts`](src/lib/auth/admin.ts)) e no banco (função `public.is_admin()`, usada pelas policies de RLS). Só a service role grava `app_metadata`, então ninguém se promove sozinho.
+
+Para tornar alguém admin, a pessoa precisa ter conta (cadastro no site). Depois, no SQL Editor do Supabase:
+
+```sql
+UPDATE auth.users
+SET raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "admin"}'
+WHERE email = 'pessoa@exemplo.com';
+```
+
+Para remover, use `raw_app_meta_data - 'role'`. Vale na hora para o banco; o painel pode pedir novo login.
+
+## Testes de segurança do banco (RLS)
+
+`pnpm test:rls` roda [`supabase/tests/rls.sql`](supabase/tests/rls.sql) contra o banco do Supabase: cria um cliente e um admin fictícios e confere o que visitante, cliente e admin conseguem ler e alterar. Tudo roda numa transação desfeita no fim, então não altera nada, nem em produção. Para testar uma migration antes de aplicá-la: `pnpm test:rls supabase/migrations/<arquivo>.sql`. Precisa de `SUPABASE_ACCESS_TOKEN` no `.env.local`.
 
 ## Estrutura
 
@@ -31,6 +49,7 @@ As variáveis de ambiente estão documentadas em [`.env.example`](.env.example).
 | `src/app/(admin)/admin/` | Painel: pedidos, produtos, categorias, opções, estoque, clientes (+ telas ainda não funcionais: relatórios, financeiro, configurações, integrações) |
 | `src/app/(auth)/login/` | Login |
 | `src/proxy.ts` | Proteção das rotas `/admin` (equivalente ao antigo `middleware.ts` no Next 16) |
+| `src/lib/auth/`, `src/server/auth.ts` | Quem é admin e a checagem `requireAdmin()` usada pelas server actions do painel |
 | `src/lib/pricing/` | Cálculo de preço (`calculatePrice`), fonte única de verdade |
 | `src/lib/pix.ts` | Gerador do payload PIX (padrão EMV-BR do BACEN) |
 | `src/server/queries/` | Consultas ao banco usadas pelas páginas |

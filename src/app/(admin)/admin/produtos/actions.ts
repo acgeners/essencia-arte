@@ -1,7 +1,7 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { createClient } from "@/lib/supabase/server"
+import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 async function uploadProductImage(file: File): Promise<string | null> {
@@ -20,6 +20,9 @@ async function uploadProductImage(file: File): Promise<string | null> {
 }
 
 export async function createProduct(formData: FormData) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
   const name = formData.get("name") as string
   const basePrice = parseFloat(String(formData.get("basePrice") ?? "").replace(",", "."))
   const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
@@ -48,7 +51,7 @@ export async function createProduct(formData: FormData) {
     }
   }
 
-  const supabase = await createClient()
+  const { supabase } = admin
 
   // 1. Criar o produto
   const { data: product, error: productError } = await supabase
@@ -92,6 +95,9 @@ export async function createProduct(formData: FormData) {
 }
 
 export async function updateProduct(id: string, formData: FormData) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
   const name = formData.get("name") as string
   const basePrice = parseFloat(String(formData.get("basePrice") ?? "").replace(",", "."))
   const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
@@ -121,7 +127,7 @@ export async function updateProduct(id: string, formData: FormData) {
     }
   }
 
-  const supabase = await createClient()
+  const { supabase } = admin
 
   // 1. Atualizar produto
   const { error: updateError } = await supabase
@@ -166,6 +172,9 @@ export async function updateProduct(id: string, formData: FormData) {
 }
 
 export async function createCategory(name: string) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
   const slug = name
     .toLowerCase()
     .normalize("NFD")
@@ -173,7 +182,7 @@ export async function createCategory(name: string) {
     .replace(/\s+/g, "-")
     .replace(/[^a-z0-9-]/g, "")
 
-  const supabase = await createClient()
+  const { supabase } = admin
   const { data, error } = await supabase
     .from("categories")
     .insert({ name, slug })
@@ -190,7 +199,10 @@ export async function createCategory(name: string) {
 }
 
 export async function deleteProduct(id: string) {
-  const supabase = await createClient()
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
+  const { supabase } = admin
   const { error } = await supabase.from("products").delete().eq("id", id)
 
   if (error) {

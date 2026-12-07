@@ -1,11 +1,14 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { createClient } from "@/lib/supabase/server"
+import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 
 export async function updateOrderStatus(orderId: string, newStatus: string) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
   try {
-    const supabase = await createClient()
+    const { supabase } = admin
 
     if (newStatus === "cancelled") {
       // Cancelar devolvendo o estoque das opções tangíveis (RPC atômico)

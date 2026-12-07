@@ -1,15 +1,7 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { isAdmin as isAdminUser } from "@/lib/auth/admin"
 import { AdminSidebar } from "@/components/admin/sidebar"
-
-function isAdminUser(email: string | undefined): boolean {
-  if (!email) return false
-  const adminEmails = (process.env.ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean)
-  return adminEmails.includes(email.toLowerCase())
-}
 
 export default async function AdminLayout({
   children,
@@ -19,9 +11,7 @@ export default async function AdminLayout({
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  const isAdmin =
-    isAdminUser(user?.email) ||
-    user?.app_metadata?.role === "admin"
+  const isAdmin = isAdminUser(user)
 
   if (!user || !isAdmin) {
     redirect("/login")

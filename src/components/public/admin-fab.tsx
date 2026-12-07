@@ -1,23 +1,13 @@
 import Link from "next/link"
 import { LayoutDashboard } from "lucide-react"
 import { createClient } from "@/lib/supabase/server"
-
-function isAdminUser(email: string | undefined): boolean {
-  if (!email) return false
-  const adminEmails = (process.env.ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean)
-  return adminEmails.includes(email.toLowerCase())
-}
+import { isAdmin as isAdminUser } from "@/lib/auth/admin"
 
 export async function AdminFab() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
 
-  const isAdmin =
-    isAdminUser(user?.email) ||
-    user?.app_metadata?.role === "admin"
+  const isAdmin = isAdminUser(user)
 
   if (!isAdmin) return null
 

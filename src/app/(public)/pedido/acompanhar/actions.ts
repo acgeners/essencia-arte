@@ -14,14 +14,16 @@ export interface TrackedOrder {
  * Retorna apenas dados não-sensíveis para a tela de acompanhamento.
  */
 export async function trackOrder(code: string): Promise<TrackedOrder | null> {
-  const term = code.trim()
+  // Códigos são gravados em maiúsculas (PED-XXXX). Igualdade exata, e não
+  // ilike: com ilike, "%" e "_" virariam curingas e permitiriam varrer pedidos.
+  const term = code.trim().toUpperCase()
   if (!term) return null
 
   const supabase = await createClient()
   const { data } = await supabase
     .from("orders")
     .select("code, status, created_at, order_items(products(name))")
-    .ilike("code", term)
+    .eq("code", term)
     .maybeSingle()
 
   if (!data) return null

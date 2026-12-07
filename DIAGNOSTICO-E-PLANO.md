@@ -1,10 +1,23 @@
 # Essência & Arte — Diagnóstico & Plano de Ação
 
-> Documento de acompanhamento. Última atualização: **2026-06-24**.
+> Documento de acompanhamento. Última atualização: **2026-12-07**.
 > Consolida a auditoria de consultoria (coerência, eficiência, UI, layout, navegação/renderização) **+** a decisão de **descartar a integração Asaas** e seguir **somente com PIX** (QR/copia-e-cola estático com valor e recebedor corretos).
 >
 > **Legenda de status:** ⬜ Pendente · 🟦 Em andamento · ✅ Feito · ➖ Removido do escopo
 > **Legenda de severidade:** 🔴 Alta · 🟡 Média · 🟢 Baixa
+
+---
+
+## 0. Situação em 2026-12-07 (comece por aqui)
+
+**Feito:** Fases 0, 1, 2 (5/6) e 3A, todas na `main` (PRs #1, #2 e #3). Não há PR nem branch aberto. Placar do plano original: **20 de 29 ações concluídas**, 1 adiada (14) e 8 pendentes (3B: 18, 19, 24; Fase 4: 25 a 29). Somam-se 4 ações novas da Fase S (30 a 33).
+
+**Novo nesta revisão:**
+- 🔴 **Falhas de segurança no banco (RLS)**, anteriores a todas as fases: qualquer usuário logado tem acesso total de admin ao banco, e qualquer pessoa lê todos os pedidos com dados pessoais. Ver **§9 Segurança**. **Recomendação: esta é a próxima frente**, antes da 3B e da 4.
+- 🔴 **Pendências operacionais** que impedem vender com segurança (PIX em produção, migrations não confirmadas). Ver **§10**.
+- Limpeza: 14 módulos sem uso removidos, README e `.env.example` atualizados (HIG-4/HIG-5).
+
+**Ordem recomendada:** §10 (operacional, rápido) → Fase S (segurança) → Fase 3B (admin) → Fase 4 (performance e polimento).
 
 ---
 
@@ -20,7 +33,7 @@ wizard de 5 passos (Produto → Modelo → Personalização → Entrega → Resu
 - Separação correta dos clients Supabase (server / browser / service-role nunca vaza pro client).
 - `next/image` bem usado com `sizes`/`fill`; `remotePatterns` do Supabase configurados.
 - Copy de ajuda do wizard boa ("opcional", "+R$2,00", explicação dos 50%).
-- **Gerador EMV-BR de PIX já pronto** em [pix.ts](src/lib/pix.ts) (`generatePixPayload`) — correto, porém ainda **não ligado** em lugar nenhum.
+- **Gerador EMV-BR de PIX** em [pix.ts](src/lib/pix.ts) (`generatePixPayload`), ligado ao checkout desde a Fase 1.
 
 ---
 
@@ -29,7 +42,7 @@ wizard de 5 passos (Produto → Modelo → Personalização → Entrega → Resu
 A parte difícil já existe. PIX estático é problema de **fiação**, não de implementação.
 
 **Já temos:**
-- [pix.ts](src/lib/pix.ts) → `generatePixPayload` (padrão BACEN, CRC16, valor embutido). **Zero call sites.**
+- [pix.ts](src/lib/pix.ts) → `generatePixPayload` (padrão BACEN, CRC16, valor embutido). _(Na época sem uso; ligado na Fase 1 via `createPixPayload`.)_
 - `react-qr-code` já nas dependências → renderiza o QR a partir do payload, **sem imagem base64, sem webhook, sem dependência externa**.
 - Payload é **determinístico** (chave + recebedor + valor) → pode ser **regenerado em qualquer página** (acompanhar pedido, minha conta) a partir do total. **Não precisa persistir QR nem tabela `payments`.**
 
@@ -40,7 +53,7 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 
 | ID | Sev | Tarefa | Onde | Status |
 |---|---|---|---|---|
-| PIX-1 | 🔴 | Configurar recebedor: `PIX_KEY` **obrigatória** (hoje `.optional()` → QR inválido silencioso) + `MERCHANT_NAME` + `MERCHANT_CITY` | [env.ts](src/lib/env.ts), `.env.example` | ✅ via env (`PIX_KEY`/`PIX_MERCHANT_NAME`/`PIX_MERCHANT_CITY`) — **falta preencher `.env.local`** |
+| PIX-1 | 🔴 | Configurar recebedor: `PIX_KEY` **obrigatória** (hoje `.optional()` → QR inválido silencioso) + `MERCHANT_NAME` + `MERCHANT_CITY` | ~~env.ts~~ (removido), `.env.example`, [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts) | ✅ lido direto de `process.env` em `createPixPayload`; sem chave, o checkout cai no fallback WhatsApp. _Correção 2026-12-07: o `env.ts` nunca foi importado, então a "obrigatoriedade" nunca valeu; foi removido (HIG-4)._ Configuração em produção: ver **OPS-1** |
 | PIX-2 | 🔴 | Gerar payload no `createOrderAction` (server) com `generatePixPayload({ key, merchantName, merchantCity, amount: depositoTotal })` e retornar a string | [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts), [pix.ts](src/lib/pix.ts) | ✅ `createPixPayload` (valor server-side) |
 | PIX-3 | 🔴 | Renderizar com `<QRCode value={payload} />` (react-qr-code) + copia-e-cola = payload, no lugar do `<img src=data:base64>` do Asaas | [cart-drawer.tsx](src/components/public/cart-drawer.tsx) (`PaymentView`) | ✅ `react-qr-code` + copia-e-cola |
 | PIX-4 | 🔴 | Arrancar Asaas do checkout: remover seleção PIX/boleto/cartão → **só PIX**; reverter bloco Asaas no action | [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts), [cart-drawer.tsx](src/components/public/cart-drawer.tsx) | ✅ checkout único, só PIX |
@@ -125,12 +138,48 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 | HIG-1 | 🔴 | **Deletar ~32 arquivos mortos** (`* 2.tsx`/`* 3.tsx` + 2 arquivos `page` **sem extensão** ao lado dos `page.tsx` reais em `pedidos/`). Confirmado por grep: **nenhum é importado.** | Risco de editar arquivo fantasma. | ✅ 34 arquivos + .DS_Store removidos |
 | HIG-2 | 🔴 | **Deletar arquivos Asaas** (escopo abandonado): [asaas.ts](src/lib/asaas.ts), [webhooks/asaas/](src/app/api/webhooks/asaas/), migration `20260509000000_asaas_integration.sql`. **NÃO apagar [middleware.ts](src/middleware.ts)** — é o guard de auth do admin. | ✅ webhook + `asaas.ts` + `OrderConfirmation` removidos; tabela/colunas dormentes (drop futuro) |
 | HIG-3 | 🟡 | **`.gitignore`**: adicionar `scratch/` (892K) e `public/backups/` (300K, servido publicamente). | ✅ `.gitignore` atualizado |
+| HIG-4 | 🟡 | **14 módulos sem nenhum import** (varredura 2026-12-07): `lib/env.ts` (schema desatualizado), `lib/supabase/middleware.ts` (substituído por `proxy.ts`), `lib/supabase/types.ts` (cópia antiga de `types/database.ts`), 3 placeholders de 2 linhas (`validators/order.ts`, `server/queries/products.ts`, `server/actions/orders.ts`), 4 passos do wizard antigo (`step-colors/personalization/extras/glitter`), `trust-badges`, `category-quick-nav`, `login-drawer`, `ui/product-card`. | ✅ removidos. **Mantidos** os 15 componentes-base de `components/ui/` ainda sem uso (kit de UI; `tooltip`/`skeleton` previstos em UI-7/NAV-2) |
+| HIG-5 | 🟡 | README era o padrão do `create-next-app`; `.env.example` listava variáveis que o código não lê (Sentry, Upstash, `SUPABASE_JWT_SECRET`, `WHATSAPP_BUSINESS_NUMBER`) e omitia as que lê (`ADMIN_EMAILS`, `NEXT_PUBLIC_WHATSAPP_NUMBER`). | ✅ README real; `.env.example` = exatamente o que o código lê |
+| HIG-6 | 🟡 | **Zero testes automatizados.** Vitest e Playwright estão nas dependências, mas não há config nem testes. Candidatos óbvios: `calculatePrice`, `generatePixPayload` (CRC16), RLS (após a Fase S). | ⬜ |
+| HIG-7 | 🟢 | `isAdminUser` duplicado em 3 lugares ([proxy.ts](src/proxy.ts), [admin/layout.tsx](src/app/(admin)/admin/layout.tsx), [admin-fab.tsx](src/components/public/admin-fab.tsx)). Centralizar junto com SEC-1. | ⬜ |
+| HIG-8 | 🟡 | **`pnpm lint` falha com 7 erros pré-existentes** em `src/` (os relatórios "eslint limpo" das fases anteriores cobriam só os arquivos alterados): 4× `no-explicit-any` ([clientes/page.tsx:60](src/app/(admin)/admin/clientes/page.tsx#L60), [pedidos/[id]/page.tsx:45,61,125](src/app/(admin)/admin/pedidos/[id]/page.tsx#L45)) e 3× `setState` síncrono dentro de effect ([favorites-grid.tsx:44](src/app/(public)/favoritos/favorites-grid.tsx#L44), [favorite-button.tsx:17](src/components/public/favorite-button.tsx#L17), [minha-conta-content.tsx:476](src/components/public/minha-conta-content.tsx#L476)), que causa render em cascata e pede refatoração cuidadosa (hidratação do localStorage). + 4 warnings (`<img>` cru etc.). `scratch/` passou a ser ignorado pelo lint em 2026-12-07. | ⬜ |
+| HIG-9 | 🟢 | Arquivos locais fora do git: `scratch/` (backups de código de 29/04, **todos já no histórico do git**; logs; 2 prévias de logo) e `public/backups/` (1 imagem do logo). | ⬜ aguardando decisão |
 
 ---
 
-## 9. Plano de ação proposto (lista explicada, por fases)
+## 9. Segurança (RLS do Supabase)
 
-Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 ações em 4 fases. Cada item referencia os IDs das seções acima.
+> **Fatos verificados no repositório** (migrations). **Não verificado em produção**: a consulta ao banco não foi autorizada nesta sessão; é possível, mas improvável, que as policies tenham sido alteradas pelo painel. Conferir em *Supabase → Authentication → Policies* antes de corrigir.
+
+| ID | Sev | Problema | Evidência | Status |
+|---|---|---|---|---|
+| SEC-1 | 🔴 | **Qualquer usuário logado tem acesso total de admin no banco.** As policies "Admin tem acesso total…" usam `USING (auth.uid() IS NOT NULL)`, sem `FOR`, ou seja, valem para SELECT/INSERT/UPDATE/DELETE. Clientes criam conta pela loja (`signUp` em `minha-conta/actions.ts`) e, com a anon key pública + o próprio JWT, podem **alterar/apagar produtos, preços, estoque e pedidos, e ler todos os clientes**. A restrição de admin (`ADMIN_EMAILS`) existe só na aplicação (`proxy.ts`), não no banco. | [schema_inicial.sql:123-129](supabase/migrations/20260426000000_schema_inicial.sql#L123-L129) (categories, products, options, inventory, orders, order_items, order_item_extras); [create_customers.sql:18](supabase/migrations/20260427000001_create_customers.sql#L18) (customers); [create_product_options.sql:18](supabase/migrations/20260427000000_create_product_options.sql#L18) (product_options) | ⬜ |
+| SEC-2 | 🔴 | **Qualquer pessoa lê todos os pedidos com dados pessoais.** `orders` tem `FOR SELECT USING (true)`: com a anon key (que vai no bundle do navegador), dá para listar nome, telefone, e-mail, observações e valores de todos os pedidos. Risco LGPD. O comentário da migration diz que "a restrição ocorrerá na aplicação", mas RLS é a única barreira para quem chama a API direto. | [create_customers.sql:45-46](supabase/migrations/20260427000001_create_customers.sql#L45-L46) | ⬜ |
+| SEC-3 | 🟡 | **Código do pedido curto demais para ser "senha".** `PED-` + 4 hex = 65.536 combinações, enumerável, e é o único dado exigido no acompanhamento. _(O curinga do `ilike` no acompanhamento foi corrigido para `eq` em 2026-12-07.)_ | [update_order_rpc_customer.sql:68](supabase/migrations/20260427000002_update_order_rpc_customer.sql#L68), [acompanhar/actions.ts](src/app/(public)/pedido/acompanhar/actions.ts) | ⬜ |
+
+**Direção recomendada (a alinhar antes de implementar):**
+- SEC-1: criar a noção de admin **no banco** (ex.: tabela `admins` ou `app_metadata.role` no Auth, verificada por uma função `is_admin()`) e reescrever as policies de escrita/leitura administrativa para `USING (is_admin())`. Revisar também se o signup público do Supabase Auth deve continuar habilitado.
+- SEC-2: remover o SELECT público de `orders`; o cliente logado vê só os seus (`customer_id = auth.uid()`); o acompanhamento público passa a usar uma RPC `SECURITY DEFINER` (`track_order(code)`) que devolve só status, data e nome do produto. **Atenção:** o `trackOrder` atual depende do SELECT público e precisa migrar junto, senão o acompanhamento quebra.
+- SEC-3: códigos mais longos para pedidos novos (ex.: 8 caracteres) e/ou exigir o telefone junto com o código.
+- Teste: após a migration, tentar as operações com um usuário cliente comum e com a anon key (devem falhar).
+
+---
+
+## 10. Pendências operacionais (antes de vender)
+
+| ID | Sev | Pendência | Detalhe | Status |
+|---|---|---|---|---|
+| OPS-1 | 🔴 | **PIX em produção** | Confirmar na Vercel `PIX_KEY`, `PIX_MERCHANT_NAME` (≤25 caracteres, sem acento) e `PIX_MERCHANT_CITY` (≤15). Não foi possível conferir (sem acesso à Vercel). No `.env.local` a chave estava com o nome errado (`NEXT_PUBLIC_PIX_KEY`, que o código não lê): **renomeada para `PIX_KEY` em 2026-12-07**; nome e cidade ainda faltam (o QR sai com "Essencia e Arte / BRASIL"). | 🟦 local ok; produção a conferir |
+| OPS-2 | 🔴 | **Migrations da Fase 2 em produção** | Confirmar se `20260624000000` (drop M2M) e `20260624000001` (`cancel_order_restore_stock`) foram aplicadas. **Sem a segunda, cancelar pedido no admin dá erro** ([pedidos/actions.ts:12](src/app/(admin)/admin/pedidos/actions.ts#L12)). Para conferir: no SQL Editor, `select version from supabase_migrations.schema_migrations order by version;`. | ⬜ |
+| OPS-3 | 🟡 | **Variáveis obsoletas** | `ASAAS_API_KEY`, `ASAAS_API_URL`, `ASAAS_WEBHOOK_TOKEN` e `APP_URL` não são lidas pelo código. Remover do `.env.local` e da Vercel e **revogar a chave no painel do Asaas**. | ⬜ |
+| OPS-4 | 🟡 | **WhatsApp e admins em produção** | Confirmar `NEXT_PUBLIC_WHATSAPP_NUMBER` (sem ela, os links vão para o número fictício `5511999999999`) e `ADMIN_EMAILS` na Vercel. | ⬜ |
+| OPS-5 | 🟡 | **Teste de compra ponta a ponta** | Depois de OPS-1 e OPS-2: montar pedido → PIX → confirmar no admin → acompanhar pelo código → cancelar outro pedido e ver o estoque voltar. | ⬜ |
+
+---
+
+## 11. Plano de ação proposto (lista explicada, por fases)
+
+Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 ações em 4 fases (+ Fase S, itens 30 a 33, adicionada em 2026-12-07). Cada item referencia os IDs das seções acima.
 
 ### Fase 0 — Limpeza & base coerente _(baixo risco, destrava o resto)_ — ✅ **CONCLUÍDA (2026-06-24)**
 - [x] **1. Deletar ~32 arquivos mortos** (`* 2.tsx`, `* 3.tsx`, 2 `page` sem extensão) — `HIG-1` — ✅ 34 arquivos + `.DS_Store` removidos; nenhum era importado.
@@ -157,15 +206,22 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 - [x] **16. Cancelamento devolve estoque** — `EF-5` — ✅ RPC `cancel_order_restore_stock` (migration) + `updateOrderStatus` chama no cancelamento. ⚠️ Auto-expirar `pending_payment` antigos ainda precisa de pg_cron (futuro).
 - [x] **17. Decidir o modelo de categoria** — `COE-6` — ✅ migration que dropa `product_category_links` (modelo em uso: `products.category_id`).
 
-### Fase 3 — Confiança da loja — 🟦 **EM ANDAMENTO** (PR A vitrine ✅ · PR B admin pendente)
+### Fase 3 — Confiança da loja — 🟦 **EM ANDAMENTO** (PR A vitrine ✅ na `main` · PR B admin pendente)
 
-**PR A — Vitrine (2026-06-24, branch `fase-3-vitrine`):**
-- [x] **20. Acompanhamento de pedido real** — `UI-2` — ✅ busca real por código (action `trackOrder`), timeline com status canônicos + tratamento de cancelado; copy "tempo real" removida.
+**PR A — Vitrine (2026-06-24; merge do PR #3 em 2026-12-07):**
+- [x] **20. Acompanhamento de pedido real** — `UI-2` — ✅ busca real por código (action `trackOrder`), timeline com status canônicos + tratamento de cancelado; copy "tempo real" removida. Busca por igualdade exata (`eq`) desde 2026-12-07; ver SEC-2/SEC-3.
 - [x] **21. Busca do header real** — `UI-1` — ✅ form → `/busca?q=`; nova página de resultados + query `searchProducts` (ilike por nome).
 - [x] **22. Footer e navegação** — `UI-5`/`UI-6` — ✅ footer com links reais (Produtos→/, Como funciona→âncora, WhatsApp real; removidos `/contato` e Instagram morto); "Mais Vendidos"→"Coleções"; "Outlet" removido.
 - [x] **23. Prova social suavizada** — `UI-8` — ✅ depoimentos rotulados como ilustrativos (sem claim "clientes reais"); stats fabricados da home (+500 / 5★) trocados por claims verdadeiros.
 
-**PR B — Admin (pendente):**
+### Fase S — Segurança do banco — 🔴 **RECOMENDADA COMO PRÓXIMA FRENTE**
+> Vem antes da 3B e da 4 porque hoje um cliente comum consegue alterar o catálogo e ler os dados de todos os pedidos. Exige alinhamento prévio (mexe em RLS de produção). Detalhes em §9.
+- [ ] **30. Admin no banco + policies por `is_admin()`** — `SEC-1` (+ `HIG-7`).
+- [ ] **31. Fechar leitura pública de pedidos + RPC `track_order`** — `SEC-2`.
+- [ ] **32. Códigos de pedido mais longos / exigir telefone no acompanhamento** — `SEC-3`.
+- [ ] **33. Testes de RLS (cliente comum e anon devem ser barrados)** — `HIG-6`.
+
+### Fase 3 — PR B — Admin (pendente)
 - [ ] **18. Dashboard real + Relatórios/Financeiro rotulados como "exemplo"** — `UI-3`.
 - [ ] **19. Ligar busca e filtro de pedidos no admin** (form + `searchParams`) — `UI-4`.
 - [ ] **24. Botões mortos: `disabled` + "Em breve"** (Configurações/Relatórios/Integrações) — `LAY-3`.
@@ -179,7 +235,7 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 
 ---
 
-## 10. Log de progresso
+## 12. Log de progresso
 
 | Data | Mudança |
 |---|---|
@@ -189,3 +245,4 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 | 2026-06-24 | **Fix de build (Vercel)**: o 1º commit incluiu por engano `src/middleware.ts` (convenção antiga), conflitando com `src/proxy.ts` — Next 16 exige só `proxy.ts`. Removido `middleware.ts`; a auth de admin permanece no `proxy.ts`. `next build` local concluído com sucesso (18 rotas). |
 | 2026-06-24 | **Fase 2 (5/6)** no branch `fase-2-coerencia`: embalagem removida do fluxo (COE-3); `PERSONALIZATION_FEE` centralizada (COE-5); cliente buscado por email sem `listUsers` (EF-2); cancelamento devolve estoque via RPC (EF-5); migration que dropa a M2M (COE-6). EF-4 adiado. **2 migrations novas a aplicar no Supabase.** `next build` + eslint OK. |
 | 2026-06-24 | **Fase 3 — PR A (vitrine)** no branch `fase-3-vitrine`: busca real do header (`/busca` + `searchProducts`); acompanhamento de pedido real por código (`trackOrder`) com timeline canônica; footer/nav corrigidos ("Coleções", Outlet removido, links reais); prova social suavizada. `next build` (19 rotas) + eslint OK. PR B (admin) a seguir. |
+| 2026-12-07 | **Retomada após ~5 meses.** Acompanhamento: `ilike` → `eq` (curingas `%`/`_` permitiam varrer pedidos). **PR #3 mergeado** (Fase 3A na `main`). Protocolo de colaboração e avaliação crítica adicionado ao `AGENTS.md`. Limpeza: 14 módulos sem uso removidos (HIG-4), README real e `.env.example` alinhado ao código (HIG-5). Auditoria de RLS revelou **SEC-1/SEC-2** (críticos, anteriores às fases) → nova **Fase S**, recomendada como próxima frente. Pendências operacionais consolidadas em §10. `PIX_KEY` corrigida no `.env.local`. |

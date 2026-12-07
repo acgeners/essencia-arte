@@ -153,18 +153,9 @@ export async function createOrderAction(
 
     const orderId = data as string
 
-    // 4. Salvar customer_cpf_cnpj no pedido e no customer (se existir)
-    await admin
-      .from("orders")
-      .update({ customer_cpf_cnpj: customerData.cpfCnpj || null })
-      .eq("id", orderId)
-
-    if (customerId && customerData.cpfCnpj) {
-      await admin
-        .from("customers")
-        .update({ cpf_cnpj: customerData.cpfCnpj })
-        .eq("id", customerId)
-    }
+    // CPF/CNPJ: não é persistido. As colunas (customer_cpf_cnpj/cpf_cnpj) vinham da
+    // migration do Asaas, que nunca foi aplicada; as gravações falhavam em silêncio.
+    // Decisão pendente no DIAGNOSTICO-E-PLANO.md (COE-7).
 
     return { success: true, orderId, deposit: pricing.deposit }
   } catch (err: unknown) {

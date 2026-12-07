@@ -1,6 +1,12 @@
 -- EF-5: cancelar um pedido devolvendo o estoque das opções tangíveis.
 -- O create_order_with_stock_check decrementa estoque na criação; este RPC reverte
 -- ao cancelar. Idempotente: não devolve estoque de um pedido já cancelado.
+--
+-- Segurança (revisão 2026-12-07, antes da 1ª aplicação em produção): a função é
+-- SECURITY DEFINER, então ignora RLS. Por padrão o Postgres concede EXECUTE a
+-- PUBLIC e o PostgREST a expõe para o papel anon: sem as restrições abaixo,
+-- qualquer visitante poderia cancelar qualquer pedido. Agora exige usuário logado,
+-- o mesmo nível das policies atuais de admin. A Fase S (SEC-1) troca isso por is_admin().
 
 CREATE OR REPLACE FUNCTION cancel_order_restore_stock(p_order_id uuid)
 RETURNS void AS $$
@@ -11,6 +17,10 @@ DECLARE
   v_opt_id uuid;
   v_extra record;
 BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'não autorizado' USING ERRCODE = '42501';
+  END IF;
+
   SELECT status INTO v_current FROM orders WHERE id = p_order_id;
 
   -- Pedido inexistente ou já cancelado: nada a fazer (evita devolução dupla)
@@ -52,4 +62,7 @@ BEGIN
 
   UPDATE orders SET status = 'cancelled', updated_at = NOW() WHERE id = p_order_id;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+REVOKE EXECUTE ON FUNCTION cancel_order_restore_stock(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION cancel_order_restore_stock(uuid) TO authenticated;

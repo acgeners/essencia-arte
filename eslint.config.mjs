@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Rascunhos locais, fora do git (ver .gitignore).
+    "scratch/**",
   ]),
 ]);
 

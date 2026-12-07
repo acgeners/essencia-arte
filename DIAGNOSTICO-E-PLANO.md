@@ -13,7 +13,7 @@
 **Feito:** Fases 0, 1, 2 (4/6) e 3A na `main` (PRs #1 a #6). Banco de produção sincronizado com as migrations em 2026-12-07. Placar do plano original: **19 de 29 ações concluídas**, 1 adiada (14) e 9 pendentes (17; 3B: 18, 19, 24; Fase 4: 25 a 29). Somam-se 5 ações da Fase S (30 a 34).
 
 **Novo nesta revisão (2026-12-07):**
-- 🟦 **Fase S em andamento, dividida em S1/S2/S3** (ver §11). **S1 pronto** (só admin age como admin no banco; ações do painel conferem o papel; testes de RLS): migration testada contra produção com rollback (43/43), **aguardando aplicação no banco** e merge.
+- 🟦 **Fase S em andamento, dividida em S1/S2/S3** (ver §11). **S1 pronto** (só admin age como admin no banco; ações do painel conferem o papel; testes de RLS): migration testada contra produção com rollback (43/43), **aguardando aplicação no banco** e merge (PR #7).
 - 🔴 **Segurança do banco (RLS), confirmada em produção:** qualquer usuário logado tem acesso total de admin, qualquer pessoa lê todos os pedidos com dados pessoais, e o cadastro público com e-mail autoconfirmado torna isso explorável em segundos. Ver **§9**. **Recomendação: esta é a próxima frente.**
 - 🔴 **O Supabase (plano gratuito) pausa o banco após ~7 dias sem uso:** a loja ficou fora do ar de ~julho até 2026-12-07. Reativado; volta a pausar. Ver **OPS-0**.
 - ✅ **Banco sincronizado:** migrations pendentes aplicadas (função de cancelamento corrigida antes, SEC-6), ajustes feitos à mão registrados em migration, tipos regenerados de produção. Ver **OPS-2**.
@@ -230,7 +230,7 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 > Vem antes da 3B e da 4 porque hoje um cliente comum consegue alterar o catálogo e ler os dados de todos os pedidos. Exige alinhamento prévio (mexe em RLS de produção). Detalhes em §9.
 > Dividida em três PRs pequenos. Cada migration é testada contra o banco com rollback (`pnpm test:rls <migration>`) e só é aplicada com autorização.
 
-**S1 — Só admin age como admin** (migration `20261207000001`; aguardando aplicação no banco e merge):
+**S1 — Só admin age como admin** (PR #7, migration `20261207000001`; aguardando aplicação no banco e merge):
 - [x] **30. Admin no banco + policies por `is_admin()`** — `SEC-1`, `SEC-7`, `HIG-7` — `is_admin()` lê `app_metadata.role` em `auth.users`; policies de admin das 10 tabelas trocadas; cancelamento exige admin; cliente edita só nome/telefone do próprio cadastro (o e-mail ficou de fora: ver SEC-8); as 12 server actions do painel chamam `requireAdmin()`; `ADMIN_EMAILS` substituída pela mesma regra do banco. **Confirmação de e-mail (SEC-5) saiu deste item:** adiada (ver §9). De quebra: leitura pública do estoque, que a vitrine já tentava fazer para marcar extras esgotados e não conseguia.
 - [x] **33. Testes de RLS** — `HIG-6` — `supabase/tests/rls.sql` + `pnpm test:rls`: 43 verificações para visitante, cliente e admin. Sem o S1, 20 falham; com ele, 43/43.
 

@@ -14,62 +14,6 @@ export type Database = {
   }
   public: {
     Tables: {
-      customer_addresses: {
-        Row: {
-          id: string
-          customer_id: string
-          label: string | null
-          zip_code: string
-          street: string
-          number: string
-          complement: string | null
-          district: string
-          city: string
-          state: string
-          is_default: boolean
-          created_at: string | null
-          updated_at: string | null
-        }
-        Insert: {
-          id?: string
-          customer_id: string
-          label?: string | null
-          zip_code: string
-          street: string
-          number: string
-          complement?: string | null
-          district: string
-          city: string
-          state: string
-          is_default?: boolean
-          created_at?: string | null
-          updated_at?: string | null
-        }
-        Update: {
-          id?: string
-          customer_id?: string
-          label?: string | null
-          zip_code?: string
-          street?: string
-          number?: string
-          complement?: string | null
-          district?: string
-          city?: string
-          state?: string
-          is_default?: boolean
-          created_at?: string | null
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "customer_addresses_customer_id_fkey"
-            columns: ["customer_id"]
-            isOneToOne: false
-            referencedRelation: "customers"
-            referencedColumns: ["id"]
-          }
-        ]
-      }
       categories: {
         Row: {
           created_at: string | null
@@ -77,6 +21,7 @@ export type Database = {
           name: string
           slug: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -91,6 +36,63 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_addresses: {
+        Row: {
+          city: string
+          complement: string | null
+          created_at: string | null
+          customer_id: string
+          district: string
+          id: string
+          is_default: boolean
+          label: string | null
+          number: string
+          state: string
+          street: string
+          updated_at: string | null
+          zip_code: string
+        }
+        ComputedFields: never
+        Insert: {
+          city: string
+          complement?: string | null
+          created_at?: string | null
+          customer_id: string
+          district: string
+          id?: string
+          is_default?: boolean
+          label?: string | null
+          number: string
+          state: string
+          street: string
+          updated_at?: string | null
+          zip_code: string
+        }
+        Update: {
+          city?: string
+          complement?: string | null
+          created_at?: string | null
+          customer_id?: string
+          district?: string
+          id?: string
+          is_default?: boolean
+          label?: string | null
+          number?: string
+          state?: string
+          street?: string
+          updated_at?: string | null
+          zip_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_addresses_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customers: {
         Row: {
           created_at: string | null
@@ -99,9 +101,8 @@ export type Database = {
           id: string
           phone: string | null
           updated_at: string | null
-          cpf_cnpj: string | null
-          asaas_customer_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           email: string
@@ -109,8 +110,6 @@ export type Database = {
           id: string
           phone?: string | null
           updated_at?: string | null
-          cpf_cnpj?: string | null
-          asaas_customer_id?: string | null
         }
         Update: {
           created_at?: string | null
@@ -119,8 +118,6 @@ export type Database = {
           id?: string
           phone?: string | null
           updated_at?: string | null
-          cpf_cnpj?: string | null
-          asaas_customer_id?: string | null
         }
         Relationships: []
       }
@@ -131,6 +128,7 @@ export type Database = {
           quantity: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: string
           option_id?: string | null
@@ -163,6 +161,7 @@ export type Database = {
           price: number | null
           type: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -189,6 +188,7 @@ export type Database = {
           order_item_id: string
           price: number
         }
+        ComputedFields: never
         Insert: {
           extra_option_id: string
           order_item_id: string
@@ -231,6 +231,7 @@ export type Database = {
           shipping_id: string | null
           tassel_color_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           glitter_id?: string | null
@@ -328,7 +329,6 @@ export type Database = {
           customer_name: string
           customer_notes: string | null
           customer_phone: string
-          customer_cpf_cnpj: string | null
           deposit: number
           id: string
           shipping_cost: number
@@ -337,6 +337,7 @@ export type Database = {
           total: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           balance: number
           code: string
@@ -346,7 +347,6 @@ export type Database = {
           customer_name: string
           customer_notes?: string | null
           customer_phone: string
-          customer_cpf_cnpj?: string | null
           deposit: number
           id?: string
           shipping_cost?: number
@@ -364,7 +364,6 @@ export type Database = {
           customer_name?: string
           customer_notes?: string | null
           customer_phone?: string
-          customer_cpf_cnpj?: string | null
           deposit?: number
           id?: string
           shipping_cost?: number
@@ -388,6 +387,7 @@ export type Database = {
           category_id: string
           product_id: string
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           product_id: string
@@ -418,6 +418,7 @@ export type Database = {
           option_id: string
           product_id: string
         }
+        ComputedFields: never
         Insert: {
           option_id: string
           product_id: string
@@ -455,6 +456,7 @@ export type Database = {
           production_days_max: number
           production_days_min: number
         }
+        ComputedFields: never
         Insert: {
           base_price: number
           category_id?: string | null
@@ -487,134 +489,39 @@ export type Database = {
           },
         ]
       }
-      payments: {
-        Row: {
-          id: string
-          order_id: string
-          asaas_payment_id: string | null
-          payment_type: string
-          method: string
-          status: string
-          amount: number
-          pix_qr_code: string | null
-          pix_copy_paste: string | null
-          pix_expiry: string | null
-          boleto_url: string | null
-          boleto_barcode: string | null
-          boleto_expiry: string | null
-          invoice_url: string | null
-          external_reference: string | null
-          created_at: string
-          updated_at: string
-        }
-        Insert: {
-          id?: string
-          order_id: string
-          asaas_payment_id?: string | null
-          payment_type: string
-          method: string
-          status?: string
-          amount: number
-          pix_qr_code?: string | null
-          pix_copy_paste?: string | null
-          pix_expiry?: string | null
-          boleto_url?: string | null
-          boleto_barcode?: string | null
-          boleto_expiry?: string | null
-          invoice_url?: string | null
-          external_reference?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Update: {
-          id?: string
-          order_id?: string
-          asaas_payment_id?: string | null
-          payment_type?: string
-          method?: string
-          status?: string
-          amount?: number
-          pix_qr_code?: string | null
-          pix_copy_paste?: string | null
-          pix_expiry?: string | null
-          boleto_url?: string | null
-          boleto_barcode?: string | null
-          boleto_expiry?: string | null
-          invoice_url?: string | null
-          external_reference?: string | null
-          created_at?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "payments_order_id_fkey"
-            columns: ["order_id"]
-            isOneToOne: false
-            referencedRelation: "orders"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      create_order_with_stock_check:
-        | {
-            Args: {
-              p_balance: number
-              p_customer_email: string
-              p_customer_name: string
-              p_customer_notes: string
-              p_customer_phone: string
-              p_deposit: number
-              p_extras: Json
-              p_glitter_id: string
-              p_item_price: number
-              p_packaging_id: string
-              p_personalization_name: string
-              p_primary_color_id: string
-              p_product_id: string
-              p_secondary_color_id: string
-              p_shipping_cost: number
-              p_shipping_id: string
-              p_subtotal: number
-              p_tassel_color_id: string
-              p_total: number
-            }
-            Returns: string
-          }
-        | {
-            Args: {
-              p_balance: number
-              p_customer_email: string
-              p_customer_id?: string
-              p_customer_name: string
-              p_customer_notes: string
-              p_customer_phone: string
-              p_deposit: number
-              p_extras: Json
-              p_glitter_id: string
-              p_item_price: number
-              p_packaging_id: string
-              p_personalization_name: string
-              p_primary_color_id: string
-              p_product_id: string
-              p_secondary_color_id: string
-              p_shipping_cost: number
-              p_shipping_id: string
-              p_subtotal: number
-              p_tassel_color_id: string
-              p_total: number
-            }
-            Returns: string
-          }
       cancel_order_restore_stock: {
-        Args: {
-          p_order_id: string
-        }
+        Args: { p_order_id: string }
         Returns: undefined
+      }
+      create_order_with_stock_check: {
+        Args: {
+          p_balance: number
+          p_customer_email: string
+          p_customer_id?: string
+          p_customer_name: string
+          p_customer_notes: string
+          p_customer_phone: string
+          p_deposit: number
+          p_extras: Json
+          p_glitter_id: string
+          p_item_price: number
+          p_packaging_id: string
+          p_personalization_name: string
+          p_primary_color_id: string
+          p_product_id: string
+          p_secondary_color_id: string
+          p_shipping_cost: number
+          p_shipping_id: string
+          p_subtotal: number
+          p_tassel_color_id: string
+          p_total: number
+        }
+        Returns: string
       }
     }
     Enums: {
@@ -634,12 +541,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -663,11 +570,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -688,11 +595,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -713,11 +620,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -730,11 +637,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

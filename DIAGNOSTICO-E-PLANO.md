@@ -10,14 +10,16 @@
 
 ## 0. Situação em 2026-12-07 (comece por aqui)
 
-**Feito:** Fases 0, 1, 2 (5/6) e 3A, todas na `main` (PRs #1, #2 e #3). Não há PR nem branch aberto. Placar do plano original: **20 de 29 ações concluídas**, 1 adiada (14) e 8 pendentes (3B: 18, 19, 24; Fase 4: 25 a 29). Somam-se 4 ações novas da Fase S (30 a 33).
+**Feito:** Fases 0, 1, 2 (4/6) e 3A na `main` (PRs #1 a #6). Banco de produção sincronizado com as migrations em 2026-12-07. Placar do plano original: **19 de 29 ações concluídas**, 1 adiada (14) e 9 pendentes (17; 3B: 18, 19, 24; Fase 4: 25 a 29). Somam-se 5 ações da Fase S (30 a 34).
 
-**Novo nesta revisão:**
-- 🔴 **Falhas de segurança no banco (RLS)**, anteriores a todas as fases: qualquer usuário logado tem acesso total de admin ao banco, e qualquer pessoa lê todos os pedidos com dados pessoais. Ver **§9 Segurança**. **Recomendação: esta é a próxima frente**, antes da 3B e da 4.
-- 🔴 **Pendências operacionais** que impedem vender com segurança (PIX em produção, migrations não confirmadas). Ver **§10**.
+**Novo nesta revisão (2026-12-07):**
+- 🔴 **Segurança do banco (RLS), confirmada em produção:** qualquer usuário logado tem acesso total de admin, qualquer pessoa lê todos os pedidos com dados pessoais, e o cadastro público com e-mail autoconfirmado torna isso explorável em segundos. Ver **§9**. **Recomendação: esta é a próxima frente.**
+- 🔴 **O Supabase (plano gratuito) pausa o banco após ~7 dias sem uso:** a loja ficou fora do ar de ~julho até 2026-12-07. Reativado; volta a pausar. Ver **OPS-0**.
+- ✅ **Banco sincronizado:** migrations pendentes aplicadas (função de cancelamento corrigida antes, SEC-6), ajustes feitos à mão registrados em migration, tipos regenerados de produção. Ver **OPS-2**.
+- ⚠️ **Duas decisões de produto em aberto:** modelo de categorias (**COE-6**, reaberto) e CPF/CNPJ no checkout (**COE-7**).
 - Limpeza: 14 módulos sem uso removidos, README e `.env.example` atualizados (HIG-4/HIG-5).
 
-**Ordem recomendada:** §10 (operacional, rápido) → Fase S (segurança) → Fase 3B (admin) → Fase 4 (performance e polimento).
+**Ordem recomendada:** §10 (operacional) → Fase S (segurança) → decisões COE-6/COE-7 → Fase 3B (admin) → Fase 4 (performance e polimento).
 
 ---
 
@@ -70,7 +72,8 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 | COE-3 | 🔴 | **Passo de embalagem inalcançável, mas precificado e exibido.** Wizard tem 5 passos sem packaging, mas `calculatePrice` soma `packagingFee`, RPC grava `p_packaging_id` e Resumo/Confirmação mostram "Embalagem". | [wizard-shell.tsx:29](src/components/public/wizard/wizard-shell.tsx#L29), [step-review.tsx:55](src/components/public/wizard/step-review.tsx#L55) | ✅ removida do fluxo; passo órfão deletado |
 | COE-4 | 🟡 | **`domain.ts` é ficção** — tipos (`Product.slug/models`, `Order.orderNumber/depositPaidAt`, `Address` camelCase) não existem no schema real. | [domain.ts](src/types/domain.ts) | ✅ reduzido a `PriceCalculation`/`PriceBreakdown` |
 | COE-5 | 🟡 | **Taxa de personalização `2.0` hardcoded em 3 lugares** (preço, resumo lateral, label). | [calculate.ts:27](src/lib/pricing/calculate.ts#L27), [order-summary-panel.tsx:89](src/components/public/wizard/order-summary-panel.tsx#L89), [step-customization.tsx](src/components/public/wizard/step-customization.tsx) | ✅ `PERSONALIZATION_FEE` centralizada |
-| COE-6 | 🟡 | **Categoria com duas fontes de verdade**: coluna `products.category_id` (usada) + tabela M2M `product_category_links` (semeada, morta). | [expand_relations.sql](supabase/migrations/20260427000003_expand_relations.sql) | ✅ migration dropa a tabela M2M |
+| COE-6 | 🟡 | **Categoria com duas fontes de verdade.** O admin grava as duas: `products.category_id` = 1ª categoria escolhida e a M2M `product_category_links` = todas ([produtos/actions.ts](src/app/(admin)/admin/produtos/actions.ts)). A listagem e o filtro do admin leem a M2M; a loja lê só `category_id`, então produto com várias categorias aparece na loja só na primeira. _Correção 2026-12-07: a premissa original ("M2M semeada, morta") estava errada; a migration que a dropava foi aplicada, quebrou o admin de produtos e foi revertida (ver log)._ | [expand_relations.sql](supabase/migrations/20260427000003_expand_relations.sql), [products-list.tsx](src/app/(admin)/admin/produtos/products-list.tsx), [products.ts](src/server/queries/admin/products.ts) | ⬜ **decisão de produto:** (a) multi-categoria de verdade (a loja passa a ler a M2M) ou (b) categoria única (o admin deixa de usar a M2M e ela é removida) |
+| COE-7 | 🟡 | **CPF/CNPJ pedido no checkout e descartado.** A sacola pede CPF/CNPJ (opcional), mas as colunas onde ele seria gravado (`orders.customer_cpf_cnpj`, `customers.cpf_cnpj`) vinham da migration do Asaas, que nunca foi aplicada: as gravações falhavam em silêncio desde a Fase 1. Removidas em 2026-12-07, sem mudança de comportamento. | [cart-drawer.tsx:553](src/components/public/cart-drawer.tsx#L553), [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts) | ⬜ **decisão:** (a) tirar o campo (PIX estático não precisa; minimização de dados, LGPD) ou (b) criar as colunas, se for necessário para nota fiscal |
 
 ---
 
@@ -136,7 +139,7 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 | ID | Sev | Tarefa | Detalhe | Status |
 |---|---|---|---|---|
 | HIG-1 | 🔴 | **Deletar ~32 arquivos mortos** (`* 2.tsx`/`* 3.tsx` + 2 arquivos `page` **sem extensão** ao lado dos `page.tsx` reais em `pedidos/`). Confirmado por grep: **nenhum é importado.** | Risco de editar arquivo fantasma. | ✅ 34 arquivos + .DS_Store removidos |
-| HIG-2 | 🔴 | **Deletar arquivos Asaas** (escopo abandonado): [asaas.ts](src/lib/asaas.ts), [webhooks/asaas/](src/app/api/webhooks/asaas/), migration `20260509000000_asaas_integration.sql`. **NÃO apagar [middleware.ts](src/middleware.ts)** — é o guard de auth do admin. | ✅ webhook + `asaas.ts` + `OrderConfirmation` removidos; tabela/colunas dormentes (drop futuro) |
+| HIG-2 | 🔴 | **Deletar arquivos Asaas** (escopo abandonado): [asaas.ts](src/lib/asaas.ts), [webhooks/asaas/](src/app/api/webhooks/asaas/), migration `20260509000000_asaas_integration.sql`. **NÃO apagar [middleware.ts](src/middleware.ts)** — é o guard de auth do admin. | ✅ webhook + `asaas.ts` + `OrderConfirmation` removidos. _2026-12-07: a migration do Asaas nunca tinha sido aplicada em produção (não há `payments` nem colunas `asaas_*`); arquivo removido, nada dormente no banco._ |
 | HIG-3 | 🟡 | **`.gitignore`**: adicionar `scratch/` (892K) e `public/backups/` (300K, servido publicamente). | ✅ `.gitignore` atualizado |
 | HIG-4 | 🟡 | **14 módulos sem nenhum import** (varredura 2026-12-07): `lib/env.ts` (schema desatualizado), `lib/supabase/middleware.ts` (substituído por `proxy.ts`), `lib/supabase/types.ts` (cópia antiga de `types/database.ts`), 3 placeholders de 2 linhas (`validators/order.ts`, `server/queries/products.ts`, `server/actions/orders.ts`), 4 passos do wizard antigo (`step-colors/personalization/extras/glitter`), `trust-badges`, `category-quick-nav`, `login-drawer`, `ui/product-card`. | ✅ removidos. **Mantidos** os 15 componentes-base de `components/ui/` ainda sem uso (kit de UI; `tooltip`/`skeleton` previstos em UI-7/NAV-2) |
 | HIG-5 | 🟡 | README era o padrão do `create-next-app`; `.env.example` listava variáveis que o código não lê (Sentry, Upstash, `SUPABASE_JWT_SECRET`, `WHATSAPP_BUSINESS_NUMBER`) e omitia as que lê (`ADMIN_EMAILS`, `NEXT_PUBLIC_WHATSAPP_NUMBER`). | ✅ README real; `.env.example` = exatamente o que o código lê |
@@ -149,18 +152,23 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 
 ## 9. Segurança (RLS do Supabase)
 
-> **Fatos verificados no repositório** (migrations). **Não verificado em produção**: a consulta ao banco não foi autorizada nesta sessão; é possível, mas improvável, que as policies tenham sido alteradas pelo painel. Conferir em *Supabase → Authentication → Policies* antes de corrigir.
+> **Confirmado em produção em 2026-12-07** (consulta a `pg_policies`): as policies de produção são idênticas às das migrations. A config de Auth tem cadastro público ligado (`disable_signup=false`) e **e-mail autoconfirmado** (`mailer_autoconfirm=true`): qualquer pessoa cria uma conta ativa na hora e, por SEC-1, ganha acesso de admin no banco.
 
 | ID | Sev | Problema | Evidência | Status |
 |---|---|---|---|---|
 | SEC-1 | 🔴 | **Qualquer usuário logado tem acesso total de admin no banco.** As policies "Admin tem acesso total…" usam `USING (auth.uid() IS NOT NULL)`, sem `FOR`, ou seja, valem para SELECT/INSERT/UPDATE/DELETE. Clientes criam conta pela loja (`signUp` em `minha-conta/actions.ts`) e, com a anon key pública + o próprio JWT, podem **alterar/apagar produtos, preços, estoque e pedidos, e ler todos os clientes**. A restrição de admin (`ADMIN_EMAILS`) existe só na aplicação (`proxy.ts`), não no banco. | [schema_inicial.sql:123-129](supabase/migrations/20260426000000_schema_inicial.sql#L123-L129) (categories, products, options, inventory, orders, order_items, order_item_extras); [create_customers.sql:18](supabase/migrations/20260427000001_create_customers.sql#L18) (customers); [create_product_options.sql:18](supabase/migrations/20260427000000_create_product_options.sql#L18) (product_options) | ⬜ |
 | SEC-2 | 🔴 | **Qualquer pessoa lê todos os pedidos com dados pessoais.** `orders` tem `FOR SELECT USING (true)`: com a anon key (que vai no bundle do navegador), dá para listar nome, telefone, e-mail, observações e valores de todos os pedidos. Risco LGPD. O comentário da migration diz que "a restrição ocorrerá na aplicação", mas RLS é a única barreira para quem chama a API direto. | [create_customers.sql:45-46](supabase/migrations/20260427000001_create_customers.sql#L45-L46) | ⬜ |
 | SEC-3 | 🟡 | **Código do pedido curto demais para ser "senha".** `PED-` + 4 hex = 65.536 combinações, enumerável, e é o único dado exigido no acompanhamento. _(O curinga do `ilike` no acompanhamento foi corrigido para `eq` em 2026-12-07.)_ | [update_order_rpc_customer.sql:68](supabase/migrations/20260427000002_update_order_rpc_customer.sql#L68), [acompanhar/actions.ts](src/app/(public)/pedido/acompanhar/actions.ts) | ⬜ |
+| SEC-4 | 🟡 | **Preço definido por quem chama.** O RPC `create_order_with_stock_check` (SECURITY DEFINER, executável por anon) recebe subtotal, total, sinal e preço do item como parâmetros; e `orders`/`order_items`/`order_item_extras` aceitam INSERT público direto. O recálculo no servidor só protege quem usa o site: chamando a API direto, dá para criar pedido com qualquer valor. Mitigação atual: o pagamento é conferido à mão (comparar o PIX recebido com o sinal do pedido). | [update_order_rpc_customer.sql](supabase/migrations/20260427000002_update_order_rpc_customer.sql), [schema_inicial.sql:117-120](supabase/migrations/20260426000000_schema_inicial.sql#L117-L120) | ⬜ |
+| SEC-5 | 🟡 | **Cadastro aberto com e-mail autoconfirmado.** Qualquer e-mail, inclusive de terceiros, vira conta ativa sem verificação. Combinado com SEC-1, é a porta de entrada. | Config de Auth do projeto | ⬜ |
+| SEC-6 | 🔴 | **Função de cancelamento exposta a anônimos** (achado ao revisar a migration antes da 1ª aplicação). `cancel_order_restore_stock` é SECURITY DEFINER e, sem `REVOKE`, qualquer visitante poderia cancelar qualquer pedido (os ids vazam por SEC-2). Corrigida antes de aplicar: exige login + `REVOKE` de anon + `search_path` fixo. Testado: anon recebe `permission denied`. | [cancel_order_restore_stock.sql](supabase/migrations/20260624000001_cancel_order_restore_stock.sql) | ✅ 2026-12-07 (a Fase S troca "logado" por `is_admin()`) |
 
 **Direção recomendada (a alinhar antes de implementar):**
 - SEC-1: criar a noção de admin **no banco** (ex.: tabela `admins` ou `app_metadata.role` no Auth, verificada por uma função `is_admin()`) e reescrever as policies de escrita/leitura administrativa para `USING (is_admin())`. Revisar também se o signup público do Supabase Auth deve continuar habilitado.
 - SEC-2: remover o SELECT público de `orders`; o cliente logado vê só os seus (`customer_id = auth.uid()`); o acompanhamento público passa a usar uma RPC `SECURITY DEFINER` (`track_order(code)`) que devolve só status, data e nome do produto. **Atenção:** o `trackOrder` atual depende do SELECT público e precisa migrar junto, senão o acompanhamento quebra.
 - SEC-3: códigos mais longos para pedidos novos (ex.: 8 caracteres) e/ou exigir o telefone junto com o código.
+- SEC-4: o RPC passa a calcular os valores no banco a partir de `products`/`options` (recebendo só ids e escolhas) e o INSERT público direto nas tabelas de pedido é removido (o RPC SECURITY DEFINER já insere).
+- SEC-5: exigir confirmação de e-mail e decidir se o cadastro público continua (verificar se o checkout cria o cliente pelo servidor, com service role, o que não depende do cadastro público).
 - Teste: após a migration, tentar as operações com um usuário cliente comum e com a anon key (devem falhar).
 
 ---
@@ -169,8 +177,9 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 
 | ID | Sev | Pendência | Detalhe | Status |
 |---|---|---|---|---|
+| OPS-0 | 🔴 | **Banco pausado (plano gratuito)** | O Supabase pausou o projeto por inatividade e a loja ficou fora do ar (HTTP 500) de ~julho até 2026-12-07. Reativado em 2026-12-07, depois de mudar o papel da conta `acgeners` na organização "Org" para *Developer*: o limite de 2 projetos gratuitos ativos conta para cada Owner/Admin da organização, e a `acgeners` já tinha SatorIA + HostEvent. **Volta a pausar após ~7 dias sem acesso.** Para vender: plano Pro (sem pausa, com backup diário). | 🟦 ativo; Pro quando for vender |
 | OPS-1 | 🔴 | **PIX em produção** | Confirmar na Vercel `PIX_KEY`, `PIX_MERCHANT_NAME` (≤25 caracteres, sem acento) e `PIX_MERCHANT_CITY` (≤15). Não foi possível conferir (sem acesso à Vercel). No `.env.local` a chave estava com o nome errado (`NEXT_PUBLIC_PIX_KEY`, que o código não lê): **renomeada para `PIX_KEY` em 2026-12-07**; nome e cidade ainda faltam (o QR sai com "Essencia e Arte / BRASIL"). | 🟦 local ok; produção a conferir |
-| OPS-2 | 🔴 | **Migrations da Fase 2 em produção** | Confirmar se `20260624000000` (drop M2M) e `20260624000001` (`cancel_order_restore_stock`) foram aplicadas. **Sem a segunda, cancelar pedido no admin dá erro** ([pedidos/actions.ts:12](src/app/(admin)/admin/pedidos/actions.ts#L12)). Para conferir: no SQL Editor, `select version from supabase_migrations.schema_migrations order by version;`. | ⬜ |
+| OPS-2 | 🔴 | **Banco de produção sincronizado com as migrations** | 2026-12-07: aplicadas `20260624000001` (cancelamento, com a correção SEC-6) e `20261207000000` (registra `products.option_ids` e o bucket `essencia_arte`, criados à mão, e remove a sobrecarga antiga do RPC de pedido). `20260429000000` (endereços), aplicada à mão no passado, foi registrada no histórico. A migration do Asaas, nunca aplicada, saiu do repositório. A `20260624000000` (drop da M2M) foi aplicada, **revertida** (ver COE-6) e removida. Tipos (`src/types/database.ts`) regenerados de produção. Histórico remoto = 12 arquivos locais. | ✅ |
 | OPS-3 | 🟡 | **Variáveis obsoletas** | `ASAAS_API_KEY`, `ASAAS_API_URL`, `ASAAS_WEBHOOK_TOKEN` e `APP_URL` não são lidas pelo código. Remover do `.env.local` e da Vercel e **revogar a chave no painel do Asaas**. | ⬜ |
 | OPS-4 | 🟡 | **WhatsApp e admins em produção** | Confirmar `NEXT_PUBLIC_WHATSAPP_NUMBER` (sem ela, os links vão para o número fictício `5511999999999`) e `ADMIN_EMAILS` na Vercel. | ⬜ |
 | OPS-5 | 🟡 | **Teste de compra ponta a ponta** | Depois de OPS-1 e OPS-2: montar pedido → PIX → confirmar no admin → acompanhar pelo código → cancelar outro pedido e ver o estoque voltar. | ⬜ |
@@ -179,11 +188,11 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 
 ## 11. Plano de ação proposto (lista explicada, por fases)
 
-Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 ações em 4 fases (+ Fase S, itens 30 a 33, adicionada em 2026-12-07). Cada item referencia os IDs das seções acima.
+Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 ações em 4 fases (+ Fase S, itens 30 a 34, adicionada em 2026-12-07). Cada item referencia os IDs das seções acima.
 
 ### Fase 0 — Limpeza & base coerente _(baixo risco, destrava o resto)_ — ✅ **CONCLUÍDA (2026-06-24)**
 - [x] **1. Deletar ~32 arquivos mortos** (`* 2.tsx`, `* 3.tsx`, 2 `page` sem extensão) — `HIG-1` — ✅ 34 arquivos + `.DS_Store` removidos; nenhum era importado.
-- [x] **2. Remover Asaas** — `HIG-2` — ✅ concluído junto da Fase 1: webhook, `asaas.ts` e `OrderConfirmation`/preview removidos; constants/types Asaas limpos; `middleware.ts` preservado. Tabela `payments` + colunas `asaas_*` ficam dormentes no banco (drop-migration futuro).
+- [x] **2. Remover Asaas** — `HIG-2` — ✅ concluído junto da Fase 1: webhook, `asaas.ts` e `OrderConfirmation`/preview removidos; constants/types Asaas limpos; `middleware.ts` preservado. _(2026-12-07: a tabela `payments` e as colunas `asaas_*` nunca existiram em produção; a migration foi removida.)_
 - [x] **3. `.gitignore` para `scratch/` e `public/backups/`** — `HIG-3` — ✅ entradas adicionadas.
 - [x] **4. Unificar o enum de status do pedido** — `COE-1` — ✅ código alinhado ao que o banco grava: `awaiting_payment` → `pending_payment` em `constants.ts`, `status-actions.tsx`, `whatsapp.ts`; filtro do admin agora gera opções de `ORDER_STATUS`. **Sem migration; pedidos existentes seguem válidos.** Isso repara o admin, que antes não conseguia avançar nenhum pedido.
 - [x] **5. Limpar `domain.ts`** — `COE-4` — ✅ reduzido aos únicos tipos usados (`PriceCalculation`/`PriceBreakdown`); removida a ficção que duplicava `database.ts`.
@@ -196,15 +205,15 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 - [x] **10. Um único QR para o total do sinal** — `PIX-5` — ✅ `handleSubmit` soma os sinais e gera um QR só.
 - [x] **11. Pedido nasce `pending_payment`, admin confirma na mão** — ✅ (RPC + COE-1); confirmação manual no admin, sem reconciliação automática.
 
-> **Nota de arquitetura:** mantém-se 1 pedido por item da sacola (o RPC cria um pedido por produto), porém com **um único QR PIX** para o total. Migrar para "1 pedido com N itens" continua como melhoria futura (não-bloqueante). O `payments`/colunas `asaas_*` no banco ficaram dormentes (PIX estático não persiste cobrança — o payload é regenerável). Drop-migration opcional no futuro.
+> **Nota de arquitetura:** mantém-se 1 pedido por item da sacola (o RPC cria um pedido por produto), porém com **um único QR PIX** para o total. Migrar para "1 pedido com N itens" continua como melhoria futura (não-bloqueante). PIX estático não persiste cobrança (o payload é regenerável); a tabela `payments` do Asaas nunca chegou a produção.
 
-### Fase 2 — Coerência de fluxo — ✅ **5/6 CONCLUÍDOS (2026-06-24, branch `fase-2-coerencia`)**
+### Fase 2 — Coerência de fluxo — ✅ **4/6 CONCLUÍDOS (2026-06-24, branch `fase-2-coerencia`; item 17 reaberto em 2026-12-07)**
 - [x] **12. Resolver a embalagem** — `COE-3` — ✅ **removida do fluxo**: tirada de `calculate.ts`, `order-summary-panel`, `step-review` e do `p_packaging_id` no action; passo órfão `step-packaging.tsx` deletado; `packagingFee` fora de `PriceCalculation`. Colunas DB + `catalog.packagingOptions` ficam dormentes (feature futura possível).
 - [x] **13. Centralizar a taxa de personalização** — `COE-5` — ✅ `PERSONALIZATION_FEE` em `constants.ts`, usada em `calculate.ts`, `order-summary-panel` e no label de `step-customization`.
 - [ ] **14. Recalcular o preço da sacola no checkout** — `EF-4` — ⏭️ **adiado**: após a Fase 1 o valor cobrado (QR/pedido) já é server-side correto; resta só reconciliar a *exibição* da sacola (mismatch raro se o catálogo mudar no meio da sessão). Baixa prioridade.
 - [x] **15. Buscar cliente por email diretamente** — `EF-2` — ✅ consulta direta na tabela `customers` (email UNIQUE), elimina o `listUsers()` paginado.
 - [x] **16. Cancelamento devolve estoque** — `EF-5` — ✅ RPC `cancel_order_restore_stock` (migration) + `updateOrderStatus` chama no cancelamento. ⚠️ Auto-expirar `pending_payment` antigos ainda precisa de pg_cron (futuro).
-- [x] **17. Decidir o modelo de categoria** — `COE-6` — ✅ migration que dropa `product_category_links` (modelo em uso: `products.category_id`).
+- [ ] **17. Decidir o modelo de categoria** — `COE-6` — ⬜ **reaberto em 2026-12-07**: a M2M é usada pelo admin (multi-categoria); o drop foi revertido. Decisão de produto pendente (ver COE-6).
 
 ### Fase 3 — Confiança da loja — 🟦 **EM ANDAMENTO** (PR A vitrine ✅ na `main` · PR B admin pendente)
 
@@ -216,10 +225,11 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 
 ### Fase S — Segurança do banco — 🔴 **RECOMENDADA COMO PRÓXIMA FRENTE**
 > Vem antes da 3B e da 4 porque hoje um cliente comum consegue alterar o catálogo e ler os dados de todos os pedidos. Exige alinhamento prévio (mexe em RLS de produção). Detalhes em §9.
-- [ ] **30. Admin no banco + policies por `is_admin()`** — `SEC-1` (+ `HIG-7`).
+- [ ] **30. Admin no banco + policies por `is_admin()`; exigir confirmação de e-mail** — `SEC-1`, `SEC-5` (+ `HIG-7`).
 - [ ] **31. Fechar leitura pública de pedidos + RPC `track_order`** — `SEC-2`.
 - [ ] **32. Códigos de pedido mais longos / exigir telefone no acompanhamento** — `SEC-3`.
 - [ ] **33. Testes de RLS (cliente comum e anon devem ser barrados)** — `HIG-6`.
+- [ ] **34. Valores do pedido calculados no banco; sem INSERT público direto nas tabelas de pedido** — `SEC-4`.
 
 ### Fase 3 — PR B — Admin (pendente)
 - [ ] **18. Dashboard real + Relatórios/Financeiro rotulados como "exemplo"** — `UI-3`.
@@ -247,3 +257,4 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 | 2026-06-24 | **Fase 3 — PR A (vitrine)** no branch `fase-3-vitrine`: busca real do header (`/busca` + `searchProducts`); acompanhamento de pedido real por código (`trackOrder`) com timeline canônica; footer/nav corrigidos ("Coleções", Outlet removido, links reais); prova social suavizada. `next build` (19 rotas) + eslint OK. PR B (admin) a seguir. |
 | 2026-12-07 | **Retomada após ~5 meses.** Acompanhamento: `ilike` → `eq` (curingas `%`/`_` permitiam varrer pedidos). **PR #3 mergeado** (Fase 3A na `main`). Protocolo de colaboração e avaliação crítica adicionado ao `AGENTS.md`. Limpeza: 14 módulos sem uso removidos (HIG-4), README real e `.env.example` alinhado ao código (HIG-5). Auditoria de RLS revelou **SEC-1/SEC-2** (críticos, anteriores às fases) → nova **Fase S**, recomendada como próxima frente. Pendências operacionais consolidadas em §10. `PIX_KEY` corrigida no `.env.local`. |
 | 2026-12-07 | PRs #3 e #4 na `main`; deploy de produção OK. (Os dois primeiros deploys da Vercel falharam por instabilidade: a mesma árvore passou ao reexecutar.) `sitemap.xml` ainda listava `/produtos` e `/contato`, que não existem (escapou da correção UI-5): agora lista só rotas reais. Removidos 5 SVGs de exemplo do create-next-app sem uso em `public/`. |
+| 2026-12-07 | **Supabase reativado** (pausado por inatividade; loja com HTTP 500 desde ~julho). Auditoria do banco de produção: RLS idêntica às migrations (SEC-1/SEC-2 confirmados), cadastro aberto com autoconfirmação (SEC-5), RPC de pedido aceita preço do chamador (SEC-4). Migrations pendentes aplicadas e ajustes manuais registrados (OPS-2); função de cancelamento corrigida antes de aplicar (SEC-6). **Erro e reversão:** a `20260624000000` dropou `product_category_links` com base na premissa "M2M morta" (COE-6), mas o admin de produtos usa essa tabela; ela foi recriada com estrutura, policies e os 6 vínculos (salvos antes do drop) em ~15 min, e a migration foi removida. Lição: verificar o uso no código (grep), não só o comentário do plano, antes de qualquer DROP. Tipos regenerados revelaram CPF/CNPJ descartado em silêncio no checkout (COE-7). |

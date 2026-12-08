@@ -524,6 +524,15 @@ export type Database = {
         Returns: string
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      track_order: {
+        Args: { p_code: string }
+        Returns: {
+          code: string
+          created_at: string
+          product_name: string
+          status: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

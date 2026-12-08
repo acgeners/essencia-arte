@@ -73,38 +73,18 @@ export async function createOrderAction(
       throw new Error("Produto não selecionado")
     }
 
-    const admin = createAdminClient()
-    let customerId: string | null = null
+    const supabase = await createClient()
 
-    // 2. Lógica de Autenticação Silenciosa
-    if (customerData.email) {
-      // Buscar cliente existente direto na tabela espelho (email é UNIQUE) —
-      // evita listUsers() paginado, que só varria os primeiros ~50 usuários
-      const { data: existingCustomer } = await admin
-        .from("customers")
-        .select("id")
-        .eq("email", customerData.email)
-        .maybeSingle()
-
-      if (existingCustomer) {
-        customerId = existingCustomer.id
-      } else {
-        // Criar novo usuário silenciosamente (a trigger handle_new_user popula customers)
-        const { data: newUser } = await admin.auth.admin.createUser({
-          email: customerData.email,
-          password: Math.random().toString(36).slice(-12), // Senha aleatória
-          email_confirm: true, // Auto-confirmar
-          user_metadata: {
-            full_name: customerData.name,
-            phone: customerData.phone,
-          },
-        })
-
-        if (newUser?.user) {
-          customerId = newUser.user.id
-        }
-      }
-    }
+    // 2. O pedido só é ligado a uma conta quando o comprador está logado (SEC-8).
+    //    Antes, o checkout procurava a conta pelo e-mail digitado (ou criava uma
+    //    em silêncio, com senha aleatória). Como o cadastro não verifica o e-mail,
+    //    quem cadastrasse antes o e-mail de outra pessoa receberia os pedidos dela;
+    //    e a conta criada em silêncio impedia o comprador de se cadastrar depois.
+    //    Quem compra sem login acompanha o pedido pelo código.
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    const customerId = user?.id ?? null
 
     // Preparar extras como JSONB
     const extras = state.extras.map((extraId) => {
@@ -114,8 +94,6 @@ export async function createOrderAction(
         price: extra?.price ?? 0,
       }
     })
-
-    const supabase = await createClient()
 
     // 3. Chamar a RPC para criar o pedido e descontar estoque
     const payload = {
@@ -157,7 +135,15 @@ export async function createOrderAction(
     // migration do Asaas, que nunca foi aplicada; as gravações falhavam em silêncio.
     // Decisão pendente no DIAGNOSTICO-E-PLANO.md (COE-7).
 
-    return { success: true, orderId, deposit: pricing.deposit }
+    // Código para o cliente acompanhar o pedido. Visitantes não leem a tabela
+    // orders (S2), então a leitura é feita pelo servidor.
+    const { data: order } = await createAdminClient()
+      .from("orders")
+      .select("code")
+      .eq("id", orderId)
+      .single()
+
+    return { success: true, orderId, code: order?.code ?? null, deposit: pricing.deposit }
   } catch (err: unknown) {
     console.error("Action Error:", err)
     return {

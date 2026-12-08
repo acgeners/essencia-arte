@@ -64,7 +64,7 @@ export function OrderTracking() {
           Acompanhar Pedido
         </h1>
         <p className="mt-2 text-muted-foreground">
-          Digite o código que você recebeu no WhatsApp
+          Digite o código mostrado ao finalizar o pedido (ele também vai na mensagem de WhatsApp)
         </p>
       </div>
 
@@ -80,7 +80,7 @@ export function OrderTracking() {
               <input
                 id="order-code"
                 type="text"
-                placeholder="Ex: PED-1A2B"
+                placeholder="Ex: PED-7KQ4M2XA"
                 value={orderCode}
                 onChange={(e) => setOrderCode(e.target.value)}
                 className="flex h-12 w-full rounded-[var(--radius-md)] border border-input bg-background pl-10 pr-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring uppercase"

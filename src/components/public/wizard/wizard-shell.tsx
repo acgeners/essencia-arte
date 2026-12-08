@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 import { useSearchParams } from "next/navigation"
 import { useWizardStore } from "@/stores/wizard-store"
 import { useCartStore } from "@/stores/cart-store"
@@ -79,23 +79,29 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" })
   }, [requestedProductId, requestedCategorySlug])
 
-  useLayoutEffect(() => {
-    if (!state.hasHydrated) return
+  // Põe o wizard no ponto que o link pediu (?product, ?category, ?fromCart ou
+  // nenhum). Lê o estado na hora, para não depender dele: aplicar a entrada a
+  // cada mudança de estado desfazia as escolhas do cliente (clicar numa
+  // categoria voltava ao início).
+  function applyEntry() {
+    const current = useWizardStore.getState()
 
     if (isCartReviewEntry) {
-      if (state.productId && state.step !== 4) setStep(4)
+      if (current.productId && current.step !== 4) setStep(4)
       return
     }
 
     if (requestedProduct) {
-      if (state.productId === requestedProduct.id && state.step >= 2) return
+      if (current.productId === requestedProduct.id && current.step >= 2) return
       startProduct(requestedProduct.categorySlug, requestedProduct.id)
       return
     }
 
     if (requestedCategory) {
       const isCurrentCategoryOnly =
-        state.categorySlug === requestedCategory.slug && !state.productId && state.step === 1
+        current.categorySlug === requestedCategory.slug &&
+        !current.productId &&
+        current.step === 1
       if (isCurrentCategoryOnly) return
 
       startCategory(requestedCategory.slug)
@@ -104,27 +110,24 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
 
     if (isGenericEntry) {
       const isAlreadyGenericStart =
-        state.step === 0 &&
-        state.categorySlug === null &&
-        state.productId === null
+        current.step === 0 &&
+        current.categorySlug === null &&
+        current.productId === null
       if (!isAlreadyGenericStart) {
         startGeneric()
       }
     }
-  }, [
-    isGenericEntry,
-    isCartReviewEntry,
-    requestedCategory,
-    requestedProduct,
-    startGeneric,
-    startCategory,
-    startProduct,
-    setStep,
-    state.categorySlug,
-    state.hasHydrated,
-    state.productId,
-    state.step,
-  ])
+  }
+
+  // Aplica a entrada uma vez por endereço: depois de carregar o rascunho salvo
+  // e a cada troca de link. Entre uma e outra, quem manda é o cliente.
+  const entryKey = searchParams.toString()
+  const appliedEntryRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (!state.hasHydrated || appliedEntryRef.current === entryKey) return
+    appliedEntryRef.current = entryKey
+    applyEntry()
+  })
 
   const pricing = calculatePrice(state, catalog)
   const deadlines = estimateDeadlines(state, catalog)
@@ -154,6 +157,8 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
       depositAmount: pricing.deposit,
     })
     reset()
+    // Recomeça do ponto do link (mesmo produto ou categoria), como antes.
+    applyEntry()
   }
 
   function handleAddToCart() {

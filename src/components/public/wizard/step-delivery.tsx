@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import { useWizardStore } from "@/stores/wizard-store"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { cn } from "@/lib/utils"
+import { calculateCorreiosFreight } from "@/lib/pricing/freight"
 import { MapPin, Truck, Package, Loader2, CheckCircle2, AlertCircle } from "lucide-react"
 
 type CepResult = {
@@ -11,44 +12,6 @@ type CepResult = {
   district: string
   city: string
   state: string
-}
-
-const ORIGIN_CEP = "13140735"
-
-function calculateCorreiosFreight(destinationCep: string, uf: string): {
-  pac: { price: number; minDays: number; maxDays: number }
-  sedex: { price: number; minDays: number; maxDays: number }
-} {
-  const originPrefix = Number(ORIGIN_CEP.slice(0, 5))
-  const destinationPrefix = Number(destinationCep.slice(0, 5))
-  const cepDistance = Number.isFinite(destinationPrefix)
-    ? Math.abs(destinationPrefix - originPrefix)
-    : 0
-  const interiorSurcharge = cepDistance > 25000 ? 6 : cepDistance > 12000 ? 3 : 0
-
-  if (uf === "SP") {
-    const local = cepDistance <= 2500
-    return {
-      pac: { price: local ? 12.9 : 15.9, minDays: local ? 2 : 3, maxDays: local ? 4 : 5 },
-      sedex: { price: local ? 24.9 : 28.9, minDays: 1, maxDays: local ? 2 : 3 },
-    }
-  }
-  if (["RJ", "MG", "ES", "PR", "SC", "RS"].includes(uf)) {
-    return {
-      pac: { price: 17.9 + interiorSurcharge, minDays: 5, maxDays: 8 },
-      sedex: { price: 32.9 + interiorSurcharge, minDays: 2, maxDays: 4 },
-    }
-  }
-  if (["DF", "GO", "MT", "MS", "TO"].includes(uf)) {
-    return {
-      pac: { price: 21.9 + interiorSurcharge, minDays: 6, maxDays: 9 },
-      sedex: { price: 38.9 + interiorSurcharge, minDays: 3, maxDays: 5 },
-    }
-  }
-  return {
-    pac: { price: 28.9 + interiorSurcharge, minDays: 7, maxDays: 12 },
-    sedex: { price: 49.9 + interiorSurcharge, minDays: 4, maxDays: 7 },
-  }
 }
 
 export function StepDelivery() {

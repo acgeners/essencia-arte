@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useWizardStore } from "@/stores/wizard-store"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { ColorSwatchGroup } from "@/components/ui/color-swatch"
@@ -12,6 +13,10 @@ import { AlertTriangle } from "lucide-react"
 export function StepCustomization() {
   const { colors, setColors, glitter, setGlitter, personalization, setPersonalization, extras, toggleExtra, productId } = useWizardStore()
   const catalog = useCatalog()
+  // A seção de adicionais abre por escolha do cliente. Antes ela só contava
+  // como "ligada" com algum extra já marcado, e a lista (onde se marca) só
+  // aparecia ligada: o botão não abria nunca.
+  const [extrasOpen, setExtrasOpen] = useState(extras.length > 0)
 
   const availableColors = catalog.colors.filter(c =>
     c.allowedProducts.length === 0 || (productId && c.allowedProducts.includes(productId))
@@ -166,8 +171,9 @@ export function StepCustomization() {
             <ToggleSection
               label="Adicionais"
               description="Itens extras para complementar sua peça"
-              enabled={extras.length > 0}
+              enabled={extrasOpen || extras.length > 0}
               onToggle={(v) => {
+                setExtrasOpen(v)
                 if (!v) {
                   extras.forEach((id) => toggleExtra(id))
                 }

@@ -62,6 +62,7 @@ export function CartDrawer() {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [pixPayload, setPixPayload] = useState<string | null>(null)
   const [chargedDeposit, setChargedDeposit] = useState(0)
+  const [orderCodes, setOrderCodes] = useState<string[]>([])
   const [copied, setCopied] = useState(false)
 
   // Reset to items view when drawer closes
@@ -146,6 +147,7 @@ export function CartDrawer() {
     setSubmitError(null)
 
     let depositSum = 0
+    const codes: string[] = []
     for (const item of items) {
       const res = await createOrderAction(item.wizardState, customerData)
       if (!res.success) {
@@ -154,7 +156,9 @@ export function CartDrawer() {
         return
       }
       depositSum += res.deposit ?? 0
+      if (res.code) codes.push(res.code)
     }
+    setOrderCodes(codes)
 
     // Um único QR PIX para o total da entrada (valor calculado no servidor)
     const { payload } = await createPixPayload(depositSum)
@@ -178,8 +182,10 @@ export function CartDrawer() {
     const itemLines = items
       .map((i, idx) => `${idx + 1}. ${i.displayName} — ${formatBRL(i.totalPrice)}`)
       .join("\n")
+    const codeLine = orderCodes.length > 0 ? `Código(s): ${orderCodes.join(", ")}\n\n` : ""
     const msg = encodeURIComponent(
       `Olá! Acabei de fazer pedido(s) no site:\n\n${itemLines}\n\n` +
+        codeLine +
         `💰 Total: ${formatBRL(totalPrice)}\n` +
         `💳 Entrada: ${formatBRL(totalDeposit)}\n\n` +
         `Nome: ${customerData.name}\nTelefone: ${customerData.phone}`
@@ -307,6 +313,7 @@ export function CartDrawer() {
               {view === "payment" && (
                 <PaymentView
                   totalDeposit={chargedDeposit}
+                  orderCodes={orderCodes}
                   pixPayload={pixPayload}
                   copied={copied}
                   onCopy={handleCopy}
@@ -623,6 +630,7 @@ function CheckoutView({
 
 function PaymentView({
   totalDeposit,
+  orderCodes,
   pixPayload,
   copied,
   onCopy,
@@ -630,6 +638,7 @@ function PaymentView({
   onFinish,
 }: {
   totalDeposit: number
+  orderCodes: string[]
   pixPayload: string | null
   copied: boolean
   onCopy: (text: string) => void
@@ -650,6 +659,28 @@ function PaymentView({
           Pague a entrada via PIX para confirmar.
         </p>
       </div>
+
+      {/* Códigos para acompanhar o pedido (quem compra sem login só tem o código) */}
+      {orderCodes.length > 0 && (
+        <div className="rounded-[var(--radius-lg)] border border-border p-4 text-center">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {orderCodes.length > 1 ? "Códigos dos pedidos" : "Código do pedido"}
+          </p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            {orderCodes.map((code) => (
+              <span
+                key={code}
+                className="rounded-[var(--radius-md)] bg-muted px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-foreground"
+              >
+                {code}
+              </span>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Guarde para acompanhar em &ldquo;Acompanhar pedido&rdquo;, no menu do site.
+          </p>
+        </div>
+      )}
 
       <Separator />
 

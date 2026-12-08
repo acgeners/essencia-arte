@@ -13,11 +13,14 @@ export async function updateInventory(optionId: string, newQuantity: number) {
 
   const { supabase } = admin
   
-  // Tentar atualizar
+  // upsert: item físico sem linha de estoque ganha uma. Com update, o salvar
+  // não gravava nada e ainda mostrava "Estoque atualizado!".
   const { error } = await supabase
     .from("inventory")
-    .update({ quantity: newQuantity })
-    .eq("option_id", optionId)
+    .upsert(
+      { option_id: optionId, quantity: newQuantity, updated_at: new Date().toISOString() },
+      { onConflict: "option_id" }
+    )
 
   if (error) {
     console.error("Erro ao atualizar estoque:", error)

@@ -95,6 +95,7 @@ BEGIN
   PERFORM pg_temp.verifica('cliente', c, 'não altera opções por produto', pg_temp.conta('UPDATE product_options SET option_id = option_id'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não apaga categorias por produto', pg_temp.conta('DELETE FROM product_category_links'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não altera estoque', pg_temp.conta('UPDATE inventory SET quantity = quantity + 100'), '0');
+  PERFORM pg_temp.verifica('cliente', c, 'não ajusta estoque por upsert', pg_temp.conta($$INSERT INTO inventory (option_id, quantity) SELECT id, 7 FROM options WHERE is_tangible ON CONFLICT (option_id) DO UPDATE SET quantity = EXCLUDED.quantity$$), 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'não altera pedidos', pg_temp.conta($$UPDATE orders SET status = 'paid'$$), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não apaga pedidos', pg_temp.conta('DELETE FROM orders'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não altera itens de pedido', pg_temp.conta('UPDATE order_items SET price = price'), '0');
@@ -115,6 +116,7 @@ BEGIN
   PERFORM pg_temp.verifica('admin', a, 'altera opções por produto', pg_temp.conta('UPDATE product_options SET option_id = option_id'), pg_temp.total('product_options'));
   PERFORM pg_temp.verifica('admin', a, 'altera categorias por produto', pg_temp.conta('UPDATE product_category_links SET category_id = category_id'), pg_temp.total('product_category_links'));
   PERFORM pg_temp.verifica('admin', a, 'altera estoque', pg_temp.conta('UPDATE inventory SET quantity = quantity'), pg_temp.total('inventory'));
+  PERFORM pg_temp.verifica('admin', a, 'ajusta estoque por upsert (cria a linha que falta)', pg_temp.conta($$INSERT INTO inventory (option_id, quantity) SELECT id, 7 FROM options WHERE is_tangible ON CONFLICT (option_id) DO UPDATE SET quantity = EXCLUDED.quantity$$), (SELECT count(*)::text FROM options WHERE is_tangible));
   PERFORM pg_temp.verifica('admin', a, 'altera pedidos', pg_temp.conta('UPDATE orders SET status = status'), pg_temp.total('orders'));
   PERFORM pg_temp.verifica('admin', a, 'altera itens de pedido', pg_temp.conta('UPDATE order_items SET price = price'), pg_temp.total('order_items'));
   PERFORM pg_temp.verifica('admin', a, 'altera extras de pedido', pg_temp.conta('UPDATE order_item_extras SET price = price'), pg_temp.total('order_item_extras'));

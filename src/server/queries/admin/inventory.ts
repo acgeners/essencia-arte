@@ -10,11 +10,12 @@ export async function getAdminInventory() {
 
   if (error) throw error
   
-  // Transformar para facilitar
+  // inventory.option_id é UNIQUE: o PostgREST devolve um objeto (ou null), não
+  // uma lista. O código antigo esperava lista e mostrava 0 para tudo.
   return data.map(opt => ({
     id: opt.id,
     name: opt.name,
     type: opt.type,
-    quantity: opt.inventory && Array.isArray(opt.inventory) ? opt.inventory[0]?.quantity || 0 : 0
+    quantity: opt.inventory?.quantity ?? 0
   }))
 }

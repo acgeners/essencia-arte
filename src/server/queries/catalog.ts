@@ -12,7 +12,8 @@ type CatalogOptionRow = {
 
 type ExtraOptionRow = CatalogOptionRow & {
   is_tangible: boolean | null
-  inventory?: { quantity: number | null }[] | null
+  // inventory.option_id é UNIQUE: o PostgREST devolve um objeto (ou null), não uma lista.
+  inventory?: { quantity: number | null } | null
 }
 
 type CatalogProductRow = {
@@ -139,11 +140,10 @@ export const getFullCatalog = cache(async () => {
   // Mapear extras com informação de estoque
   const extras = ((extrasRes.data ?? []) as ExtraOptionRow[]).map((extra) => ({
     ...mapOption(extra),
+    // Item físico sem linha de estoque continua disponível (como antes).
     inStock:
       !extra.is_tangible ||
-      (Array.isArray(extra.inventory) && extra.inventory.length > 0
-        ? (extra.inventory[0]?.quantity ?? 0) > 0
-        : true),
+      (extra.inventory ? (extra.inventory.quantity ?? 0) > 0 : true),
   }))
 
   return {

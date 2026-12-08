@@ -18,7 +18,13 @@ export const getOrders = cache(async () => {
   return data
 })
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export const getOrderById = cache(async (id: string) => {
+  // Endereço com id malformado ou de pedido inexistente: "não encontrado",
+  // em vez de derrubar a página.
+  if (!UUID_RE.test(id)) return null
+
   const supabase = await createClient()
   const { data: order, error } = await supabase
     .from("orders")
@@ -40,7 +46,7 @@ export const getOrderById = cache(async (id: string) => {
       )
     `)
     .eq("id", id)
-    .single()
+    .maybeSingle()
 
   if (error) throw error
   return order

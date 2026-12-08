@@ -13,11 +13,13 @@ import { getOrderById } from "@/server/queries/orders"
 import { StatusActions } from "./status-actions"
 
 interface PageProps {
-  params: { id: string }
+  params: Promise<{ id: string }>
 }
 
 export default async function AdminOrderDetailPage({ params }: PageProps) {
-  const order = await getOrderById(params.id)
+  // No Next 16, params é uma Promise (o acesso síncrono foi removido).
+  const { id } = await params
+  const order = await getOrderById(id)
 
   if (!order) {
     return <div>Pedido não encontrado.</div>

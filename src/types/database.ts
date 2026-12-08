@@ -331,7 +331,14 @@ export type Database = {
           customer_phone: string
           deposit: number
           id: string
+          shipping_city: string | null
+          shipping_complement: string | null
           shipping_cost: number
+          shipping_district: string | null
+          shipping_number: string | null
+          shipping_state: string | null
+          shipping_street: string | null
+          shipping_zip_code: string | null
           status: string
           subtotal: number
           total: number
@@ -349,7 +356,14 @@ export type Database = {
           customer_phone: string
           deposit: number
           id?: string
+          shipping_city?: string | null
+          shipping_complement?: string | null
           shipping_cost?: number
+          shipping_district?: string | null
+          shipping_number?: string | null
+          shipping_state?: string | null
+          shipping_street?: string | null
+          shipping_zip_code?: string | null
           status?: string
           subtotal: number
           total: number
@@ -366,7 +380,14 @@ export type Database = {
           customer_phone?: string
           deposit?: number
           id?: string
+          shipping_city?: string | null
+          shipping_complement?: string | null
           shipping_cost?: number
+          shipping_district?: string | null
+          shipping_number?: string | null
+          shipping_state?: string | null
+          shipping_street?: string | null
+          shipping_zip_code?: string | null
           status?: string
           subtotal?: number
           total?: number
@@ -515,6 +536,7 @@ export type Database = {
           p_primary_color_id: string
           p_product_id: string
           p_secondary_color_id: string
+          p_shipping_address?: Json
           p_shipping_cost: number
           p_shipping_id: string
           p_subtotal: number

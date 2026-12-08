@@ -7,6 +7,7 @@ import { calculatePrice } from "@/lib/pricing/calculate"
 import { estimateDeadlines } from "@/lib/pricing/deadlines"
 import { useWizardStore } from "@/stores/wizard-store"
 import { formatBRL } from "@/lib/format"
+import { addressProblem, formatAddress, wizardAddress } from "@/lib/address"
 
 const TRUST_ITEMS = [
   { icon: Heart, label: "Feito", strong: "com amor" },
@@ -41,6 +42,9 @@ export function StepReview() {
   const shippingName =
     catalog.shippingOptions.find((s) => s.id === state.delivery.shippingOptionId)?.name ?? "—"
 
+  const isCorreios = state.delivery.type === "correios"
+  const deliveryAddress = wizardAddress(state.delivery)
+
   const checklist = [
     {
       label: "Nome escrito corretamente",
@@ -48,6 +52,9 @@ export function StepReview() {
     },
     { label: "Cores e detalhes escolhidos", ok: !!state.colors.primaryId },
     { label: "Tipo de entrega", ok: !!state.delivery.type },
+    ...(isCorreios
+      ? [{ label: "Endereço de entrega", ok: addressProblem(deliveryAddress) === null }]
+      : []),
     { label: "Valor total", ok: pricing.total > 0 },
   ]
 
@@ -171,6 +178,12 @@ export function StepReview() {
             </li>
           ))}
         </ul>
+        {isCorreios && deliveryAddress && (
+          <p className="mt-4 text-sm text-foreground">
+            <span className="text-muted-foreground">Entregar em: </span>
+            {formatAddress(deliveryAddress)}
+          </p>
+        )}
         <p className="mt-4 text-xs text-muted-foreground">
           Total: <span className="font-semibold text-foreground">{formatBRL(pricing.total)}</span> · Entrada (50%):{" "}
           <span className="font-semibold text-primary">{formatBRL(pricing.deposit)}</span>

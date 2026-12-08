@@ -14,6 +14,7 @@ import { StepDelivery } from "@/components/public/wizard/step-delivery"
 import { StepReview } from "@/components/public/wizard/step-review"
 import { calculatePrice } from "@/lib/pricing/calculate"
 import { estimateDeadlines } from "@/lib/pricing/deadlines"
+import { addressProblem, wizardAddress } from "@/lib/address"
 import type { FullCatalog } from "@/server/queries/catalog"
 import { ArrowLeft, ShoppingBag, ArrowRight, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -42,7 +43,11 @@ function canProceed(state: ReturnType<typeof useWizardStore.getState>, step: num
     case 3:
       if (!state.delivery.type) return false
       if (state.delivery.type === "correios") {
-        return !!state.delivery.shippingOptionId && !!state.delivery.shippingQuote
+        return (
+          !!state.delivery.shippingOptionId &&
+          !!state.delivery.shippingQuote &&
+          addressProblem(wizardAddress(state.delivery)) === null
+        )
       }
       return true
     case 4: return true

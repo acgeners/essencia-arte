@@ -2,6 +2,7 @@ import type { WizardState } from "@/stores/wizard-store"
 import type { PriceCalculation } from "@/types/domain"
 import { DEFAULT_DEPOSIT_RATE, PERSONALIZATION_FEE } from "@/lib/constants"
 import type { FullCatalog } from "@/server/queries/catalog"
+import { correiosPrice, isCorreiosOption } from "@/lib/pricing/freight"
 
 
 
@@ -57,14 +58,13 @@ export function calculatePrice(state: WizardState, catalog: FullCatalog): PriceC
       (s) => s.id === state.delivery.shippingOptionId
     )
     if (ship) {
-      const quote =
-        state.delivery.shippingQuote?.optionId === ship.id
-          ? state.delivery.shippingQuote
-          : null
-      shippingFee =
-        state.delivery.type === "correios"
-          ? quote?.price ?? 0
-          : ship.price ?? 0
+      // PAC/SEDEX: recalculado pela tabela a partir do CEP e da UF, nunca o valor
+      // de frete que veio do navegador (shippingQuote). A regra vem da opção
+      // escolhida, e não de delivery.type, que também vem do navegador.
+      // Sem CEP/UF válidos fica 0 aqui; o servidor recusa o pedido nesse caso.
+      shippingFee = isCorreiosOption(ship.name)
+        ? correiosPrice(ship.name, state.delivery.cep, state.delivery.address?.state) ?? 0
+        : ship.price ?? 0
       breakdown.push({
         label: `Frete: ${ship.name}`,
         value: shippingFee,

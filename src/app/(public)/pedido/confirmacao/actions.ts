@@ -5,6 +5,8 @@ import { calculatePrice } from "@/lib/pricing/calculate"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { generatePixPayload } from "@/lib/pix"
+import { correiosPrice, isCorreiosOption } from "@/lib/pricing/freight"
+import type { FullCatalog } from "@/server/queries/catalog"
 import type { WizardState } from "@/stores/wizard-store"
 
 interface CustomerData {
@@ -59,6 +61,51 @@ export async function getCartProductImages(productIds: string[]) {
   ) as Record<string, string | null>
 }
 
+const ITEM_INDISPONIVEL =
+  "Um item da sacola não está mais disponível. Remova-o e monte de novo."
+
+/**
+ * Confere, contra o catálogo do banco, tudo o que vai ser gravado no pedido.
+ * O servidor é o único caminho para criar pedidos (Fase S / S3), então nada do
+ * que vem do navegador é aceito sem passar por aqui. Devolve a mensagem de erro,
+ * ou null se estiver tudo certo.
+ */
+function validateOrderState(state: WizardState, catalog: FullCatalog): string | null {
+  const productId = state.productId
+  if (!productId || !catalog.products.some((p) => p.id === productId)) {
+    return "Produto não encontrado."
+  }
+
+  // Mesma regra do wizard: opção sem produtos vinculados vale para todos.
+  type Opt = { id: string; allowedProducts: (string | null)[] }
+  const allowed = (list: Opt[], id: string | null | undefined) => {
+    const opt = list.find((o) => o.id === id)
+    return !!opt && (opt.allowedProducts.length === 0 || opt.allowedProducts.includes(productId))
+  }
+
+  // Valida exatamente o que o payload do RPC grava (ver createOrderAction).
+  if (state.colors.primaryId && !allowed(catalog.colors, state.colors.primaryId)) return ITEM_INDISPONIVEL
+  if (state.colors.secondaryEnabled && state.colors.secondaryId && !allowed(catalog.colors, state.colors.secondaryId)) {
+    return ITEM_INDISPONIVEL
+  }
+  if (state.glitter.enabled) {
+    if (state.glitter.glitterId && !allowed(catalog.glitters, state.glitter.glitterId)) return ITEM_INDISPONIVEL
+    if (state.glitter.tasselColorId && !allowed(catalog.tasselColors, state.glitter.tasselColorId)) return ITEM_INDISPONIVEL
+  }
+  if (state.extras.some((id) => !allowed(catalog.extras, id))) return ITEM_INDISPONIVEL
+
+  const ship = catalog.shippingOptions.find((s) => s.id === state.delivery.shippingOptionId)
+  if (!ship) return "Escolha uma forma de entrega."
+  if (
+    isCorreiosOption(ship.name) &&
+    correiosPrice(ship.name, state.delivery.cep, state.delivery.address?.state) === null
+  ) {
+    return "Informe um CEP válido para calcular o frete."
+  }
+
+  return null
+}
+
 export async function createOrderAction(
   state: WizardState,
   customerData: CustomerData
@@ -66,12 +113,21 @@ export async function createOrderAction(
   try {
     const catalog = await getFullCatalog()
 
-    // 1. Validar e Recalcular Preço no Servidor
-    const pricing = calculatePrice(state, catalog)
-
-    if (!state.productId) {
-      throw new Error("Produto não selecionado")
+    // 1. Validar os dados do comprador (as mesmas regras da sacola), o pedido
+    //    contra o catálogo e recalcular o preço no servidor
+    if (!customerData.name?.trim() || customerData.name.length > 120) {
+      return { success: false, error: "Informe seu nome." }
     }
+    const phoneDigits = (customerData.phone ?? "").replace(/\D/g, "")
+    if (phoneDigits.length < 10 || phoneDigits.length > 13) {
+      return { success: false, error: "Telefone inválido." }
+    }
+    if ((customerData.email?.length ?? 0) > 254 || (customerData.notes?.length ?? 0) > 2000) {
+      return { success: false, error: "Dados do pedido grandes demais." }
+    }
+    const invalid = validateOrderState(state, catalog)
+    if (invalid) return { success: false, error: invalid }
+    const pricing = calculatePrice(state, catalog)
 
     const supabase = await createClient()
 
@@ -86,16 +142,16 @@ export async function createOrderAction(
     } = await supabase.auth.getUser()
     const customerId = user?.id ?? null
 
-    // Preparar extras como JSONB
-    const extras = state.extras.map((extraId) => {
-      const extra = catalog.extras.find((e) => e.id === extraId)
-      return {
-        id: extraId,
-        price: extra?.price ?? 0,
-      }
-    })
+    // Preparar extras como JSONB (todos validados acima; preço do catálogo)
+    const extras = state.extras.map((extraId) => ({
+      id: extraId,
+      price: catalog.extras.find((e) => e.id === extraId)?.price ?? 0,
+    }))
 
-    // 3. Chamar a RPC para criar o pedido e descontar estoque
+    const admin = createAdminClient()
+
+    // 3. Chamar a RPC para criar o pedido e descontar estoque. Desde o S3 ela só
+    //    é executável pela service role: os valores são sempre os calculados aqui.
     const payload = {
       p_customer_name: customerData.name,
       p_customer_phone: customerData.phone,
@@ -119,7 +175,7 @@ export async function createOrderAction(
       p_customer_id: customerId // Novo parâmetro vinculado
     }
 
-    const { data, error } = await supabase.rpc("create_order_with_stock_check", payload as never)
+    const { data, error } = await admin.rpc("create_order_with_stock_check", payload as never)
 
     if (error) {
       console.error("RPC Error:", error)
@@ -137,7 +193,7 @@ export async function createOrderAction(
 
     // Código para o cliente acompanhar o pedido. Visitantes não leem a tabela
     // orders (S2), então a leitura é feita pelo servidor.
-    const { data: order } = await createAdminClient()
+    const { data: order } = await admin
       .from("orders")
       .select("code")
       .eq("id", orderId)

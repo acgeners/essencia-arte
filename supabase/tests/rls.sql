@@ -17,8 +17,10 @@ CREATE TEMP TABLE _rls (
   ok boolean
 );
 
--- Executa p_sql (que devolve um único valor) como o papel do usuário e registra
--- o resultado. Cada verificação roda numa subtransação que é sempre desfeita
+-- Executa p_sql como o papel certo e registra o resultado: visitante = anon,
+-- usuário fictício = authenticated com o JWT dele, 'servidor' = service_role.
+-- p_sql devolve um único valor; um INSERT/UPDATE/DELETE sem RETURNING devolve
+-- 'ok' se passar (sem RETURNING, para testar só a policy de escrita). Cada verificação roda numa subtransação que é sempre desfeita
 -- (pelo RAISE no fim do bloco): uma não enxerga o que a outra alterou, e o papel
 -- e o JWT voltam ao normal sozinhos.
 CREATE FUNCTION pg_temp.verifica(
@@ -30,11 +32,20 @@ BEGIN
   BEGIN
     PERFORM set_config(
       'request.jwt.claims',
-      CASE WHEN p_usuario IS NULL THEN '{"role":"anon"}'
+      CASE WHEN p_papel = 'servidor' THEN '{"role":"service_role"}'
+           WHEN p_usuario IS NULL THEN '{"role":"anon"}'
            ELSE json_build_object('sub', p_usuario, 'role', 'authenticated')::text END,
       true);
-    EXECUTE format('SET LOCAL ROLE %I', CASE WHEN p_usuario IS NULL THEN 'anon' ELSE 'authenticated' END);
-    EXECUTE p_sql INTO v;
+    EXECUTE format('SET LOCAL ROLE %I',
+      CASE WHEN p_papel = 'servidor' THEN 'service_role'
+           WHEN p_usuario IS NULL THEN 'anon'
+           ELSE 'authenticated' END);
+    IF p_sql ~* '^\s*(insert|update|delete)\s' AND p_sql !~* '\mreturning\M' THEN
+      EXECUTE p_sql;
+      v := 'ok';
+    ELSE
+      EXECUTE p_sql INTO v;
+    END IF;
     RAISE EXCEPTION USING ERRCODE = 'P0099', MESSAGE = coalesce(v, '<null>');
   EXCEPTION
     WHEN SQLSTATE 'P0099' THEN v := nullif(SQLERRM, '<null>');
@@ -74,8 +85,33 @@ VALUES
 INSERT INTO orders (id, code, customer_name, customer_phone, subtotal, total, deposit, balance, customer_id)
 VALUES ('44444444-4444-4444-8444-444444444444', 'PED-RLSTESTE', 'Cliente RLS', '11999999999', 10, 10, 5, 5,
         '11111111-1111-4111-8111-111111111111');
-INSERT INTO order_items (order_id, product_id, price)
-SELECT '44444444-4444-4444-8444-444444444444', id, 10 FROM products ORDER BY name LIMIT 1;
+INSERT INTO order_items (id, order_id, product_id, price)
+SELECT '55555555-5555-4555-8555-555555555555', '44444444-4444-4444-8444-444444444444', id, 10
+  FROM products ORDER BY name LIMIT 1;
+
+-- Chamada do RPC de criação de pedido com valores válidos (sem extras).
+CREATE FUNCTION pg_temp.sql_cria_pedido() RETURNS text LANGUAGE sql AS $f$
+  SELECT format($q$SELECT (create_order_with_stock_check(
+    p_customer_name => 'RLS', p_customer_phone => '11999999999', p_customer_email => NULL,
+    p_customer_notes => NULL, p_subtotal => 0.01, p_shipping_cost => 0, p_total => 0.01,
+    p_deposit => 0.01, p_balance => 0, p_product_id => %L,
+    p_personalization_name => NULL, p_primary_color_id => NULL, p_secondary_color_id => NULL,
+    p_glitter_id => NULL, p_tassel_color_id => NULL, p_packaging_id => NULL, p_shipping_id => NULL,
+    p_item_price => 0.01, p_extras => '[]'::jsonb) IS NOT NULL)::text$q$,
+    (SELECT id FROM public.products ORDER BY name LIMIT 1))
+$f$;
+
+-- INSERTs diretos nas tabelas de pedido (sem passar pelo RPC).
+CREATE FUNCTION pg_temp.sql_insere(p_tabela text) RETURNS text LANGUAGE sql AS $f$
+  SELECT CASE p_tabela
+    WHEN 'orders' THEN $q$INSERT INTO orders (code, customer_name, customer_phone, subtotal, total, deposit, balance)
+                          VALUES ('PED-RLSDIRET', 'X', '11999999999', 0.01, 0.01, 0.01, 0)$q$
+    WHEN 'order_items' THEN $q$INSERT INTO order_items (order_id, price)
+                          VALUES ('44444444-4444-4444-8444-444444444444', 0.01)$q$
+    WHEN 'order_item_extras' THEN $q$INSERT INTO order_item_extras (order_item_id, extra_option_id, price)
+                          SELECT '55555555-5555-4555-8555-555555555555', id, 0 FROM options ORDER BY name LIMIT 1$q$
+  END
+$f$;
 
 DO $t$
 DECLARE
@@ -102,6 +138,10 @@ BEGIN
   PERFORM pg_temp.verifica('visitante', NULL, 'acompanhamento mostra o produto', $$SELECT (product_name IS NOT NULL)::text FROM public.track_order('PED-RLSTESTE')$$, 'true');
   PERFORM pg_temp.verifica('visitante', NULL, 'código inexistente não acha nada', $$SELECT count(*)::text FROM public.track_order('PED-NAOEXISTE')$$, '0');
   PERFORM pg_temp.verifica('visitante', NULL, 'curinga no código não varre pedidos', $$SELECT count(*)::text FROM public.track_order('PED-%')$$, '0');
+  PERFORM pg_temp.verifica('visitante', NULL, 'não chama a função de criar pedido', pg_temp.sql_cria_pedido(), 'erro 42501');
+  PERFORM pg_temp.verifica('visitante', NULL, 'não insere pedido direto', pg_temp.sql_insere('orders'), 'erro 42501');
+  PERFORM pg_temp.verifica('visitante', NULL, 'não insere item de pedido direto', pg_temp.sql_insere('order_items'), 'erro 42501');
+  PERFORM pg_temp.verifica('visitante', NULL, 'não insere extra de pedido direto', pg_temp.sql_insere('order_item_extras'), 'erro 42501');
 
   -- Cliente logado (sem papel de admin) ------------------------------------------
   PERFORM pg_temp.verifica('cliente', c, 'is_admin() é falso', 'SELECT public.is_admin()::text', 'false');
@@ -126,6 +166,9 @@ BEGIN
   PERFORM pg_temp.verifica('cliente', c, 'não cancela pedido', 'SELECT ''ok'' FROM (SELECT cancel_order_restore_stock(gen_random_uuid())) s', 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'lê só o próprio pedido', 'SELECT count(*)::text FROM orders', '1');
   PERFORM pg_temp.verifica('cliente', c, 'lê os itens do próprio pedido', 'SELECT count(*)::text FROM order_items', '1');
+  PERFORM pg_temp.verifica('cliente', c, 'não chama a função de criar pedido', pg_temp.sql_cria_pedido(), 'erro 42501');
+  PERFORM pg_temp.verifica('cliente', c, 'não insere pedido direto', pg_temp.sql_insere('orders'), 'erro 42501');
+  PERFORM pg_temp.verifica('cliente', c, 'não insere item de pedido direto', pg_temp.sql_insere('order_items'), 'erro 42501');
 
   -- Outro cliente logado (sem pedidos) ---------------------------------------------
   PERFORM pg_temp.verifica('outro', o, 'não lê pedidos de outros', 'SELECT count(*)::text FROM orders', '0');
@@ -149,6 +192,9 @@ BEGIN
   PERFORM pg_temp.verifica('admin', a, 'lê todos os clientes', 'SELECT count(*)::text FROM customers', pg_temp.total('customers'));
   PERFORM pg_temp.verifica('admin', a, 'cancela pedido', 'SELECT ''ok'' FROM (SELECT cancel_order_restore_stock(gen_random_uuid())) s', 'ok');
   PERFORM pg_temp.verifica('admin', a, 'lê todos os pedidos', 'SELECT count(*)::text FROM orders', pg_temp.total('orders'));
+
+  -- Servidor (service role, usada só pelo checkout) ------------------------------
+  PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido pela função', pg_temp.sql_cria_pedido(), 'true');
 
   -- Banco ------------------------------------------------------------------------
   -- Código gerado na criação do pedido (SEC-3). Roda como dono, fora de verifica,

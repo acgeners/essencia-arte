@@ -1,0 +1,12 @@
+-- COE-6: uma categoria por produto (decisão da usuária, 2026-12-09).
+--
+-- A loja sempre leu products.category_id; a tabela de vínculos
+-- product_category_links só era usada pelo painel, que deixou de usá-la (PR
+-- do COE-6). Nesta data, nenhum produto estava em mais de uma categoria, e 2
+-- dos 6 tinham ali uma categoria diferente da loja (Canetas, em vez de
+-- Chaveiros e Letras): dado desatualizado. Vale products.category_id.
+--
+-- Aplicar só depois do app novo no ar: o painel anterior grava nesta tabela.
+-- Somem junto as duas policies e as chaves da própria tabela; nada mais no
+-- banco depende dela.
+DROP TABLE public.product_category_links;

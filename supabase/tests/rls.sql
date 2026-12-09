@@ -161,7 +161,6 @@ BEGIN
   PERFORM pg_temp.verifica('cliente', c, 'não apaga produtos', pg_temp.conta('DELETE FROM products'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não altera opções', pg_temp.conta('UPDATE options SET price = price'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não altera opções por produto', pg_temp.conta('UPDATE product_options SET option_id = option_id'), '0');
-  PERFORM pg_temp.verifica('cliente', c, 'não apaga categorias por produto', pg_temp.conta('DELETE FROM product_category_links'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não altera estoque', pg_temp.conta('UPDATE inventory SET quantity = quantity + 100'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não ajusta estoque por upsert', pg_temp.conta($$INSERT INTO inventory (option_id, quantity) SELECT id, 7 FROM options WHERE is_tangible ON CONFLICT (option_id) DO UPDATE SET quantity = EXCLUDED.quantity$$), 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'não altera pedidos', pg_temp.conta($$UPDATE orders SET status = 'paid'$$), '0');
@@ -188,11 +187,9 @@ BEGIN
   PERFORM pg_temp.verifica('admin', a, 'is_admin() é verdadeiro', 'SELECT public.is_admin()::text', 'true');
   PERFORM pg_temp.verifica('admin', a, 'cria categoria', pg_temp.conta($$INSERT INTO categories (name, slug) VALUES ('rls', 'rls-teste')$$), '1');
   PERFORM pg_temp.verifica('admin', a, 'altera categorias', pg_temp.conta('UPDATE categories SET name = name'), pg_temp.total('categories'));
-  PERFORM pg_temp.verifica('admin', a, 'apaga categorias por produto', pg_temp.conta('DELETE FROM product_category_links'), pg_temp.total('product_category_links'));
   PERFORM pg_temp.verifica('admin', a, 'altera produtos', pg_temp.conta('UPDATE products SET name = name'), pg_temp.total('products'));
   PERFORM pg_temp.verifica('admin', a, 'altera opções', pg_temp.conta('UPDATE options SET price = price'), pg_temp.total('options'));
   PERFORM pg_temp.verifica('admin', a, 'altera opções por produto', pg_temp.conta('UPDATE product_options SET option_id = option_id'), pg_temp.total('product_options'));
-  PERFORM pg_temp.verifica('admin', a, 'altera categorias por produto', pg_temp.conta('UPDATE product_category_links SET category_id = category_id'), pg_temp.total('product_category_links'));
   PERFORM pg_temp.verifica('admin', a, 'altera estoque', pg_temp.conta('UPDATE inventory SET quantity = quantity'), pg_temp.total('inventory'));
   PERFORM pg_temp.verifica('admin', a, 'ajusta estoque por upsert (cria a linha que falta)', pg_temp.conta($$INSERT INTO inventory (option_id, quantity) SELECT id, 7 FROM options WHERE is_tangible ON CONFLICT (option_id) DO UPDATE SET quantity = EXCLUDED.quantity$$), (SELECT count(*)::text FROM options WHERE is_tangible));
   PERFORM pg_temp.verifica('admin', a, 'altera pedidos', pg_temp.conta('UPDATE orders SET status = status'), pg_temp.total('orders'));
@@ -287,6 +284,12 @@ BEGIN
   END;
   INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
   VALUES ('banco', 'recusa sacola vazia', 'erro 22023', coalesce(v_code, 'null'), v_code = 'erro 22023');
+
+  -- Uma categoria por produto (COE-6): a tabela de vínculos saiu.
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'tabela de várias categorias por produto não existe mais', 'true',
+          (to_regclass('public.product_category_links') IS NULL)::text,
+          to_regclass('public.product_category_links') IS NULL);
 
   SELECT count(*)::text INTO v_code FROM pg_proc
    WHERE proname = 'create_order_from_cart' AND pronamespace = 'public'::regnamespace;

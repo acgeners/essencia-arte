@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:rls": "node scripts/test-rls.mjs"
+    "test:rls": "node scripts/test-rls.mjs",
+    "backup:dados": "node scripts/backup-dados.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

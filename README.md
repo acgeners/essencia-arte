@@ -41,6 +41,13 @@ Para remover, use `raw_app_meta_data - 'role'`. Vale na hora para o banco; o pai
 
 `pnpm test:rls` roda [`supabase/tests/rls.sql`](supabase/tests/rls.sql) contra o banco do Supabase: cria um cliente e um admin fictícios e confere o que visitante, cliente e admin conseguem ler e alterar. Tudo roda numa transação desfeita no fim, então não altera nada, nem em produção. Para testar uma migration antes de aplicá-la: `pnpm test:rls supabase/migrations/<arquivo>.sql`. Precisa de `SUPABASE_ACCESS_TOKEN` no `.env.local`.
 
+## Plano gratuito da Supabase: ping e cópias
+
+No plano gratuito, a Supabase pausa o projeto depois de 7 dias com pouca atividade no banco (a loja sai do ar até reativar em *Restore*, no painel da Supabase) e não garante restauração de backup pelo painel. Enquanto a loja estiver nesse plano:
+
+- **Ping diário:** a Vercel chama [`/api/keep-alive`](src/app/api/keep-alive/route.ts) uma vez por dia (agendado em [`vercel.json`](vercel.json)), que faz uma consulta mínima ao banco. Os disparos aparecem na Vercel, em *Settings → Cron Jobs*. Opcional: definir `CRON_SECRET` na Vercel para que só a chamada agendada seja aceita.
+- **Cópia dos dados:** `pnpm backup:dados` exporta todas as tabelas do schema `public` para um JSON em `../backups` (fora do repositório; o script se recusa a salvar dentro dele). Só leitura; precisa de `SUPABASE_ACCESS_TOKEN` no `.env.local`. O arquivo tem dados pessoais de clientes: não compartilhar nem versionar. Rodar antes de mudanças grandes e periodicamente.
+
 ## Estrutura
 
 | Caminho | Conteúdo |

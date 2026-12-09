@@ -33,6 +33,7 @@ import QRCode from "react-qr-code"
 import { formatAddress, wizardAddress } from "@/lib/address"
 import { formatBRL } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { storeWhatsAppUrl } from "@/lib/whatsapp"
 import { Separator } from "@/components/ui/separator"
 
 type View = CartView
@@ -178,8 +179,6 @@ export function CartDrawer() {
   }
 
   function handleWhatsApp() {
-    const number =
-      process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "5511999999999"
     // Endereço de entrega de cada item enviado pelos Correios (COE-9).
     const itemLines = items
       .map((i, idx) => {
@@ -192,14 +191,13 @@ export function CartDrawer() {
       })
       .join("\n")
     const codeLine = orderCodes.length > 0 ? `Código(s): ${orderCodes.join(", ")}\n\n` : ""
-    const msg = encodeURIComponent(
+    const msg =
       `Olá! Acabei de fazer pedido(s) no site:\n\n${itemLines}\n\n` +
-        codeLine +
-        `💰 Total: ${formatBRL(totalPrice)}\n` +
-        `💳 Entrada: ${formatBRL(totalDeposit)}\n\n` +
-        `Nome: ${customerData.name}\nTelefone: ${customerData.phone}`
-    )
-    window.open(`https://wa.me/${number}?text=${msg}`, "_blank")
+      codeLine +
+      `💰 Total: ${formatBRL(totalPrice)}\n` +
+      `💳 Entrada: ${formatBRL(totalDeposit)}\n\n` +
+      `Nome: ${customerData.name}\nTelefone: ${customerData.phone}`
+    window.open(storeWhatsAppUrl(msg), "_blank")
   }
 
   function handleFinish() {

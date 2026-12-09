@@ -24,6 +24,7 @@ import {
 import { createClient } from "@/lib/supabase/client"
 import { useCartStore } from "@/stores/cart-store"
 import { cn } from "@/lib/utils"
+import { storeWhatsAppUrl } from "@/lib/whatsapp"
 import { toast } from "sonner"
 import {
   updateProfile,
@@ -63,7 +64,6 @@ function getInitials(name: string): string {
     .join("")
 }
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "5511999999999"
 
 type Tab = "conta" | "perfil" | "enderecos"
 
@@ -210,7 +210,7 @@ export function MinhaContaContent() {
               </button>
 
               <a
-                href={`https://wa.me/${WHATSAPP_NUMBER}`}
+                href={storeWhatsAppUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group flex items-center gap-4 rounded-[var(--radius-xl)] border border-border bg-card p-5 shadow-soft transition-all hover:border-primary/30 hover:shadow-card"

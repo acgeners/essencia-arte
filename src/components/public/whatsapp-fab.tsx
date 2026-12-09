@@ -1,16 +1,16 @@
 "use client"
 
 import { MessageCircle } from "lucide-react"
+import { storeWhatsAppUrl } from "@/lib/whatsapp"
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "5511999999999"
-const WHATSAPP_MESSAGE = encodeURIComponent(
+const WHATSAPP_URL = storeWhatsAppUrl(
   "Olá! Gostaria de saber mais sobre os produtos personalizados da Essência & Arte 💕"
 )
 
 export function WhatsAppFab() {
   return (
     <a
-      href={`https://wa.me/${WHATSAPP_NUMBER}?text=${WHATSAPP_MESSAGE}`}
+      href={WHATSAPP_URL}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Fale conosco pelo WhatsApp"

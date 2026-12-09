@@ -69,5 +69,3 @@ export const UPLOAD_ACCEPTED_TYPES = [
 /** Número de itens por página em listagens */
 export const PAGE_SIZE = 20
 
-/** WhatsApp base URL */
-export const WHATSAPP_BASE_URL = "https://wa.me"

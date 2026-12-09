@@ -537,32 +537,6 @@ export type Database = {
         }
         Returns: string
       }
-      create_order_with_stock_check: {
-        Args: {
-          p_balance: number
-          p_customer_email: string
-          p_customer_id?: string
-          p_customer_name: string
-          p_customer_notes: string
-          p_customer_phone: string
-          p_deposit: number
-          p_extras: Json
-          p_glitter_id: string
-          p_item_price: number
-          p_packaging_id: string
-          p_personalization_name: string
-          p_primary_color_id: string
-          p_product_id: string
-          p_secondary_color_id: string
-          p_shipping_address?: Json
-          p_shipping_cost: number
-          p_shipping_id: string
-          p_subtotal: number
-          p_tassel_color_id: string
-          p_total: number
-        }
-        Returns: string
-      }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       track_order: {
         Args: { p_code: string }

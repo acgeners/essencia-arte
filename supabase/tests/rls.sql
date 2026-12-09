@@ -89,32 +89,6 @@ INSERT INTO order_items (id, order_id, product_id, price)
 SELECT '55555555-5555-4555-8555-555555555555', '44444444-4444-4444-8444-444444444444', id, 10
   FROM products ORDER BY name LIMIT 1;
 
--- Chamada do RPC de criação de pedido com valores válidos (sem extras), sem o
--- endereço: é a chamada do app anterior ao COE-9, que precisa continuar valendo.
-CREATE FUNCTION pg_temp.sql_cria_pedido() RETURNS text LANGUAGE sql AS $f$
-  SELECT format($q$SELECT (create_order_with_stock_check(
-    p_customer_name => 'RLS', p_customer_phone => '11999999999', p_customer_email => NULL,
-    p_customer_notes => NULL, p_subtotal => 0.01, p_shipping_cost => 0, p_total => 0.01,
-    p_deposit => 0.01, p_balance => 0, p_product_id => %L,
-    p_personalization_name => NULL, p_primary_color_id => NULL, p_secondary_color_id => NULL,
-    p_glitter_id => NULL, p_tassel_color_id => NULL, p_packaging_id => NULL, p_shipping_id => NULL,
-    p_item_price => 0.01, p_extras => '[]'::jsonb) IS NOT NULL)::text$q$,
-    (SELECT id FROM public.products ORDER BY name LIMIT 1))
-$f$;
-
--- A mesma chamada com endereço de entrega (COE-9). Devolve o id do pedido.
-CREATE FUNCTION pg_temp.sql_cria_pedido_com_endereco() RETURNS text LANGUAGE sql AS $f$
-  SELECT format($q$SELECT create_order_with_stock_check(
-    p_customer_name => 'RLS', p_customer_phone => '11999999999', p_customer_email => NULL,
-    p_customer_notes => NULL, p_subtotal => 10, p_shipping_cost => 0, p_total => 10,
-    p_deposit => 5, p_balance => 5, p_product_id => %L,
-    p_personalization_name => NULL, p_primary_color_id => NULL, p_secondary_color_id => NULL,
-    p_glitter_id => NULL, p_tassel_color_id => NULL, p_packaging_id => NULL, p_shipping_id => NULL,
-    p_item_price => 10, p_extras => '[]'::jsonb,
-    p_shipping_address => '{"zip_code":"13140735","street":" Rua Teste ","number":"12","complement":"","district":"Centro","city":"Paulinia","state":"SP"}'::jsonb)::text$q$,
-    (SELECT id FROM public.products ORDER BY name LIMIT 1))
-$f$;
-
 -- Pedido da sacola inteira (COE-13): dois produtos, um frete, um endereço.
 -- p_extra entra nos dois itens (NULL = sem adicionais). Devolve o id do pedido.
 CREATE FUNCTION pg_temp.sql_cria_pedido_sacola(p_nome text DEFAULT 'RLS', p_extra uuid DEFAULT NULL)
@@ -123,7 +97,7 @@ RETURNS text LANGUAGE sql AS $f$
     p_customer_name => %L, p_customer_phone => '11999999999', p_customer_email => NULL,
     p_customer_notes => NULL, p_customer_id => NULL, p_subtotal => 20, p_shipping_cost => 12.90,
     p_total => 32.90, p_deposit => 16.45, p_balance => 16.45, p_shipping_id => NULL,
-    p_shipping_address => '{"zip_code":"13140735","street":"Rua Teste","number":"12","complement":"","district":"Centro","city":"Paulinia","state":"SP"}'::jsonb,
+    p_shipping_address => '{"zip_code":"13140735","street":" Rua Teste ","number":"12","complement":"","district":"Centro","city":"Paulinia","state":"SP"}'::jsonb,
     p_items => jsonb_build_array(
       jsonb_build_object('product_id', %L, 'price', 10, 'extras',
         CASE WHEN %L::uuid IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('id', %L::uuid, 'price', 0)) END),
@@ -173,8 +147,7 @@ BEGIN
   PERFORM pg_temp.verifica('visitante', NULL, 'acompanhamento mostra o produto', $$SELECT (product_name IS NOT NULL)::text FROM public.track_order('PED-RLSTESTE')$$, 'true');
   PERFORM pg_temp.verifica('visitante', NULL, 'código inexistente não acha nada', $$SELECT count(*)::text FROM public.track_order('PED-NAOEXISTE')$$, '0');
   PERFORM pg_temp.verifica('visitante', NULL, 'curinga no código não varre pedidos', $$SELECT count(*)::text FROM public.track_order('PED-%')$$, '0');
-  PERFORM pg_temp.verifica('visitante', NULL, 'não chama a função de criar pedido', pg_temp.sql_cria_pedido(), 'erro 42501');
-  PERFORM pg_temp.verifica('visitante', NULL, 'não chama a função de criar pedido da sacola', pg_temp.sql_cria_pedido_sacola(), 'erro 42501');
+  PERFORM pg_temp.verifica('visitante', NULL, 'não chama a função de criar pedido', pg_temp.sql_cria_pedido_sacola(), 'erro 42501');
   PERFORM pg_temp.verifica('visitante', NULL, 'não insere pedido direto', pg_temp.sql_insere('orders'), 'erro 42501');
   PERFORM pg_temp.verifica('visitante', NULL, 'não insere item de pedido direto', pg_temp.sql_insere('order_items'), 'erro 42501');
   PERFORM pg_temp.verifica('visitante', NULL, 'não insere extra de pedido direto', pg_temp.sql_insere('order_item_extras'), 'erro 42501');
@@ -202,8 +175,7 @@ BEGIN
   PERFORM pg_temp.verifica('cliente', c, 'não cancela pedido', 'SELECT ''ok'' FROM (SELECT cancel_order_restore_stock(gen_random_uuid())) s', 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'lê só o próprio pedido', 'SELECT count(*)::text FROM orders', '1');
   PERFORM pg_temp.verifica('cliente', c, 'lê os itens do próprio pedido', 'SELECT count(*)::text FROM order_items', '1');
-  PERFORM pg_temp.verifica('cliente', c, 'não chama a função de criar pedido', pg_temp.sql_cria_pedido(), 'erro 42501');
-  PERFORM pg_temp.verifica('cliente', c, 'não chama a função de criar pedido da sacola', pg_temp.sql_cria_pedido_sacola(), 'erro 42501');
+  PERFORM pg_temp.verifica('cliente', c, 'não chama a função de criar pedido', pg_temp.sql_cria_pedido_sacola(), 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'não insere pedido direto', pg_temp.sql_insere('orders'), 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'não insere item de pedido direto', pg_temp.sql_insere('order_items'), 'erro 42501');
 
@@ -231,45 +203,36 @@ BEGIN
   PERFORM pg_temp.verifica('admin', a, 'lê todos os pedidos', 'SELECT count(*)::text FROM orders', pg_temp.total('orders'));
 
   -- Servidor (service role, usada só pelo checkout) ------------------------------
-  PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido pela função (sem endereço, como o app anterior ao COE-9)', pg_temp.sql_cria_pedido(), 'true');
-  PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido pela função com endereço', format('SELECT (x IS NOT NULL)::text FROM (%s) s(x)', pg_temp.sql_cria_pedido_com_endereco()), 'true');
   PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido da sacola (2 itens) pela função', format('SELECT (x IS NOT NULL)::text FROM (%s) s(x)', pg_temp.sql_cria_pedido_sacola()), 'true');
   PERFORM pg_temp.verifica('servidor', NULL, 'banco recusa CEP fora do formato', pg_temp.conta($$UPDATE orders SET shipping_zip_code = '1314073' WHERE code = 'PED-RLSTESTE'$$), 'erro 23514');
   PERFORM pg_temp.verifica('servidor', NULL, 'banco recusa UF fora do formato', pg_temp.conta($$UPDATE orders SET shipping_state = 'sp' WHERE code = 'PED-RLSTESTE'$$), 'erro 23514');
 
   -- Banco ------------------------------------------------------------------------
-  -- Código gerado na criação do pedido (SEC-3). Roda como dono, fora de verifica,
-  -- porque precisa ler o pedido criado; o ROLLBACK final desfaz o pedido.
-  v_id := create_order_with_stock_check(
-    p_customer_name => 'RLS', p_customer_phone => '11999999999', p_customer_email => NULL,
-    p_customer_notes => NULL, p_subtotal => 10, p_shipping_cost => 0, p_total => 10,
-    p_deposit => 5, p_balance => 5, p_product_id => (SELECT id FROM products ORDER BY name LIMIT 1),
-    p_personalization_name => NULL, p_primary_color_id => NULL, p_secondary_color_id => NULL,
-    p_glitter_id => NULL, p_tassel_color_id => NULL, p_packaging_id => NULL, p_shipping_id => NULL,
-    p_item_price => 10, p_extras => '[]'::jsonb);
-  SELECT code INTO v_code FROM orders WHERE id = v_id;
+  -- Código gerado na criação do pedido (SEC-3) e endereço gravado (COE-9:
+  -- espaços nas pontas saem, vazio vira NULL). Roda como dono, fora de
+  -- verifica, porque precisa ler o pedido criado; o ROLLBACK final o desfaz.
+  BEGIN
+    EXECUTE pg_temp.sql_cria_pedido_sacola() INTO v_id;
+    SELECT code INTO v_code FROM orders WHERE id = v_id;
+  EXCEPTION WHEN OTHERS THEN v_code := 'erro ' || SQLSTATE;
+  END;
   INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
   VALUES ('banco', 'código novo: PED- + 8 caracteres sem 0/O/1/I', 'PED-XXXXXXXX', coalesce(v_code, 'null'),
           coalesce(v_code ~ '^PED-[A-HJ-NP-Z2-9]{8}$', false));
 
-  -- Endereço gravado no pedido (COE-9): espaços nas pontas saem, vazio vira NULL.
-  BEGIN
-    EXECUTE pg_temp.sql_cria_pedido_com_endereco() INTO v_id;
-    EXECUTE $q$SELECT concat_ws('|', shipping_zip_code, shipping_street, shipping_number,
-                     coalesce(shipping_complement, 'null'), shipping_district, shipping_city, shipping_state)
-                FROM orders WHERE id = $1$q$ INTO v_code USING v_id;
-  EXCEPTION WHEN OTHERS THEN v_code := 'erro ' || SQLSTATE;
-  END;
+  SELECT concat_ws('|', shipping_zip_code, shipping_street, shipping_number,
+                   coalesce(shipping_complement, 'null'), shipping_district, shipping_city, shipping_state)
+    INTO v_code FROM orders WHERE id = v_id;
   INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
   VALUES ('banco', 'grava o endereço de entrega no pedido', '13140735|Rua Teste|12|null|Centro|Paulinia|SP',
           coalesce(v_code, 'null'), v_code IS NOT DISTINCT FROM '13140735|Rua Teste|12|null|Centro|Paulinia|SP');
 
-  -- Uma só versão da função: a antiga (sem endereço) não pode sobrar como
-  -- sobrecarga, com as permissões de antes do S3.
+  -- A função antiga (um item por pedido, sem uso desde o COE-13) saiu: não
+  -- pode sobrar um segundo caminho para criar pedidos.
   SELECT count(*)::text INTO v_code FROM pg_proc
    WHERE proname = 'create_order_with_stock_check' AND pronamespace = 'public'::regnamespace;
   INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
-  VALUES ('banco', 'uma só versão da função de criar pedido', '1', v_code, v_code = '1');
+  VALUES ('banco', 'a função antiga de criar pedido (um item) não existe mais', '0', v_code, v_code = '0');
 
   -- Pedido da sacola (COE-13) ---------------------------------------------------
   -- Um pedido com os 2 itens, um frete e o endereço; acompanhamento mostra

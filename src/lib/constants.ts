@@ -15,6 +15,12 @@ export const ORDER_STATUS = {
 
 export type OrderStatus = keyof typeof ORDER_STATUS
 
+/** Grupos de status do painel: atalhos da Home e filtro da lista de pedidos. */
+export const ORDER_STATUS_GROUPS = {
+  "a-produzir": { label: "Para produzir (pagos ou em produção)", statuses: ["payment_confirmed", "in_production"] },
+  prontos: { label: "Prontos ou enviados", statuses: ["ready", "shipped"] },
+} as const satisfies Record<string, { label: string; statuses: readonly OrderStatus[] }>
+
 /** Cores semânticas por status (para badges) */
 export const ORDER_STATUS_COLORS: Record<OrderStatus, string> = {
   pending_payment: "bg-warning/15 text-warning",

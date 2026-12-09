@@ -1,36 +1,42 @@
+import Link from "next/link"
 import { PieChart } from "@/components/admin/pie-chart"
-import { BarChart3, Clock, FileDown, Package, TrendingUp } from "lucide-react"
+import { BarChart3, FileDown, ShoppingCart, TrendingUp, XCircle } from "lucide-react"
+import { getStatsOrders } from "@/server/queries/admin-stats"
+import {
+  PERIODS,
+  itemsByCategory,
+  ordersByShipping,
+  parsePeriod,
+  periodRange,
+  periodSummary,
+  type PeriodId,
+} from "@/lib/admin-stats"
+import { formatBRL } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 export const metadata = {
   title: "Relatórios | Admin",
 }
 
-export default async function AdminReportsPage() {
+export default async function AdminReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
+  // Números reais dos pedidos do período (Fase 3B / UI-3). Antes, tudo era
+  // fabricado ("taxa de conversão", "tempo médio de produção"), e o seletor de
+  // período e o botão de exportar não faziam nada.
+  const period = parsePeriod((await searchParams).periodo)
+  const range = periodRange(period)
+  const all = await getStatsOrders(range.start.toISOString())
+  const orders = all.filter((o) => new Date(o.createdAt).getTime() < range.end.getTime())
+  const summary = periodSummary(orders)
+
   const cards = [
-    { label: "Taxa de Conversão", value: "3.2%", icon: TrendingUp, color: "text-indigo-500" },
-    { label: "Ticket Médio", value: "R$ 45,90", icon: BarChart3, color: "text-emerald-500" },
-    { label: "Produtos Ativos", value: "24", icon: Package, color: "text-amber-500" },
-    { label: "Tempo Médio Prod.", value: "4 dias", icon: Clock, color: "text-rose-500" },
-  ]
-
-  const salesByProduct = [
-    { label: "Canetas", value: 42, color: "#BA7A72" },
-    { label: "Chaveiros", value: 28, color: "#E6A09A" },
-    { label: "Letras", value: 18, color: "#D8A85F" },
-    { label: "Kits", value: 12, color: "#8FAE9A" },
-  ]
-
-  const deliveryMethods = [
-    { label: "Correios PAC", value: 36, color: "#BA7A72" },
-    { label: "SEDEX", value: 20, color: "#E6A09A" },
-    { label: "Retirada", value: 30, color: "#8FAE9A" },
-    { label: "Transportadora", value: 14, color: "#D8A85F" },
-  ]
-
-  const featuredProducts = [
-    ["Caneta personalizada", "42", "R$ 1.932,00", "Correios PAC"],
-    ["Chaveiro resinato", "28", "R$ 980,00", "Retirada"],
-    ["Letra decorativa", "18", "R$ 1.170,00", "SEDEX"],
+    { label: "Pedidos", value: String(summary.orders), hint: `${summary.paidOrders} com entrada paga`, icon: ShoppingCart },
+    { label: "Vendas confirmadas", value: formatBRL(summary.sales), hint: "Total dos pedidos pagos", icon: TrendingUp },
+    { label: "Ticket médio", value: formatBRL(summary.averageTicket), hint: "Por pedido pago", icon: BarChart3 },
+    { label: "Cancelados", value: String(summary.cancelled), hint: "No período", icon: XCircle },
   ]
 
   return (
@@ -41,35 +47,50 @@ export default async function AdminReportsPage() {
             Relatórios
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Análise de desempenho da loja em tempo real.
+            Pedidos feitos no período ({PERIODS[period].toLowerCase()}). Pago = entrada confirmada no painel.
           </p>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <select className="h-10 rounded-[var(--radius-md)] border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <option>Últimos 7 dias</option>
-            <option>Últimos 30 dias</option>
-            <option>Este mês</option>
-            <option>Mês anterior</option>
-          </select>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <nav className="flex flex-wrap gap-1.5" aria-label="Período">
+            {(Object.keys(PERIODS) as PeriodId[]).map((id) => (
+              <Link
+                key={id}
+                href={`/admin/relatorios?periodo=${id}`}
+                aria-current={id === period ? "page" : undefined}
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
+                  id === period
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border text-muted-foreground hover:bg-muted"
+                )}
+              >
+                {PERIODS[id]}
+              </Link>
+            ))}
+          </nav>
           <button
             type="button"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-[var(--radius-md)] bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-hover"
+            disabled
+            title="Em breve"
+            className="inline-flex h-9 cursor-not-allowed items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border px-3 text-xs font-semibold text-muted-foreground opacity-70"
           >
             <FileDown className="h-4 w-4" />
-            Exportar relatório
+            Exportar
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase">Em breve</span>
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-4">
-        {cards.map((card, i) => (
-          <div key={i} className="rounded-[var(--radius-lg)] border border-border bg-card p-4 shadow-soft">
+        {cards.map((card) => (
+          <div key={card.label} className="rounded-[var(--radius-lg)] border border-border bg-card p-4 shadow-soft">
             <div className="flex items-center gap-3">
-              <card.icon className={`h-5 w-5 ${card.color}`} />
-              <span className="text-xs font-medium text-muted-foreground uppercase">{card.label}</span>
+              <card.icon className="h-5 w-5 text-primary" />
+              <span className="text-xs font-medium uppercase text-muted-foreground">{card.label}</span>
             </div>
-            <p className="text-xl font-bold text-foreground mt-2">{card.value}</p>
+            <p className="mt-2 text-xl font-bold text-foreground">{card.value}</p>
+            <p className="text-xs text-muted-foreground">{card.hint}</p>
           </div>
         ))}
       </div>
@@ -78,13 +99,13 @@ export default async function AdminReportsPage() {
         <section className="min-w-0 rounded-[var(--radius-xl)] border border-border bg-card p-4 shadow-soft sm:p-6">
           <div className="mb-5">
             <h2 className="font-display text-lg font-semibold text-foreground">
-              Vendas por produto
+              Peças por categoria
             </h2>
             <p className="text-xs text-muted-foreground">
-              Participação de cada categoria nos pedidos do período.
+              Peças dos pedidos não cancelados do período.
             </p>
           </div>
-          <PieChart data={salesByProduct} />
+          <PieChart data={itemsByCategory(orders)} unit="peças" />
         </section>
 
         <section className="min-w-0 rounded-[var(--radius-xl)] border border-border bg-card p-4 shadow-soft sm:p-6">
@@ -93,60 +114,11 @@ export default async function AdminReportsPage() {
               Formas de entrega
             </h2>
             <p className="text-xs text-muted-foreground">
-              Distribuição entre retirada, Correios e transportadora.
+              Pedidos não cancelados do período, por forma de envio.
             </p>
           </div>
-          <PieChart data={deliveryMethods} />
+          <PieChart data={ordersByShipping(orders)} />
         </section>
-      </div>
-
-      <div className="min-w-0 rounded-[var(--radius-xl)] border border-border bg-card p-4 shadow-soft sm:p-6">
-        <h2 className="font-display text-lg font-semibold text-foreground">
-          Produtos em destaque
-        </h2>
-        <div className="mt-5 grid gap-3 md:hidden">
-          {featuredProducts.map(([product, orders, revenue, delivery]) => (
-            <article key={product} className="rounded-[var(--radius-lg)] border border-border bg-background p-4">
-              <h3 className="truncate text-sm font-semibold text-foreground">{product}</h3>
-              <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-muted-foreground">Pedidos</dt>
-                  <dd className="font-semibold text-foreground">{orders}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Faturamento</dt>
-                  <dd className="font-semibold text-foreground">{revenue}</dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-xs text-muted-foreground">Entrega principal</dt>
-                  <dd className="font-semibold text-foreground">{delivery}</dd>
-                </div>
-              </dl>
-            </article>
-          ))}
-        </div>
-        <div className="mt-5 hidden overflow-x-auto md:block">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-muted-foreground">
-              <tr className="border-b border-border">
-                <th className="pb-3 font-semibold">Produto</th>
-                <th className="pb-3 font-semibold">Pedidos</th>
-                <th className="pb-3 font-semibold">Faturamento</th>
-                <th className="pb-3 font-semibold">Entrega principal</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {featuredProducts.map(([product, orders, revenue, delivery]) => (
-                <tr key={product}>
-                  <td className="py-3 font-medium text-foreground">{product}</td>
-                  <td className="py-3 text-muted-foreground">{orders}</td>
-                  <td className="py-3 text-muted-foreground">{revenue}</td>
-                  <td className="py-3 text-muted-foreground">{delivery}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
   )

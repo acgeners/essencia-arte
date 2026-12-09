@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { StatusBadge } from "@/components/ui/status-badge"
-import { formatBRL } from "@/lib/format"
+import { formatBRL, formatDateTime } from "@/lib/format"
 import { Separator } from "@/components/ui/separator"
 import {
   ArrowLeft,
@@ -49,7 +49,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
             Pedido #{order.code}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Realizado em {new Date(order.created_at || "").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+            Realizado em {order.created_at ? formatDateTime(order.created_at) : "—"}
           </p>
         </div>
         <div className="ml-auto">

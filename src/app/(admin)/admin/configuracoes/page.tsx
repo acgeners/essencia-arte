@@ -4,34 +4,67 @@ export const metadata = {
   title: "Configurações | Admin",
 }
 
-export default async function AdminSettingsPage() {
-  const sections = [
-    { label: "Perfil da Loja", desc: "Nome, logo, endereços e redes sociais.", icon: Settings },
-    { label: "Pagamentos", desc: "Configuração de Chave Pix e regras de entrada.", icon: Database },
-    { label: "Visual e Temas", desc: "Cores da marca, tipografia e logo.", icon: Palette },
-    { label: "Notificações", desc: "Configuração de WhatsApp e e-mails automáticos.", icon: Bell },
-    { label: "Usuários e Acessos", desc: "Gerenciar administradores do painel.", icon: User },
-    { label: "Segurança", desc: "Logs de acesso e backup do banco de dados.", icon: Shield },
-  ]
+// As seções ainda não têm tela (LAY-3). Antes eram botões que não faziam nada;
+// agora são cartões informativos com "Em breve" e, quando existe, como se faz hoje.
+const sections = [
+  { label: "Perfil da Loja", desc: "Nome, logo, endereços e redes sociais.", icon: Settings, today: null },
+  {
+    label: "Pagamentos",
+    desc: "Chave PIX e regras de entrada.",
+    icon: Database,
+    today: "Chave PIX e nome do recebedor nas variáveis da Vercel (PIX_KEY, PIX_MERCHANT_NAME, PIX_MERCHANT_CITY). Entrada fixa de 50%.",
+  },
+  { label: "Visual e Temas", desc: "Cores da marca, tipografia e logo.", icon: Palette, today: null },
+  {
+    label: "Notificações",
+    desc: "WhatsApp e e-mails automáticos.",
+    icon: Bell,
+    today: "Ao mudar o status de um pedido, o painel mostra o botão \"Enviar mensagem no WhatsApp\", com a mensagem pronta para o cliente.",
+  },
+  {
+    label: "Usuários e Acessos",
+    desc: "Administradores do painel.",
+    icon: User,
+    today: "Administradores são marcados no Supabase (ver README, \"Administradores\").",
+  },
+  { label: "Segurança", desc: "Logs de acesso e backup do banco de dados.", icon: Shield, today: null },
+]
 
+export default function AdminSettingsPage() {
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-8">
+    <div className="mx-auto min-w-0 max-w-7xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Configurações do Sistema</h1>
-        <p className="text-sm text-muted-foreground mt-1">Gerencie as preferências e parâmetros globais da sua loja.</p>
+        <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Configurações</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          As telas de configuração ainda não existem. Abaixo, o que já dá para ajustar e onde.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {sections.map((section, i) => (
-          <button key={i} className="flex items-start gap-4 p-6 rounded-xl border border-border bg-card hover:bg-muted/50 transition-colors text-left group">
-            <div className="p-3 rounded-lg bg-primary/5 text-primary group-hover:bg-primary/10 transition-colors">
-              <section.icon className="h-6 w-6" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {sections.map((section) => (
+          <div
+            key={section.label}
+            className="flex items-start gap-4 rounded-[var(--radius-xl)] border border-border bg-card p-5"
+          >
+            <div className="rounded-[var(--radius-md)] bg-muted p-3 text-muted-foreground">
+              <section.icon className="h-5 w-5" />
             </div>
-            <div>
-              <h3 className="font-semibold text-foreground">{section.label}</h3>
-              <p className="text-sm text-muted-foreground mt-1">{section.desc}</p>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-semibold text-foreground">{section.label}</h2>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
+                  Em breve
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">{section.desc}</p>
+              {section.today && (
+                <p className="mt-2 text-xs text-foreground">
+                  <span className="font-semibold">Hoje: </span>
+                  {section.today}
+                </p>
+              )}
             </div>
-          </button>
+          </div>
         ))}
       </div>
     </div>

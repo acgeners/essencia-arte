@@ -1,9 +1,21 @@
 import { cache } from "react"
 import { createClient } from "@/lib/supabase/server"
+import { ORDER_STATUS, ORDER_STATUS_GROUPS } from "@/lib/constants"
 
-export const getOrders = cache(async () => {
+export type OrderFilters = { q?: string; status?: string }
+
+/**
+ * Texto da busca, sem os caracteres que a sintaxe de filtros do PostgREST
+ * interpreta (vírgula, parênteses, aspas, curingas): só letras, números,
+ * espaço, @, ponto e hífen, até 60 caracteres.
+ */
+export function cleanOrderSearch(q: string | undefined): string {
+  return (q ?? "").replace(/[^\p{L}\p{N}\s@.\-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 60)
+}
+
+export const getOrders = cache(async (filters: OrderFilters = {}) => {
   const supabase = await createClient()
-  const { data, error } = await supabase
+  let query = supabase
     .from("orders")
     .select(`
       id, code, status, customer_name, total, created_at,
@@ -17,6 +29,22 @@ export const getOrders = cache(async () => {
     // Itens na ordem da sacola: um pedido pode ter várias peças (COE-13)
     .order("created_at", { referencedTable: "order_items" })
 
+  // Busca por código, nome ou telefone do cliente (UI-4)
+  const q = cleanOrderSearch(filters.q)
+  if (q) {
+    const like = `"%${q}%"`
+    query = query.or(`code.ilike.${like},customer_name.ilike.${like},customer_phone.ilike.${like}`)
+  }
+
+  // Filtro por status, ou por grupo de status
+  const status = filters.status
+  if (status && status in ORDER_STATUS_GROUPS) {
+    query = query.in("status", [...ORDER_STATUS_GROUPS[status as keyof typeof ORDER_STATUS_GROUPS].statuses])
+  } else if (status && status in ORDER_STATUS) {
+    query = query.eq("status", status)
+  }
+
+  const { data, error } = await query
   if (error) throw error
   return data
 })

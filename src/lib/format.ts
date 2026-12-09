@@ -64,13 +64,20 @@ export function formatOrderNumber(orderNumber: string): string {
 }
 
 /**
- * Formata data para exibição em pt-BR.
+ * Fuso da loja. Datas formatadas no servidor (Vercel, em UTC) saíam 3 horas
+ * adiantadas sem ele: um pedido das 17:10 aparecia às 20:10.
+ */
+const STORE_TIME_ZONE = "America/Sao_Paulo"
+
+/**
+ * Formata data para exibição em pt-BR, no fuso da loja.
  * @example formatDate(new Date()) => "26 de abril de 2026"
  */
 export function formatDate(date: Date | string): string {
   const d = typeof date === "string" ? new Date(date) : date
 
   return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: STORE_TIME_ZONE,
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -78,19 +85,21 @@ export function formatDate(date: Date | string): string {
 }
 
 /**
- * Formata data e hora para exibição em pt-BR.
+ * Formata data e hora para exibição em pt-BR, no fuso da loja.
  * @example formatDateTime(new Date()) => "26/04/2026 às 14:30"
  */
 export function formatDateTime(date: Date | string): string {
   const d = typeof date === "string" ? new Date(date) : date
 
   const dateStr = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: STORE_TIME_ZONE,
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
   }).format(d)
 
   const timeStr = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: STORE_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
   }).format(d)

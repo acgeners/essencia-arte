@@ -28,18 +28,21 @@ type CatalogProductRow = {
 }
 
 /**
- * Busca todas as categorias ativas do catálogo.
+ * Categorias da loja que têm produtos (menu do cabeçalho). Categorias vazias
+ * ficavam no menu e levavam a uma lista sem nada (achado no COE-6).
  * Cacheado por request via React cache().
  */
 export const getCategories = cache(async () => {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("categories")
-    .select("id, slug, name")
+    .select("id, slug, name, products!products_category_id_fkey (id)")
     .order("name")
 
   if (error) throw error
-  return data
+  return (data ?? [])
+    .filter((c) => (c.products?.length ?? 0) > 0)
+    .map(({ id, slug, name }) => ({ id, slug, name }))
 })
 
 /**
@@ -147,9 +150,7 @@ export const getFullCatalog = cache(async () => {
       (extra.inventory ? (extra.inventory.quantity ?? 0) > 0 : true),
   }))
 
-  return {
-    categories: categoriesRes.data ?? [],
-    products: ((productsRes.data ?? []) as CatalogProductRow[]).map((p) => ({
+  const products = ((productsRes.data ?? []) as CatalogProductRow[]).map((p) => ({
       id: p.id,
       name: p.name,
       basePrice: p.base_price,
@@ -157,7 +158,12 @@ export const getFullCatalog = cache(async () => {
       productionDaysMax: p.production_days_max ?? 5,
       images: p.images ?? [],
       categorySlug: p.categories?.slug ?? "",
-    })),
+    }))
+
+  return {
+    // Só categorias com produtos: o wizard não oferece uma categoria vazia (COE-6)
+    categories: (categoriesRes.data ?? []).filter((c) => products.some((p) => p.categorySlug === c.slug)),
+    products,
     colors: ((colorsRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
     glitters: ((glittersRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
     tasselColors: ((tasselColorsRes.data ?? []) as CatalogOptionRow[]).map(mapOption),

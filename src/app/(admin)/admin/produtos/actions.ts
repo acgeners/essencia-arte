@@ -27,7 +27,7 @@ export async function createProduct(formData: FormData) {
   const basePrice = parseFloat(String(formData.get("basePrice") ?? "").replace(",", "."))
   const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
   const productionDaysMax = parseInt(String(formData.get("productionDaysMax") ?? "5"), 10)
-  const categoryIds = formData.getAll("categoryIds") as string[]
+  const categoryId = String(formData.get("categoryId") ?? "")
   const optionIds = formData.getAll("optionIds") as string[]
   const imageFiles = formData.getAll("imageFiles") as File[]
 
@@ -38,9 +38,9 @@ export async function createProduct(formData: FormData) {
     isNaN(productionDaysMax) ||
     productionDaysMin <= 0 ||
     productionDaysMax < productionDaysMin ||
-    categoryIds.length === 0
+    !categoryId
   ) {
-    return { success: false, error: "Preencha nome, preço, prazo válido e ao menos uma categoria." }
+    return { success: false, error: "Preencha nome, preço, prazo válido e a categoria." }
   }
 
   const images: string[] = []
@@ -61,7 +61,7 @@ export async function createProduct(formData: FormData) {
       base_price: basePrice,
       production_days_min: productionDaysMin,
       production_days_max: productionDaysMax,
-      category_id: categoryIds[0],
+      category_id: categoryId,
       images,
       option_ids: optionIds,
     })
@@ -73,14 +73,8 @@ export async function createProduct(formData: FormData) {
     return { success: false, error: productError?.message || "Erro ao criar produto" }
   }
 
-  // 2. Criar vínculos de categorias
-  const categoryLinks = categoryIds.map(catId => ({
-    product_id: product.id,
-    category_id: catId
-  }))
-  await supabase.from("product_category_links").insert(categoryLinks)
-
-  // 3. Criar vínculos de opções (junction table)
+  // 2. Criar vínculos de opções (junction table). A categoria é só
+  //    products.category_id (COE-6), sem tabela de vínculos.
   if (optionIds.length > 0) {
     const optionLinks = optionIds.map(optId => ({
       product_id: product.id,
@@ -102,7 +96,7 @@ export async function updateProduct(id: string, formData: FormData) {
   const basePrice = parseFloat(String(formData.get("basePrice") ?? "").replace(",", "."))
   const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
   const productionDaysMax = parseInt(String(formData.get("productionDaysMax") ?? "5"), 10)
-  const categoryIds = formData.getAll("categoryIds") as string[]
+  const categoryId = String(formData.get("categoryId") ?? "")
   const optionIds = formData.getAll("optionIds") as string[]
   const imageFiles = formData.getAll("imageFiles") as File[]
   const existingImageUrls = (formData.getAll("existingImageUrls") as string[]).filter(Boolean)
@@ -114,9 +108,9 @@ export async function updateProduct(id: string, formData: FormData) {
     isNaN(productionDaysMax) ||
     productionDaysMin <= 0 ||
     productionDaysMax < productionDaysMin ||
-    categoryIds.length === 0
+    !categoryId
   ) {
-    return { success: false, error: "Preencha nome, preço, prazo válido e ao menos uma categoria." }
+    return { success: false, error: "Preencha nome, preço, prazo válido e a categoria." }
   }
 
   const images: string[] = [...existingImageUrls]
@@ -137,7 +131,7 @@ export async function updateProduct(id: string, formData: FormData) {
       base_price: basePrice,
       production_days_min: productionDaysMin,
       production_days_max: productionDaysMax,
-      category_id: categoryIds[0],
+      category_id: categoryId,
       images,
       option_ids: optionIds,
     })
@@ -148,15 +142,8 @@ export async function updateProduct(id: string, formData: FormData) {
     return { success: false, error: updateError.message }
   }
 
-  // 2. Atualizar categorias (Limpar e Re-inserir)
-  await supabase.from("product_category_links").delete().eq("product_id", id)
-  const categoryLinks = categoryIds.map(catId => ({
-    product_id: id,
-    category_id: catId
-  }))
-  await supabase.from("product_category_links").insert(categoryLinks)
-
-  // 3. Atualizar opções (Limpar e Re-inserir)
+  // 2. Atualizar opções (Limpar e Re-inserir). A categoria é só
+  //    products.category_id (COE-6), sem tabela de vínculos.
   await supabase.from("product_options").delete().eq("product_id", id)
   if (optionIds.length > 0) {
     const optionLinks = optionIds.map(optId => ({

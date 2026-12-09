@@ -15,7 +15,8 @@ export type Product = {
   production_days_max: number | null
   category_id: string | null
   images: string[] | null
-  product_category_links: { category_id: string; categories: { id: string; name: string } | null }[]
+  /** Categoria única (COE-6): a mesma que a loja usa. */
+  category: { id: string; name: string } | null
   product_options: { option_id: string; options: { id: string; type: string } | null }[]
 }
 
@@ -65,10 +66,7 @@ export function ProductsList({
 
   const filteredProducts = useMemo(() => {
     if (categoryFilter === "all") return products
-    return products.filter(p => 
-      p.category_id === categoryFilter || 
-      p.product_category_links.some(link => link.category_id === categoryFilter)
-    )
+    return products.filter((p) => p.category_id === categoryFilter)
   }, [products, categoryFilter])
 
   const handleEdit = (product: Product) => {
@@ -124,7 +122,6 @@ export function ProductsList({
 
       <div className="grid gap-3 md:hidden">
         {filteredProducts.map((product) => {
-          const categoriesList = product.product_category_links
           const optionSummary = getOptionSummary(product)
 
           return (
@@ -154,14 +151,12 @@ export function ProductsList({
               </div>
 
               <div className="mt-3 flex flex-wrap gap-1">
-                {categoriesList.length === 0 ? (
-                  <span className="text-xs text-muted-foreground">Sem categoria</span>
+                {product.category ? (
+                  <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    {product.category.name}
+                  </span>
                 ) : (
-                  categoriesList.map((link) => (
-                    <span key={link.category_id} className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                      {link.categories?.name ?? link.category_id}
-                    </span>
-                  ))
+                  <span className="text-xs text-muted-foreground">Sem categoria</span>
                 )}
               </div>
 
@@ -217,16 +212,13 @@ export function ProductsList({
                     {product.name}
                   </td>
                   <td className="px-6 py-4">
-                    <div className="flex flex-wrap gap-1">
-                      {product.product_category_links.length === 0
-                        ? <span>-</span>
-                        : product.product_category_links.map((l) => (
-                          <span key={l.category_id} className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                            {l.categories?.name ?? l.category_id}
-                          </span>
-                        ))
-                      }
-                    </div>
+                    {product.category ? (
+                      <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                        {product.category.name}
+                      </span>
+                    ) : (
+                      <span>-</span>
+                    )}
                   </td>
                   <td className="px-6 py-4 max-w-[220px]">
                     {product.product_options.length === 0 ? (

@@ -6,7 +6,7 @@ export async function getAdminProducts() {
     .from("products")
     .select(`
       *,
-      product_category_links (category_id, categories(id, name)),
+      category:categories!products_category_id_fkey (id, name),
       product_options (option_id, options(id, type))
     `)
     .order("name")

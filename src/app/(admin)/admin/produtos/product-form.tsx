@@ -13,7 +13,6 @@ type Product = {
   production_days_max: number | null
   category_id: string | null
   images: string[] | null
-  product_category_links: { category_id: string }[]
   product_options: { option_id: string }[]
 }
 
@@ -112,9 +111,9 @@ export function ProductForm({
     (product?.images ?? []).filter(Boolean).map((src) => ({ src, isExisting: true }))
   )
   const [localCategories, setLocalCategories] = useState<Category[]>(categories)
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>(
-    product?.product_category_links.map((l) => l.category_id) ?? []
-  )
+  // Uma categoria por produto (COE-6), a mesma que a loja usa. Antes eram
+  // várias caixinhas gravadas noutra tabela, que a loja não lia.
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(product?.category_id ?? "")
   const [selectedOptionIds, setSelectedOptionIds] = useState<Set<string>>(
     new Set(product?.product_options.map((l) => l.option_id) ?? [])
   )
@@ -152,12 +151,6 @@ export function ProductForm({
 
   // ── Categorias ───────────────────────────────────────────────────────────
 
-  function toggleCategory(id: string) {
-    setSelectedCategoryIds((prev) =>
-      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
-    )
-  }
-
   async function handleAddCategory() {
     if (!newCategoryName.trim()) return
     setIsAddingCategory(true)
@@ -166,7 +159,7 @@ export function ProductForm({
       setLocalCategories((prev) =>
         [...prev, result.category].sort((a, b) => a.name.localeCompare(b.name))
       )
-      setSelectedCategoryIds((prev) => [...prev, result.category.id])
+      setSelectedCategoryId(result.category.id)
       setNewCategoryName("")
       setShowNewCategory(false)
       toast.success("Categoria criada!")
@@ -202,8 +195,8 @@ export function ProductForm({
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (selectedCategoryIds.length === 0) {
-      toast.error("Selecione ao menos uma categoria.")
+    if (!selectedCategoryId) {
+      toast.error("Escolha a categoria.")
       return
     }
     setIsLoading(true)
@@ -222,7 +215,7 @@ export function ProductForm({
     // Opções selecionadas (controlled — não vêm do form HTML)
     selectedOptionIds.forEach((id) => formData.append("optionIds", id))
 
-    selectedCategoryIds.forEach((id) => formData.append("categoryIds", id))
+    formData.append("categoryId", selectedCategoryId)
 
     const result = product
       ? await updateProduct(product.id, formData)
@@ -417,22 +410,22 @@ export function ProductForm({
 
               {/* Categorias */}
               <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  Categorias (Selecione 1 ou mais)
+                <label htmlFor="product-category" className="block text-sm font-medium text-foreground mb-1">
+                  Categoria
                 </label>
-                <div className="space-y-1 max-h-40 overflow-y-auto p-4 border border-input rounded-md">
+                <select
+                  id="product-category"
+                  value={selectedCategoryId}
+                  onChange={(e) => setSelectedCategoryId(e.target.value)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="" disabled>Escolha a categoria</option>
                   {localCategories.map((c) => (
-                    <label key={c.id} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted/50 p-1 rounded">
-                      <input
-                        type="checkbox"
-                        checked={selectedCategoryIds.includes(c.id)}
-                        onChange={() => toggleCategory(c.id)}
-                        className="rounded border-gray-300 text-primary focus:ring-primary"
-                      />
+                    <option key={c.id} value={c.id}>
                       {c.name}
-                    </label>
+                    </option>
                   ))}
-                </div>
+                </select>
 
                 {showNewCategory ? (
                   <div className="flex items-center gap-2 mt-2">

@@ -403,37 +403,6 @@ export type Database = {
           },
         ]
       }
-      product_category_links: {
-        Row: {
-          category_id: string
-          product_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          category_id: string
-          product_id: string
-        }
-        Update: {
-          category_id?: string
-          product_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "product_category_links_category_id_fkey"
-            columns: ["category_id"]
-            isOneToOne: false
-            referencedRelation: "categories"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "product_category_links_product_id_fkey"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       product_options: {
         Row: {
           option_id: string

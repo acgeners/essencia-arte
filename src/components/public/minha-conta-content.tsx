@@ -123,7 +123,7 @@ export function MinhaContaContent() {
                   Olá, visitante!
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Faça um pedido para criar sua conta automaticamente.
+                  Com uma conta, seus dados já vêm preenchidos na hora de comprar.
                 </p>
               </div>
             </>
@@ -246,7 +246,7 @@ export function MinhaContaContent() {
               <ol className="mt-4 space-y-2.5">
                 {[
                   'Acesse "Acompanhar Pedido" acima',
-                  "Digite o código do pedido ou seu número de telefone",
+                  "Digite o código do pedido (começa com PED-)",
                   "Veja o status atualizado em tempo real",
                 ].map((step, i) => (
                   <li key={i} className="flex items-start gap-3 text-sm text-muted-foreground">

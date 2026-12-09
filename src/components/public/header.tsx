@@ -105,7 +105,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
     <div className="sticky top-0 z-50 w-full">
       {/* Top Bar */}
       <div className="bg-[#2A1810] py-1.5 text-center text-[10px] font-bold uppercase tracking-widest text-primary-foreground sm:text-xs">
-        <p>Frete Grátis em pedidos acima de R$ 199,90 • Parcelamento em até 3x sem juros</p>
+        <p>Feito à mão sob encomenda • 50% de entrada no PIX • Envio para todo o Brasil</p>
       </div>
 
       <header className="border-b border-border bg-card/95 backdrop-blur-md">

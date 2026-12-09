@@ -17,7 +17,6 @@ const slides = [
     description:
       "Surpreenda com uma peça exclusiva em resina artesanal. Cada detalhe personalizado com amor.",
     cta: { label: "Ver kits de presente", href: "/pedido/novo" },
-    badge: "🚚 Frete grátis acima de R$ 199,90",
     emoji: "💐",
     bg: "from-[#2A1810] via-[#3D2318] to-[#2A1810]",
     tagBg: "bg-primary/30 text-white/90",
@@ -49,7 +48,6 @@ const slides = [
     description:
       "Do simples ao sofisticado: chaveiros artesanais personalizados para presentear ou usar.",
     cta: { label: "Ver chaveiros", href: "/pedido/novo?category=chaveiros" },
-    badge: "🎁 Embalagem para presente inclusa",
     emoji: "🗝️",
     bg: "from-[#0f2b1f] via-[#1a4532] to-[#0f2b1f]",
     tagBg: "bg-emerald-400/20 text-emerald-300",
@@ -169,14 +167,16 @@ export function PromoBanner() {
                     {slide.cta.label}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
-                  <span
-                    className={cn(
-                      "hidden rounded-full px-3.5 py-1.5 text-xs font-medium sm:inline-block",
-                      slide.badgeStyle
-                    )}
-                  >
-                    {slide.badge}
-                  </span>
+                  {slide.badge && (
+                    <span
+                      className={cn(
+                        "hidden rounded-full px-3.5 py-1.5 text-xs font-medium sm:inline-block",
+                        slide.badgeStyle
+                      )}
+                    >
+                      {slide.badge}
+                    </span>
+                  )}
                 </div>
               </div>
 

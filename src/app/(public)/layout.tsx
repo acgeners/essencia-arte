@@ -5,14 +5,14 @@ import { Footer } from "@/components/public/footer"
 import { WhatsAppFab } from "@/components/public/whatsapp-fab"
 import { AdminFab } from "@/components/public/admin-fab"
 import { CartDrawer } from "@/components/public/cart-drawer"
-import { getCategories } from "@/server/queries/catalog"
+import { getCategories, getShippingOptions } from "@/server/queries/catalog"
 
 export default async function PublicLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const categories = await getCategories()
+  const [categories, shippingOptions] = await Promise.all([getCategories(), getShippingOptions()])
 
   return (
     <>
@@ -21,7 +21,7 @@ export default async function PublicLayout({
       <Footer />
       <WhatsAppFab />
       <AdminFab />
-      <CartDrawer />
+      <CartDrawer shippingOptions={shippingOptions} />
     </>
   )
 }

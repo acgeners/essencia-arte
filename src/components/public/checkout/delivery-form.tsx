@@ -1,11 +1,10 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { useWizardStore } from "@/stores/wizard-store"
-import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { cn } from "@/lib/utils"
 import { calculateCorreiosFreight } from "@/lib/pricing/freight"
 import { ADDRESS_MAX } from "@/lib/address"
+import type { Delivery, ShippingOption } from "@/lib/delivery"
 import { MapPin, Truck, Package, Loader2, CheckCircle2, AlertCircle } from "lucide-react"
 
 type CepResult = {
@@ -15,9 +14,19 @@ type CepResult = {
   state: string
 }
 
-export function StepDelivery() {
-  const { delivery, setDelivery } = useWizardStore()
-  const catalog = useCatalog()
+/**
+ * Entrega da compra, na sacola (COE-13): uma vez para todos os itens. Antes era
+ * um passo do wizard, repetido em cada peça, com um frete por peça.
+ */
+export function DeliveryForm({
+  delivery,
+  setDelivery,
+  shippingOptions,
+}: {
+  delivery: Delivery
+  setDelivery: (data: Partial<Delivery>) => void
+  shippingOptions: ShippingOption[]
+}) {
 
   const [cepLoading, setCepLoading] = useState(false)
   const [cepError, setCepError] = useState<string | null>(null)
@@ -39,11 +48,11 @@ export function StepDelivery() {
     { type: "transportadora" as const, label: "Transportadora", icon: Package },
   ]
 
-  const correiosOptions = catalog.shippingOptions.filter(
+  const correiosOptions = shippingOptions.filter(
     (s) => s.name === "PAC" || s.name === "SEDEX"
   )
-  const pickupOption = catalog.shippingOptions.find((s) => s.name === "Retirar pessoalmente")
-  const transportadoraOption = catalog.shippingOptions.find((s) => s.name === "Transportadora")
+  const pickupOption = shippingOptions.find((s) => s.name === "Retirar pessoalmente")
+  const transportadoraOption = shippingOptions.find((s) => s.name === "Transportadora")
 
   async function fetchCep(rawCep: string) {
     setCepLoading(true)
@@ -54,7 +63,7 @@ export function StepDelivery() {
       const res = await fetch(`https://viacep.com.br/ws/${rawCep}/json/`)
       const data = await res.json()
       if (data.erro) {
-        setCepError("CEP nao encontrado. Verifique e tente novamente.")
+        setCepError("CEP não encontrado. Verifique e tente novamente.")
         setDelivery({ address: null })
         return
       }
@@ -92,7 +101,7 @@ export function StepDelivery() {
         },
       })
     } catch {
-      setCepError("Erro ao buscar CEP. Verifique sua conexao.")
+      setCepError("Erro ao buscar o CEP. Verifique sua conexão.")
       setDelivery({ address: null, shippingQuote: null })
     } finally {
       setCepLoading(false)
@@ -168,10 +177,7 @@ export function StepDelivery() {
 
   return (
     <div>
-      <h2 className="font-display text-2xl font-semibold text-foreground">Entrega</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Como deseja receber seu pedido?</p>
-
-      <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2">
         {deliveryTypes.map((dt) => (
           <button
             key={dt.type}
@@ -186,29 +192,29 @@ export function StepDelivery() {
               }
             }}
             className={cn(
-              "flex flex-col items-center gap-2 rounded-[var(--radius-xl)] border-2 p-5 transition-all duration-200",
+              "flex flex-col items-center gap-1.5 rounded-[var(--radius-lg)] border-2 px-2 py-3 text-center transition-all duration-200",
               delivery.type === dt.type
                 ? "border-primary bg-primary/5 shadow-card"
                 : "border-border hover:border-primary/30"
             )}
           >
-            <dt.icon className={cn("h-6 w-6", delivery.type === dt.type ? "text-primary" : "text-muted-foreground")} />
-            <span className="text-sm font-semibold text-foreground">{dt.label}</span>
+            <dt.icon className={cn("h-5 w-5", delivery.type === dt.type ? "text-primary" : "text-muted-foreground")} />
+            <span className="text-xs font-semibold leading-tight text-foreground">{dt.label}</span>
           </button>
         ))}
       </div>
 
       {delivery.type === "pickup" && (
-        <div className="mt-6 rounded-[var(--radius-md)] bg-primary/5 px-4 py-3">
+        <div className="mt-4 rounded-[var(--radius-md)] bg-primary/5 px-4 py-3">
           <p className="text-sm font-medium text-foreground">Retirada no local</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            O endereco e horarios de retirada serao confirmados por WhatsApp apos o pedido.
+            O endereço e os horários de retirada são confirmados pelo WhatsApp após o pedido.
           </p>
         </div>
       )}
 
       {delivery.type === "correios" && (
-        <div className="mt-6 space-y-5">
+        <div className="mt-4 space-y-5">
           <div>
             <label className="mb-2 block text-sm font-medium text-foreground">CEP de entrega</label>
             <div className="flex items-center gap-3">
@@ -277,7 +283,7 @@ export function StepDelivery() {
                       <p className="text-sm font-medium text-foreground">{opt.name}</p>
                       <p className="text-xs text-muted-foreground">
                         {dynamicQuote
-                          ? `Prazo estimado: ${dynamicQuote.minDays}-${dynamicQuote.maxDays} dias uteis`
+                          ? `Prazo estimado: ${dynamicQuote.minDays} a ${dynamicQuote.maxDays} dias úteis`
                           : "Digite o CEP para calcular prazo e valor"}
                       </p>
                     </div>
@@ -336,10 +342,10 @@ export function StepDelivery() {
       )}
 
       {delivery.type === "transportadora" && (
-        <div className="mt-6 rounded-[var(--radius-md)] bg-muted/50 px-4 py-3">
+        <div className="mt-4 rounded-[var(--radius-md)] bg-muted/50 px-4 py-3">
           <p className="text-sm font-medium text-foreground">Transportadora / Motoboy</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            O valor e prazo serao combinados por WhatsApp apos a confirmacao do pedido.
+            O valor e o prazo são combinados pelo WhatsApp após a confirmação do pedido.
           </p>
         </div>
       )}

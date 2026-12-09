@@ -1,17 +1,11 @@
 import type { WizardState } from "@/stores/wizard-store"
 import type { FullCatalog } from "@/server/queries/catalog"
+import type { Delivery } from "@/lib/delivery"
 
-export interface DeadlineEstimate {
-  productionMin: number
-  productionMax: number
-  shippingMin: number
-  shippingMax: number
-  totalMin: number
-  totalMax: number
-  estimatedDate: Date
-  productionLabel: string
-  shippingLabel: string
-  deliveryLabel: string
+/** Dias úteis de produção de uma peça. */
+export interface ProductionDays {
+  min: number
+  max: number
 }
 
 const DEFAULT_PRODUCTION_MIN = 3
@@ -32,76 +26,47 @@ function formatDateBR(d: Date): string {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })
 }
 
-export function estimateDeadlines(
-  state: WizardState,
-  catalog: FullCatalog,
-  now: Date = new Date()
-): DeadlineEstimate {
+export function productionDays(
+  state: Pick<WizardState, "productId">,
+  catalog: FullCatalog
+): ProductionDays {
   const product = state.productId
     ? catalog.products.find((item) => item.id === state.productId)
     : null
-  const productionMin = product?.productionDaysMin ?? DEFAULT_PRODUCTION_MIN
-  const productionMax = product?.productionDaysMax ?? DEFAULT_PRODUCTION_MAX
-
-  const shipping = state.delivery.shippingOptionId
-    ? catalog.shippingOptions.find((s) => s.id === state.delivery.shippingOptionId)
-    : null
-  const quote =
-    state.delivery.shippingQuote && state.delivery.shippingQuote.optionId === shipping?.id
-      ? state.delivery.shippingQuote
-      : null
-
-  const shippingDaysByName = (name?: string): { min: number; max: number } => {
-    if (!name) return { min: 0, max: 0 }
-    const n = name.toLowerCase()
-    if (n.includes("pac")) return { min: 5, max: 8 }
-    if (n.includes("sedex")) return { min: 1, max: 3 }
-    if (n.includes("transp")) return { min: 1, max: 5 }
-    return { min: 0, max: 0 }
-  }
-  const inferred = quote
-    ? {
-        min: quote.minDays,
-        max: quote.maxDays,
-      }
-    : shippingDaysByName(shipping?.name)
-  const shippingMin = inferred.min
-  const shippingMax = inferred.max
-
-  const totalMin = productionMin + shippingMin
-  const totalMax = productionMax + shippingMax
-
-  const estimatedDate = addBusinessDays(now, totalMax)
-
-  const productionLabel = `${productionMin} a ${productionMax} dias úteis`
-  const shippingLabel =
-    state.delivery.type === "pickup"
-      ? "Retirada local"
-      : state.delivery.type === "transportadora"
-      ? "A combinar"
-      : shipping
-      ? `${shipping.name} ${shippingMin} a ${shippingMax} dias úteis`
-      : "Selecione modalidade"
-
-  const deliveryLabel =
-    state.delivery.type === "pickup"
-      ? `Disponível em ${productionMax} dias úteis`
-      : state.delivery.type === "transportadora"
-      ? "A combinar"
-      : shipping
-      ? formatDateBR(estimatedDate)
-      : "Calcular frete"
-
   return {
-    productionMin,
-    productionMax,
-    shippingMin,
-    shippingMax,
-    totalMin,
-    totalMax,
-    estimatedDate,
-    productionLabel,
-    shippingLabel,
-    deliveryLabel,
+    min: product?.productionDaysMin ?? DEFAULT_PRODUCTION_MIN,
+    max: product?.productionDaysMax ?? DEFAULT_PRODUCTION_MAX,
   }
+}
+
+export function productionLabel(days: ProductionDays): string {
+  return `${days.min} a ${days.max} dias úteis`
+}
+
+/**
+ * Prazo da compra: as peças são produzidas juntas e enviadas num pacote só
+ * (COE-13), então vale a produção mais longa + o envio escolhido na sacola.
+ */
+export function estimateDelivery(
+  production: ProductionDays,
+  delivery: Delivery,
+  now: Date = new Date()
+): { shippingLabel: string; deliveryLabel: string } {
+  if (delivery.type === "pickup") {
+    return {
+      shippingLabel: "Retirada no local",
+      deliveryLabel: `Pronto para retirar em até ${production.max} dias úteis`,
+    }
+  }
+  if (delivery.type === "transportadora") {
+    return { shippingLabel: "A combinar", deliveryLabel: "A combinar pelo WhatsApp" }
+  }
+  const quote = delivery.shippingQuote
+  if (delivery.type === "correios" && quote && quote.optionId === delivery.shippingOptionId) {
+    return {
+      shippingLabel: `${quote.name}: ${quote.minDays} a ${quote.maxDays} dias úteis`,
+      deliveryLabel: `Até ${formatDateBR(addBusinessDays(now, production.max + quote.maxDays))}`,
+    }
+  }
+  return { shippingLabel: "Escolha a entrega", deliveryLabel: "Escolha a entrega" }
 }

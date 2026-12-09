@@ -519,6 +519,24 @@ export type Database = {
         Args: { p_order_id: string }
         Returns: undefined
       }
+      create_order_from_cart: {
+        Args: {
+          p_balance: number
+          p_customer_email: string
+          p_customer_id: string
+          p_customer_name: string
+          p_customer_notes: string
+          p_customer_phone: string
+          p_deposit: number
+          p_items: Json
+          p_shipping_address: Json
+          p_shipping_cost: number
+          p_shipping_id: string
+          p_subtotal: number
+          p_total: number
+        }
+        Returns: string
+      }
       create_order_with_stock_check: {
         Args: {
           p_balance: number

@@ -1,13 +1,12 @@
 "use client"
 
 import Image from "next/image"
-import { Heart, Sparkles, Award, Gift, Package, Truck, Calendar, Check } from "lucide-react"
+import { Heart, Sparkles, Award, Gift, Package, Truck, Check } from "lucide-react"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { calculatePrice } from "@/lib/pricing/calculate"
-import { estimateDeadlines } from "@/lib/pricing/deadlines"
+import { productionDays } from "@/lib/pricing/deadlines"
 import { useWizardStore } from "@/stores/wizard-store"
 import { formatBRL } from "@/lib/format"
-import { addressProblem, formatAddress, wizardAddress } from "@/lib/address"
 
 const TRUST_ITEMS = [
   { icon: Heart, label: "Feito", strong: "com amor" },
@@ -20,7 +19,7 @@ export function StepReview() {
   const catalog = useCatalog()
   const state = useWizardStore()
   const pricing = calculatePrice(state, catalog)
-  const deadlines = estimateDeadlines(state, catalog)
+  const production = productionDays(state, catalog)
 
   const product = catalog.products.find((p) => p.id === state.productId)
   const productName = product?.name ?? "—"
@@ -39,23 +38,13 @@ export function StepReview() {
   const extras = state.extras
     .map((id) => catalog.extras.find((e) => e.id === id)?.name)
     .filter(Boolean) as string[]
-  const shippingName =
-    catalog.shippingOptions.find((s) => s.id === state.delivery.shippingOptionId)?.name ?? "—"
-
-  const isCorreios = state.delivery.type === "correios"
-  const deliveryAddress = wizardAddress(state.delivery)
-
   const checklist = [
     {
       label: "Nome escrito corretamente",
       ok: !state.personalization.enabled || !!state.personalization.name,
     },
     { label: "Cores e detalhes escolhidos", ok: !!state.colors.primaryId },
-    { label: "Tipo de entrega", ok: !!state.delivery.type },
-    ...(isCorreios
-      ? [{ label: "Endereço de entrega", ok: addressProblem(deliveryAddress) === null }]
-      : []),
-    { label: "Valor total", ok: pricing.total > 0 },
+    { label: "Valor da peça", ok: pricing.total > 0 },
   ]
 
   return (
@@ -125,33 +114,22 @@ export function StepReview() {
           </p>
         </section>
 
-        {/* Prazo de entrega timeline */}
+        {/* Prazos: a entrega é escolhida na sacola, uma vez para a compra (COE-13) */}
         <section className="rounded-[var(--radius-xl)] border border-border bg-card p-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-primary">
-            Prazo de entrega estimado
+            Prazos
           </h3>
           <ol className="mt-4 space-y-3">
             <TimelineStep
               icon={Package}
               title="Produção"
-              detail={`${deadlines.productionMin} a ${deadlines.productionMax} dias úteis`}
+              detail={`${production.min} a ${production.max} dias úteis`}
+              highlight
             />
             <TimelineStep
               icon={Truck}
-              title={`Envio${shippingName !== "—" ? ` (${shippingName})` : ""}`}
-              detail={
-                state.delivery.type === "pickup"
-                  ? "Retirada local"
-                  : state.delivery.type === "transportadora"
-                  ? "A combinar"
-                  : `${deadlines.shippingMin} a ${deadlines.shippingMax} dias úteis`
-              }
-            />
-            <TimelineStep
-              icon={Calendar}
-              title="Entrega estimada"
-              detail={`Até ${deadlines.deliveryLabel}`}
-              highlight
+              title="Entrega"
+              detail="Você escolhe na sacola, ao finalizar. Um frete só para todas as peças."
             />
           </ol>
         </section>
@@ -178,18 +156,11 @@ export function StepReview() {
             </li>
           ))}
         </ul>
-        {isCorreios && deliveryAddress && (
-          <p className="mt-4 text-sm text-foreground">
-            <span className="text-muted-foreground">Entregar em: </span>
-            {formatAddress(deliveryAddress)}
-          </p>
-        )}
         <p className="mt-4 text-xs text-muted-foreground">
-          Total: <span className="font-semibold text-foreground">{formatBRL(pricing.total)}</span> · Entrada (50%):{" "}
-          <span className="font-semibold text-primary">{formatBRL(pricing.deposit)}</span>
+          Valor da peça: <span className="font-semibold text-foreground">{formatBRL(pricing.total)}</span>
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Após a confirmação, seu pedido seguirá para produção.
+          Entrega, frete e entrada (50%) você confere na sacola, antes de pagar.
         </p>
       </section>
     </div>

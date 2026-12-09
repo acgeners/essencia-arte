@@ -29,26 +29,6 @@ export interface WizardState {
     optionId: string | null
     message: string
   }
-  delivery: {
-    type: "pickup" | "correios" | "transportadora" | null
-    shippingOptionId: string | null
-    cep: string
-    shippingQuote: {
-      optionId: string
-      name: string
-      price: number
-      minDays: number
-      maxDays: number
-    } | null
-    address: {
-      street: string
-      number: string
-      complement: string
-      district: string
-      city: string
-      state: string
-    } | null
-  }
   idempotencyKey: string
   productDrafts: Record<string, WizardDraft>
   hasHydrated: boolean
@@ -70,11 +50,16 @@ interface WizardActions {
   setGlitter: (data: Partial<WizardState["glitter"]>) => void
   toggleExtra: (id: string) => void
   setPackaging: (data: Partial<WizardState["packaging"]>) => void
-  setDelivery: (data: Partial<WizardState["delivery"]>) => void
   reset: () => void
 }
 
 type WizardDraft = Omit<WizardState, "productDrafts" | "hasHydrated">
+
+/**
+ * Passos: 0 Produto, 1 Modelo, 2 Personalização, 3 Resumo. A entrega saiu do
+ * wizard (COE-13): é escolhida uma vez para a compra inteira, na sacola.
+ */
+export const LAST_STEP = 3
 
 const initialState: WizardState = {
   step: 0,
@@ -100,13 +85,6 @@ const initialState: WizardState = {
     type: "self",
     optionId: null,
     message: "",
-  },
-  delivery: {
-    type: null,
-    shippingOptionId: null,
-    cep: "",
-    shippingQuote: null,
-    address: null,
   },
   idempotencyKey: generateIdempotencyKey(),
   productDrafts: {},
@@ -138,7 +116,7 @@ export const useWizardStore = create<WizardState & WizardActions>()(
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
 
       setStep: (step) => set({ step }),
-      nextStep: () => set((s) => ({ step: Math.min(s.step + 1, 4) })),
+      nextStep: () => set((s) => ({ step: Math.min(s.step + 1, LAST_STEP) })),
       prevStep: () => set((s) => ({ step: Math.max(s.step - 1, 0) })),
 
       startGeneric: () =>
@@ -173,7 +151,7 @@ export const useWizardStore = create<WizardState & WizardActions>()(
           if (draft && draft.step >= 2) {
             return {
               ...draft,
-              step: Math.min(draft.step, 4),
+              step: Math.min(draft.step, LAST_STEP),
               productDrafts,
               hasHydrated: s.hasHydrated,
             }
@@ -216,9 +194,6 @@ export const useWizardStore = create<WizardState & WizardActions>()(
       setPackaging: (data) =>
         set((s) => ({ packaging: { ...s.packaging, ...data } })),
 
-      setDelivery: (data) =>
-        set((s) => ({ delivery: { ...s.delivery, ...data } })),
-
       reset: () =>
         set((s) => ({
           ...initialState,
@@ -228,14 +203,16 @@ export const useWizardStore = create<WizardState & WizardActions>()(
     }),
     {
       name: "essencia-arte-wizard",
-      version: 2,
+      // v3 (COE-13): a entrega saiu do wizard e o Resumo passou a ser o passo 3.
+      // Rascunhos antigos são descartados (só valem na aba aberta).
+      version: 3,
       storage: createJSONStorage(() => sessionStorage),
       partialize: ({ hasHydrated: _hasHydrated, ...state }) => {
         void _hasHydrated
         return state
       },
       migrate: (_persisted, version) => {
-        if (version < 2) {
+        if (version < 3) {
           return {
             ...initialState,
             idempotencyKey: generateIdempotencyKey(),
@@ -245,10 +222,10 @@ export const useWizardStore = create<WizardState & WizardActions>()(
       },
       onRehydrateStorage: () => (state) => {
         if (state) {
-          state.step = Math.min(state.step ?? 0, 4)
+          state.step = Math.min(state.step ?? 0, LAST_STEP)
           const cleanDrafts: Record<string, WizardDraft> = {}
           for (const [id, draft] of Object.entries(state.productDrafts ?? {})) {
-            cleanDrafts[id] = { ...draft, step: Math.min(draft.step, 4) }
+            cleanDrafts[id] = { ...draft, step: Math.min(draft.step, LAST_STEP) }
           }
           state.productDrafts = cleanDrafts
           state.setHasHydrated(true)

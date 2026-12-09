@@ -14,6 +14,7 @@ import { getOrderById } from "@/server/queries/orders"
 import { StatusActions } from "./status-actions"
 import { formatZipCode } from "@/lib/address"
 import { isCorreiosOption } from "@/lib/pricing/freight"
+import { customerWhatsAppUrl } from "@/lib/whatsapp"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -214,7 +215,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                   onClick={undefined} // No SSR on onClick
                   className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[#25D366]/10 px-4 py-2.5 text-sm font-medium text-[#1da851] transition-colors hover:bg-[#25D366]/20"
                 >
-                  <Link href={`https://wa.me/55${order.customer_phone}`} target="_blank" className="flex items-center gap-2 w-full justify-center">
+                  <Link href={customerWhatsAppUrl(order.customer_phone)} target="_blank" className="flex items-center gap-2 w-full justify-center">
                     <MessageCircle className="h-4 w-4" />
                     {order.customer_phone}
                   </Link>

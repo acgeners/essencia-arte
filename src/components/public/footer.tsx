@@ -1,7 +1,6 @@
 import { Heart } from "lucide-react"
 import Link from "next/link"
-
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "5511999999999"
+import { storeWhatsAppUrl } from "@/lib/whatsapp"
 
 const footerLinks = {
   loja: [
@@ -10,7 +9,7 @@ const footerLinks = {
     { label: "Acompanhar pedido", href: "/pedido/acompanhar", external: false },
   ],
   atendimento: [
-    { label: "Fale no WhatsApp", href: `https://wa.me/${WHATSAPP_NUMBER}`, external: true },
+    { label: "Fale no WhatsApp", href: storeWhatsAppUrl(), external: true },
     { label: "Minha conta", href: "/minha-conta", external: false },
   ],
 }

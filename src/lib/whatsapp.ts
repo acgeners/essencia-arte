@@ -1,5 +1,38 @@
-import { WHATSAPP_BASE_URL } from "@/lib/constants"
 import type { OrderStatus } from "@/lib/constants"
+
+/**
+ * Número da loja no WhatsApp: só dígitos, com DDI e DDD (ex.: 5511912345678).
+ * Vem da Vercel e entra no código no build: mudou o número, refaça o deploy.
+ * Sem ele, o link abre o WhatsApp pedindo para escolher o contato, em vez de
+ * mandar os dados do cliente para um número fictício.
+ */
+export const STORE_WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "").replace(/\D/g, "")
+
+/**
+ * Link de conversa no WhatsApp, com mensagem opcional.
+ * Usa api.whatsapp.com/send, e não wa.me: o redirecionamento do wa.me troca
+ * cada emoji por "�" no texto da mensagem (verificado em 2026-12-09).
+ */
+export function whatsappUrl(phone: string, text?: string): string {
+  const params = [phone ? `phone=${phone}` : "", text ? `text=${encodeURIComponent(text)}` : ""]
+  return `https://api.whatsapp.com/send?${params.filter(Boolean).join("&")}`
+}
+
+/** Conversa com a loja. */
+export function storeWhatsAppUrl(text?: string): string {
+  return whatsappUrl(STORE_WHATSAPP_NUMBER, text)
+}
+
+/** Número do cliente com DDI 55, aceitando o telefone com ou sem ele. */
+function customerNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, "")
+  return digits.startsWith("55") ? digits : `55${digits}`
+}
+
+/** Conversa com o cliente, sem mensagem pronta. */
+export function customerWhatsAppUrl(phone: string): string {
+  return whatsappUrl(customerNumber(phone))
+}
 
 const templates: Record<OrderStatus, (name: string, code: string) => string> = {
   pending_payment: (name, code) =>
@@ -30,8 +63,6 @@ export function buildWhatsAppUrl(
   customerName: string,
   orderCode: string
 ): string {
-  const digits = phone.replace(/\D/g, "")
-  const number = digits.startsWith("55") ? digits : `55${digits}`
   const message = templates[status]?.(customerName, orderCode) ?? ""
-  return `${WHATSAPP_BASE_URL}/${number}?text=${encodeURIComponent(message)}`
+  return whatsappUrl(customerNumber(phone), message)
 }

@@ -21,9 +21,9 @@ import { cn } from "@/lib/utils"
 import { useCartStore } from "@/stores/cart-store"
 import { createClient } from "@/lib/supabase/client"
 import { formatBRL } from "@/lib/format"
+import { storeWhatsAppUrl } from "@/lib/whatsapp"
 
-const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "5511999999999"
-const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Olá! Vim pelo site e gostaria de tirar uma dúvida.")}`
+const WHATSAPP_URL = storeWhatsAppUrl("Olá! Vim pelo site e gostaria de tirar uma dúvida.")
 
 const TRUST_BADGES = [
   { icon: ShieldCheck, label: "Peça com", strong: "segurança" },

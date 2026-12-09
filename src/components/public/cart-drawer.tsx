@@ -20,17 +20,29 @@ import {
   QrCode,
   IdCard,
   Banknote,
+  Truck,
+  Calendar,
 } from "lucide-react"
 import { useCartStore, type CartItem } from "@/stores/cart-store"
-import { useWizardStore } from "@/stores/wizard-store"
+import { LAST_STEP, useWizardStore } from "@/stores/wizard-store"
 import {
-  createOrderAction,
+  createCartOrderAction,
   createPixPayload,
   getCartProductImages,
   getCheckoutCustomerData,
 } from "@/app/(public)/pedido/confirmacao/actions"
 import QRCode from "react-qr-code"
-import { formatAddress, wizardAddress } from "@/lib/address"
+import { DeliveryForm } from "@/components/public/checkout/delivery-form"
+import { deliveryAddress, formatAddress } from "@/lib/address"
+import {
+  deliveryProblem,
+  isCorreiosDelivery,
+  shippingFee,
+  type Delivery,
+  type ShippingOption,
+} from "@/lib/delivery"
+import { calculateOrderTotals } from "@/lib/pricing/calculate"
+import { estimateDelivery } from "@/lib/pricing/deadlines"
 import { formatBRL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
@@ -46,9 +58,27 @@ interface CustomerData {
   cpfCnpj: string
 }
 
-export function CartDrawer() {
+/** Pedido criado: valores calculados pelo servidor (o que foi gravado e cobrado). */
+interface PlacedOrder {
+  code: string | null
+  total: number
+  shippingFee: number
+  deposit: number
+}
+
+export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOption[] }) {
   const router = useRouter()
-  const { items, isOpen, view, setView, closeCart, removeItem, clearCart } = useCartStore()
+  const {
+    items,
+    delivery,
+    setDelivery,
+    isOpen,
+    view,
+    setView,
+    closeCart,
+    removeItem,
+    clearCart,
+  } = useCartStore()
   const [customerData, setCustomerData] = useState<CustomerData>({
     name: "",
     phone: "",
@@ -63,8 +93,7 @@ export function CartDrawer() {
   const [productImages, setProductImages] = useState<Record<string, string | null>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [pixPayload, setPixPayload] = useState<string | null>(null)
-  const [chargedDeposit, setChargedDeposit] = useState(0)
-  const [orderCodes, setOrderCodes] = useState<string[]>([])
+  const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null)
   const [copied, setCopied] = useState(false)
 
   // Reset to items view when drawer closes
@@ -123,8 +152,14 @@ export function CartDrawer() {
     void loadCustomerData()
   }
 
-  const totalPrice = items.reduce((sum, i) => sum + i.totalPrice, 0)
-  const totalDeposit = items.reduce((sum, i) => sum + i.depositAmount, 0)
+  // Uma compra = um pedido, com um frete só (COE-13). O servidor recalcula tudo.
+  const itemsSubtotal = items.reduce((sum, i) => sum + i.totalPrice, 0)
+  const fee = shippingFee(delivery, shippingOptions)
+  const totals = calculateOrderTotals(itemsSubtotal, fee ?? 0)
+  const production = {
+    min: Math.max(0, ...items.map((i) => i.productionDays?.min ?? 3)),
+    max: Math.max(0, ...items.map((i) => i.productionDays?.max ?? 5)),
+  }
 
   function validate(): boolean {
     const newErrors: Record<string, string> = {}
@@ -139,6 +174,8 @@ export function CartDrawer() {
       if (cpf.length !== 11 && cpf.length !== 14)
         newErrors.cpfCnpj = "CPF (11 dígitos) ou CNPJ (14 dígitos) inválido"
     }
+    const deliveryError = deliveryProblem(delivery, shippingOptions)
+    if (deliveryError) newErrors.delivery = deliveryError
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
   }
@@ -148,23 +185,27 @@ export function CartDrawer() {
     setIsSubmitting(true)
     setSubmitError(null)
 
-    let depositSum = 0
-    const codes: string[] = []
-    for (const item of items) {
-      const res = await createOrderAction(item.wizardState, customerData)
-      if (!res.success) {
-        setSubmitError(res.error ?? "Erro ao processar um dos itens.")
-        setIsSubmitting(false)
-        return
-      }
-      depositSum += res.deposit ?? 0
-      if (res.code) codes.push(res.code)
+    // Um pedido para a sacola inteira, gravado de uma vez: se algo falhar, nada
+    // fica gravado (COE-15).
+    const res = await createCartOrderAction(
+      { items: items.map((i) => i.wizardState), delivery },
+      customerData
+    )
+    if (!res.success) {
+      setSubmitError(res.error ?? "Erro ao processar o pedido.")
+      setIsSubmitting(false)
+      return
     }
-    setOrderCodes(codes)
+    const order: PlacedOrder = {
+      code: res.code ?? null,
+      total: res.total ?? 0,
+      shippingFee: res.shippingFee ?? 0,
+      deposit: res.deposit ?? 0,
+    }
+    setPlacedOrder(order)
 
-    // Um único QR PIX para o total da entrada (valor calculado no servidor)
-    const { payload } = await createPixPayload(depositSum)
-    setChargedDeposit(depositSum)
+    // QR PIX da entrada (valor calculado no servidor)
+    const { payload } = await createPixPayload(order.deposit)
     setPixPayload(payload)
 
     setIsSubmitting(false)
@@ -179,23 +220,24 @@ export function CartDrawer() {
   }
 
   function handleWhatsApp() {
-    // Endereço de entrega de cada item enviado pelos Correios (COE-9).
     const itemLines = items
-      .map((i, idx) => {
-        const line = `${idx + 1}. ${i.displayName} — ${formatBRL(i.totalPrice)}`
-        const d = i.wizardState.delivery
-        const address = d.type === "correios" ? wizardAddress(d) : null
-        if (!address) return line
-        const via = d.shippingQuote?.name ? `${d.shippingQuote.name}: ` : ""
-        return `${line}\n   📦 ${via}${formatAddress(address)}`
-      })
+      .map((i, idx) => `${idx + 1}. ${i.displayName} — ${formatBRL(i.totalPrice)}`)
       .join("\n")
-    const codeLine = orderCodes.length > 0 ? `Código(s): ${orderCodes.join(", ")}\n\n` : ""
+    // Entrega da compra: forma de envio e, nos Correios, o endereço (COE-9).
+    const shipName = shippingOptions.find((s) => s.id === delivery.shippingOptionId)?.name ?? ""
+    const address = isCorreiosDelivery(delivery, shippingOptions) ? deliveryAddress(delivery) : null
+    const deliveryLine = address
+      ? `📦 ${shipName}: ${formatAddress(address)}`
+      : shipName
+      ? `📦 ${shipName}`
+      : ""
     const msg =
-      `Olá! Acabei de fazer pedido(s) no site:\n\n${itemLines}\n\n` +
-      codeLine +
-      `💰 Total: ${formatBRL(totalPrice)}\n` +
-      `💳 Entrada: ${formatBRL(totalDeposit)}\n\n` +
+      `Olá! Acabei de fazer um pedido no site:\n\n${itemLines}\n\n` +
+      (deliveryLine ? `${deliveryLine}\n` : "") +
+      (placedOrder?.code ? `Código: ${placedOrder.code}\n` : "") +
+      `\n💰 Total: ${formatBRL(placedOrder?.total ?? totals.total)}` +
+      ((placedOrder?.shippingFee ?? 0) > 0 ? ` (frete ${formatBRL(placedOrder!.shippingFee)})` : "") +
+      `\n💳 Entrada: ${formatBRL(placedOrder?.deposit ?? totals.deposit)}\n\n` +
       `Nome: ${customerData.name}\nTelefone: ${customerData.phone}`
     window.open(storeWhatsAppUrl(msg), "_blank")
   }
@@ -219,7 +261,7 @@ export function CartDrawer() {
     const current = useWizardStore.getState()
     useWizardStore.setState({
       ...item.wizardState,
-      step: 4,
+      step: LAST_STEP,
       hasHydrated: current.hasHydrated,
       productDrafts: current.productDrafts,
     })
@@ -293,8 +335,7 @@ export function CartDrawer() {
               {view === "items" && (
                 <ItemsView
                   items={items}
-                  totalPrice={totalPrice}
-                  totalDeposit={totalDeposit}
+                  itemsSubtotal={itemsSubtotal}
                   productImages={productImages}
                   onRemove={removeItem}
                   onCheckout={handleCheckout}
@@ -306,8 +347,12 @@ export function CartDrawer() {
               {view === "checkout" && (
                 <CheckoutView
                   items={items}
-                  totalPrice={totalPrice}
-                  totalDeposit={totalDeposit}
+                  totals={totals}
+                  hasShippingFee={fee !== null}
+                  deliveryLabels={estimateDelivery(production, delivery)}
+                  delivery={delivery}
+                  setDelivery={setDelivery}
+                  shippingOptions={shippingOptions}
                   customerData={customerData}
                   setCustomerData={setCustomerData}
                   errors={errors}
@@ -319,8 +364,8 @@ export function CartDrawer() {
               )}
               {view === "payment" && (
                 <PaymentView
-                  totalDeposit={chargedDeposit}
-                  orderCodes={orderCodes}
+                  deposit={placedOrder?.deposit ?? 0}
+                  orderCode={placedOrder?.code ?? null}
                   pixPayload={pixPayload}
                   copied={copied}
                   onCopy={handleCopy}
@@ -340,8 +385,7 @@ export function CartDrawer() {
 
 function ItemsView({
   items,
-  totalPrice,
-  totalDeposit,
+  itemsSubtotal,
   productImages,
   onRemove,
   onCheckout,
@@ -350,8 +394,7 @@ function ItemsView({
   onReviewItem,
 }: {
   items: CartItem[]
-  totalPrice: number
-  totalDeposit: number
+  itemsSubtotal: number
   productImages: Record<string, string | null>
   onRemove: (id: string) => void
   onCheckout: () => void
@@ -439,15 +482,14 @@ function ItemsView({
       {/* Summary + CTA */}
       <div className="sticky bottom-0 border-t border-border bg-background px-6 py-4 space-y-3">
         <div className="flex items-center justify-between text-sm">
-          <span className="text-muted-foreground">Total</span>
+          <span className="text-muted-foreground">Peças</span>
           <span className="text-lg font-bold text-foreground">
-            {formatBRL(totalPrice)}
+            {formatBRL(itemsSubtotal)}
           </span>
         </div>
-        <div className="flex items-center justify-between rounded-[var(--radius-md)] bg-primary/5 px-3 py-2 text-xs">
-          <span className="text-muted-foreground">Entrada (50%)</span>
-          <span className="font-semibold text-primary">{formatBRL(totalDeposit)}</span>
-        </div>
+        <p className="rounded-[var(--radius-md)] bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+          Entrega e frete você escolhe ao finalizar: um frete só para todas as peças.
+        </p>
         <button
           type="button"
           onClick={onCheckout}
@@ -469,8 +511,12 @@ function ItemsView({
 
 function CheckoutView({
   items,
-  totalPrice,
-  totalDeposit,
+  totals,
+  hasShippingFee,
+  deliveryLabels,
+  delivery,
+  setDelivery,
+  shippingOptions,
   customerData,
   setCustomerData,
   errors,
@@ -480,8 +526,12 @@ function CheckoutView({
   onSubmit,
 }: {
   items: CartItem[]
-  totalPrice: number
-  totalDeposit: number
+  totals: ReturnType<typeof calculateOrderTotals>
+  hasShippingFee: boolean
+  deliveryLabels: { shippingLabel: string; deliveryLabel: string }
+  delivery: Delivery
+  setDelivery: (data: Partial<Delivery>) => void
+  shippingOptions: ShippingOption[]
   customerData: CustomerData
   setCustomerData: React.Dispatch<React.SetStateAction<CustomerData>>
   errors: Record<string, string>
@@ -490,9 +540,18 @@ function CheckoutView({
   submitError: string | null
   onSubmit: () => void
 }) {
+  const shipName = shippingOptions.find((s) => s.id === delivery.shippingOptionId)?.name
+  const shippingValue = !hasShippingFee
+    ? "Escolha a entrega"
+    : delivery.type === "transportadora"
+    ? "A combinar"
+    : totals.shippingFee === 0
+    ? "Sem frete"
+    : formatBRL(totals.shippingFee)
+
   return (
     <div className="flex flex-col gap-6 px-6 py-6">
-      {/* Items summary */}
+      {/* Itens */}
       <div className="rounded-[var(--radius-xl)] border border-border bg-card p-4">
         <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Resumo ({items.length} {items.length === 1 ? "item" : "itens"})
@@ -507,15 +566,20 @@ function CheckoutView({
             </li>
           ))}
         </ul>
-        <Separator className="my-3" />
-        <div className="flex items-center justify-between text-sm font-semibold">
-          <span>Total</span>
-          <span className="text-primary">{formatBRL(totalPrice)}</span>
-        </div>
-        <div className="mt-2 flex items-center justify-between rounded-[var(--radius-md)] bg-primary/5 px-3 py-2 text-xs">
-          <span className="text-muted-foreground">Entrada (50%)</span>
-          <span className="font-semibold text-primary">{formatBRL(totalDeposit)}</span>
-        </div>
+      </div>
+
+      {/* Entrega: uma vez para a compra inteira (COE-13) */}
+      <div className="space-y-3">
+        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          <Truck className="h-4 w-4" />
+          Entrega
+        </p>
+        <DeliveryForm
+          delivery={delivery}
+          setDelivery={setDelivery}
+          shippingOptions={shippingOptions}
+        />
+        {errors.delivery && <p className="text-xs text-destructive">{errors.delivery}</p>}
       </div>
 
       {/* Customer form */}
@@ -598,6 +662,35 @@ function CheckoutView({
         </div>
       </div>
 
+      {/* Totais da compra: peças + um frete */}
+      <div className="rounded-[var(--radius-xl)] border border-border bg-card p-4">
+        <div className="space-y-1.5 text-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-muted-foreground">Peças</span>
+            <span className="font-medium text-foreground">{formatBRL(totals.subtotal)}</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-muted-foreground">Frete{shipName ? ` (${shipName})` : ""}</span>
+            <span className="font-medium text-foreground">{shippingValue}</span>
+          </div>
+        </div>
+        <Separator className="my-3" />
+        <div className="flex items-center justify-between text-sm font-semibold">
+          <span>Total</span>
+          <span className="text-primary">{formatBRL(totals.total)}</span>
+        </div>
+        <div className="mt-2 flex items-center justify-between rounded-[var(--radius-md)] bg-primary/5 px-3 py-2 text-xs">
+          <span className="text-muted-foreground">Entrada (50%)</span>
+          <span className="font-semibold text-primary">{formatBRL(totals.deposit)}</span>
+        </div>
+        {hasShippingFee && (
+          <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5 shrink-0" />
+            Previsão: {deliveryLabels.deliveryLabel}
+          </p>
+        )}
+      </div>
+
       {/* Pagamento */}
       <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-border bg-primary/5 px-3 py-2.5">
         <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -636,16 +729,16 @@ function CheckoutView({
 }
 
 function PaymentView({
-  totalDeposit,
-  orderCodes,
+  deposit,
+  orderCode,
   pixPayload,
   copied,
   onCopy,
   onWhatsApp,
   onFinish,
 }: {
-  totalDeposit: number
-  orderCodes: string[]
+  deposit: number
+  orderCode: string | null
   pixPayload: string | null
   copied: boolean
   onCopy: (text: string) => void
@@ -660,28 +753,23 @@ function PaymentView({
           <Check className="h-7 w-7 text-success" />
         </div>
         <h3 className="mt-4 font-display text-xl font-semibold text-foreground">
-          Pedido(s) criado(s)!
+          Pedido criado!
         </h3>
         <p className="mt-1 text-sm text-muted-foreground">
           Pague a entrada via PIX para confirmar.
         </p>
       </div>
 
-      {/* Códigos para acompanhar o pedido (quem compra sem login só tem o código) */}
-      {orderCodes.length > 0 && (
+      {/* Código para acompanhar o pedido (quem compra sem login só tem o código) */}
+      {orderCode && (
         <div className="rounded-[var(--radius-lg)] border border-border p-4 text-center">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {orderCodes.length > 1 ? "Códigos dos pedidos" : "Código do pedido"}
+            Código do pedido
           </p>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
-            {orderCodes.map((code) => (
-              <span
-                key={code}
-                className="rounded-[var(--radius-md)] bg-muted px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-foreground"
-              >
-                {code}
-              </span>
-            ))}
+          <div className="mt-2 flex justify-center">
+            <span className="rounded-[var(--radius-md)] bg-muted px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-foreground">
+              {orderCode}
+            </span>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             Guarde para acompanhar em &ldquo;Acompanhar pedido&rdquo;, no menu do site.
@@ -696,9 +784,9 @@ function PaymentView({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
             <Banknote className="h-4 w-4 text-primary" />
-            Entrada total (50%)
+            Entrada (50%)
           </div>
-          <span className="text-lg font-bold text-primary">{formatBRL(totalDeposit)}</span>
+          <span className="text-lg font-bold text-primary">{formatBRL(deposit)}</span>
         </div>
 
         {pixPayload ? (

@@ -1,5 +1,6 @@
 import { cache } from "react"
 import { createClient } from "@/lib/supabase/server"
+import type { ShippingOption } from "@/lib/delivery"
 
 type ProductOptionLink = { product_id: string | null }
 
@@ -164,6 +165,21 @@ export const getFullCatalog = cache(async () => {
     packagingOptions: ((packagingRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
     shippingOptions: ((shippingRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
   }
+})
+
+/**
+ * Formas de envio ativas, para a entrega da sacola (COE-13). A sacola aparece
+ * em todas as páginas, então não carrega o catálogo inteiro.
+ */
+export const getShippingOptions = cache(async (): Promise<ShippingOption[]> => {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from("options")
+    .select("id, name, price")
+    .eq("type", "shipping")
+    .eq("is_active", true)
+    .order("name")
+  return (data ?? []).map((o) => ({ id: o.id, name: o.name, price: o.price ?? 0 }))
 })
 
 /** Tipo retornado pelo getFullCatalog */

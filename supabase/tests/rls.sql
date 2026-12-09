@@ -115,6 +115,26 @@ CREATE FUNCTION pg_temp.sql_cria_pedido_com_endereco() RETURNS text LANGUAGE sql
     (SELECT id FROM public.products ORDER BY name LIMIT 1))
 $f$;
 
+-- Pedido da sacola inteira (COE-13): dois produtos, um frete, um endereço.
+-- p_extra entra nos dois itens (NULL = sem adicionais). Devolve o id do pedido.
+CREATE FUNCTION pg_temp.sql_cria_pedido_sacola(p_nome text DEFAULT 'RLS', p_extra uuid DEFAULT NULL)
+RETURNS text LANGUAGE sql AS $f$
+  SELECT format($q$SELECT create_order_from_cart(
+    p_customer_name => %L, p_customer_phone => '11999999999', p_customer_email => NULL,
+    p_customer_notes => NULL, p_customer_id => NULL, p_subtotal => 20, p_shipping_cost => 12.90,
+    p_total => 32.90, p_deposit => 16.45, p_balance => 16.45, p_shipping_id => NULL,
+    p_shipping_address => '{"zip_code":"13140735","street":"Rua Teste","number":"12","complement":"","district":"Centro","city":"Paulinia","state":"SP"}'::jsonb,
+    p_items => jsonb_build_array(
+      jsonb_build_object('product_id', %L, 'price', 10, 'extras',
+        CASE WHEN %L::uuid IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('id', %L::uuid, 'price', 0)) END),
+      jsonb_build_object('product_id', %L, 'price', 10, 'extras',
+        CASE WHEN %L::uuid IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('id', %L::uuid, 'price', 0)) END)
+    ))::text$q$,
+    p_nome,
+    (SELECT id FROM public.products ORDER BY name LIMIT 1), p_extra, p_extra,
+    (SELECT id FROM public.products ORDER BY name OFFSET 1 LIMIT 1), p_extra, p_extra)
+$f$;
+
 -- INSERTs diretos nas tabelas de pedido (sem passar pelo RPC).
 CREATE FUNCTION pg_temp.sql_insere(p_tabela text) RETURNS text LANGUAGE sql AS $f$
   SELECT CASE p_tabela
@@ -134,6 +154,7 @@ DECLARE
   o CONSTANT uuid := '33333333-3333-4333-8333-333333333333';
   v_id uuid;
   v_code text;
+  v_extra uuid;
 BEGIN
   -- Visitante (anon) ---------------------------------------------------------
   PERFORM pg_temp.verifica('visitante', NULL, 'lê o catálogo', 'SELECT (count(*) > 0)::text FROM categories', 'true');
@@ -153,6 +174,7 @@ BEGIN
   PERFORM pg_temp.verifica('visitante', NULL, 'código inexistente não acha nada', $$SELECT count(*)::text FROM public.track_order('PED-NAOEXISTE')$$, '0');
   PERFORM pg_temp.verifica('visitante', NULL, 'curinga no código não varre pedidos', $$SELECT count(*)::text FROM public.track_order('PED-%')$$, '0');
   PERFORM pg_temp.verifica('visitante', NULL, 'não chama a função de criar pedido', pg_temp.sql_cria_pedido(), 'erro 42501');
+  PERFORM pg_temp.verifica('visitante', NULL, 'não chama a função de criar pedido da sacola', pg_temp.sql_cria_pedido_sacola(), 'erro 42501');
   PERFORM pg_temp.verifica('visitante', NULL, 'não insere pedido direto', pg_temp.sql_insere('orders'), 'erro 42501');
   PERFORM pg_temp.verifica('visitante', NULL, 'não insere item de pedido direto', pg_temp.sql_insere('order_items'), 'erro 42501');
   PERFORM pg_temp.verifica('visitante', NULL, 'não insere extra de pedido direto', pg_temp.sql_insere('order_item_extras'), 'erro 42501');
@@ -181,6 +203,7 @@ BEGIN
   PERFORM pg_temp.verifica('cliente', c, 'lê só o próprio pedido', 'SELECT count(*)::text FROM orders', '1');
   PERFORM pg_temp.verifica('cliente', c, 'lê os itens do próprio pedido', 'SELECT count(*)::text FROM order_items', '1');
   PERFORM pg_temp.verifica('cliente', c, 'não chama a função de criar pedido', pg_temp.sql_cria_pedido(), 'erro 42501');
+  PERFORM pg_temp.verifica('cliente', c, 'não chama a função de criar pedido da sacola', pg_temp.sql_cria_pedido_sacola(), 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'não insere pedido direto', pg_temp.sql_insere('orders'), 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'não insere item de pedido direto', pg_temp.sql_insere('order_items'), 'erro 42501');
 
@@ -210,6 +233,7 @@ BEGIN
   -- Servidor (service role, usada só pelo checkout) ------------------------------
   PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido pela função (sem endereço, como o app anterior ao COE-9)', pg_temp.sql_cria_pedido(), 'true');
   PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido pela função com endereço', format('SELECT (x IS NOT NULL)::text FROM (%s) s(x)', pg_temp.sql_cria_pedido_com_endereco()), 'true');
+  PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido da sacola (2 itens) pela função', format('SELECT (x IS NOT NULL)::text FROM (%s) s(x)', pg_temp.sql_cria_pedido_sacola()), 'true');
   PERFORM pg_temp.verifica('servidor', NULL, 'banco recusa CEP fora do formato', pg_temp.conta($$UPDATE orders SET shipping_zip_code = '1314073' WHERE code = 'PED-RLSTESTE'$$), 'erro 23514');
   PERFORM pg_temp.verifica('servidor', NULL, 'banco recusa UF fora do formato', pg_temp.conta($$UPDATE orders SET shipping_state = 'sp' WHERE code = 'PED-RLSTESTE'$$), 'erro 23514');
 
@@ -246,6 +270,65 @@ BEGIN
    WHERE proname = 'create_order_with_stock_check' AND pronamespace = 'public'::regnamespace;
   INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
   VALUES ('banco', 'uma só versão da função de criar pedido', '1', v_code, v_code = '1');
+
+  -- Pedido da sacola (COE-13) ---------------------------------------------------
+  -- Um pedido com os 2 itens, um frete e o endereço; acompanhamento mostra
+  -- o primeiro produto e quantos mais.
+  BEGIN
+    EXECUTE pg_temp.sql_cria_pedido_sacola() INTO v_id;
+    SELECT concat_ws('|', (SELECT count(*) FROM order_items WHERE order_id = v_id),
+                     o.shipping_cost, o.total, o.shipping_zip_code)
+      INTO v_code FROM orders o WHERE o.id = v_id;
+  EXCEPTION WHEN OTHERS THEN v_code := 'erro ' || SQLSTATE;
+  END;
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'pedido da sacola: 2 itens, um frete, endereço', '2|12.90|32.90|13140735',
+          coalesce(v_code, 'null'), v_code IS NOT DISTINCT FROM '2|12.90|32.90|13140735');
+
+  SELECT (t.product_name = (SELECT name FROM products ORDER BY name LIMIT 1) || ' + 1 item')::text
+    INTO v_code FROM orders o, public.track_order(o.code) t WHERE o.id = v_id;
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'acompanhamento mostra o 1º produto + 1 item', 'true', coalesce(v_code, 'null'), v_code = 'true');
+
+  -- Estoque de um adicional tangível: desce uma vez por item; se faltar no
+  -- 2º item, nada é gravado (COE-15). As alterações somem no ROLLBACK final.
+  SELECT o.id INTO v_extra FROM options o JOIN inventory i ON i.option_id = o.id
+   WHERE o.type = 'extra' AND o.is_tangible ORDER BY o.name LIMIT 1;
+  UPDATE inventory SET quantity = 5 WHERE option_id = v_extra;
+  BEGIN
+    EXECUTE pg_temp.sql_cria_pedido_sacola('RLS-SACOLA-ESTOQUE', v_extra);
+    SELECT quantity::text INTO v_code FROM inventory WHERE option_id = v_extra;
+  EXCEPTION WHEN OTHERS THEN v_code := 'erro ' || SQLSTATE;
+  END;
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'estoque do adicional desce uma vez por item (5 → 3)', '3', coalesce(v_code, 'null'), v_code = '3');
+
+  UPDATE inventory SET quantity = 1 WHERE option_id = v_extra;
+  BEGIN
+    EXECUTE pg_temp.sql_cria_pedido_sacola('RLS-SACOLA-FALHA', v_extra);
+    v_code := 'gravou';
+  EXCEPTION WHEN OTHERS THEN
+    SELECT concat_ws('|', (SELECT quantity FROM inventory WHERE option_id = v_extra),
+                     (SELECT count(*) FROM orders WHERE customer_name = 'RLS-SACOLA-FALHA'),
+                     CASE WHEN SQLERRM LIKE 'Extra fora de estoque%' THEN 'sem estoque' ELSE SQLSTATE END)
+      INTO v_code;
+  END;
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'sem estoque no 2º item: nada é gravado (estoque|pedidos|erro)', '1|0|sem estoque',
+          coalesce(v_code, 'null'), v_code IS NOT DISTINCT FROM '1|0|sem estoque');
+
+  BEGIN
+    PERFORM create_order_from_cart('RLS', '11999999999', NULL, NULL, NULL, 0, 0, 0, 0, 0, NULL, NULL, '[]'::jsonb);
+    v_code := 'gravou';
+  EXCEPTION WHEN OTHERS THEN v_code := 'erro ' || SQLSTATE;
+  END;
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'recusa sacola vazia', 'erro 22023', coalesce(v_code, 'null'), v_code = 'erro 22023');
+
+  SELECT count(*)::text INTO v_code FROM pg_proc
+   WHERE proname = 'create_order_from_cart' AND pronamespace = 'public'::regnamespace;
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'uma só versão da função de criar pedido da sacola', '1', v_code, v_code = '1');
 END
 $t$;
 

@@ -1,5 +1,5 @@
 /**
- * Endereço de entrega (COE-9): mesmas regras no wizard, no servidor, na
+ * Endereço de entrega (COE-9): mesmas regras na sacola, no servidor, na
  * mensagem de WhatsApp e no painel.
  */
 
@@ -41,8 +41,8 @@ export function addressProblem(a: Partial<ShippingAddress> | null | undefined): 
   return null
 }
 
-/** O endereço guardado no wizard (CEP fica à parte, em delivery.cep). */
-export function wizardAddress(delivery: {
+/** O endereço guardado na entrega da sacola (CEP fica à parte, em delivery.cep). */
+export function deliveryAddress(delivery: {
   cep: string
   address: Omit<ShippingAddress, "zipCode"> | null
 }): ShippingAddress | null {

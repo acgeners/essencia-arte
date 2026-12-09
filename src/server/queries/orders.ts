@@ -9,10 +9,13 @@ export const getOrders = cache(async () => {
       id, code, status, customer_name, total, created_at,
       order_items (
         id,
+        created_at,
         products (name)
       )
     `)
     .order("created_at", { ascending: false })
+    // Itens na ordem da sacola: um pedido pode ter várias peças (COE-13)
+    .order("created_at", { referencedTable: "order_items" })
 
   if (error) throw error
   return data
@@ -46,6 +49,7 @@ export const getOrderById = cache(async (id: string) => {
       )
     `)
     .eq("id", id)
+    .order("created_at", { referencedTable: "order_items" })
     .maybeSingle()
 
   if (error) throw error

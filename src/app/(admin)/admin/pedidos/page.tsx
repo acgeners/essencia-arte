@@ -9,6 +9,13 @@ export const metadata = {
 
 import { getOrders } from "@/server/queries/orders"
 
+/** "Caneta Angel" ou, com várias peças (COE-13), "Caneta Angel + 2 itens". */
+function itemsLabel(items: { products: { name: string } | null }[] | null | undefined): string {
+  const first = items?.[0]?.products?.name || "Produto"
+  const more = (items?.length ?? 0) - 1
+  return more > 0 ? `${first} + ${more} ${more === 1 ? "item" : "itens"}` : first
+}
+
 export default async function AdminOrdersPage() {
   const orders = await getOrders()
   return (
@@ -74,7 +81,7 @@ export default async function AdminOrdersPage() {
                 </span>
               </div>
               <p className="mt-3 truncate border-t border-border pt-3 text-sm text-muted-foreground">
-                {order.order_items?.[0]?.products?.name || "Produto"}
+                {itemsLabel(order.order_items)}
               </p>
             </article>
           ))}
@@ -114,7 +121,7 @@ export default async function AdminOrdersPage() {
                     {order.customer_name}
                   </td>
                   <td className="px-6 py-4 text-muted-foreground">
-                    {order.order_items?.[0]?.products?.name || "Produto"}
+                    {itemsLabel(order.order_items)}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4">
                     <StatusBadge status={order.status as OrderStatus} />

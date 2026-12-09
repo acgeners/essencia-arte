@@ -35,6 +35,7 @@ import {
   deleteAddress,
   setDefaultAddress,
 } from "@/app/(public)/minha-conta/actions"
+import { UFS } from "@/lib/address"
 
 interface UserInfo {
   name: string
@@ -765,17 +766,21 @@ function AddressFormModal({
               <label htmlFor="state" className="block text-sm font-medium text-foreground mb-1">
                 Estado <span className="text-destructive">*</span>
               </label>
-              <input
+              <select
                 id="state"
                 name="state"
-                type="text"
                 required
                 value={state}
                 onChange={(e) => setState(e.target.value)}
-                placeholder="SP"
-                maxLength={2}
                 className="flex h-10 w-full rounded-[var(--radius-md)] border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
+              >
+                <option value="" disabled>UF</option>
+                {UFS.map((uf) => (
+                  <option key={uf} value={uf}>
+                    {uf}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

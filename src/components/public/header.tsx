@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -122,10 +123,16 @@ export function Header({ categories }: { categories: NavCategory[] }) {
 
           {/* Logo */}
           <Link href="/" className="flex shrink-0 items-center gap-2">
-            <img
+            {/* NAV-3: o arquivo tem 1024×1024 e 654 KB; pelo next/image vai no
+                tamanho exibido, em AVIF/WebP. */}
+            <Image
               src="/logo.png"
               alt="Essência & Arte"
-              className="h-16 w-auto object-contain sm:h-20"
+              width={80}
+              height={80}
+              sizes="(min-width: 640px) 80px, 64px"
+              loading="eager"
+              className="h-16 w-16 object-contain sm:h-20 sm:w-20"
               onError={(e) => {
                 e.currentTarget.style.display = "none"
                 e.currentTarget.parentElement?.querySelector(".logo-text")?.classList.remove("hidden")

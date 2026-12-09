@@ -45,10 +45,13 @@ export function StatusActions({
 }: Props) {
   const [isUpdating, setIsUpdating] = useState(false)
   const [pendingWhatsApp, setPendingWhatsApp] = useState<string | null>(null)
+  // UI-7: cancelar devolve o estoque e não tem volta; pede confirmação.
+  const [confirmingCancel, setConfirmingCancel] = useState(false)
 
   const validStatus = (ORDER_STATUS_TRANSITIONS[currentStatus as OrderStatus] ?? []) as OrderStatus[]
 
   async function handleStatusUpdate(newStatus: OrderStatus) {
+    setConfirmingCancel(false)
     setIsUpdating(true)
     const res = await updateOrderStatus(orderId, newStatus)
     setIsUpdating(false)
@@ -77,7 +80,9 @@ export function StatusActions({
               <button
                 key={status}
                 disabled={isUpdating}
-                onClick={() => handleStatusUpdate(status)}
+                onClick={() =>
+                  status === "cancelled" ? setConfirmingCancel(true) : handleStatusUpdate(status)
+                }
                 className={cn(
                   "flex w-full items-center gap-3 rounded-[var(--radius-md)] border border-border px-4 py-3 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50",
                   status === "cancelled" && "hover:border-destructive/40 hover:bg-destructive/5"
@@ -90,6 +95,33 @@ export function StatusActions({
           })
         )}
       </div>
+
+      {confirmingCancel && (
+        <div className="rounded-[var(--radius-lg)] border border-destructive/30 bg-destructive/5 p-4">
+          <p className="text-sm font-medium text-foreground">Cancelar o pedido {orderCode}?</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            O estoque das peças volta para o painel. Não dá para desfazer.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              disabled={isUpdating}
+              onClick={() => handleStatusUpdate("cancelled")}
+              className="flex-1 rounded-[var(--radius-md)] bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:opacity-50"
+            >
+              Sim, cancelar
+            </button>
+            <button
+              type="button"
+              disabled={isUpdating}
+              onClick={() => setConfirmingCancel(false)}
+              className="flex-1 rounded-[var(--radius-md)] border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              Voltar
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* WhatsApp notification prompt — appears after a status change */}
       {pendingWhatsApp && (

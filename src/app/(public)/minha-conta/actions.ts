@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { isUF } from "@/lib/address"
 
 export async function signup(formData: FormData) {
   const name = formData.get("name") as string
@@ -123,6 +124,9 @@ export async function createAddress(formData: FormData) {
 
   if (!user) return { error: "Não autenticado." }
 
+  const state = String(formData.get("state") ?? "").trim().toUpperCase()
+  if (!isUF(state)) return { error: "Escolha o estado (UF)." }
+
   const isDefault = formData.get("is_default") === "true"
 
   if (isDefault) {
@@ -141,7 +145,7 @@ export async function createAddress(formData: FormData) {
     complement: (formData.get("complement") as string) || null,
     district: formData.get("district") as string,
     city: formData.get("city") as string,
-    state: formData.get("state") as string,
+    state,
     is_default: isDefault,
   })
 
@@ -155,6 +159,9 @@ export async function updateAddress(id: string, formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) return { error: "Não autenticado." }
+
+  const state = String(formData.get("state") ?? "").trim().toUpperCase()
+  if (!isUF(state)) return { error: "Escolha o estado (UF)." }
 
   const isDefault = formData.get("is_default") === "true"
 
@@ -175,7 +182,7 @@ export async function updateAddress(id: string, formData: FormData) {
       complement: (formData.get("complement") as string) || null,
       district: formData.get("district") as string,
       city: formData.get("city") as string,
-      state: formData.get("state") as string,
+      state,
       is_default: isDefault,
       updated_at: new Date().toISOString(),
     })

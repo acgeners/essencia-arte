@@ -1,13 +1,14 @@
 import Link from "next/link"
 import { StatusBadge } from "@/components/ui/status-badge"
-import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
-import { Search, ChevronRight } from "lucide-react"
+import { ORDER_STATUS, ORDER_STATUS_GROUPS, type OrderStatus } from "@/lib/constants"
+import { formatDateTime } from "@/lib/format"
+import { ChevronRight } from "lucide-react"
+import { getOrders } from "@/server/queries/orders"
+import { OrderFilters } from "./order-filters"
 
 export const metadata = {
   title: "Pedidos | Essência & Arte",
 }
-
-import { getOrders } from "@/server/queries/orders"
 
 /** "Caneta Angel" ou, com várias peças (COE-13), "Caneta Angel + 2 itens". */
 function itemsLabel(items: { products: { name: string } | null }[] | null | undefined): string {
@@ -16,8 +17,17 @@ function itemsLabel(items: { products: { name: string } | null }[] | null | unde
   return more > 0 ? `${first} + ${more} ${more === 1 ? "item" : "itens"}` : first
 }
 
-export default async function AdminOrdersPage() {
-  const orders = await getOrders()
+export default async function AdminOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
+  const params = await searchParams
+  const q = typeof params.q === "string" ? params.q : ""
+  const rawStatus = typeof params.status === "string" ? params.status : ""
+  const status = rawStatus in ORDER_STATUS || rawStatus in ORDER_STATUS_GROUPS ? rawStatus : ""
+  const orders = await getOrders({ q, status })
+  const filtered = !!q || !!status
   return (
     <div className="min-w-0 space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -32,27 +42,19 @@ export default async function AdminOrdersPage() {
       </div>
 
       <div className="min-w-0 overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
-        {/* Toolbar */}
-        <div className="flex flex-col gap-4 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative w-full sm:max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Buscar por código ou cliente..."
-              className="flex h-10 w-full rounded-[var(--radius-md)] border border-input bg-background pl-9 pr-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </div>
-          <div className="flex gap-2">
-            <select className="h-10 w-full rounded-[var(--radius-md)] border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto">
-              <option value="all">Todos os status</option>
-              {Object.entries(ORDER_STATUS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        {/* Busca e filtro (UI-4): na URL, ?q= e ?status= */}
+        <OrderFilters q={q} status={status} />
+
+        <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground">
+          {orders.length} {orders.length === 1 ? "pedido" : "pedidos"}
+          {filtered ? " encontrados com os filtros" : ""}
+        </p>
+
+        {orders.length === 0 && (
+          <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+            {filtered ? "Nenhum pedido com esses filtros." : "Nenhum pedido ainda."}
+          </p>
+        )}
 
         {/* Table/List */}
         <div className="grid gap-3 p-3 md:hidden">
@@ -63,7 +65,7 @@ export default async function AdminOrdersPage() {
                   <h2 className="text-sm font-semibold text-foreground">{order.code}</h2>
                   <p className="mt-1 truncate text-sm font-medium text-foreground">{order.customer_name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(order.created_at || "").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    {order.created_at ? formatDateTime(order.created_at) : "—"}
                   </p>
                 </div>
                 <Link
@@ -92,7 +94,7 @@ export default async function AdminOrdersPage() {
           )}
         </div>
 
-        <div className="hidden overflow-x-auto md:block">
+        <div className={orders.length > 0 ? "hidden overflow-x-auto md:block" : "hidden"}>
           <table className="w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
@@ -115,7 +117,7 @@ export default async function AdminOrdersPage() {
                     {order.code}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-muted-foreground">
-                    {new Date(order.created_at || "").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    {order.created_at ? formatDateTime(order.created_at) : "—"}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 font-medium text-foreground">
                     {order.customer_name}

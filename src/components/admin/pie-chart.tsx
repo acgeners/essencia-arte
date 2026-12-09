@@ -8,6 +8,8 @@ interface PieSlice {
 
 interface PieChartProps {
   data: PieSlice[]
+  /** O que o número do centro conta ("pedidos", "peças"). */
+  unit?: string
   className?: string
 }
 
@@ -32,8 +34,15 @@ function describeArc(cx: number, cy: number, r: number, start: number, end: numb
   ].join(" ")
 }
 
-export function PieChart({ data, className }: PieChartProps) {
+export function PieChart({ data, unit = "pedidos", className }: PieChartProps) {
   const total = data.reduce((sum, item) => sum + item.value, 0)
+  if (total === 0) {
+    return (
+      <p className={cn("py-10 text-center text-sm text-muted-foreground", className)}>
+        Sem pedidos no período.
+      </p>
+    )
+  }
   const slices = data.reduce<Array<PieSlice & { start: number; end: number }>>(
     (acc, item) => {
       const start = acc.at(-1)?.end ?? 0
@@ -48,15 +57,21 @@ export function PieChart({ data, className }: PieChartProps) {
     <div className={cn("grid gap-5 sm:grid-cols-[170px_1fr] sm:items-center", className)}>
       <svg viewBox="0 0 160 160" className="mx-auto h-40 w-40">
         <circle cx="80" cy="80" r="72" className="fill-muted" />
-        {slices.map((item) => (
-          <path
-            key={item.label}
-            d={describeArc(80, 80, 72, item.start, item.end)}
-            fill={item.color}
-            stroke="var(--card)"
-            strokeWidth="3"
-          />
-        ))}
+        {slices.map((item) =>
+          // Uma fatia de 360°: o arco começa e termina no mesmo ponto e não
+          // desenharia nada; vira um círculo cheio.
+          item.end - item.start >= 359.99 ? (
+            <circle key={item.label} cx="80" cy="80" r="72" fill={item.color} />
+          ) : (
+            <path
+              key={item.label}
+              d={describeArc(80, 80, 72, item.start, item.end)}
+              fill={item.color}
+              stroke="var(--card)"
+              strokeWidth="3"
+            />
+          )
+        )}
         <circle cx="80" cy="80" r="42" className="fill-card" />
         <text
           x="80"
@@ -72,7 +87,7 @@ export function PieChart({ data, className }: PieChartProps) {
           textAnchor="middle"
           className="fill-muted-foreground text-[10px]"
         >
-          pedidos
+          {unit}
         </text>
       </svg>
 

@@ -14,7 +14,9 @@ export function RevenueChart({ data }: { data: Point[] }) {
   const H = 200
   const PADX = 40
   const PADY = 20
-  const max = Math.max(...data.map((d) => d.value)) * 1.15
+  // Sem vendas no período, todos os valores são 0: usa uma escala mínima para
+  // as marcas do eixo não ficarem empilhadas no zero.
+  const max = Math.max(...data.map((d) => d.value)) * 1.15 || 100
   const min = 0
 
   const x = (i: number) => PADX + (i * (W - PADX * 2)) / (data.length - 1)

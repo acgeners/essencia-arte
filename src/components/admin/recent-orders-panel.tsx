@@ -1,59 +1,49 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
+import { StatusBadge } from "@/components/ui/status-badge"
+import type { OrderStatus } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 
-type Status = "Pagamento confirmado" | "Em produção" | "Aguardando pagamento" | "Finalizado"
-
-interface OrderRow {
+export interface RecentOrder {
   id: string
-  customer: string
+  code: string
+  customerName: string
+  /** Já formatada no servidor (fuso da loja), para não divergir na hidratação. */
   date: string
-  status: Status
+  status: OrderStatus
 }
 
-const STATUS_STYLES: Record<Status, string> = {
-  "Pagamento confirmado": "bg-success/10 text-success",
-  "Em produção": "bg-primary/10 text-primary",
-  "Aguardando pagamento": "bg-warning/15 text-warning",
-  "Finalizado": "bg-muted text-muted-foreground",
-}
+const TABS: { label: string; statuses: OrderStatus[] | null }[] = [
+  { label: "Todos", statuses: null },
+  { label: "Aguardando pagamento", statuses: ["pending_payment"] },
+  { label: "Para produzir", statuses: ["payment_confirmed", "in_production"] },
+  { label: "Prontos ou enviados", statuses: ["ready", "shipped"] },
+  { label: "Entregues", statuses: ["delivered"] },
+]
 
-const TABS = ["Todos", "Recebidos", "Em produção", "Finalizados"] as const
-
-function matchesTab(tab: (typeof TABS)[number], status: Status): boolean {
-  switch (tab) {
-    case "Todos":
-      return true
-    case "Recebidos":
-      return status === "Pagamento confirmado" || status === "Aguardando pagamento"
-    case "Em produção":
-      return status === "Em produção"
-    case "Finalizados":
-      return status === "Finalizado"
-  }
-}
-
-export function RecentOrdersPanel({ orders }: { orders: OrderRow[] }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Todos")
-  const filtered = orders.filter((o) => matchesTab(tab, o.status))
+export function RecentOrdersPanel({ orders }: { orders: RecentOrder[] }) {
+  const [tab, setTab] = useState(0)
+  const statuses = TABS[tab]?.statuses ?? null
+  const filtered = statuses ? orders.filter((o) => statuses.includes(o.status)) : orders
 
   return (
     <div>
       <div className="flex gap-1 overflow-x-auto border-b border-border px-3 py-2 sm:gap-2 sm:px-5">
-        {TABS.map((t) => (
+        {TABS.map((t, i) => (
           <button
-            key={t}
+            key={t.label}
             type="button"
-            onClick={() => setTab(t)}
+            onClick={() => setTab(i)}
             className={cn(
               "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors",
-              tab === t
+              tab === i
                 ? "bg-primary/10 text-primary"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             )}
           >
-            {t}
+            {t.label}
           </button>
         ))}
       </div>
@@ -61,24 +51,22 @@ export function RecentOrdersPanel({ orders }: { orders: OrderRow[] }) {
       <ul className="divide-y divide-border">
         {filtered.length === 0 && (
           <li className="px-5 py-8 text-center text-sm text-muted-foreground">
-            Nenhum pedido nesta aba.
+            {orders.length === 0 ? "Nenhum pedido ainda." : "Nenhum pedido recente nesta aba."}
           </li>
         )}
         {filtered.map((o) => (
-          <li key={o.id} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40 sm:px-5">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-foreground">#{o.id}</p>
-              <p className="truncate text-xs text-muted-foreground">{o.customer}</p>
-              <p className="text-[10px] text-muted-foreground">{o.date}</p>
-            </div>
-            <span
-              className={cn(
-                "max-w-[112px] shrink-0 truncate rounded-full px-2.5 py-1 text-[10px] font-semibold sm:max-w-none",
-                STATUS_STYLES[o.status]
-              )}
+          <li key={o.id}>
+            <Link
+              href={`/admin/pedidos/${o.id}`}
+              className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40 sm:px-5"
             >
-              {o.status}
-            </span>
+              <div className="min-w-0">
+                <p className="font-mono text-sm font-semibold text-foreground">{o.code}</p>
+                <p className="truncate text-xs text-muted-foreground">{o.customerName}</p>
+                <p className="text-[10px] text-muted-foreground">{o.date}</p>
+              </div>
+              <StatusBadge status={o.status} size="sm" className="shrink-0" />
+            </Link>
           </li>
         ))}
       </ul>

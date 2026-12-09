@@ -18,7 +18,6 @@ import {
   Mail,
   FileText,
   QrCode,
-  IdCard,
   Banknote,
   Truck,
   Calendar,
@@ -55,7 +54,6 @@ interface CustomerData {
   phone: string
   email: string
   notes: string
-  cpfCnpj: string
 }
 
 /** Pedido criado: valores calculados pelo servidor (o que foi gravado e cobrado). */
@@ -84,7 +82,6 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     phone: "",
     email: "",
     notes: "",
-    cpfCnpj: "",
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -169,11 +166,6 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       newErrors.phone = "Telefone inválido"
     if (customerData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerData.email))
       newErrors.email = "E-mail inválido"
-    if (customerData.cpfCnpj) {
-      const cpf = customerData.cpfCnpj.replace(/\D/g, "")
-      if (cpf.length !== 11 && cpf.length !== 14)
-        newErrors.cpfCnpj = "CPF (11 dígitos) ou CNPJ (14 dígitos) inválido"
-    }
     const deliveryError = deliveryProblem(delivery, shippingOptions)
     if (deliveryError) newErrors.delivery = deliveryError
     setErrors(newErrors)
@@ -626,20 +618,6 @@ function CheckoutView({
           onChange={(v) => setCustomerData((d) => ({ ...d, email: v }))}
           error={errors.email}
           placeholder="seu@email.com"
-        />
-        <DrawerFormField
-          id="cart-cpf"
-          label="CPF / CNPJ (opcional)"
-          icon={<IdCard className="h-4 w-4" />}
-          value={customerData.cpfCnpj}
-          onChange={(v) =>
-            setCustomerData((d) => ({
-              ...d,
-              cpfCnpj: v.replace(/\D/g, "").slice(0, 14),
-            }))
-          }
-          error={errors.cpfCnpj}
-          placeholder="Somente números"
         />
         <div className="space-y-2">
           <label

@@ -22,7 +22,6 @@ interface CustomerData {
   phone: string
   email: string
   notes: string
-  cpfCnpj: string
 }
 
 export async function getCheckoutCustomerData() {
@@ -233,9 +232,9 @@ export async function createCartOrderAction(
 
     const orderId = data as string
 
-    // CPF/CNPJ: não é persistido. As colunas (customer_cpf_cnpj/cpf_cnpj) vinham da
-    // migration do Asaas, que nunca foi aplicada; as gravações falhavam em silêncio.
-    // Decisão pendente no DIAGNOSTICO-E-PLANO.md (COE-7).
+    // CPF/CNPJ: o checkout não pede mais (COE-7). O campo vinha do Asaas e o
+    // valor era descartado; PIX estático não precisa dele. Se um dia for preciso
+    // (nota fiscal, etiqueta de envio), pedir e gravar junto com o uso.
 
     // Código para o cliente acompanhar o pedido. Visitantes não leem a tabela
     // orders (S2), então a leitura é feita pelo servidor.

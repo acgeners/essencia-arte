@@ -22,7 +22,7 @@ export default async function HomePage() {
       {/* 2. Catálogo de produtos */}
       <section className="py-14 md:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          {productsByCategory.map((category) => (
+          {productsByCategory.map((category, categoryIndex) => (
             <div key={category.id} id={category.slug} className="mb-16 last:mb-0 scroll-mt-36">
               <div className="mb-6 flex items-end justify-between">
                 <div>
@@ -40,12 +40,13 @@ export default async function HomePage() {
               </div>
 
               <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
-	                {category.products.map((product) => (
+	                {category.products.map((product, productIndex) => (
 	                  <div key={product.id} className="group flex flex-col">
 	                    <ProductImageCarousel
 	                      productId={product.id}
 	                      productName={product.name}
 	                      images={product.images}
+	                      eager={categoryIndex === 0 && productIndex < 4}
 	                    />
                     <div className="mt-3 flex flex-col gap-1 px-0.5">
                       <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">

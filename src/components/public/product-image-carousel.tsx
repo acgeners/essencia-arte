@@ -11,15 +11,21 @@ interface ProductImageCarouselProps {
   productId: string
   productName: string
   images: string[] | null
+  /** Primeira fileira da vitrine: a 1ª foto carrega sem esperar a rolagem. */
+  eager?: boolean
 }
 
 export function ProductImageCarousel({
   productId,
   productName,
   images,
+  eager = false,
 }: ProductImageCarouselProps) {
   const validImages = images?.filter(Boolean) ?? []
   const [index, setIndex] = useState(0)
+  // Fotos já vistas + a próxima: as demais só baixam quando a pessoa avança
+  // (antes, todas as fotos de todos os produtos carregavam ao abrir a página).
+  const [loadedUpTo, setLoadedUpTo] = useState(1)
   const isFirst = index === 0
   const isLast = index === validImages.length - 1
   const hasMultipleImages = validImages.length > 1
@@ -40,6 +46,7 @@ export function ProductImageCarousel({
     event.preventDefault()
     event.stopPropagation()
     setIndex(index + 1)
+    setLoadedUpTo((current) => Math.max(current, index + 2))
   }
 
   return (
@@ -53,7 +60,7 @@ export function ProductImageCarousel({
           aria-label={`Ver detalhes de ${productName}`}
         >
           {validImages.length > 0 ? (
-            validImages.map((src, i) => (
+            validImages.map((src, i) => i > loadedUpTo ? null : (
               <Image
                 key={src}
                 src={src}
@@ -64,7 +71,9 @@ export function ProductImageCarousel({
                   "object-cover transition-opacity duration-300 group-hover:scale-105",
                   i === index ? "opacity-100" : "opacity-0"
                 )}
-                priority={i === 0}
+                // NAV-1: antes era priority na 1ª foto de todo produto, o que
+                // pré-carregava dezenas de imagens e atrasava a principal.
+                loading={eager && i === 0 ? "eager" : "lazy"}
               />
             ))
           ) : (

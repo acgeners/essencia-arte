@@ -15,6 +15,7 @@
 **Novo em 2026-12-09:**
 - ✅ **Uma compra = um pedido, com um frete só (COE-13)** (PR #18): a entrega saiu do wizard e é escolhida uma vez na sacola; o pedido grava todas as peças de uma vez, ou nada (COE-15); a entrada passou a ser calculada em centavos (COE-17). **Segundo teste de compra da usuária** (PED-NUQ2AWGQ, 2 canetas, PAC): um frete (R$ 12,90), total R$ 36,90, entrada R$ 18,45, endereço gravado, acompanhamento "Caneta Angel + 1 item", cancelado pelo painel.
 - ✅ **Endereço de entrega no pedido (COE-9, #15)**, **emojis do WhatsApp e número da loja (COE-14, #16; OPS-4)** e **promessas falsas fora do site (COE-16, #17)**: frete grátis, parcelamento e "embalagem inclusa" saíram; textos de "Minha conta" atualizados.
+- ✅ **Painel com números reais, busca de pedidos e sem botões mortos (Fase 3B, #21)**; datas do painel no horário de Brasília (UI-10).
 - ✅ **5 pedidos antigos (abril, códigos curtos) cancelados** a pedido da usuária (**OPS-6**); o Chaveiro voltou a ter 1 unidade em estoque.
 
 **Novo na revisão de 2026-12-07/08:**
@@ -26,7 +27,7 @@
 - ⚠️ **Duas decisões de produto em aberto:** modelo de categorias (**COE-6**, reaberto) e CPF/CNPJ no checkout (**COE-7**).
 - Limpeza: 14 módulos sem uso removidos, README e `.env.example` atualizados (HIG-4/HIG-5).
 
-**Ordem recomendada:** em paralelo, decisões COE-6/COE-7 e conferência da Vercel (OPS-1/3/4) → ~~Fase S~~ ✅ → ~~teste de compra~~ ✅ → ~~endereço de entrega no pedido (COE-9)~~ ✅ → ~~emojis do WhatsApp (COE-14) e número da loja na Vercel (OPS-4)~~ ✅ → ~~promessas do site (COE-16)~~ ✅ → ~~1 pedido por compra (COE-13, COE-15, COE-17)~~ ✅ → ~~tirar a função antiga de criar pedido (COE-13)~~ ✅ → ~~pedidos antigos (OPS-6)~~ ✅ → plano Pro ao começar a vender (OPS-0) → Fase 3B (admin) → Fase 4 (performance e polimento).
+**Ordem recomendada:** em paralelo, decisões COE-6/COE-7 e conferência da Vercel (OPS-1/3/4) → ~~Fase S~~ ✅ → ~~teste de compra~~ ✅ → ~~endereço de entrega no pedido (COE-9)~~ ✅ → ~~emojis do WhatsApp (COE-14) e número da loja na Vercel (OPS-4)~~ ✅ → ~~promessas do site (COE-16)~~ ✅ → ~~1 pedido por compra (COE-13, COE-15, COE-17)~~ ✅ → ~~tirar a função antiga de criar pedido (COE-13)~~ ✅ → ~~pedidos antigos (OPS-6)~~ ✅ → plano Pro ao começar a vender (OPS-0) → ~~Fase 3B (admin)~~ ✅ → Fase 4 (performance e polimento).
 
 ---
 
@@ -97,9 +98,9 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 
 | ID | Sev | Problema | Onde | Status |
 |---|---|---|---|---|
-| EF-1 | 🔴 | **`force-dynamic` no storefront público inteiro** força render dinâmico de catálogo quase estático em toda request. | [(public)/layout.tsx:1](src/app/(public)/layout.tsx#L1) | ⬜ |
+| EF-1 | 🔴 | **`force-dynamic` no storefront público inteiro** força render dinâmico de catálogo quase estático em toda request. | [(public)/layout.tsx:1](src/app/(public)/layout.tsx#L1) | ⏭️ adiado (Fase 4, item 25): exige o Cache Components do Next 16; ver plano |
 | EF-2 | 🟡 | **`listUsers()` para achar cliente por email** retorna só a 1ª página (~50) → cliente recorrente vira usuário duplicado. | [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts) | ✅ consulta direta na tabela `customers` |
-| EF-3 | 🟡 | **Wizard recalcula preço/prazos em todo render** e assina o store inteiro; vários componentes usam `useWizardStore()`/`useCartStore()` **sem seletor**. | [wizard-shell.tsx:55](src/components/public/wizard/wizard-shell.tsx#L55) | ⬜ |
+| EF-3 | 🟡 | **Wizard recalcula preço/prazos em todo render** e assina o store inteiro; vários componentes usam `useWizardStore()`/`useCartStore()` **sem seletor**. | [wizard-shell.tsx:55](src/components/public/wizard/wizard-shell.tsx#L55) | ⏭️ adiado (Fase 4, item 27): sem lentidão medida |
 | EF-4 | 🟡 | **Totais da sacola são snapshots congelados** no add-time; se o catálogo mudar de preço, cliente vê um valor e é cobrado outro (server recalcula). | [cart-store.ts](src/stores/cart-store.ts), [cart-drawer.tsx](src/components/public/cart-drawer.tsx) | ⏭️ adiado (baixa prioridade pós-Fase 1) |
 | EF-5 | 🟡 | **PIX abandonado segura estoque** (baixado na criação do pedido, sem liberação automática). Pede rotina de cancelar `awaiting_payment` antigos e devolver estoque. | [pedidos/actions.ts](src/app/(admin)/admin/pedidos/actions.ts) | ✅ RPC `cancel_order_restore_stock` no cancelamento (auto-expiry = futuro/pg_cron) |
 | EF-6 | 🟢 | `select('*')` + sem paginação no admin (orders/customers); `PAGE_SIZE` existe e nunca é usado. | [queries/orders.ts:24](src/server/queries/orders.ts#L24), [admin/customers.ts:7](src/server/queries/admin/customers.ts#L7) | ⬜ |
@@ -114,14 +115,14 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 |---|---|---|---|---|
 | UI-1 | 🔴 | **Busca do header é decorativa** — input sem `value`/`onChange`/submit. | [header.tsx](src/components/public/header.tsx), [busca/page.tsx](src/app/(public)/busca/page.tsx) | ✅ busca real (`/busca` + `searchProducts`) |
 | UI-2 | 🔴 | **Acompanhamento de pedido é 100% mock** (`setTimeout` retornando dados fixos). | [order-tracking.tsx](src/components/public/order-tracking.tsx) | ✅ busca real por código (`trackOrder`) |
-| UI-3 | 🔴 | **Admin nasce vazio + dados fabricados** (dashboard `defaultWidgets: []`, abre em modo customização; receita/relatórios/financeiro mock com selo "em tempo real"). | [admin-home.tsx:73](src/components/admin/admin-home.tsx#L73), [relatorios/page.tsx](src/app/(admin)/admin/relatorios/page.tsx), [financeiro/page.tsx](src/app/(admin)/admin/financeiro/page.tsx) | 🟦 PR da Fase 3B: Home, Relatórios e Financeiro com números reais dos pedidos (sem "exemplo": rotular dados inventados não ajudava a loja); Home abre com os blocos, não em modo de personalização; o que não dá para medir hoje saiu (taxa de conversão, tempo médio de produção) |
-| UI-4 | 🔴 | **Busca e filtro de status na lista de pedidos do admin são decorativos** (sem handler); opções de status incompletas. | [pedidos/page.tsx:32](src/app/(admin)/admin/pedidos/page.tsx#L32) | 🟦 PR da Fase 3B: busca por código, cliente ou telefone e filtro por status ou grupo, na URL (`?q=&status=`); a Home aponta para a lista já filtrada |
+| UI-3 | 🔴 | **Admin nasce vazio + dados fabricados** (dashboard `defaultWidgets: []`, abre em modo customização; receita/relatórios/financeiro mock com selo "em tempo real"). | [admin-home.tsx:73](src/components/admin/admin-home.tsx#L73), [relatorios/page.tsx](src/app/(admin)/admin/relatorios/page.tsx), [financeiro/page.tsx](src/app/(admin)/admin/financeiro/page.tsx) | ✅ (PR #21, 2026-12-09): Home, Relatórios e Financeiro com números reais dos pedidos (sem "exemplo": rotular dados inventados não ajudava a loja); Home abre com os blocos, não em modo de personalização; o que não dá para medir hoje saiu (taxa de conversão, tempo médio de produção) |
+| UI-4 | 🔴 | **Busca e filtro de status na lista de pedidos do admin são decorativos** (sem handler); opções de status incompletas. | [pedidos/page.tsx:32](src/app/(admin)/admin/pedidos/page.tsx#L32) | ✅ (PR #21, 2026-12-09): busca por código, cliente ou telefone e filtro por status ou grupo, na URL (`?q=&status=`); a Home aponta para a lista já filtrada |
 | UI-5 | 🟡 | **Links de footer quebrados** (`/produtos`, `/contato` não existem; `/#como-funciona` sem âncora; redes sociais `href="#"`). | [footer.tsx](src/components/public/footer.tsx) | ✅ links corrigidos |
 | UI-6 | 🟡 | **Nav "Mais Vendidos" rotula errado** — dropdown contém "Nossas Coleções"; "Outlet" leva a wizard sem outlet. | [header.tsx](src/components/public/header.tsx) | ✅ "Coleções"; "Outlet" removido |
-| UI-7 | 🟡 | **`Tooltip` existe e nunca é usado**; controles só-ícone dependem de `title=`. Botões "Mudar status" parecem estados, não ações; "Cancelar pedido" não confirma. | [tooltip.tsx](src/components/ui/tooltip.tsx), [status-actions.tsx:22](src/app/(admin)/admin/pedidos/[id]/status-actions.tsx#L22) | ⬜ |
+| UI-7 | 🟡 | **`Tooltip` existe e nunca é usado**; controles só-ícone dependem de `title=`. Botões "Mudar status" parecem estados, não ações; "Cancelar pedido" não confirma. | [tooltip.tsx](src/components/ui/tooltip.tsx), [status-actions.tsx:22](src/app/(admin)/admin/pedidos/[id]/status-actions.tsx#L22) | 🟦 PR da Fase 4: "Cancelar pedido" pede confirmação; tooltips adiados |
 | UI-8 | 🟡 | **Prova social fabricada como fato** ("+500 clientes", depoimentos 5★ "de clientes reais") — risco de credibilidade/legal. | [page.tsx:103](src/app/(public)/page.tsx#L103), [testimonials.tsx](src/components/public/testimonials.tsx) | ✅ depoimentos ilustrativos; stats honestos |
-| UI-9 | 🟢 | Labels crípticos: "Cor P."/"Cor S.", enum cru `tassel_color`, "Quantidade Físico". | [pedidos/[id]/page.tsx:91](src/app/(admin)/admin/pedidos/[id]/page.tsx#L91) | ⬜ |
-| UI-10 | 🟡 | **Datas do painel 3 horas adiantadas.** A lista e a página do pedido formatavam a data no servidor (Vercel, em UTC) sem fuso: o pedido de teste das 17:10 aparecia às 20:10. Achado na Fase 3B. | [format.ts](src/lib/format.ts), [pedidos/page.tsx](src/app/(admin)/admin/pedidos/page.tsx) | 🟦 PR da Fase 3B: `formatDateTime` no fuso de São Paulo, usado no painel |
+| UI-9 | 🟢 | Labels crípticos: "Cor P."/"Cor S.", enum cru `tassel_color`, "Quantidade Físico". | [pedidos/[id]/page.tsx:91](src/app/(admin)/admin/pedidos/[id]/page.tsx#L91) | 🟦 PR da Fase 4: rótulos em português no pedido, em Opções e em Estoque |
+| UI-10 | 🟡 | **Datas do painel 3 horas adiantadas.** A lista e a página do pedido formatavam a data no servidor (Vercel, em UTC) sem fuso: o pedido de teste das 17:10 aparecia às 20:10. Achado na Fase 3B. | [format.ts](src/lib/format.ts), [pedidos/page.tsx](src/app/(admin)/admin/pedidos/page.tsx) | ✅ (PR #21, 2026-12-09): `formatDateTime` no fuso de São Paulo, usado no painel |
 
 ---
 
@@ -131,12 +132,12 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 
 | ID | Sev | Problema | Onde | Status |
 |---|---|---|---|---|
-| LAY-1 | 🟡 | **Pill de status truncada** no dashboard: `max-w-[112px] truncate` em `text-[10px]` corta "Pagamento confirmado". | [recent-orders-panel.tsx:74](src/components/admin/recent-orders-panel.tsx#L74) | ⬜ |
-| LAY-2 | 🟡 | **Cores literais quebram tema/dark-mode** (`bg-green-100`, `text-red-500`) onde o resto usa tokens semânticos. | [options-list.tsx:101](src/app/(admin)/admin/opcoes/options-list.tsx#L101), [inventory-list.tsx:96](src/app/(admin)/admin/estoque/inventory-list.tsx#L96) | ⬜ |
-| LAY-3 | 🟡 | **Botões mortos parecem clicáveis** (Configurações, Relatórios "Exportar", Integrações). | [configuracoes/page.tsx:25](src/app/(admin)/admin/configuracoes/page.tsx#L25) | 🟦 PR da Fase 3B: Configurações e Integrações viram cartões informativos com "Em breve" (e o que já existe hoje); "Exportar" desativado com "Em breve"; saem os status inventados de Integrações ("WhatsApp Business: Conectado") |
+| LAY-1 | 🟡 | **Pill de status truncada** no dashboard: `max-w-[112px] truncate` em `text-[10px]` corta "Pagamento confirmado". | [recent-orders-panel.tsx:74](src/components/admin/recent-orders-panel.tsx#L74) | ✅ resolvido na Fase 3B (#21): o painel de últimos pedidos usa o `StatusBadge`, sem corte |
+| LAY-2 | 🟡 | **Cores literais quebram tema/dark-mode** (`bg-green-100`, `text-red-500`) onde o resto usa tokens semânticos. | [options-list.tsx:101](src/app/(admin)/admin/opcoes/options-list.tsx#L101), [inventory-list.tsx:96](src/app/(admin)/admin/estoque/inventory-list.tsx#L96) | 🟦 PR da Fase 4: cores do tema em Opções e Estoque (as cores das ilustrações da vitrine e de Minha conta ficam: são da marca) |
+| LAY-3 | 🟡 | **Botões mortos parecem clicáveis** (Configurações, Relatórios "Exportar", Integrações). | [configuracoes/page.tsx:25](src/app/(admin)/admin/configuracoes/page.tsx#L25) | ✅ (PR #21, 2026-12-09): Configurações e Integrações viram cartões informativos com "Em breve" (e o que já existe hoje); "Exportar" desativado com "Em breve"; saem os status inventados de Integrações ("WhatsApp Business: Conectado") |
 | LAY-4 | 🟢 | **`text-[10px]` uppercase por toda parte** — difícil de ler no mobile. | [page.tsx:51](src/app/(public)/page.tsx#L51) | ⬜ |
 | LAY-5 | 🟢 | Shells de página inconsistentes (padding duplicado, headings divergentes). | [admin/layout.tsx:36](src/app/(admin)/admin/layout.tsx#L36) | ⬜ |
-| LAY-6 | 🟢 | Campo de estado é texto livre (`maxLength={2}`, aceita "XX") em vez de select de UF. | [minha-conta-content.tsx:765](src/components/public/minha-conta-content.tsx#L765) | ⬜ |
+| LAY-6 | 🟢 | Campo de estado é texto livre (`maxLength={2}`, aceita "XX") em vez de select de UF. | [minha-conta-content.tsx:765](src/components/public/minha-conta-content.tsx#L765) | 🟦 PR da Fase 4: lista de UFs e validação no servidor |
 
 ---
 
@@ -144,9 +145,9 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 
 | ID | Sev | Problema | Onde | Status |
 |---|---|---|---|---|
-| NAV-1 | 🟡 | **`priority` na 1ª imagem de todo produto** — na home, todas as primeiras imagens pré-carregam como alta prioridade, anulando a priorização do LCP. | [product-image-carousel.tsx:67](src/components/public/product-image-carousel.tsx#L67) | ⬜ |
-| NAV-2 | 🟢 | **Zero `loading.tsx`/`error.tsx`** em ~20 rotas; navegação bloqueia no round-trip do DB sem skeleton. | `src/app/**` | ⬜ |
-| NAV-3 | 🟢 | Logo em `<img>` cru (poderia ser `next/image` com import estático). | [header.tsx:114](src/components/public/header.tsx#L114) | ⬜ |
+| NAV-1 | 🟡 | **`priority` na 1ª imagem de todo produto** — na home, todas as primeiras imagens pré-carregam como alta prioridade, anulando a priorização do LCP. | [product-image-carousel.tsx:67](src/components/public/product-image-carousel.tsx#L67) | 🟦 PR da Fase 4: sem `priority` em toda 1ª foto; só a primeira fileira carrega sem esperar; `preload` na foto principal do produto |
+| NAV-2 | 🟢 | **Zero `loading.tsx`/`error.tsx`** em ~20 rotas; navegação bloqueia no round-trip do DB sem skeleton. | `src/app/**` | 🟦 PR da Fase 4: `error.tsx` (loja, painel, nível de cima) + `global-error.tsx` + `loading.tsx` (loja, painel) |
+| NAV-3 | 🟢 | Logo em `<img>` cru (poderia ser `next/image` com import estático). | [header.tsx:114](src/components/public/header.tsx#L114) | 🟦 PR da Fase 4: logo por `next/image` (era 654 KB cru; agora ~7 KB) |
 | NAV-✅ | — | `next/image`, `Suspense` no wizard, `<img>` cru só em QR/preview blob — corretos, sem ação. | — | ✅ |
 
 ---
@@ -235,7 +236,7 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 - [x] **16. Cancelamento devolve estoque** — `EF-5` — ✅ RPC `cancel_order_restore_stock` (migration) + `updateOrderStatus` chama no cancelamento. ⚠️ Auto-expirar `pending_payment` antigos ainda precisa de pg_cron (futuro).
 - [ ] **17. Decidir o modelo de categoria** — `COE-6` — ⬜ **reaberto em 2026-12-07**: a M2M é usada pelo admin (multi-categoria); o drop foi revertido. Decisão de produto pendente (ver COE-6).
 
-### Fase 3 — Confiança da loja — 🟦 **EM ANDAMENTO** (PR A vitrine ✅ na `main` · PR B admin pendente)
+### Fase 3 — Confiança da loja — ✅ **CONCLUÍDA** (PR A vitrine #3 · PR B admin #21)
 
 **PR A — Vitrine (2026-06-24; merge do PR #3 em 2026-12-07):**
 - [x] **20. Acompanhamento de pedido real** — `UI-2` — ✅ busca real por código (action `trackOrder`), timeline com status canônicos + tratamento de cancelado; copy "tempo real" removida. Busca por igualdade exata (`eq`) desde 2026-12-07; ver SEC-2/SEC-3.
@@ -258,17 +259,17 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 **S3 — Pedido só nasce pelo servidor** (PR #10, migration `20261208000001`) — ✅ **aplicado em produção em 2026-12-08** (app antes do banco):
 - [x] **34. RPC de pedido só pela service role; sem INSERT público direto nas tabelas de pedido** — `SEC-4`, `SEC-9` — o checkout chama o RPC com a service role; antes, `validateOrderState` confere produto, cores, glitter, extras e entrega contra o catálogo (e a regra de "produto permitido" do wizard), e o frete dos Correios é recalculado pela tabela a partir do CEP/UF (`src/lib/pricing/freight.ts`, usada também pelo wizard). Nome e telefone validados no servidor. Sem recálculo em SQL.
 
-### Fase 3 — PR B — Admin — 🟦 **PR aberto (2026-12-09)**
+### Fase 3 — PR B — Admin — ✅ **CONCLUÍDA (PR #21, 2026-12-09)**
 - [x] **18. Dashboard real + Relatórios/Financeiro reais** — `UI-3` — mudança em relação ao plano (decisão técnica registrada): em vez de rotular os dados inventados como "exemplo", as três telas passam a usar os pedidos. Home: aguardando pagamento (com o valor das entradas), para produzir, prontos ou enviados, vendas no mês, vendas confirmadas dos últimos 7 dias, últimos pedidos e resumo de 30 dias; cada cartão leva à lista filtrada. Relatórios: períodos (7 dias, 30 dias, este mês, mês anterior), pedidos, vendas confirmadas, ticket médio, cancelados, peças por categoria e formas de entrega. Financeiro: entradas a confirmar, restante a receber na entrega, entradas recebidas no mês e as listas desses pedidos. "Pago" = entrada confirmada no painel; as datas são as do pedido (o banco não guarda a data do pagamento). Contas em [admin-stats.ts](src/lib/admin-stats.ts).
 - [x] **19. Busca e filtro de pedidos no admin** — `UI-4` — formulário GET (`?q=&status=`): código, cliente ou telefone; status ou grupo ("Para produzir", "Prontos ou enviados"); contagem e "Limpar filtros".
 - [x] **24. Botões mortos** — `LAY-3` — Configurações e Integrações informativas com "Em breve"; "Exportar" desativado.
 
-### Fase 4 — Performance & polimento
-- [ ] **25. Remover `force-dynamic` e usar ISR** (`revalidate`) em home/produto — `EF-1` — catálogo é quase estático e hoje renderiza a cada request.
-- [ ] **26. `priority` só nas imagens above-the-fold** — `NAV-1` — hoje toda 1ª imagem de produto pré-carrega, atrapalhando o LCP.
-- [ ] **27. Seletores no Zustand + `useMemo` no wizard** — `EF-3` — evita re-render total e recálculo de preço a cada tecla.
-- [ ] **28. Adicionar `loading.tsx`/`error.tsx`** — `NAV-2` — navegação trava no banco sem skeleton e sem recuperação de erro.
-- [ ] **29. Polimentos de UI** — `LAY-1`/`LAY-2`/`LAY-4`/`UI-7`/`UI-9`/`LAY-5`/`LAY-6`/`NAV-3`/`EF-6` — pill truncada, tokens de cor, `text-xs`, tooltips, labels, shells, select de UF, logo, paginação.
+### Fase 4 — Performance & polimento — 🟦 **PR aberto (2026-12-09)**: 26, 28 e a maior parte do 29; 25 e 27 adiados (decisão da usuária)
+- [ ] **25. Remover `force-dynamic` e usar cache** — `EF-1` — ⏭️ **adiado, recomendação:** no Next 16 o cache do modelo antigo (`unstable_cache`) foi substituído por `use cache`, que exige ligar o Cache Components, um modo novo de renderização para o site inteiro (o que lê cookies precisa ir para dentro de `<Suspense>`). Medido em produção em 2026-12-09: primeiro byte da home 0,29 a 0,74 s (média 0,48 s), wizard 0,33 s; com cache, ~0,1 s. Ganho real mas não urgente sem tráfego, e com risco de mostrar estoque e preço desatualizados se a invalidação falhar. Fazer quando houver tráfego, num PR só para isso.
+- [x] **26. Imagens** — `NAV-1`, `NAV-3` — fim do `priority` na 1ª foto de todo produto (7 pré-cargas na home); só a primeira fileira carrega sem esperar a rolagem; as fotos escondidas dos carrosséis só baixam ao avançar; página de produto com `preload` (o `priority` foi descontinuado no Next 16). **Achado:** o logo era um PNG de 1024×1024 com 654 KB servido cru em toda primeira visita; agora vai por `next/image` (6,8 KB). Home: **705 KB → 73 KB** de imagens no carregamento.
+- [ ] **27. Seletores no Zustand + `useMemo` no wizard** — `EF-3` — ⏭️ **adiado, recomendação:** o recálculo de preço é uma soma de poucos itens, e o re-render do wizard e da sacola é barato no tamanho atual; sem medição que mostre lentidão, o risco de introduzir bugs sutis (seletor que não atualiza) não compensa agora.
+- [x] **28. `loading.tsx`/`error.tsx`** — `NAV-2` — telas de erro com "Tentar de novo" (`unstable_retry` do Next 16), "Voltar" e WhatsApp: na loja e no painel (mantêm cabeçalho/menu), no nível de cima (pega erro nos layouts, ex.: banco pausado ao buscar as categorias) e `global-error`. Blocos de espera na loja e no painel. Conferido com o banco inacessível: a tela nova aparece em vez da página genérica.
+- [x] **29. Polimentos de UI** (parte) — `UI-7`: "Cancelar pedido" pede confirmação (devolve estoque e não tem volta). `UI-9`: "Cor P./Cor S." → "Cor principal/2ª cor", tipos das opções em português ("Tipo: tassel_color" → "Cores do tassel"), "Quantidade Físico" → "Quantidade em estoque". `LAY-2`: cores fixas → cores do tema em Opções e Estoque. `LAY-6`: estado vira lista de UFs em "Minha conta", validada no servidor. `LAY-1`: resolvido na Fase 3B. **Adiados:** `LAY-4` (`text-[10px]` em todo o site: mudança visual ampla, pede revisão de design), `LAY-5` (shells), `EF-6` (paginação: poucos pedidos hoje), tooltips do `UI-7`.
 
 ---
 
@@ -307,3 +308,5 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
 | 2026-12-09 | **Função antiga fora** (OK da usuária): migration `20261209000001` aplicada e registrada; no banco real só existe `create_order_from_cart`, `pnpm test:rls` 76/76, sonda: chamadas no formato antigo dão PGRST202 e a da sacola acha a função, nada gravado; tipos gerados idênticos. Merge do #19, deploy de produção OK, páginas principais com HTTP 200. |
 | 2026-12-09 | **OPS-6:** os 5 pedidos de abril cancelados a pedido da usuária, como admin, pela função do painel (`cancel_order_restore_stock`). Estoque devolvido: Chaveiro 0 → 1, Pingente 39 → 40, Pompom 29 → 30. Nenhum pedido pendente no banco. |
 | 2026-12-09 | **Fase 3B** no branch `fase-3b-admin` (itens 18, 19 e 24). Achados no caminho e corrigidos: datas do painel em UTC (UI-10); gráfico de pizza dividia por zero sem dados e não desenhava nada com uma fatia só; gráfico de vendas empilhava as marcas do eixo com tudo zerado. Conferido sem login de admin (não uso a conta da usuária): as consultas das páginas rodam no banco real pela chave de servidor (leitura), incluindo a busca com aspas e hífen e os grupos de status; períodos começam à meia-noite de Brasília; contas conferidas com pedidos fictícios em memória. `tsc` e `next build` OK; lint sem nada novo. Conferência visual: pela usuária, depois do deploy. |
+| 2026-12-09 | **Fase 3B no ar** (merge do #21 com OK da usuária; deploy de produção OK; rotas do painel redirecionam para o login sem sessão, sem erro). |
+| 2026-12-09 | **Fase 4** no branch `fase-4-polimento`: itens 26, 28 e parte do 29; 25 e 27 adiados com recomendação (ver Fase 4). Medido: home em produção baixa 13 imagens / 705 KB com 7 pré-cargas, sendo 639 KB do logo cru; com a mudança, 11 imagens / 73 KB (computador) e 70 KB (celular), logo 6,8 KB, 4 pré-cargas (logo + primeira fileira). Tela de erro conferida com o banco inacessível (`/` e `/pedido/acompanhar`). `tsc` e `next build` OK; lint sem nada novo (o aviso de `<img>` do logo sumiu). Painel e Minha conta sem conferência visual (exigem login): pela usuária. |

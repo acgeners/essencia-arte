@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { createClient } from "@/lib/supabase/client"
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -91,10 +92,14 @@ export function AdminSidebar() {
       {/* Logo */}
       <div className="shrink-0 flex items-center gap-3 border-b border-sidebar-border px-4 py-3">
         <Link href="/admin" className="flex shrink-0 items-center gap-2">
-          <img
+          <Image
             src="/logo.png"
             alt="Essência & Arte"
-            className="h-12 w-auto object-contain rounded-md"
+            width={48}
+            height={48}
+            sizes="48px"
+            loading="eager"
+            className="h-12 w-12 rounded-md object-contain"
             onError={(e) => {
               e.currentTarget.style.display = "none"
               e.currentTarget.parentElement?.querySelector(".logo-text")?.classList.remove("hidden")

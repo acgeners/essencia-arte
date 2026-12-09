@@ -28,6 +28,15 @@ export function OptionsList({ options, products }: { options: Option[], products
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set())
 
   // Agrupar por tipo
+  const TYPE_LABELS: Record<string, string> = {
+    color: "Cores",
+    glitter: "Glitters",
+    tassel_color: "Cores do tassel",
+    extra: "Adicionais",
+    packaging: "Embalagens",
+    shipping: "Formas de envio",
+    outros: "Outros",
+  }
   const groupedOptions = options.reduce((acc, opt) => {
     const t = opt.type || "outros"
     if (!acc[t]) acc[t] = []
@@ -82,7 +91,7 @@ export function OptionsList({ options, products }: { options: Option[], products
         {Object.entries(groupedOptions).map(([type, opts]) => (
           <div key={type} className="rounded-md border border-border bg-card overflow-hidden">
             <div className="bg-muted/50 px-4 py-3 border-b border-border sm:px-6">
-              <h2 className="font-bold text-foreground uppercase tracking-wider text-sm">Tipo: {type}</h2>
+              <h2 className="font-bold text-foreground uppercase tracking-wider text-sm">{TYPE_LABELS[type] ?? type}</h2>
             </div>
             <div className="grid gap-3 p-3 md:hidden">
               {opts.map((opt) => (
@@ -98,8 +107,8 @@ export function OptionsList({ options, products }: { options: Option[], products
                       onClick={() => handleToggle(opt.id, opt.is_active || false)}
                       className={`inline-flex shrink-0 items-center justify-center p-2 rounded-md transition-colors ${
                         opt.is_active 
-                        ? "bg-green-100 text-green-700 hover:bg-green-200" 
-                        : "bg-red-100 text-red-700 hover:bg-red-200"
+                        ? "bg-success/15 text-success hover:bg-success/25"
+                        : "bg-destructive/10 text-destructive hover:bg-destructive/20"
                       }`}
                       title={opt.is_active ? "Desativar" : "Ativar"}
                     >
@@ -110,7 +119,7 @@ export function OptionsList({ options, products }: { options: Option[], products
                     <span className="inline-flex items-center rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
                       Estoque: {opt.is_tangible ? "Sim" : "Não"}
                     </span>
-                    <span className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${opt.is_active ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
+                    <span className={`inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ${opt.is_active ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive"}`}>
                       {opt.is_active ? "Ativa" : "Inativa"}
                     </span>
                   </div>
@@ -145,9 +154,9 @@ export function OptionsList({ options, products }: { options: Option[], products
                     </td>
                     <td className="px-6 py-4 text-center">
                       {opt.is_tangible ? (
-                        <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">Sim</span>
+                        <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">Sim</span>
                       ) : (
-                        <span className="inline-flex items-center rounded-full bg-gray-50 px-2 py-1 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10">Não</span>
+                        <span className="inline-flex items-center rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">Não</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-center">
@@ -155,8 +164,8 @@ export function OptionsList({ options, products }: { options: Option[], products
                         onClick={() => handleToggle(opt.id, opt.is_active || false)}
                         className={`inline-flex items-center justify-center p-1.5 rounded-md transition-colors ${
                           opt.is_active 
-                          ? "bg-green-100 text-green-700 hover:bg-green-200" 
-                          : "bg-red-100 text-red-700 hover:bg-red-200"
+                          ? "bg-success/15 text-success hover:bg-success/25"
+                          : "bg-destructive/10 text-destructive hover:bg-destructive/20"
                         }`}
                         title={opt.is_active ? "Desativar" : "Ativar"}
                       >
@@ -210,7 +219,7 @@ export function OptionsList({ options, products }: { options: Option[], products
                       else newSet.delete(p.id)
                       setSelectedProducts(newSet)
                     }}
-                    className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                    className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
                   />
                   <span className="text-sm font-medium text-foreground">{p.name}</span>
                 </label>

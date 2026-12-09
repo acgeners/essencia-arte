@@ -60,12 +60,12 @@ export function OptionForm({ onClose }: { onClose: () => void }) {
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             >
               <option value="" disabled>Selecione o tipo...</option>
-              <option value="color">Cor Principal (color)</option>
-              <option value="glitter">Glitter (glitter)</option>
-              <option value="tassel_color">Cor do Tassel (tassel_color)</option>
-              <option value="extra">Adicional / Extra (extra)</option>
-              <option value="packaging">Embalagem (packaging)</option>
-              <option value="shipping">Frete (shipping)</option>
+              <option value="color">Cor</option>
+              <option value="glitter">Glitter</option>
+              <option value="tassel_color">Cor do tassel</option>
+              <option value="extra">Adicional</option>
+              <option value="packaging">Embalagem</option>
+              <option value="shipping">Forma de envio</option>
             </select>
           </div>
 
@@ -89,7 +89,7 @@ export function OptionForm({ onClose }: { onClose: () => void }) {
               type="checkbox"
               id="isTangible"
               name="isTangible"
-              className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+              className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
             />
             <label htmlFor="isTangible" className="text-sm font-medium text-foreground">
               Possui Estoque Físico? (Tangível)

@@ -99,7 +99,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                       )}
                       {item.primary_color?.name && (
                         <div>
-                          <span className="text-muted-foreground">Cor P.:</span>{" "}
+                          <span className="text-muted-foreground">Cor principal:</span>{" "}
                           <span className="font-medium text-foreground">
                             {item.primary_color.name}
                           </span>
@@ -107,7 +107,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                       )}
                       {item.secondary_color?.name && (
                         <div>
-                          <span className="text-muted-foreground">Cor S.:</span>{" "}
+                          <span className="text-muted-foreground">2ª cor:</span>{" "}
                           <span className="font-medium text-foreground">
                             {item.secondary_color.name}
                           </span>

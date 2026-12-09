@@ -93,7 +93,7 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                       {item.type}
                     </span>
                   </div>
-                  {isLowStock && <span className="shrink-0 text-[10px] font-bold uppercase text-red-500">Atenção</span>}
+                  {isLowStock && <span className="shrink-0 text-[10px] font-bold uppercase text-destructive">Atenção</span>}
                 </div>
                 <div className="mt-4 flex items-end gap-2">
                   <label className="min-w-0 flex-1">
@@ -103,7 +103,7 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                       min="0"
                       value={currentQty}
                       onChange={(e) => setQuantities({ ...quantities, [item.id]: parseInt(e.target.value) || 0 })}
-                      className={`mt-1 h-10 w-full rounded-md border ${isLowStock ? 'border-red-300 focus:ring-red-500' : 'border-input focus:ring-primary'} bg-background px-3 text-sm focus:outline-none focus:ring-2`}
+                      className={`mt-1 h-10 w-full rounded-md border ${isLowStock ? 'border-destructive/40 focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 text-sm focus:outline-none focus:ring-2`}
                     />
                   </label>
                   <button
@@ -133,7 +133,7 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
             <tr>
               <th className="px-6 py-4 font-semibold">Item</th>
               <th className="px-6 py-4 font-semibold">Tipo</th>
-              <th className="px-6 py-4 font-semibold w-48">Quantidade Físico</th>
+              <th className="px-6 py-4 font-semibold w-48">Quantidade em estoque</th>
               <th className="px-6 py-4 font-semibold text-right w-24">Ação</th>
             </tr>
           </thead>
@@ -161,9 +161,9 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                         min="0"
                         value={currentQty}
                         onChange={(e) => setQuantities({ ...quantities, [item.id]: parseInt(e.target.value) || 0 })}
-                        className={`w-24 rounded-md border ${isLowStock ? 'border-red-300 focus:ring-red-500' : 'border-input focus:ring-primary'} bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2`}
+                        className={`w-24 rounded-md border ${isLowStock ? 'border-destructive/40 focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2`}
                       />
-                      {isLowStock && <span className="text-[10px] font-bold text-red-500 uppercase">Atenção</span>}
+                      {isLowStock && <span className="text-[10px] font-bold text-destructive uppercase">Atenção</span>}
                       {realTimeQty !== currentQty && (
                         <span className="text-[10px] text-muted-foreground italic">(No banco: {realTimeQty})</span>
                       )}

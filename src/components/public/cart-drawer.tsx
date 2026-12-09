@@ -30,6 +30,7 @@ import {
   getCheckoutCustomerData,
 } from "@/app/(public)/pedido/confirmacao/actions"
 import QRCode from "react-qr-code"
+import { formatAddress, wizardAddress } from "@/lib/address"
 import { formatBRL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Separator } from "@/components/ui/separator"
@@ -179,8 +180,16 @@ export function CartDrawer() {
   function handleWhatsApp() {
     const number =
       process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "5511999999999"
+    // Endereço de entrega de cada item enviado pelos Correios (COE-9).
     const itemLines = items
-      .map((i, idx) => `${idx + 1}. ${i.displayName} — ${formatBRL(i.totalPrice)}`)
+      .map((i, idx) => {
+        const line = `${idx + 1}. ${i.displayName} — ${formatBRL(i.totalPrice)}`
+        const d = i.wizardState.delivery
+        const address = d.type === "correios" ? wizardAddress(d) : null
+        if (!address) return line
+        const via = d.shippingQuote?.name ? `${d.shippingQuote.name}: ` : ""
+        return `${line}\n   📦 ${via}${formatAddress(address)}`
+      })
       .join("\n")
     const codeLine = orderCodes.length > 0 ? `Código(s): ${orderCodes.join(", ")}\n\n` : ""
     const msg = encodeURIComponent(

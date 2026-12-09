@@ -5,6 +5,7 @@ import { useWizardStore } from "@/stores/wizard-store"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { cn } from "@/lib/utils"
 import { calculateCorreiosFreight } from "@/lib/pricing/freight"
+import { ADDRESS_MAX } from "@/lib/address"
 import { MapPin, Truck, Package, Loader2, CheckCircle2, AlertCircle } from "lucide-react"
 
 type CepResult = {
@@ -132,6 +133,17 @@ export function StepDelivery() {
     return correiosOptions.find((opt) => opt.id === optionId) ?? null
   }
 
+  // Rua e bairro vêm da consulta do CEP, mas podem estar vazios (CEP geral de
+  // cidade pequena) ou desatualizados: o cliente pode corrigir. Número e
+  // complemento só o cliente sabe.
+  function setAddressField(
+    field: "street" | "number" | "complement" | "district",
+    value: string
+  ) {
+    if (!delivery.address) return
+    setDelivery({ address: { ...delivery.address, [field]: value } })
+  }
+
   function selectCorreiosOption(optionId: string) {
     const option = correiosOptions.find((opt) => opt.id === optionId)
     if (!option || !cepResult || delivery.cep.length !== 8) return
@@ -229,11 +241,6 @@ export function StepDelivery() {
                 {cepError}
               </p>
             )}
-            {cepResult && (
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                {[cepResult.street, cepResult.district].filter(Boolean).join(", ")}
-              </p>
-            )}
             {!cepResult && !cepLoading && !cepError && (
               <p className="mt-1.5 text-xs text-muted-foreground">
                 Informe o CEP para calcular o frete
@@ -282,6 +289,49 @@ export function StepDelivery() {
               })}
             </div>
           )}
+
+          {cepResult && delivery.address && !cepLoading && (
+            <div className="space-y-3">
+              <p className="text-sm font-medium text-foreground">Endereço de entrega</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
+                <AddressInput
+                  className="sm:col-span-4"
+                  label="Rua"
+                  required
+                  value={delivery.address.street}
+                  maxLength={ADDRESS_MAX.street}
+                  autoComplete="address-line1"
+                  onChange={(v) => setAddressField("street", v)}
+                />
+                <AddressInput
+                  className="sm:col-span-2"
+                  label="Número"
+                  required
+                  placeholder="Ex.: 123 ou S/N"
+                  value={delivery.address.number}
+                  maxLength={ADDRESS_MAX.number}
+                  onChange={(v) => setAddressField("number", v)}
+                />
+                <AddressInput
+                  className="sm:col-span-3"
+                  label="Complemento (opcional)"
+                  placeholder="Apto, bloco, referência"
+                  value={delivery.address.complement}
+                  maxLength={ADDRESS_MAX.complement}
+                  autoComplete="address-line2"
+                  onChange={(v) => setAddressField("complement", v)}
+                />
+                <AddressInput
+                  className="sm:col-span-3"
+                  label="Bairro"
+                  required
+                  value={delivery.address.district}
+                  maxLength={ADDRESS_MAX.district}
+                  onChange={(v) => setAddressField("district", v)}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -294,5 +344,45 @@ export function StepDelivery() {
         </div>
       )}
     </div>
+  )
+}
+
+function AddressInput({
+  label,
+  value,
+  onChange,
+  required,
+  className,
+  ...props
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  required?: boolean
+  className?: string
+  placeholder?: string
+  maxLength?: number
+  autoComplete?: string
+}) {
+  const missing = required && !value.trim()
+  return (
+    <label className={cn("block", className)}>
+      <span className="mb-1.5 block text-xs font-medium text-muted-foreground">
+        {label}
+        {required && <span className="text-destructive"> *</span>}
+      </span>
+      <input
+        type="text"
+        value={value}
+        required={required}
+        aria-invalid={missing || undefined}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(
+          "h-10 w-full rounded-[var(--radius-md)] border bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          missing ? "border-primary/50" : "border-input"
+        )}
+        {...props}
+      />
+    </label>
   )
 }

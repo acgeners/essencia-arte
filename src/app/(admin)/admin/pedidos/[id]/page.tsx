@@ -7,10 +7,13 @@ import {
   User,
   ShoppingBag,
   MessageCircle,
-  AlertTriangle
+  AlertTriangle,
+  MapPin
 } from "lucide-react"
 import { getOrderById } from "@/server/queries/orders"
 import { StatusActions } from "./status-actions"
+import { formatZipCode } from "@/lib/address"
+import { isCorreiosOption } from "@/lib/pricing/freight"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -24,6 +27,11 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
   if (!order) {
     return <div>Pedido não encontrado.</div>
   }
+
+  // Entrega (COE-9): forma escolhida no item e endereço gravado no pedido.
+  const shippingName: string | null = order.order_items?.[0]?.shipping?.name ?? null
+  const isCorreios = !!shippingName && isCorreiosOption(shippingName)
+  const hasAddress = !!order.shipping_zip_code
 
   return (
     <div className="space-y-6">
@@ -222,6 +230,39 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+
+          {/* Card Entrega */}
+          <div className="rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
+            <div className="flex items-center gap-2 border-b border-border p-5">
+              <MapPin className="h-5 w-5 text-primary" />
+              <h2 className="font-display text-lg font-semibold text-foreground">
+                Entrega
+              </h2>
+            </div>
+            <div className="space-y-2 p-5 text-sm">
+              <p className="font-medium text-foreground">{shippingName ?? "Não informada"}</p>
+              {hasAddress ? (
+                <address className="not-italic leading-relaxed text-foreground">
+                  {order.shipping_street}, {order.shipping_number}
+                  {order.shipping_complement && <>, {order.shipping_complement}</>}
+                  <br />
+                  {order.shipping_district}
+                  <br />
+                  {order.shipping_city}/{order.shipping_state}
+                  <br />
+                  CEP {formatZipCode(order.shipping_zip_code)}
+                </address>
+              ) : isCorreios ? (
+                <p className="text-muted-foreground">
+                  Endereço não registrado (pedido feito antes de o site gravar o endereço). Confirme com o cliente pelo WhatsApp.
+                </p>
+              ) : shippingName === "Retirar pessoalmente" ? (
+                <p className="text-muted-foreground">Combinar data e horário da retirada pelo WhatsApp.</p>
+              ) : (
+                <p className="text-muted-foreground">Endereço, valor e prazo combinados pelo WhatsApp.</p>
+              )}
             </div>
           </div>
         </div>

@@ -89,7 +89,8 @@ INSERT INTO order_items (id, order_id, product_id, price)
 SELECT '55555555-5555-4555-8555-555555555555', '44444444-4444-4444-8444-444444444444', id, 10
   FROM products ORDER BY name LIMIT 1;
 
--- Chamada do RPC de criação de pedido com valores válidos (sem extras).
+-- Chamada do RPC de criação de pedido com valores válidos (sem extras), sem o
+-- endereço: é a chamada do app anterior ao COE-9, que precisa continuar valendo.
 CREATE FUNCTION pg_temp.sql_cria_pedido() RETURNS text LANGUAGE sql AS $f$
   SELECT format($q$SELECT (create_order_with_stock_check(
     p_customer_name => 'RLS', p_customer_phone => '11999999999', p_customer_email => NULL,
@@ -98,6 +99,19 @@ CREATE FUNCTION pg_temp.sql_cria_pedido() RETURNS text LANGUAGE sql AS $f$
     p_personalization_name => NULL, p_primary_color_id => NULL, p_secondary_color_id => NULL,
     p_glitter_id => NULL, p_tassel_color_id => NULL, p_packaging_id => NULL, p_shipping_id => NULL,
     p_item_price => 0.01, p_extras => '[]'::jsonb) IS NOT NULL)::text$q$,
+    (SELECT id FROM public.products ORDER BY name LIMIT 1))
+$f$;
+
+-- A mesma chamada com endereço de entrega (COE-9). Devolve o id do pedido.
+CREATE FUNCTION pg_temp.sql_cria_pedido_com_endereco() RETURNS text LANGUAGE sql AS $f$
+  SELECT format($q$SELECT create_order_with_stock_check(
+    p_customer_name => 'RLS', p_customer_phone => '11999999999', p_customer_email => NULL,
+    p_customer_notes => NULL, p_subtotal => 10, p_shipping_cost => 0, p_total => 10,
+    p_deposit => 5, p_balance => 5, p_product_id => %L,
+    p_personalization_name => NULL, p_primary_color_id => NULL, p_secondary_color_id => NULL,
+    p_glitter_id => NULL, p_tassel_color_id => NULL, p_packaging_id => NULL, p_shipping_id => NULL,
+    p_item_price => 10, p_extras => '[]'::jsonb,
+    p_shipping_address => '{"zip_code":"13140735","street":" Rua Teste ","number":"12","complement":"","district":"Centro","city":"Paulinia","state":"SP"}'::jsonb)::text$q$,
     (SELECT id FROM public.products ORDER BY name LIMIT 1))
 $f$;
 
@@ -194,7 +208,10 @@ BEGIN
   PERFORM pg_temp.verifica('admin', a, 'lê todos os pedidos', 'SELECT count(*)::text FROM orders', pg_temp.total('orders'));
 
   -- Servidor (service role, usada só pelo checkout) ------------------------------
-  PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido pela função', pg_temp.sql_cria_pedido(), 'true');
+  PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido pela função (sem endereço, como o app anterior ao COE-9)', pg_temp.sql_cria_pedido(), 'true');
+  PERFORM pg_temp.verifica('servidor', NULL, 'cria pedido pela função com endereço', format('SELECT (x IS NOT NULL)::text FROM (%s) s(x)', pg_temp.sql_cria_pedido_com_endereco()), 'true');
+  PERFORM pg_temp.verifica('servidor', NULL, 'banco recusa CEP fora do formato', pg_temp.conta($$UPDATE orders SET shipping_zip_code = '1314073' WHERE code = 'PED-RLSTESTE'$$), 'erro 23514');
+  PERFORM pg_temp.verifica('servidor', NULL, 'banco recusa UF fora do formato', pg_temp.conta($$UPDATE orders SET shipping_state = 'sp' WHERE code = 'PED-RLSTESTE'$$), 'erro 23514');
 
   -- Banco ------------------------------------------------------------------------
   -- Código gerado na criação do pedido (SEC-3). Roda como dono, fora de verifica,
@@ -210,6 +227,25 @@ BEGIN
   INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
   VALUES ('banco', 'código novo: PED- + 8 caracteres sem 0/O/1/I', 'PED-XXXXXXXX', coalesce(v_code, 'null'),
           coalesce(v_code ~ '^PED-[A-HJ-NP-Z2-9]{8}$', false));
+
+  -- Endereço gravado no pedido (COE-9): espaços nas pontas saem, vazio vira NULL.
+  BEGIN
+    EXECUTE pg_temp.sql_cria_pedido_com_endereco() INTO v_id;
+    EXECUTE $q$SELECT concat_ws('|', shipping_zip_code, shipping_street, shipping_number,
+                     coalesce(shipping_complement, 'null'), shipping_district, shipping_city, shipping_state)
+                FROM orders WHERE id = $1$q$ INTO v_code USING v_id;
+  EXCEPTION WHEN OTHERS THEN v_code := 'erro ' || SQLSTATE;
+  END;
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'grava o endereço de entrega no pedido', '13140735|Rua Teste|12|null|Centro|Paulinia|SP',
+          coalesce(v_code, 'null'), v_code IS NOT DISTINCT FROM '13140735|Rua Teste|12|null|Centro|Paulinia|SP');
+
+  -- Uma só versão da função: a antiga (sem endereço) não pode sobrar como
+  -- sobrecarga, com as permissões de antes do S3.
+  SELECT count(*)::text INTO v_code FROM pg_proc
+   WHERE proname = 'create_order_with_stock_check' AND pronamespace = 'public'::regnamespace;
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES ('banco', 'uma só versão da função de criar pedido', '1', v_code, v_code = '1');
 END
 $t$;
 

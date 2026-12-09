@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { generatePixPayload } from "@/lib/pix"
 import { correiosPrice, isCorreiosOption } from "@/lib/pricing/freight"
+import { addressProblem, wizardAddress } from "@/lib/address"
 import type { FullCatalog } from "@/server/queries/catalog"
 import type { WizardState } from "@/stores/wizard-store"
 
@@ -102,8 +103,32 @@ function validateOrderState(state: WizardState, catalog: FullCatalog): string | 
   ) {
     return "Informe um CEP válido para calcular o frete."
   }
+  // Envio pelos Correios precisa do endereço completo (COE-9). Itens que
+  // entraram na sacola antes desta regra não têm número: o cliente refaz.
+  if (isCorreiosOption(ship.name)) {
+    const problem = addressProblem(wizardAddress(state.delivery))
+    if (problem) {
+      return `${problem} Se o item já estava na sacola, remova-o e monte de novo.`
+    }
+  }
 
   return null
+}
+
+/** Endereço para gravar no pedido: só nos envios pelos Correios (já validado). */
+function shippingAddressPayload(state: WizardState, catalog: FullCatalog) {
+  const ship = catalog.shippingOptions.find((s) => s.id === state.delivery.shippingOptionId)
+  const address = wizardAddress(state.delivery)
+  if (!ship || !isCorreiosOption(ship.name) || !address) return null
+  return {
+    zip_code: address.zipCode,
+    street: address.street.trim(),
+    number: address.number.trim(),
+    complement: address.complement.trim(),
+    district: address.district.trim(),
+    city: address.city.trim(),
+    state: address.state,
+  }
 }
 
 export async function createOrderAction(
@@ -172,7 +197,8 @@ export async function createOrderAction(
       p_shipping_id: state.delivery.shippingOptionId || null,
       p_item_price: pricing.subtotal,
       p_extras: extras,
-      p_customer_id: customerId // Novo parâmetro vinculado
+      p_customer_id: customerId,
+      p_shipping_address: shippingAddressPayload(state, catalog),
     }
 
     const { data, error } = await admin.rpc("create_order_with_stock_check", payload as never)

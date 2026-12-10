@@ -79,6 +79,46 @@ No plano gratuito, a Supabase pausa o projeto depois de 7 dias com pouca ativida
 - **Ping diário:** a Vercel chama [`/api/keep-alive`](src/app/api/keep-alive/route.ts) uma vez por dia (agendado em [`vercel.json`](vercel.json)), que faz uma consulta mínima ao banco. Os disparos aparecem na Vercel, em *Settings → Cron Jobs*. Opcional: definir `CRON_SECRET` na Vercel para que só a chamada agendada seja aceita.
 - **Cópia dos dados:** `pnpm backup:dados` exporta todas as tabelas do schema `public` para um JSON em `../backups` (fora do repositório; o script se recusa a salvar dentro dele). Só leitura; precisa de `SUPABASE_ACCESS_TOKEN` no `.env.local`. O arquivo tem dados pessoais de clientes: não compartilhar nem versionar. Rodar antes de mudanças grandes e periodicamente.
 
+## Backup completo e recuperação
+
+O plano gratuito não tem backup automático; a Supabase recomenda exportar com `db dump` e guardar fora da plataforma. Um único `pg_dump` não basta: o backup completo da loja tem várias partes.
+
+| Parte | Onde está | Como volta |
+|---|---|---|
+| Esquema de `public` (tabelas, funções, gatilhos, RLS) | No repositório (`supabase/migrations`) e no `schema.sql` do backup | Migrations ou `schema.sql` |
+| Permissões exatas dos papéis da API | `permissoes.sql` do backup | **Obrigatório depois dos dados**: um projeto novo dá `EXECUTE` a `anon`/`authenticated` em toda função de `public`, e sem este arquivo visitantes poderiam criar pedidos direto (conferido no ensaio) |
+| Dados de todas as tabelas, contas de login (`auth`, com o hash das senhas) e metadados do Storage | `data.sql` | `psql` |
+| Histórico de migrations | `historico-*.sql` | `psql` |
+| Papéis próprios (sem senhas) | `roles.sql` | `psql` |
+| Arquivos do Storage (fotos dos produtos) | `storage/` + `storage.json` | Reenvio pela API do Storage |
+| Configurações do projeto (Auth, PostgREST, Postgres, rede, SSL) | `config/*.json` | Reaplicar no painel ou pela Management API |
+| Variáveis da Vercel (PIX, WhatsApp, chaves) | **Não entram**: anotar na Vercel | Cadastrar de novo |
+
+**Fazer o backup (produção):**
+
+1. Uma vez: guardar a senha do banco no Chaveiro do macOS, **no seu Terminal** (nunca no chat, num arquivo ou no Git). O comando pede a senha duas vezes, sem mostrar e sem gravar no histórico:
+   ```bash
+   security add-generic-password -s essencia-arte-banco -a postgres -w
+   ```
+   Se não souber a senha, redefina em Supabase → Project Settings → Database → *Reset database password*. Nada do projeto usa essa senha (o site e os scripts usam as chaves da API), então a troca não quebra nada. Para apagar depois: `security delete-generic-password -s essencia-arte-banco -a postgres`.
+2. `pnpm backup:completo`. O macOS pode pedir permissão para o `node` ler o item do Chaveiro: *Permitir*. O script conecta pelo Session pooler (IPv4), roda os dumps com os mesmos comandos da CLI da Supabase (a senha só no ambiente do processo), baixa os arquivos do Storage e as configurações, e **confere** cada tabela, os objetos de `public` e os arquivos contra o banco. Termina com "Backup completo e conferido" ou com a lista do que não bateu.
+3. A pasta `../backups/completo-producao-<data>` (fora do repositório) é criada só para o seu usuário (700, arquivos 600) e tem dados pessoais e o hash das senhas: manter no disco criptografado (FileVault), não compartilhar, não versionar.
+
+`pnpm backup:completo --local` faz o mesmo no Supabase local de testes (dados fictícios), para ensaiar.
+
+**Restaurar** (num projeto novo, ou num Supabase local novo para conferir):
+
+```bash
+cd ../backups/completo-producao-<data>
+psql "<conexão do banco de destino>" -X --single-transaction -v ON_ERROR_STOP=1 \
+  -f roles.sql -f schema.sql -c 'SET session_replication_role = replica' -f data.sql \
+  -f historico-schema.sql -f historico-dados.sql -c 'SET session_replication_role = origin' -f permissoes.sql
+```
+
+Depois: reenviar os arquivos de `storage/` para os mesmos caminhos (API do Storage, com a chave de serviço do destino), reaplicar as configurações de `config/` e as variáveis da Vercel. **Ensaio de 2026-12-10** (dados fictícios, dois Supabase locais): contagens de 43 tabelas, funções, policies, permissões de funções e tabelas, RLS e migrations idênticas à origem; login com a senha original e papel de admin preservados; arquivo do Storage com o mesmo sha256.
+
+**Antes e depois de operações no banco:** `pnpm linha-de-base` grava, só com leituras (sem senha), versão, extensões, impressão digital do esquema e das permissões, migrations, contagem e checksum de cada tabela, Auth, Storage e as páginas públicas; `pnpm linha-de-base --comparar <arquivo>` mostra o que mudou.
+
 ## Estrutura
 
 | Caminho | Conteúdo |

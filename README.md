@@ -19,7 +19,7 @@ cp .env.example .env.local   # preencha os valores
 pnpm dev                     # http://localhost:3000
 ```
 
-Outros comandos: `pnpm build` (build de produção), `pnpm lint` e `pnpm test:rls` (ver abaixo).
+Outros comandos: `pnpm build` (build de produção), `pnpm lint` e os testes (ver "Testes", abaixo).
 
 As variáveis de ambiente estão documentadas em [`.env.example`](.env.example). Sem `PIX_KEY`, o checkout não gera QR e orienta o cliente a combinar o pagamento pelo WhatsApp.
 
@@ -39,18 +39,33 @@ Para remover, use `raw_app_meta_data - 'role'`. Vale na hora para o banco; o pai
 
 ## Testes
 
-Nenhum teste grava em produção. O desenvolvimento local, as prévias e a produção usam hoje o **mesmo banco**, por isso os testes de banco rodam num Supabase local (Docker), montado só com as migrations do repositório.
+Nenhum teste grava em produção. O desenvolvimento local, as prévias e a produção usam hoje o **mesmo banco**; por isso os testes de banco rodam só num Supabase local (Docker), montado com as migrations do repositório e sem dados reais.
+
+**Ambiente** (Docker Desktop aberto e `psql` instalado):
+
+```bash
+pnpm db:local    # sobe o Supabase local (~1 min; a 1ª vez baixa as imagens)
+pnpm db:reset    # refaz o banco LOCAL do zero com todas as migrations (ex.: depois de criar uma)
+pnpm db:stop     # desliga os contêineres (os dados locais ficam num volume do Docker)
+```
+
+**Testes:**
 
 | Comando | O que testa | Onde |
 |---|---|---|
-| `pnpm test` | Preço, entrada, frete, endereço, PIX e as validações do checkout no servidor (banco simulado) | Sem banco ([`tests/unit`](tests/unit)) |
-| `pnpm db:local` | Sobe o Supabase local (Docker Desktop aberto) | Local |
-| `pnpm test:rls` | O que visitante, cliente e admin podem ler e alterar; criação de pedido e estoque ([`supabase/tests/rls.sql`](supabase/tests/rls.sql)), numa transação desfeita | Banco local |
+| `pnpm test` | Preço, entrada, frete, endereço, PIX e as validações do checkout no servidor | Sem banco ([`tests/unit`](tests/unit); o banco é simulado) |
+| `pnpm test:db` | Cada [`supabase/tests/*.sql`](supabase/tests): o que visitante, cliente e admin podem ler e alterar; criação de pedido e estoque. Cada arquivo roda numa transação desfeita no fim | Banco local |
 | `pnpm test:concorrencia` | Corridas entre duas sessões (ex.: dois cancelamentos ao mesmo tempo) | Banco local |
+| `pnpm test:bugs` | Bugs conhecidos ainda abertos: cada teste confirma o comportamento errado de hoje e leva o ID da pendência | Sem banco ([`tests/bugs-conhecidos`](tests/bugs-conhecidos)) |
 
-Os testes marcados `it.fails` ("BUG conhecido"/"LACUNA conhecida") documentam problemas ainda não corrigidos: passam enquanto o problema existir e avisam quando ele for resolvido. O teste de concorrência falha hoje de propósito (ver `DIAGNOSTICO-E-PLANO.md`).
+`pnpm test:bugs` fica fora de `pnpm test` de propósito: não é funcionalidade validada. Se um teste dele falhar, o comportamento mudou: se foi a correção, mova o teste para `tests/unit` com o comportamento certo; se não, é regressão.
 
-`pnpm test:rls` e `pnpm test:concorrencia` recusam qualquer banco que não seja o local. Para testar uma migration contra **produção** antes de aplicá-la (com rollback, só com autorização): `pnpm test:rls --remote supabase/migrations/<arquivo>.sql`, com `SUPABASE_ACCESS_TOKEN` no `.env.local`. Para testar uma migration nova no banco local: `pnpm test:rls supabase/migrations/<arquivo>.sql`, ou `supabase db reset` (refaz o banco **local** com todas as migrations; nunca use `--linked`).
+**Isolamento:**
+- `pnpm test:db` e `pnpm test:concorrencia` recusam qualquer endereço que não seja a própria máquina. Não há modo remoto: testes que escrevem, mesmo com rollback, não rodam em produção. Conferir uma migration contra os dados reais antes de aplicá-la é um procedimento à parte, só com autorização explícita (consultas de leitura bastam na maioria dos casos).
+- `pnpm test` apaga as chaves do Supabase do ambiente antes de rodar ([`tests/setup.ts`](tests/setup.ts)): nenhum teste unitário alcança um banco, mesmo com o `.env.local` de produção na pasta.
+- `pnpm db:reset` usa sempre `--local`. A pasta do projeto está ligada ao Supabase remoto (`supabase/.temp`): **nunca** rode `supabase db reset --linked` nem `supabase db push`.
+
+**Diferença do banco local em relação à produção:** o `pnpm db:local` usa a mesma imagem do Postgres de produção (17.6.1.111), mas desliga `supautils.hint_roles`. Essa imagem traz o supautils 3.2.x com um defeito conhecido ([supabase/supautils#214](https://github.com/supabase/supautils/issues/214), corrigido no supautils 3.2.3, imagens 17.6.1.155 em diante): quando um papel de `hint_roles` (`anon`, `authenticated`, `service_role`) chama uma função sem permissão, o processo cai (signal 11) em vez de responder "permission denied". O `hint_roles` só acrescenta uma dica ao texto desse erro; sem ele, permissões, RLS, funções `SECURITY DEFINER` e o código do erro (42501) são os mesmos. No local, as respostas de "permission denied" saem sem essa dica. Em produção o defeito não se manifestou nos testes (ver SEC-13 no plano).
 
 ## Plano gratuito da Supabase: ping e cópias
 

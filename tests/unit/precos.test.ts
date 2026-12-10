@@ -20,12 +20,6 @@ describe("calculatePrice (preço de uma peça, sem frete)", () => {
     expect(calculatePrice(peca({ nome: "" }), catalogo).subtotal).toBe(12)
   })
 
-  // O nome é gravado com btrim (NULLIF): "   " vira nenhum nome no pedido, mas
-  // a taxa é cobrada. A tela não apara o texto e o servidor também não.
-  it.fails("BUG conhecido: nome só com espaços não deveria cobrar a taxa", () => {
-    expect(calculatePrice(peca({ nome: "   " }), catalogo).subtotal).toBe(12)
-  })
-
   it("cores e glitter não têm custo", () => {
     const p = calculatePrice(
       peca({ secondaryId: ID.corAzul, glitterId: ID.glitterPrata, tasselColorId: ID.tasselBranco }),

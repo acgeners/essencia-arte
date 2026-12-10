@@ -113,12 +113,6 @@ describe("createCartOrderAction: o que é recusado antes do banco", () => {
     expect(res.error).toContain(erro)
     expect(banco.rpc).not.toHaveBeenCalled()
   })
-
-  // O passo 3 do wizard exige a cor principal, mas o servidor não confere.
-  it.fails("LACUNA conhecida: peça sem cor principal deveria ser recusada pelo servidor", async () => {
-    const res = await createCartOrderAction({ items: [peca({ primaryId: null })], delivery: retirada }, cliente)
-    expect(res.success).toBe(false)
-  })
 })
 
 describe("createCartOrderAction: erros do banco", () => {
@@ -159,15 +153,5 @@ describe("createPixPayload", () => {
     expect(payload).toContain("5910Loja Teste")
     expect(payload).toContain("6008PAULINIA")
     vi.unstubAllEnvs()
-  })
-
-  // Em 08/12 a chave de celular sem +55 gerou um QR que o banco não encontrava.
-  it.fails("LACUNA conhecida: chave de celular sem +55 deveria ser recusada", async () => {
-    vi.stubEnv("PIX_KEY", "19999999999")
-    try {
-      expect(await createPixPayload(10)).toEqual({ payload: null })
-    } finally {
-      vi.unstubAllEnvs()
-    }
   })
 })

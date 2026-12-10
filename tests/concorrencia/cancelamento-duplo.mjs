@@ -7,9 +7,10 @@
 // banco local, força a corrida com duas sessões e desfaz tudo no fim.
 // Uso: pnpm test:concorrencia
 //
-// Hoje este teste FALHA de propósito: a função lê o status sem trancar a linha
-// (sem FOR UPDATE), e as duas sessões devolvem o estoque. É o teste que a
-// correção da proposta 4.1 tem de fazer passar.
+// REPRODUZ O DEFEITO CONHECIDO COE-20 até o item 37: a função de cancelamento
+// lê o status sem trancar a linha, e as duas sessões devolvem o estoque. O teste
+// afirma o comportamento certo (uma devolução só), por isso falha hoje; a
+// correção do item 37 tem de fazê-lo passar.
 
 import { execFileSync, spawn } from "node:child_process"
 
@@ -82,7 +83,7 @@ try {
 
 const ok = resultado.depois === resultado.antes
 console.log(
-  `${ok ? "ok    " : "FALHOU"} dois cancelamentos simultâneos devolvem o estoque uma vez só ` +
+  `${ok ? "ok    " : "FALHOU (defeito conhecido COE-20, item 37)"} dois cancelamentos simultâneos devolvem o estoque uma vez só ` +
     `(estoque antes do pedido ${resultado.antes}, depois dos dois cancelamentos ${resultado.depois}; ` +
     `2ª sessão esperou a trava: ${resultado.bEsperouTrava ? "sim" : "não"})`
 )

@@ -8,10 +8,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
-    "test:rls": "node scripts/test-rls.mjs",
+    "test": "vitest run tests/unit",
+    "test:bugs": "vitest run tests/bugs-conhecidos",
+    "test:db": "node scripts/test-db.mjs",
     "test:concorrencia": "node tests/concorrencia/cancelamento-duplo.mjs",
-    "db:local": "node scripts/db-local.mjs",
+    "db:local": "node scripts/db-local.mjs start",
+    "db:reset": "node scripts/db-local.mjs reset",
+    "db:stop": "node scripts/db-local.mjs stop",
     "backup:dados": "node scripts/backup-dados.mjs"
   },
   "dependencies": {

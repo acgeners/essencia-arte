@@ -15,7 +15,10 @@
     "db:local": "node scripts/db-local.mjs start",
     "db:reset": "node scripts/db-local.mjs reset",
     "db:stop": "node scripts/db-local.mjs stop",
-    "backup:dados": "node scripts/backup-dados.mjs"
+    "backup:dados": "node scripts/backup-dados.mjs",
+    "backup:completo": "node scripts/backup-completo.mjs",
+    "backup:restaurar-local": "node scripts/backup-restaurar-local.mjs",
+    "linha-de-base": "node scripts/linha-de-base.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

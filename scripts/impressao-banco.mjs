@@ -1,0 +1,52 @@
+// Impressão digital da estrutura e das permissões do banco, para conferir que
+// uma restauração ficou igual à origem (scripts/backup-completo.mjs grava,
+// scripts/backup-restaurar-local.mjs compara). Uma consulta só, que devolve JSON.
+//
+// Cobre: funções de public (definição e quem executa), tabelas de public (RLS e
+// permissões por papel da API, inclusive por coluna), policies, gatilhos de
+// public e gatilhos do projeto em esquemas gerenciados (ex.: auth.users), a
+// publicação do realtime e o histórico de migrations.
+//
+// Compare com igualCanonico (a ordem das chaves não importa).
+
+const PAPEIS = "ARRAY['anon', 'authenticated', 'service_role']"
+const PRIV_TABELA = "ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']"
+
+export const SQL_IMPRESSAO = `SET search_path = pg_catalog;
+SELECT json_build_object(
+  'funcoes', (SELECT json_object_agg(p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)) ORDER BY p.oid::regprocedure::text)
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'),
+  'executam_funcoes', (SELECT json_object_agg(p.oid::regprocedure::text,
+       (SELECT string_agg(r || '=' || has_function_privilege(r, p.oid, 'EXECUTE'), ',' ORDER BY r) FROM unnest(${PAPEIS}) r) ORDER BY p.oid::regprocedure::text)
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'),
+  'tabelas', (SELECT json_object_agg(c.relname, json_build_object(
+       'rls', c.relrowsecurity,
+       'permissoes', (SELECT string_agg(r || ':' || pv || '=' || has_table_privilege(r, c.oid, pv), ',' ORDER BY r, pv)
+                        FROM unnest(${PAPEIS}) r, unnest(${PRIV_TABELA}) pv),
+       'colunas', (SELECT md5(string_agg(a.attname || ':' || r || ':' || pv || '=' || has_column_privilege(r, c.oid, a.attnum, pv), ',' ORDER BY a.attname, r, pv))
+                     FROM pg_attribute a, unnest(${PAPEIS}) r, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE']) pv
+                    WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped)
+     ) ORDER BY c.relname)
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r'),
+  'policies', (SELECT json_object_agg(schemaname || '.' || tablename || '.' || policyname,
+       md5(permissive || cmd || roles::text || coalesce(qual, '') || coalesce(with_check, '')) ORDER BY schemaname, tablename, policyname)
+     FROM pg_policies WHERE schemaname = 'public'),
+  'gatilhos', (SELECT coalesce(json_object_agg(c.oid::regclass::text || '.' || t.tgname, md5(pg_get_triggerdef(t.oid)) ORDER BY c.oid::regclass::text, t.tgname), '{}')
+     FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+     JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_namespace pn ON pn.oid = p.pronamespace
+     WHERE NOT t.tgisinternal AND (n.nspname = 'public' OR pn.nspname = 'public')),
+  'realtime', (SELECT coalesce(json_agg(schemaname || '.' || tablename ORDER BY schemaname, tablename), '[]')
+     FROM pg_publication_tables WHERE pubname = 'supabase_realtime'),
+  'migrations', (SELECT coalesce(json_agg(version ORDER BY version), '[]') FROM supabase_migrations.schema_migrations)
+)`
+
+/** Igualdade de JSON sem depender da ordem das chaves dos objetos. */
+export function igualCanonico(a, b) {
+  return canonico(a) === canonico(b)
+}
+
+function canonico(v) {
+  if (Array.isArray(v)) return `[${v.map(canonico).join(",")}]`
+  if (v && typeof v === "object") return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonico(v[k])}`).join(",")}}`
+  return JSON.stringify(v)
+}

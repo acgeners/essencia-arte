@@ -42,12 +42,14 @@ $f$;
 
 -- Pedido novo (pela função do checkout), com p_itens itens iguais, cada um com
 -- os adicionais indicados (um adicional não se repete no mesmo item). Devolve o id.
-CREATE FUNCTION pg_temp.novo_pedido(p_extras uuid[] DEFAULT '{}', p_cliente uuid DEFAULT NULL, p_itens int DEFAULT 1)
+CREATE FUNCTION pg_temp.novo_pedido(p_extras uuid[] DEFAULT '{}', p_cliente uuid DEFAULT NULL, p_itens int DEFAULT 1,
+                                     p_cor uuid DEFAULT NULL)
 RETURNS uuid LANGUAGE sql AS $f$
   SELECT public.create_order_from_cart(
     'Teste pedidos', '11999999999', NULL, NULL, p_cliente, 10, 0, 10, 5, 5, NULL, NULL,
     (SELECT jsonb_agg(jsonb_build_object(
        'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
+       'primary_color_id', p_cor,
        'price', 10,
        'extras', coalesce((SELECT jsonb_agg(jsonb_build_object('id', e, 'price', 0)) FROM unnest(p_extras) e), '[]'::jsonb)))
        FROM generate_series(1, p_itens)))
@@ -98,7 +100,7 @@ DECLARE
     'in_production>ready', 'in_production>cancelled',
     'ready>shipped', 'ready>cancelled',
     'shipped>delivered'];
-  a uuid; b uuid; qa int; qb int;
+  a uuid; b uuid; c uuid; qa int; qb int;
   p uuid; p2 uuid; de text; para text; r text;
   erros_perm text := ''; erros_proib text := ''; n_perm int := 0; n_proib int := 0;
   antes timestamptz;
@@ -151,6 +153,8 @@ BEGIN
   p := pg_temp.novo_pedido(ARRAY[a, b], NULL, 2);
   PERFORM pg_temp.registra('banco', 'pedido com 2 itens, cada um com os adicionais A e B, baixa 2 de cada',
     (qa - 2) || '|' || (qb - 2), pg_temp.estoque(a) || '|' || pg_temp.estoque(b));
+  PERFORM pg_temp.registra('banco', 'o pedido registra o que foi baixado (estoque_reservado)', '2|2',
+    (SELECT (estoque_reservado->>a::text) || '|' || (estoque_reservado->>b::text) FROM public.orders WHERE id = p));
   PERFORM pg_temp.registra('admin', 'cancelar (UPDATE direto)', '1',
     pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p)));
   PERFORM pg_temp.registra('banco', 'cancelar devolve exatamente 2 de cada', qa || '|' || qb, pg_temp.estoque(a) || '|' || pg_temp.estoque(b));
@@ -215,6 +219,56 @@ BEGIN
   PERFORM pg_temp.executa('admin', adm, format('SELECT public.cancel_order_restore_stock(%L)', p));
   PERFORM pg_temp.registra('admin', 'função antiga cancela e devolve uma vez', 'cancelled|' || qa,
     pg_temp.status(p) || '|' || pg_temp.estoque(a));
+
+  -- 12. Devolução = baixa, mesmo se algo mudar depois (estoque_reservado) ---
+  -- 12a. A opção deixa de ser física no painel depois do pedido.
+  qa := pg_temp.estoque(a);
+  p := pg_temp.novo_pedido(ARRAY[a]);
+  UPDATE public.options SET is_tangible = false WHERE id = a;
+  PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
+  UPDATE public.options SET is_tangible = true WHERE id = a;
+  PERFORM pg_temp.registra('banco', 'opção deixou de ser física depois do pedido: devolve a unidade baixada', qa::text, pg_temp.estoque(a)::text);
+
+  -- 12b. Uma opção que não era física passa a ser, com estoque, depois do pedido.
+  SELECT id INTO c FROM public.options WHERE type = 'color' AND NOT is_tangible ORDER BY name LIMIT 1;
+  p := pg_temp.novo_pedido('{}', NULL, 1, c);
+  UPDATE public.options SET is_tangible = true WHERE id = c;
+  INSERT INTO public.inventory (option_id, quantity) VALUES (c, 10);
+  PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
+  PERFORM pg_temp.registra('banco', 'opção passou a ser física depois do pedido: nada a devolver (nada foi baixado)', '10',
+    pg_temp.estoque(c)::text);
+  DELETE FROM public.inventory WHERE option_id = c;
+  UPDATE public.options SET is_tangible = false WHERE id = c;
+
+  -- 12c. A linha de estoque é apagada depois do pedido.
+  p := pg_temp.novo_pedido(ARRAY[b]);
+  DELETE FROM public.inventory WHERE option_id = b;
+  PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
+  PERFORM pg_temp.registra('banco', 'linha de estoque apagada depois do pedido: recriada com a unidade devolvida', '1',
+    coalesce(pg_temp.estoque(b)::text, 'sem linha'));
+  UPDATE public.inventory SET quantity = 50 WHERE option_id = b;
+
+  -- 12d. Os itens do pedido são alterados depois (admin, pela API).
+  qa := pg_temp.estoque(a);
+  p := pg_temp.novo_pedido(ARRAY[a]);
+  DELETE FROM public.order_item_extras WHERE order_item_id IN (SELECT id FROM public.order_items WHERE order_id = p);
+  PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
+  PERFORM pg_temp.registra('banco', 'itens alterados depois do pedido: devolve o que foi baixado', qa::text, pg_temp.estoque(a)::text);
+
+  -- 12e. Pedido criado antes da migration (sem estoque_reservado): regra de antes.
+  qa := pg_temp.estoque(a);
+  p := pg_temp.novo_pedido(ARRAY[a]);
+  UPDATE public.orders SET estoque_reservado = NULL WHERE id = p;
+  PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
+  PERFORM pg_temp.registra('banco', 'pedido anterior à migration: devolve pela regra de antes', qa::text, pg_temp.estoque(a)::text);
+
+  -- 12f. Pedido sem nada físico.
+  qa := pg_temp.estoque(a); qb := pg_temp.estoque(b);
+  p := pg_temp.novo_pedido();
+  PERFORM pg_temp.registra('banco', 'pedido sem nada físico registra reserva vazia', '{}',
+    (SELECT estoque_reservado::text FROM public.orders WHERE id = p));
+  PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
+  PERFORM pg_temp.registra('banco', 'e cancelar não mexe no estoque', qa || '|' || qb, pg_temp.estoque(a) || '|' || pg_temp.estoque(b));
 
   -- 11. Permissões e acesso direto ---------------------------------------
   p := pg_temp.novo_pedido(ARRAY[a], cli);

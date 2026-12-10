@@ -346,6 +346,7 @@ export type Database = {
           customer_notes: string | null
           customer_phone: string
           deposit: number
+          estoque_reservado: Json | null
           id: string
           shipping_city: string | null
           shipping_complement: string | null
@@ -371,6 +372,7 @@ export type Database = {
           customer_notes?: string | null
           customer_phone: string
           deposit: number
+          estoque_reservado?: Json | null
           id?: string
           shipping_city?: string | null
           shipping_complement?: string | null
@@ -395,6 +397,7 @@ export type Database = {
           customer_notes?: string | null
           customer_phone?: string
           deposit?: number
+          estoque_reservado?: Json | null
           id?: string
           shipping_city?: string | null
           shipping_complement?: string | null

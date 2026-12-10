@@ -4,7 +4,7 @@
 // sessão A faz a sua mudança e segura a transação aberta; a B tenta a dela e
 // fica esperando a trava da linha; A confirma; confere-se o resultado.
 //
-// SÓ no banco local (pnpm db:local). Cria pedidos de teste no banco local e
+// SÓ no Supabase local de testes (scripts/banco-local.mjs). Cria pedidos de teste no banco local e
 // desfaz tudo no fim. Uso: pnpm test:concorrencia
 //
 // "app novo" = painel do item 37 (UPDATE com o status que a tela mostrava);
@@ -12,30 +12,12 @@
 // cancel_order_restore_stock e muda os demais status com UPDATE sem conferir o
 // status atual).
 
-import { execFileSync, spawn } from "node:child_process"
+import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 
-const URL_LOCAL = process.env.SUPABASE_TEST_DB_URL || "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
-if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(new URL(URL_LOCAL).hostname)) {
-  console.error("Recusado: teste de concorrência só roda no banco local.")
-  process.exit(2)
-}
+confereBancoLocal()
 const ADMIN = "22222222-2222-4222-8222-2222c0c0c0c0"
 const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
-
-const sql = (q) => execFileSync("psql", [URL_LOCAL, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim()
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-function sessao(nome) {
-  const p = spawn("psql", [URL_LOCAL, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1"], {
-    env: { ...process.env, PGAPPNAME: nome },
-    stdio: ["pipe", "pipe", "pipe"],
-  })
-  let saida = ""
-  p.stdout.on("data", (d) => (saida += d))
-  p.stderr.on("data", (d) => (saida += d))
-  const fim = new Promise((r) => p.on("close", r))
-  return { enviar: (t) => p.stdin.write(t + "\n"), encerrar: () => p.stdin.end(), fim, saida: () => saida }
-}
 
 async function esperar(cond, ms = 5000) {
   for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (cond()) return true

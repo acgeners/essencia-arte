@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const banco = vi.hoisted(() => ({
   admin: true,
   respostaUpdate: { data: [] as unknown[] | null, error: null as { code: string; message: string } | null },
+  updateLanca: false,
   statusAtual: null as { status: string } | null,
+  erroLeitura: null as { code: string; message: string } | null,
   chamadas: [] as unknown[][],
 }))
 
@@ -33,11 +35,13 @@ vi.mock("@/server/auth", () => ({
                 select(colunas: string): unknown {
                   if (modo === "update") {
                     banco.chamadas.push(["select", colunas])
+                    if (banco.updateLanca) return Promise.reject(new TypeError("fetch failed"))
                     return Promise.resolve(banco.respostaUpdate)
                   }
                   return q
                 },
-                maybeSingle: () => Promise.resolve({ data: banco.statusAtual }),
+                maybeSingle: () =>
+                  Promise.resolve(banco.erroLeitura ? { data: null, error: banco.erroLeitura } : { data: banco.statusAtual, error: null }),
               }
               return q
             },
@@ -53,7 +57,9 @@ const ID = "00000000-0000-4000-8000-0000000000aa"
 beforeEach(() => {
   banco.admin = true
   banco.respostaUpdate = { data: [{ status: "payment_confirmed" }], error: null }
+  banco.updateLanca = false
   banco.statusAtual = null
+  banco.erroLeitura = null
   banco.chamadas = []
 })
 
@@ -109,11 +115,65 @@ describe("updateOrderStatus", () => {
     )
   })
 
-  it("outro erro do banco: mensagem genérica, sem detalhes internos", async () => {
+  it("outro erro do banco (com código): recusa confirmada, sem detalhes internos", async () => {
     banco.respostaUpdate = { data: null, error: { code: "57014", message: "canceling statement due to timeout" } }
     const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
     expect(res).toMatchObject({ success: false })
     expect(res.success === false && res.error).toContain("Nada foi alterado")
     expect(res.success === false && res.error).not.toContain("timeout")
+  })
+
+  it("erro do PostgREST (PGRST...): também é recusa confirmada", async () => {
+    banco.respostaUpdate = { data: null, error: { code: "PGRST301", message: "JWT expired" } }
+    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    expect(res.success === false && res.error).toContain("Nada foi alterado")
+  })
+})
+
+describe("updateOrderStatus: resultado incerto (a resposta se perdeu)", () => {
+  const semResposta = { data: null, error: { code: "", message: "TypeError: fetch failed" } }
+
+  it("o banco gravou antes de a resposta se perder: relê e confirma o sucesso", async () => {
+    banco.respostaUpdate = semResposta
+    banco.statusAtual = { status: "payment_confirmed" }
+    expect(await updateOrderStatus(ID, "pending_payment", "payment_confirmed")).toEqual({ success: true })
+  })
+
+  it("o banco não gravou: relê e diz que a mudança não foi feita (sem dizer \"incerto\")", async () => {
+    banco.respostaUpdate = semResposta
+    banco.statusAtual = { status: "pending_payment" }
+    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    expect(res).toMatchObject({ success: false })
+    expect(res.success === false && res.error).toContain("A mudança não foi feita")
+    expect(res.success === false && res.uncertain).toBeFalsy()
+  })
+
+  it("exceção na chamada: mesmo tratamento (relê)", async () => {
+    banco.updateLanca = true
+    banco.statusAtual = { status: "cancelled" }
+    expect(await updateOrderStatus(ID, "ready", "cancelled")).toEqual({ success: true })
+  })
+
+  it("nem a releitura funciona: não afirma nada, pede para conferir", async () => {
+    banco.respostaUpdate = semResposta
+    banco.erroLeitura = { code: "", message: "fetch failed" }
+    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    expect(res).toMatchObject({ success: false, uncertain: true })
+    expect(res.success === false && res.error).toContain("Não foi possível confirmar")
+    expect(res.success === false && res.error).not.toContain("Nada foi alterado")
+  })
+
+  it("conflito, mas a releitura falha: não diz \"Pedido não encontrado\"", async () => {
+    banco.respostaUpdate = { data: [], error: null }
+    banco.erroLeitura = { code: "", message: "fetch failed" }
+    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    expect(res).toMatchObject({ success: false, uncertain: true })
+  })
+
+  it("o pedido mudou para outro status nesse meio tempo: conflito, com o status atual", async () => {
+    banco.respostaUpdate = semResposta
+    banco.statusAtual = { status: "cancelled" }
+    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    expect(res).toMatchObject({ success: false, conflict: true, currentStatus: "cancelled" })
   })
 })

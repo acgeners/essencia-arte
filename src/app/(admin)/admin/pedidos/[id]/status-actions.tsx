@@ -61,8 +61,21 @@ export function StatusActions({
     setIsUpdating(true)
     // Vai junto o status que a tela mostra: se o pedido mudou nesse meio tempo
     // (outra aba, outra pessoa), nada é alterado (item 37).
-    const res = await updateOrderStatus(orderId, currentStatus, newStatus)
-    setIsUpdating(false)
+    let res: Awaited<ReturnType<typeof updateOrderStatus>>
+    try {
+      res = await updateOrderStatus(orderId, currentStatus, newStatus)
+    } catch {
+      // A chamada não chegou a responder (rede, servidor, versão nova publicada no
+      // meio): o resultado é incerto. Recarrega e pede para conferir.
+      toast.error(
+        "Não foi possível confirmar a mudança (falha de conexão). A página foi recarregada: confira o status antes de tentar de novo.",
+        { duration: 10000 }
+      )
+      router.refresh()
+      return
+    } finally {
+      setIsUpdating(false)
+    }
 
     if (!res.success) {
       // Sem mudança no banco: mostra o motivo e recarrega o pedido como está agora.

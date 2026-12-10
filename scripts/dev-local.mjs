@@ -8,6 +8,9 @@
 // admin fictício no banco local (ver tests/e2e/painel-status.mjs).
 
 import { execFileSync, spawn } from "node:child_process"
+import { confereBancoLocal } from "./banco-local.mjs"
+
+confereBancoLocal()
 
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
 const host = new URL(status.API_URL).hostname

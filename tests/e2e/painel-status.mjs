@@ -12,15 +12,15 @@ import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { chromium } from "@playwright/test"
+import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 
 const APP = "http://localhost:3200"
-const DB = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 const EMAIL = "painel-e2e@teste.invalid"
 const SENHA = randomBytes(12).toString("hex")
 
+confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
 if (new URL(status.API_URL).hostname !== "127.0.0.1") throw new Error("Só no Supabase local.")
-const sql = (q) => execFileSync("psql", [DB, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim()
 
 // O app em :3200 tem de estar usando o banco local: o admin fictício só existe nele.
 const pagina = await fetch(APP + "/login").catch(() => null)
@@ -84,6 +84,16 @@ try {
   confere("ação a partir de tela desatualizada: mensagem clara, nada muda, botões recarregados",
     statusNoBanco() === "in_production" && !(await aba1.getByText("Notificar cliente").isVisible()),
     `${statusNoBanco()} | ${JSON.stringify(await botoes(aba1))}`)
+
+  // 2b. Falha de conexão: a chamada ao servidor não chega a responder.
+  await aba1.route(url, (route) => (route.request().method() === "POST" ? route.abort("failed") : route.continue()))
+  await aba1.getByRole("button", { name: "Marcar como pronto" }).click()
+  await aba1.getByText("Não foi possível confirmar a mudança").waitFor()
+  await aba1.unroute(url)
+  const botaoPronto = aba1.getByRole("button", { name: "Marcar como pronto" })
+  await botaoPronto.waitFor()
+  confere("falha de conexão: avisa que não deu para confirmar, nada muda e o botão volta a funcionar",
+    statusNoBanco() === "in_production" && (await botaoPronto.isEnabled()), statusNoBanco())
 
   // 3. Duas abas: a 2ª abre agora (em produção); a 1ª cancela.
   const aba2 = await ctx.newPage()

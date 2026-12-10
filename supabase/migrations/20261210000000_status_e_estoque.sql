@@ -17,6 +17,12 @@
 --      segunda operação simultânea espera e enxerga o status já mudado.
 --   4. cancel_order_restore_stock passa a só mudar o status (o gatilho devolve
 --      o estoque), por compatibilidade com a versão do app no ar.
+--   5. orders.estoque_reservado: create_order_from_cart grava, no momento da
+--      baixa, quantas unidades de cada opção saíram do estoque, e o gatilho
+--      devolve exatamente isso. Antes, a devolução recalculava pelos itens e por
+--      options.is_tangible na hora do cancelamento: se a opção deixasse de ser
+--      (ou passasse a ser) física no painel, se os itens fossem alterados ou se a
+--      linha de estoque sumisse, a devolução saía diferente da baixa, em silêncio.
 --
 -- Compatível com o app publicado (2026-12-10): o painel muda status com UPDATE
 -- direto (agora conferido pelo gatilho) e cancela pela função (que continua
@@ -66,6 +72,132 @@ ALTER TABLE public.order_status_transitions
     AND to_status IN ('pending_payment', 'payment_confirmed', 'in_production', 'ready', 'shipped', 'delivered', 'cancelled')
   );
 
+-- 2b. Estoque reservado por pedido ------------------------------------------
+
+ALTER TABLE public.orders ADD COLUMN estoque_reservado jsonb;
+
+COMMENT ON COLUMN public.orders.estoque_reservado IS
+  'Unidades baixadas do estoque na criação do pedido, por opção ({"<option_id>": n}). O cancelamento devolve exatamente isto. NULL = pedido criado antes da migration 20261210000000.';
+
+-- Mesma função de produção (conferida por md5 em 2026-12-10), com quatro
+-- acréscimos: v_reserva, a anotação de cada unidade baixada (opções e
+-- adicionais) e a gravação em orders.estoque_reservado. Permissões mantidas
+-- (CREATE OR REPLACE): só a service role executa.
+CREATE OR REPLACE FUNCTION public.create_order_from_cart(p_customer_name text, p_customer_phone text, p_customer_email text, p_customer_notes text, p_customer_id uuid, p_subtotal numeric, p_shipping_cost numeric, p_total numeric, p_deposit numeric, p_balance numeric, p_shipping_id uuid, p_shipping_address jsonb, p_items jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_order_id uuid;
+  v_order_code text;
+  v_order_item_id uuid;
+  v_item jsonb;
+  v_extra record;
+  v_opt_id uuid;
+  -- Unidades baixadas por opção, gravadas no pedido (item 37): o cancelamento
+  -- devolve exatamente isto.
+  v_reserva jsonb := '{}'::jsonb;
+BEGIN
+  IF jsonb_typeof(p_items) IS DISTINCT FROM 'array'
+     OR jsonb_array_length(p_items) NOT BETWEEN 1 AND 20 THEN
+    RAISE EXCEPTION 'O pedido precisa ter de 1 a 20 itens' USING ERRCODE = '22023';
+  END IF;
+
+  -- Código do pedido (SEC-3), como na função anterior.
+  LOOP
+    SELECT 'PED-' || string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + get_byte(r.b, g.i) % 32, 1), '' ORDER BY g.i)
+      INTO v_order_code
+      FROM (SELECT extensions.gen_random_bytes(8) AS b) r, generate_series(0, 7) AS g(i);
+    EXIT WHEN NOT EXISTS (SELECT 1 FROM orders WHERE code = v_order_code);
+  END LOOP;
+
+  INSERT INTO orders (
+    code, status, customer_name, customer_phone, customer_email, customer_notes,
+    subtotal, shipping_cost, total, deposit, balance, customer_id,
+    shipping_zip_code, shipping_street, shipping_number, shipping_complement,
+    shipping_district, shipping_city, shipping_state
+  ) VALUES (
+    v_order_code, 'pending_payment', p_customer_name, p_customer_phone, p_customer_email, p_customer_notes,
+    p_subtotal, p_shipping_cost, p_total, p_deposit, p_balance, p_customer_id,
+    NULLIF(btrim(p_shipping_address->>'zip_code'), ''),
+    NULLIF(btrim(p_shipping_address->>'street'), ''),
+    NULLIF(btrim(p_shipping_address->>'number'), ''),
+    NULLIF(btrim(p_shipping_address->>'complement'), ''),
+    NULLIF(btrim(p_shipping_address->>'district'), ''),
+    NULLIF(btrim(p_shipping_address->>'city'), ''),
+    NULLIF(btrim(p_shipping_address->>'state'), '')
+  ) RETURNING id INTO v_order_id;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+    IF (v_item->>'product_id') IS NULL THEN
+      RAISE EXCEPTION 'Item sem produto' USING ERRCODE = '22023';
+    END IF;
+
+    -- Estoque das opções simples (as tangíveis), uma unidade por item. A forma
+    -- de envio fica em cada item, como antes: o cancelamento devolve o estoque
+    -- item a item (cancel_order_restore_stock).
+    FOREACH v_opt_id IN ARRAY ARRAY[
+      (v_item->>'primary_color_id')::uuid,
+      (v_item->>'secondary_color_id')::uuid,
+      (v_item->>'glitter_id')::uuid,
+      (v_item->>'tassel_color_id')::uuid,
+      (v_item->>'packaging_id')::uuid,
+      p_shipping_id
+    ] LOOP
+      IF v_opt_id IS NOT NULL
+         AND EXISTS (SELECT 1 FROM options WHERE id = v_opt_id AND is_tangible = true) THEN
+        UPDATE inventory SET quantity = quantity - 1 WHERE option_id = v_opt_id AND quantity > 0;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION 'Item fora de estoque: %', v_opt_id;
+        END IF;
+        v_reserva := jsonb_set(v_reserva, ARRAY[v_opt_id::text],
+          to_jsonb(COALESCE((v_reserva->>v_opt_id::text)::int, 0) + 1));
+      END IF;
+    END LOOP;
+
+    -- created_at pelo relógio (e não pelo início da transação): os itens
+    -- ficam na ordem em que estavam na sacola.
+    INSERT INTO order_items (
+      order_id, product_id, personalization_name, primary_color_id, secondary_color_id,
+      glitter_id, tassel_color_id, packaging_id, shipping_id, price, created_at
+    ) VALUES (
+      v_order_id,
+      (v_item->>'product_id')::uuid,
+      NULLIF(btrim(v_item->>'personalization_name'), ''),
+      (v_item->>'primary_color_id')::uuid,
+      (v_item->>'secondary_color_id')::uuid,
+      (v_item->>'glitter_id')::uuid,
+      (v_item->>'tassel_color_id')::uuid,
+      (v_item->>'packaging_id')::uuid,
+      p_shipping_id,
+      (v_item->>'price')::numeric,
+      clock_timestamp()
+    ) RETURNING id INTO v_order_item_id;
+
+    FOR v_extra IN
+      SELECT * FROM jsonb_to_recordset(COALESCE(v_item->'extras', '[]'::jsonb)) AS x(id uuid, price numeric)
+    LOOP
+      IF EXISTS (SELECT 1 FROM options WHERE id = v_extra.id AND is_tangible = true) THEN
+        UPDATE inventory SET quantity = quantity - 1 WHERE option_id = v_extra.id AND quantity > 0;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION 'Extra fora de estoque: %', v_extra.id;
+        END IF;
+        v_reserva := jsonb_set(v_reserva, ARRAY[v_extra.id::text],
+          to_jsonb(COALESCE((v_reserva->>v_extra.id::text)::int, 0) + 1));
+      END IF;
+      INSERT INTO order_item_extras (order_item_id, extra_option_id, price)
+      VALUES (v_order_item_id, v_extra.id, v_extra.price);
+    END LOOP;
+  END LOOP;
+
+  UPDATE orders SET estoque_reservado = v_reserva WHERE id = v_order_id;
+
+  RETURN v_order_id;
+END;
+$function$;
+
 -- 3. Gatilho -----------------------------------------------------------------
 
 CREATE FUNCTION public.orders_status_guard()
@@ -88,12 +220,29 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  IF NEW.status = 'cancelled' THEN
-    -- Devolve ao estoque cada opção física usada pelo pedido, uma unidade por
-    -- uso (igual à baixa feita em create_order_from_cart: as 6 opções de cada
-    -- item, incluindo a forma de envio, mais os adicionais). Tranca as linhas
-    -- de estoque em ordem fixa (option_id) para dois cancelamentos de pedidos
+  IF NEW.status = 'cancelled' AND OLD.estoque_reservado IS NOT NULL THEN
+    -- Devolve exatamente o que foi baixado na criação, mesmo que a opção tenha
+    -- deixado de ser física, que os itens tenham sido alterados ou que a linha de
+    -- estoque tenha sido apagada (aí ela é recriada, sem perder unidades). Tranca
+    -- as linhas em ordem fixa (option_id) para dois cancelamentos de pedidos
     -- diferentes não se travarem um ao outro.
+    PERFORM 1
+       FROM public.inventory inv
+      WHERE inv.option_id IN (SELECT r.key::uuid FROM jsonb_each_text(OLD.estoque_reservado) r)
+      ORDER BY inv.option_id
+      FOR UPDATE OF inv;
+
+    INSERT INTO public.inventory (option_id, quantity)
+    SELECT r.key::uuid, r.value::int
+      FROM jsonb_each_text(OLD.estoque_reservado) r
+     ORDER BY r.key
+    ON CONFLICT (option_id) DO UPDATE
+       SET quantity = public.inventory.quantity + EXCLUDED.quantity,
+           updated_at = now();
+
+  ELSIF NEW.status = 'cancelled' THEN
+    -- Pedido criado antes desta migration (sem estoque_reservado): a regra de
+    -- antes, pelas opções dos itens que são físicas agora.
     PERFORM 1
        FROM public.inventory inv
       WHERE inv.option_id IN (

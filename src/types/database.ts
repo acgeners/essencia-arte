@@ -319,6 +319,22 @@ export type Database = {
           },
         ]
       }
+      order_status_transitions: {
+        Row: {
+          from_status: string
+          to_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          from_status: string
+          to_status: string
+        }
+        Update: {
+          from_status?: string
+          to_status?: string
+        }
+        Relationships: []
+      }
       orders: {
         Row: {
           balance: number

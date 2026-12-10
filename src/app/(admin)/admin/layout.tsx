@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { isAdmin as isAdminUser } from "@/lib/auth/admin"
+import { Toaster } from "sonner"
 import { AdminSidebar } from "@/components/admin/sidebar"
 
 export default async function AdminLayout({
@@ -27,6 +28,9 @@ export default async function AdminLayout({
           {children}
         </main>
       </div>
+      {/* Mensagens do painel (sucesso, erro, conflito de status). Sem isto, os
+          toast() das telas do painel não apareciam (nunca houve um Toaster). */}
+      <Toaster richColors closeButton position="top-center" />
     </div>
   )
 }

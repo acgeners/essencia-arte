@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import {
   CheckCircle2,
   Clock,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { updateOrderStatus } from "../actions"
-import { ORDER_STATUS, ORDER_STATUS_TRANSITIONS } from "@/lib/constants"
+import { ORDER_STATUS } from "@/lib/constants"
 import { buildWhatsAppUrl } from "@/lib/whatsapp"
 import type { OrderStatus } from "@/lib/constants"
 import { cn } from "@/lib/utils"
@@ -31,6 +32,8 @@ const statusConfig: Record<OrderStatus, { icon: React.ElementType; color: string
 interface Props {
   orderId: string
   currentStatus: string
+  /** Próximos status permitidos, lidos da matriz do banco; null se não deu para ler. */
+  nextStatuses: OrderStatus[] | null
   customerName: string
   customerPhone: string
   orderCode: string
@@ -39,25 +42,32 @@ interface Props {
 export function StatusActions({
   orderId,
   currentStatus,
+  nextStatuses,
   customerName,
   customerPhone,
   orderCode,
 }: Props) {
+  const router = useRouter()
   const [isUpdating, setIsUpdating] = useState(false)
   const [pendingWhatsApp, setPendingWhatsApp] = useState<string | null>(null)
   // UI-7: cancelar devolve o estoque e não tem volta; pede confirmação.
   const [confirmingCancel, setConfirmingCancel] = useState(false)
 
-  const validStatus = (ORDER_STATUS_TRANSITIONS[currentStatus as OrderStatus] ?? []) as OrderStatus[]
+  const validStatus = nextStatuses ?? []
 
   async function handleStatusUpdate(newStatus: OrderStatus) {
     setConfirmingCancel(false)
+    setPendingWhatsApp(null)
     setIsUpdating(true)
-    const res = await updateOrderStatus(orderId, newStatus)
+    // Vai junto o status que a tela mostra: se o pedido mudou nesse meio tempo
+    // (outra aba, outra pessoa), nada é alterado (item 37).
+    const res = await updateOrderStatus(orderId, currentStatus, newStatus)
     setIsUpdating(false)
 
     if (!res.success) {
-      toast.error(res.error ?? "Erro ao atualizar status")
+      // Sem mudança no banco: mostra o motivo e recarrega o pedido como está agora.
+      toast.error(res.error ?? "Erro ao atualizar status", { duration: 8000 })
+      router.refresh()
       return
     }
 
@@ -70,7 +80,11 @@ export function StatusActions({
     <div className="space-y-3">
       {/* Status transition buttons */}
       <div className="space-y-2">
-        {validStatus.length === 0 ? (
+        {nextStatuses === null ? (
+          <p className="text-sm text-destructive">
+            Não foi possível carregar as ações deste pedido. Recarregue a página.
+          </p>
+        ) : validStatus.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhuma ação disponível para este status.</p>
         ) : (
           validStatus.map((status) => {

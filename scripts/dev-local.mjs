@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+// Roda o app (next dev, porta 3200) contra o Supabase LOCAL, nunca contra a
+// produção. O endereço e as chaves vêm de `supabase status` (o banco do
+// `pnpm db:local`) e têm precedência sobre o .env.local: o Next não sobrescreve
+// variáveis que já estão no ambiente.
+//
+// Uso: pnpm db:local, depois pnpm dev:local. Para entrar no painel, crie um
+// admin fictício no banco local (ver tests/e2e/painel-status.mjs).
+
+import { execFileSync, spawn } from "node:child_process"
+
+const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
+const host = new URL(status.API_URL).hostname
+if (!["127.0.0.1", "localhost"].includes(host)) {
+  console.error(`Recusado: ${host} não é o Supabase local.`)
+  process.exit(2)
+}
+
+const env = {
+  ...process.env,
+  NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: status.ANON_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
+  NEXT_PUBLIC_SITE_URL: "http://localhost:3200",
+}
+console.log(`App em http://localhost:3200, com o banco local (${status.API_URL}).`)
+const next = spawn("npx", ["next", "dev", "-p", "3200"], { env, stdio: "inherit" })
+next.on("exit", (code) => process.exit(code ?? 0))

@@ -32,16 +32,8 @@ export const ORDER_STATUS_COLORS: Record<OrderStatus, string> = {
   cancelled: "bg-destructive/15 text-destructive",
 }
 
-/** Transições válidas de status (máquina de estados) */
-export const ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  pending_payment: ["payment_confirmed", "cancelled"],
-  payment_confirmed: ["in_production", "cancelled"],
-  in_production: ["ready", "cancelled"],
-  ready: ["shipped", "cancelled"],
-  shipped: ["delivered"],
-  delivered: [],
-  cancelled: [],
-}
+// As transições válidas de status ficam no banco (tabela order_status_transitions,
+// conferida pelo gatilho orders_status_guard): o painel lê de lá (item 37).
 
 /** Status de comprovante de pagamento */
 export const PAYMENT_PROOF_STATUS = {

@@ -37,9 +37,20 @@ WHERE email = 'pessoa@exemplo.com';
 
 Para remover, use `raw_app_meta_data - 'role'`. Vale na hora para o banco; o painel pode pedir novo login.
 
-## Testes de segurança do banco (RLS)
+## Testes
 
-`pnpm test:rls` roda [`supabase/tests/rls.sql`](supabase/tests/rls.sql) contra o banco do Supabase: cria um cliente e um admin fictícios e confere o que visitante, cliente e admin conseguem ler e alterar. Tudo roda numa transação desfeita no fim, então não altera nada, nem em produção. Para testar uma migration antes de aplicá-la: `pnpm test:rls supabase/migrations/<arquivo>.sql`. Precisa de `SUPABASE_ACCESS_TOKEN` no `.env.local`.
+Nenhum teste grava em produção. O desenvolvimento local, as prévias e a produção usam hoje o **mesmo banco**, por isso os testes de banco rodam num Supabase local (Docker), montado só com as migrations do repositório.
+
+| Comando | O que testa | Onde |
+|---|---|---|
+| `pnpm test` | Preço, entrada, frete, endereço, PIX e as validações do checkout no servidor (banco simulado) | Sem banco ([`tests/unit`](tests/unit)) |
+| `pnpm db:local` | Sobe o Supabase local (Docker Desktop aberto) | Local |
+| `pnpm test:rls` | O que visitante, cliente e admin podem ler e alterar; criação de pedido e estoque ([`supabase/tests/rls.sql`](supabase/tests/rls.sql)), numa transação desfeita | Banco local |
+| `pnpm test:concorrencia` | Corridas entre duas sessões (ex.: dois cancelamentos ao mesmo tempo) | Banco local |
+
+Os testes marcados `it.fails` ("BUG conhecido"/"LACUNA conhecida") documentam problemas ainda não corrigidos: passam enquanto o problema existir e avisam quando ele for resolvido. O teste de concorrência falha hoje de propósito (ver `DIAGNOSTICO-E-PLANO.md`).
+
+`pnpm test:rls` e `pnpm test:concorrencia` recusam qualquer banco que não seja o local. Para testar uma migration contra **produção** antes de aplicá-la (com rollback, só com autorização): `pnpm test:rls --remote supabase/migrations/<arquivo>.sql`, com `SUPABASE_ACCESS_TOKEN` no `.env.local`. Para testar uma migration nova no banco local: `pnpm test:rls supabase/migrations/<arquivo>.sql`, ou `supabase db reset` (refaz o banco **local** com todas as migrations; nunca use `--linked`).
 
 ## Plano gratuito da Supabase: ping e cópias
 

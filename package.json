@@ -8,7 +8,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "vitest run",
     "test:rls": "node scripts/test-rls.mjs",
+    "test:concorrencia": "node tests/concorrencia/cancelamento-duplo.mjs",
+    "db:local": "node scripts/db-local.mjs",
     "backup:dados": "node scripts/backup-dados.mjs"
   },
   "dependencies": {

@@ -2,6 +2,11 @@ import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
   experimental: {
+    // O next dev 16.5 acrescentaria ao AGENTS.md um bloco mandando agentes de IA
+    // seguirem os lembretes de upgrade da CLI. O AGENTS.md é o protocolo de
+    // colaboração do projeto; upgrades seguem a checagem de advisories e passam
+    // por revisão. (O bloco "nextjs-agent-rules" continua gerenciado pelo Next.)
+    agentUpgrade: false,
     serverActions: {
       bodySizeLimit: "10mb",
     },

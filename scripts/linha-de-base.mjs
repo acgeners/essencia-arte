@@ -55,15 +55,15 @@ const base = {
   ) AS r`),
   migrations: await leitura(`SELECT json_agg(version ORDER BY version) AS r FROM supabase_migrations.schema_migrations`),
   esquema: await leitura(`SELECT json_build_object(
-    'funcoes', (SELECT json_object_agg(p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)) ORDER BY 1)
+    'funcoes', (SELECT json_object_agg(p.oid::regprocedure::text, md5(pg_get_functiondef(p.oid)) ORDER BY p.oid::regprocedure::text)
        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'),
-    'permissoes_funcoes', (SELECT json_object_agg(p.oid::regprocedure::text, coalesce(p.proacl::text, 'padrao') ORDER BY 1)
+    'permissoes_funcoes', (SELECT json_object_agg(p.oid::regprocedure::text, coalesce(p.proacl::text, 'padrao') ORDER BY p.oid::regprocedure::text)
        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'),
-    'gatilhos', (SELECT coalesce(json_object_agg(c.relname || '.' || t.tgname, md5(pg_get_triggerdef(t.oid)) ORDER BY 1), '{}')
+    'gatilhos', (SELECT coalesce(json_object_agg(c.relname || '.' || t.tgname, md5(pg_get_triggerdef(t.oid)) ORDER BY c.relname, t.tgname), '{}')
        FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND NOT t.tgisinternal),
     'policies', (SELECT json_object_agg(tablename || '.' || policyname,
-       md5(cmd || roles::text || coalesce(qual, '') || coalesce(with_check, '')) ORDER BY 1) FROM pg_policies WHERE schemaname = 'public'),
+       md5(cmd || roles::text || coalesce(qual, '') || coalesce(with_check, '')) ORDER BY tablename, policyname) FROM pg_policies WHERE schemaname = 'public'),
     'rls', (SELECT json_object_agg(relname, relrowsecurity ORDER BY relname)
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND relkind = 'r'),
     'permissoes_tabelas', (SELECT json_object_agg(relname, coalesce(relacl::text, 'padrao') ORDER BY relname)

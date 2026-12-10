@@ -86,7 +86,8 @@ O plano gratuito não tem backup automático; a Supabase recomenda exportar com 
 | Parte | Onde está | Como volta |
 |---|---|---|
 | Esquema de `public` (tabelas, funções, gatilhos, RLS) | No repositório (`supabase/migrations`) e no `schema.sql` do backup | Migrations ou `schema.sql` |
-| Permissões exatas dos papéis da API | `permissoes.sql` do backup | **Obrigatório depois dos dados**: um projeto novo dá `EXECUTE` a `anon`/`authenticated` em toda função de `public`, e sem este arquivo visitantes poderiam criar pedidos direto (conferido no ensaio) |
+| Permissões exatas dos papéis da API, inclusive por coluna (ex.: o cliente só altera nome e telefone) | `permissoes.sql` do backup | **Obrigatório, por último**: um projeto novo dá `EXECUTE` a `anon`/`authenticated` em toda função de `public`, e sem este arquivo visitantes poderiam criar pedidos direto (conferido no ensaio) |
+| O que o projeto criou em esquemas que o dump exclui: o gatilho `on_auth_user_created` (cadastro → `customers`) e as tabelas da publicação do realtime | `gerenciados.sql` | Depois dos dados. O backup **falha** se encontrar outra customização em esquema gerenciado que ele não cubra |
 | Dados de todas as tabelas, contas de login (`auth`, com o hash das senhas) e metadados do Storage | `data.sql` | `psql` |
 | Histórico de migrations | `historico-*.sql` | `psql` |
 | Papéis próprios (sem senhas) | `roles.sql` | `psql` |
@@ -101,8 +102,9 @@ O plano gratuito não tem backup automático; a Supabase recomenda exportar com 
    security add-generic-password -s essencia-arte-banco -a postgres -w
    ```
    Se não souber a senha, redefina em Supabase → Project Settings → Database → *Reset database password*. Nada do projeto usa essa senha (o site e os scripts usam as chaves da API), então a troca não quebra nada. Para apagar depois: `security delete-generic-password -s essencia-arte-banco -a postgres`.
-2. `pnpm backup:completo`. O macOS pode pedir permissão para o `node` ler o item do Chaveiro: *Permitir*. O script conecta pelo Session pooler (IPv4), roda os dumps com os mesmos comandos da CLI da Supabase (a senha só no ambiente do processo), baixa os arquivos do Storage e as configurações, e **confere** cada tabela, os objetos de `public` e os arquivos contra o banco. Termina com "Backup completo e conferido" ou com a lista do que não bateu.
-3. A pasta `../backups/completo-producao-<data>` (fora do repositório) é criada só para o seu usuário (700, arquivos 600) e tem dados pessoais e o hash das senhas: manter no disco criptografado (FileVault), não compartilhar, não versionar.
+2. `pnpm backup:completo`. O macOS pode pedir permissão para o `node` ler o item do Chaveiro: *Permitir*. O script confere que o pooler, a API e o projeto vinculado são o mesmo projeto, conecta pelo Session pooler (IPv4), roda os dumps com os mesmos comandos da CLI da Supabase (a senha só no ambiente do processo; erros passam por um filtro que a remove), baixa os arquivos do Storage (recusando nomes que escapariam da pasta) e as configurações. Valida **integridade** (sha256 de cada arquivo) e **cobertura** (cada tabela, objetos de `public`, Storage, customizações em esquemas gerenciados) e termina com "Integridade e cobertura conferidas" ou com a lista do que não bateu. Cada execução cria uma pasta nova.
+3. **Capacidade de recuperação:** `pnpm backup:restaurar-local <pasta> --so-estrutura` restaura num Supabase local novo e vazio, sem dados pessoais, e confere que estrutura e permissões ficaram iguais à origem, que um cadastro novo cria o cliente, que o cliente altera só nome e telefone e que o visitante não cria pedido. Sem `--so-estrutura` (só para backups de ensaio, `--local`), restaura também os dados e o Storage.
+4. A pasta `../backups/completo-producao-<data>` (fora do repositório) é criada só para o seu usuário (700, arquivos 600) e tem dados pessoais e o hash das senhas: manter no disco criptografado (FileVault), não compartilhar, não versionar.
 
 `pnpm backup:completo --local` faz o mesmo no Supabase local de testes (dados fictícios), para ensaiar.
 
@@ -112,10 +114,10 @@ O plano gratuito não tem backup automático; a Supabase recomenda exportar com 
 cd ../backups/completo-producao-<data>
 psql "<conexão do banco de destino>" -X --single-transaction -v ON_ERROR_STOP=1 \
   -f roles.sql -f schema.sql -c 'SET session_replication_role = replica' -f data.sql \
-  -f historico-schema.sql -f historico-dados.sql -c 'SET session_replication_role = origin' -f permissoes.sql
+  -f historico-schema.sql -f historico-dados.sql -f gerenciados.sql -f permissoes.sql
 ```
 
-Depois: reenviar os arquivos de `storage/` para os mesmos caminhos (API do Storage, com a chave de serviço do destino), reaplicar as configurações de `config/` e as variáveis da Vercel. **Ensaio de 2026-12-10** (dados fictícios, dois Supabase locais): contagens de 43 tabelas, funções, policies, permissões de funções e tabelas, RLS e migrations idênticas à origem; login com a senha original e papel de admin preservados; arquivo do Storage com o mesmo sha256.
+Depois: reenviar os arquivos de `storage/` para os mesmos caminhos (API do Storage, com a chave de serviço do destino), reaplicar as configurações de `config/` e as variáveis da Vercel. **Ensaio de 2026-12-10** (dados fictícios, `pnpm backup:restaurar-local`): 15/15. Estrutura (funções, quem as executa, tabelas e RLS, permissões por tabela e por coluna, policies, gatilhos inclusive em `auth.users`, realtime, migrations) idêntica à origem; contagens das 43 tabelas, inclusive `auth` e `storage`; Storage com o mesmo sha256; cadastro novo cria o cliente; o cliente altera só nome e telefone; o visitante não cria pedido.
 
 **Antes e depois de operações no banco:** `pnpm linha-de-base` grava, só com leituras (sem senha), versão, extensões, impressão digital do esquema e das permissões, migrations, contagem e checksum de cada tabela, Auth, Storage e as páginas públicas; `pnpm linha-de-base --comparar <arquivo>` mostra o que mudou.
 

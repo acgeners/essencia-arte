@@ -10,7 +10,7 @@ import {
   AlertTriangle,
   MapPin
 } from "lucide-react"
-import { getOrderById } from "@/server/queries/orders"
+import { getNextStatuses, getOrderById } from "@/server/queries/orders"
 import { StatusActions } from "./status-actions"
 import { formatZipCode } from "@/lib/address"
 import { isCorreiosOption } from "@/lib/pricing/freight"
@@ -28,6 +28,9 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
   if (!order) {
     return <div>Pedido não encontrado.</div>
   }
+
+  // Botões de status: a matriz do banco (item 37), a mesma que o banco confere.
+  const nextStatuses = await getNextStatuses(order.status)
 
   // Entrega (COE-9): forma escolhida no item e endereço gravado no pedido.
   const shippingName: string | null = order.order_items?.[0]?.shipping?.name ?? null
@@ -190,6 +193,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
               <StatusActions
                 orderId={order.id}
                 currentStatus={order.status}
+                nextStatuses={nextStatuses}
                 customerName={order.customer_name}
                 customerPhone={order.customer_phone ?? ""}
                 orderCode={order.code}

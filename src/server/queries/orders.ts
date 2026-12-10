@@ -1,6 +1,6 @@
 import { cache } from "react"
 import { createClient } from "@/lib/supabase/server"
-import { ORDER_STATUS, ORDER_STATUS_GROUPS } from "@/lib/constants"
+import { ORDER_STATUS, ORDER_STATUS_GROUPS, type OrderStatus } from "@/lib/constants"
 
 export type OrderFilters = { q?: string; status?: string }
 
@@ -82,4 +82,28 @@ export const getOrderById = cache(async (id: string) => {
 
   if (error) throw error
   return order
+})
+
+/**
+ * Próximos status permitidos a partir de um status (item 37), lidos da matriz
+ * do banco: a mesma que o gatilho orders_status_guard confere, então o painel
+ * nunca oferece um botão que o banco recusaria. Na ordem de ORDER_STATUS
+ * (avançar antes de cancelar). null se não deu para ler (só o admin lê).
+ */
+export const getNextStatuses = cache(async (status: string): Promise<OrderStatus[] | null> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from("order_status_transitions")
+    .select("to_status")
+    .eq("from_status", status)
+
+  if (error) {
+    console.error("Erro ao ler as transições de status:", error)
+    return null
+  }
+  const ordem = Object.keys(ORDER_STATUS)
+  return (data ?? [])
+    .map((row) => row.to_status)
+    .filter((s): s is OrderStatus => Object.hasOwn(ORDER_STATUS, s))
+    .sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b))
 })

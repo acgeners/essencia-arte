@@ -319,6 +319,22 @@ export type Database = {
           },
         ]
       }
+      order_status_transitions: {
+        Row: {
+          from_status: string
+          to_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          from_status: string
+          to_status: string
+        }
+        Update: {
+          from_status?: string
+          to_status?: string
+        }
+        Relationships: []
+      }
       orders: {
         Row: {
           balance: number
@@ -330,6 +346,7 @@ export type Database = {
           customer_notes: string | null
           customer_phone: string
           deposit: number
+          estoque_reservado: Json | null
           id: string
           shipping_city: string | null
           shipping_complement: string | null
@@ -355,6 +372,7 @@ export type Database = {
           customer_notes?: string | null
           customer_phone: string
           deposit: number
+          estoque_reservado?: Json | null
           id?: string
           shipping_city?: string | null
           shipping_complement?: string | null
@@ -379,6 +397,7 @@ export type Database = {
           customer_notes?: string | null
           customer_phone?: string
           deposit?: number
+          estoque_reservado?: Json | null
           id?: string
           shipping_city?: string | null
           shipping_complement?: string | null
@@ -506,6 +525,7 @@ export type Database = {
         }
         Returns: string
       }
+      estoque_reservado_valido: { Args: { r: Json }; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       track_order: {
         Args: { p_code: string }

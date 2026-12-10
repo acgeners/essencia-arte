@@ -40,7 +40,6 @@ if (manifesto.ambiente === "producao" && !soEstrutura) {
 }
 
 const CONEXAO = "host=127.0.0.1 hostaddr=127.0.0.1 port=55322 dbname=postgres user=postgres password=postgres sslmode=disable"
-const CONEXAO_ADMIN = CONEXAO.replace("user=postgres", "user=supabase_admin")
 const ambiente = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PG")))
 const q = (sql, conexao = CONEXAO) =>
   execFileSync("psql", [conexao, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", sql], { encoding: "utf8", env: ambiente, stdio: ["ignore", "pipe", "pipe"] }).trim()
@@ -62,7 +61,7 @@ for (const [de, para] of [["54321", "55321"], ["54322", "55322"], ["54320", "553
   config = config.replaceAll(`port = ${de}`, `port = ${para}`)
 }
 writeFileSync(join(workdir, "supabase", "config.toml"), config)
-const versao = existsSync("supabase/.temp/postgres-version") ? readFileSync("supabase/.temp/postgres-version", "utf8").trim() : "17.6.1.111"
+const versao = existsSync("supabase/.temp/postgres-version") ? readFileSync("supabase/.temp/postgres-version", "utf8").trim() : "17.12.0.002"
 writeFileSync(join(workdir, "supabase", ".temp", "postgres-version"), versao)
 
 let status
@@ -71,9 +70,6 @@ try {
   execFileSync("supabase", ["start", "--workdir", workdir], { stdio: ["ignore", "ignore", "inherit"] })
   status = JSON.parse(execFileSync("supabase", ["status", "--workdir", workdir, "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
   if (new URL(status.API_URL).port !== "55321") throw new Error("o Supabase de restauração não subiu nas portas esperadas")
-  // Mesmo contorno do supautils do pnpm db:local (só neste banco descartável).
-  q("ALTER SYSTEM SET supautils.hint_roles = ''", CONEXAO_ADMIN)
-  q("SELECT pg_reload_conf()", CONEXAO_ADMIN)
 
   // 3. Restauração, na ordem do README
   const ordem = ["roles.sql", "schema.sql", ...(soEstrutura ? [] : ["data.sql"]), "historico-schema.sql", "historico-dados.sql", "gerenciados.sql", "permissoes.sql"]

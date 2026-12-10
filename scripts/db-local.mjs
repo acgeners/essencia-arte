@@ -13,17 +13,19 @@
 // produção. Use sempre `pnpm db:reset`.
 
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { CONEXAO_ADMIN, MARCADOR, confereBancoLocal, sql } from "./banco-local.mjs"
 
 const cmd = process.argv[2] ?? "start"
 
-// Mesma imagem do Postgres de produção (conferida em 2026-12-10). Sem este
-// arquivo, a CLI usa a imagem padrão dela, que pode ser outra.
-const PG_VERSION = "17.6.1.111"
-if (!existsSync("supabase/.temp/postgres-version")) {
+// Mesma imagem do Postgres de produção (atualizada em 2026-12-10, SEC-13). A CLI
+// lê a versão deste arquivo; sem ele, usaria a imagem padrão dela, que pode ser
+// outra. Gravado sempre, para um arquivo antigo não deixar o local para trás.
+const PG_VERSION = "17.12.0.002"
+const PIN = "supabase/.temp/postgres-version"
+if (!existsSync(PIN) || readFileSync(PIN, "utf8").trim() !== PG_VERSION) {
   mkdirSync("supabase/.temp", { recursive: true })
-  writeFileSync("supabase/.temp/postgres-version", PG_VERSION)
+  writeFileSync(PIN, PG_VERSION)
 }
 
 if (cmd === "stop") {
@@ -37,14 +39,11 @@ else {
   process.exit(2)
 }
 
-// Ajuste só do banco local. A imagem 17.6.1.111 traz o supautils 3.2.x com um
-// defeito conhecido (supabase/supautils#214, #225; corrigido no supautils 3.2.3,
-// imagens 17.6.1.155+): com supautils.hint_roles lido do arquivo de configuração,
-// um papel dessa lista (anon, authenticated, service_role) que chama uma função
-// sem permissão derruba a conexão (signal 11) em vez de receber "permission
-// denied". O hint_roles só acrescenta uma dica ao texto desse erro; desligá-lo
-// não muda permissões, RLS nem o código do erro (42501). Ver README, "Testes".
-sql("ALTER SYSTEM SET supautils.hint_roles = ''", { conexao: CONEXAO_ADMIN })
+// Até 2026-12-10 o banco local desligava o supautils.hint_roles (contorno do
+// defeito supabase/supautils#214 da imagem 17.6.1.111). A 17.12.0.002 não tem o
+// defeito e a produção usa o padrão: desfaz o contorno de volumes antigos, para
+// o local ficar igual à produção.
+sql("ALTER SYSTEM RESET supautils.hint_roles", { conexao: CONEXAO_ADMIN })
 sql("SELECT pg_reload_conf()", { conexao: CONEXAO_ADMIN })
 
 // Marcador que identifica este banco como o Supabase local de testes: os scripts

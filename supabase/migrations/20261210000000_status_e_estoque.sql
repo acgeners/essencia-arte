@@ -77,12 +77,66 @@ ALTER TABLE public.order_status_transitions
 ALTER TABLE public.orders ADD COLUMN estoque_reservado jsonb;
 
 COMMENT ON COLUMN public.orders.estoque_reservado IS
-  'Unidades baixadas do estoque na criação do pedido, por opção ({"<option_id>": n}). O cancelamento devolve exatamente isto. NULL = pedido criado antes da migration 20261210000000.';
+  'Unidades baixadas do estoque na criação do pedido, por opção ({"<option_id>": n}). O cancelamento devolve exatamente isto. NULL = pedido criado antes da migration 20261210000000; {} = pedido sem nada físico. Só create_order_from_cart grava (gatilho orders_estoque_reservado_guard).';
 
--- Mesma função de produção (conferida por md5 em 2026-12-10), com quatro
+-- Formato: objeto {"<uuid>": inteiro >= 1}; NULL só para pedidos anteriores.
+CREATE FUNCTION public.estoque_reservado_valido(r jsonb)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT r IS NULL OR (
+    jsonb_typeof(r) = 'object'
+    AND NOT EXISTS (
+      SELECT 1 FROM jsonb_each(r) e
+       WHERE e.key !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          OR jsonb_typeof(e.value) <> 'number'
+          OR e.value::text !~ '^[1-9][0-9]*$'
+    )
+  )
+$$;
+
+ALTER TABLE public.orders
+  ADD CONSTRAINT orders_estoque_reservado_formato CHECK (public.estoque_reservado_valido(estoque_reservado));
+
+-- O registro da baixa não muda depois da criação: só create_order_from_cart o
+-- grava, uma vez, sinalizando com essencia.registrando_reserva na própria
+-- transação (a API não expõe set_config). Vale para todos os papéis, inclusive
+-- admin e service role; uma restauração de backup (session_replication_role =
+-- replica) não dispara gatilhos.
+CREATE FUNCTION public.orders_estoque_reservado_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF current_setting('essencia.registrando_reserva', true) = 'on' THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' AND NEW.estoque_reservado IS NOT NULL THEN
+    RAISE EXCEPTION 'estoque_reservado só é gravado pela criação do pedido'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.estoque_reservado IS DISTINCT FROM OLD.estoque_reservado THEN
+    RAISE EXCEPTION 'estoque_reservado não pode ser alterado depois da criação do pedido'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.orders_estoque_reservado_guard() FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER orders_estoque_reservado_guard
+  BEFORE INSERT OR UPDATE OF estoque_reservado ON public.orders
+  FOR EACH ROW EXECUTE FUNCTION public.orders_estoque_reservado_guard();
+
+-- Mesma função de produção (conferida por md5 em 2026-12-10), com estes
 -- acréscimos: v_reserva, a anotação de cada unidade baixada (opções e
--- adicionais) e a gravação em orders.estoque_reservado. Permissões mantidas
--- (CREATE OR REPLACE): só a service role executa.
+-- adicionais) e a gravação em orders.estoque_reservado (sinalizada para o
+-- gatilho de guarda). Permissões mantidas (CREATE OR REPLACE): só a service
+-- role executa.
 CREATE OR REPLACE FUNCTION public.create_order_from_cart(p_customer_name text, p_customer_phone text, p_customer_email text, p_customer_notes text, p_customer_id uuid, p_subtotal numeric, p_shipping_cost numeric, p_total numeric, p_deposit numeric, p_balance numeric, p_shipping_id uuid, p_shipping_address jsonb, p_items jsonb)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -192,7 +246,9 @@ BEGIN
     END LOOP;
   END LOOP;
 
+  PERFORM set_config('essencia.registrando_reserva', 'on', true);
   UPDATE orders SET estoque_reservado = v_reserva WHERE id = v_order_id;
+  PERFORM set_config('essencia.registrando_reserva', 'off', true);
 
   RETURN v_order_id;
 END;
@@ -232,9 +288,12 @@ BEGIN
       ORDER BY inv.option_id
       FOR UPDATE OF inv;
 
+    -- Opção apagada depois do pedido (só possível pela API, e só se nenhum item a
+    -- usar mais): não há estoque para onde devolver; as demais voltam normalmente.
     INSERT INTO public.inventory (option_id, quantity)
     SELECT r.key::uuid, r.value::int
       FROM jsonb_each_text(OLD.estoque_reservado) r
+      JOIN public.options o ON o.id = r.key::uuid
      ORDER BY r.key
     ON CONFLICT (option_id) DO UPDATE
        SET quantity = public.inventory.quantity + EXCLUDED.quantity,

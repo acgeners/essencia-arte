@@ -14,7 +14,7 @@ export type UpdateOrderStatusResult =
 type Admin = NonNullable<Awaited<ReturnType<typeof requireAdmin>>>
 
 const INCERTO =
-  "Não foi possível confirmar se a mudança foi feita (falha de comunicação com o banco). Recarregue a página e confira o status antes de tentar de novo."
+  "Não foi possível confirmar se a mudança foi feita (falha de comunicação com o banco), nem ler o status atual. Recarregue a página e confira o pedido antes de tentar de novo."
 
 /**
  * Muda o status de um pedido (item 37). As regras ficam no banco: o gatilho
@@ -24,10 +24,14 @@ const INCERTO =
  * mudou nesse meio tempo (outra aba, outra pessoa), nada é alterado, mesmo que a
  * transição fosse permitida a partir do status novo.
  *
- * Falhas: um erro com código do banco é uma recusa confirmada (o comando foi
- * desfeito por inteiro). Um erro sem código (rede, tempo esgotado) ou uma
- * exceção deixa o resultado incerto: o banco pode ter gravado antes de a
- * resposta se perder. Nesse caso o status real é relido antes de responder.
+ * O que cada resposta garante:
+ *   - recusa do banco (erro com código) ou nenhuma linha atualizada: esta ação
+ *     não alterou nada (o comando foi desfeito ou não achou o pedido no status
+ *     esperado);
+ *   - falha de comunicação (erro sem código) ou exceção: o resultado é incerto.
+ *     O banco pode ter gravado antes de a resposta se perder, ou ainda estar
+ *     gravando. O status é relido só para informar o que se vê agora, sem
+ *     afirmar que foi (ou não foi) esta ação que o produziu.
  */
 export async function updateOrderStatus(
   orderId: string,
@@ -50,37 +54,44 @@ export async function updateOrderStatus(
       .select("status")
   } catch (error: unknown) {
     console.error("Exceção ao atualizar status:", error)
-    return conferirResultado(admin, orderId, fromStatus, toStatus)
+    return conferirResultado(admin, orderId)
   }
   const { data, error } = resposta
 
   if (error) {
     if (!recusaDoBanco(error.code)) {
       console.error("Erro sem resposta do banco ao atualizar status:", error)
-      return conferirResultado(admin, orderId, fromStatus, toStatus)
+      return conferirResultado(admin, orderId)
     }
     if (error.code === "23514") {
       return {
         success: false,
-        error: `Essa mudança não é permitida: de "${rotulo(fromStatus)}" para "${rotulo(toStatus)}". Nada foi alterado.`,
+        error: `Essa mudança não é permitida: de "${rotulo(fromStatus)}" para "${rotulo(toStatus)}". O banco recusou; esta ação não alterou nada.`,
       }
     }
     console.error("Erro ao atualizar status:", error)
-    return { success: false, error: "O banco recusou a mudança. Nada foi alterado: tente de novo." }
+    return { success: false, error: "O banco recusou a mudança; esta ação não alterou nada. Tente de novo." }
   }
 
   revalidar(orderId)
   if (data && data.length > 0) return { success: true }
 
-  // Nenhuma linha: o pedido não existe ou já não está no status da tela.
+  // Nenhuma linha: o pedido não existe ou já não está no status da tela. Esta
+  // ação certamente não alterou nada; a releitura só diz como ele está.
   const atual = await lerStatus(admin, orderId)
-  if (atual === undefined) return { success: false, uncertain: true, error: INCERTO }
+  if (atual === undefined) {
+    return {
+      success: false,
+      conflict: true,
+      error: "O pedido não estava mais no status mostrado na tela; esta ação não alterou nada. Recarregue a página para ver como ele está.",
+    }
+  }
   if (atual === null) return { success: false, error: "Pedido não encontrado." }
   return {
     success: false,
     conflict: true,
     currentStatus: atual,
-    error: `Este pedido já está como "${rotulo(atual)}": ele mudou depois que a página foi aberta. Nada foi alterado; confira o pedido antes de agir.`,
+    error: `Este pedido já está como "${rotulo(atual)}": ele mudou depois que a página foi aberta. Esta ação não alterou nada; confira o pedido antes de agir.`,
   }
 }
 
@@ -100,26 +111,22 @@ async function lerStatus(admin: Admin, orderId: string): Promise<string | null |
   }
 }
 
-/** Resultado incerto: relê o status real e responde pelo que de fato aconteceu. */
-async function conferirResultado(
-  admin: Admin,
-  orderId: string,
-  fromStatus: OrderStatus,
-  toStatus: OrderStatus
-): Promise<UpdateOrderStatusResult> {
+/**
+ * Resultado incerto: não afirma sucesso nem "nada mudou". Relê o status só para
+ * informar o que se vê agora.
+ */
+async function conferirResultado(admin: Admin, orderId: string): Promise<UpdateOrderStatusResult> {
   revalidar(orderId)
   const atual = await lerStatus(admin, orderId)
-  if (atual === toStatus) return { success: true }
-  if (atual === fromStatus) {
-    return { success: false, error: "A mudança não foi feita (falha de comunicação com o banco). Tente de novo." }
-  }
   if (atual === undefined) return { success: false, uncertain: true, error: INCERTO }
-  if (atual === null) return { success: false, error: "Pedido não encontrado." }
+  if (atual === null) {
+    return { success: false, uncertain: true, error: "Não foi possível confirmar a mudança, e o pedido não foi encontrado. Recarregue a página." }
+  }
   return {
     success: false,
-    conflict: true,
+    uncertain: true,
     currentStatus: atual,
-    error: `Este pedido está como "${rotulo(atual)}". Nada foi alterado por esta ação; confira o pedido antes de agir.`,
+    error: `Não foi possível confirmar se esta mudança foi feita (falha de comunicação com o banco). Neste momento o pedido está como "${rotulo(atual)}". Recarregue em alguns instantes e confira antes de agir de novo.`,
   }
 }
 

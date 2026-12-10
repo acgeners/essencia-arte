@@ -525,6 +525,7 @@ export type Database = {
         }
         Returns: string
       }
+      estoque_reservado_valido: { Args: { r: Json }; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       track_order: {
         Args: { p_code: string }

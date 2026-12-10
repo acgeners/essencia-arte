@@ -6,11 +6,35 @@
 --
 -- Antes de usar, confira se o app no ar não depende de order_status_transitions
 -- (a versão do painel do item 37 lê os botões dessa tabela): volte o app primeiro.
+--
+-- REVERSÃO IMEDIATA x RECUPERAÇÃO DEPOIS DE HAVER PEDIDOS NOVOS
+--   * Logo depois da migration, sem pedido novo: este script devolve o estado
+--     anterior por inteiro.
+--   * Se já houver pedidos criados com a migration, eles têm o registro da baixa
+--     (orders.estoque_reservado), que este script APAGA. Prefira uma correção
+--     progressiva (nova migration). Se a reversão for mesmo necessária, exporte
+--     antes o registro, por exemplo:
+--       \copy (SELECT id, code, status, estoque_reservado FROM public.orders
+--              WHERE estoque_reservado IS NOT NULL) TO 'reservas.csv' CSV HEADER
+--     e rode o script com:  SET essencia.confirmo_perder_reservas = 'sim';
+--     Pedidos ainda abertos passam a devolver estoque pela regra antiga.
 
 BEGIN;
 
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.orders WHERE estoque_reservado IS NOT NULL)
+     AND coalesce(current_setting('essencia.confirmo_perder_reservas', true), '') <> 'sim' THEN
+    RAISE EXCEPTION 'Há pedidos com estoque_reservado; esta reversão apagaria o registro da baixa. Prefira uma correção progressiva, ou exporte o registro e confirme com SET essencia.confirmo_perder_reservas = ''sim''.';
+  END IF;
+END $$;
+
 DROP TRIGGER IF EXISTS orders_status_guard ON public.orders;
 DROP FUNCTION IF EXISTS public.orders_status_guard();
+DROP TRIGGER IF EXISTS orders_estoque_reservado_guard ON public.orders;
+DROP FUNCTION IF EXISTS public.orders_estoque_reservado_guard();
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_estoque_reservado_formato;
+DROP FUNCTION IF EXISTS public.estoque_reservado_valido(jsonb);
 ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_status_valido;
 DROP TABLE IF EXISTS public.order_status_transitions;
 

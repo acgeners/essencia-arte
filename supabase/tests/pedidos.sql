@@ -258,9 +258,14 @@ BEGIN
   -- 12e. Pedido criado antes da migration (sem estoque_reservado): regra de antes.
   qa := pg_temp.estoque(a);
   p := pg_temp.novo_pedido(ARRAY[a]);
+  -- Simula um pedido anterior à migration (só o teste pode: a guarda impede).
+  PERFORM set_config('essencia.registrando_reserva', 'on', true);
   UPDATE public.orders SET estoque_reservado = NULL WHERE id = p;
+  PERFORM set_config('essencia.registrando_reserva', 'off', true);
   PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
   PERFORM pg_temp.registra('banco', 'pedido anterior à migration: devolve pela regra de antes', qa::text, pg_temp.estoque(a)::text);
+  PERFORM pg_temp.registra('banco', 'e o pedido anterior continua sem registro (NULL, diferente de {})', 'null',
+    coalesce((SELECT estoque_reservado::text FROM public.orders WHERE id = p), 'null'));
 
   -- 12f. Pedido sem nada físico.
   qa := pg_temp.estoque(a); qb := pg_temp.estoque(b);
@@ -269,6 +274,43 @@ BEGIN
     (SELECT estoque_reservado::text FROM public.orders WHERE id = p));
   PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
   PERFORM pg_temp.registra('banco', 'e cancelar não mexe no estoque', qa || '|' || qb, pg_temp.estoque(a) || '|' || pg_temp.estoque(b));
+
+  -- 13. O registro da baixa não muda depois da criação ----------------------
+  p := pg_temp.novo_pedido(ARRAY[a], cli);
+  PERFORM pg_temp.registra('admin', 'não altera estoque_reservado (UPDATE pela API)', 'erro 42501',
+    pg_temp.executa('admin', adm, format($$UPDATE public.orders SET estoque_reservado = '{}' WHERE id = %L$$, p)));
+  PERFORM pg_temp.registra('servidor', 'service role também não altera estoque_reservado', 'erro 42501',
+    pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET estoque_reservado = NULL WHERE id = %L$$, p)));
+  PERFORM pg_temp.registra('servidor', 'pedido inserido direto não traz registro de baixa', 'erro 42501',
+    pg_temp.executa('servidor', NULL, format($$INSERT INTO public.orders (code, customer_name, customer_phone, subtotal, total, deposit, balance, estoque_reservado)
+      VALUES ('PED-TESTEX02', 'X', '11999999999', 1, 1, 1, 0, '{"%s": 5}')$$, a)));
+  PERFORM pg_temp.registra('admin', 'mudar outras colunas e o status continua permitido', '1',
+    pg_temp.executa('admin', adm, format($$UPDATE public.orders SET customer_notes = 'ok', status = 'payment_confirmed' WHERE id = %L$$, p)));
+  PERFORM pg_temp.registra('cliente', 'dono lê o registro do próprio pedido', '1',
+    pg_temp.executa('cliente', cli, format('SELECT estoque_reservado FROM public.orders WHERE id = %L AND estoque_reservado IS NOT NULL', p)));
+  PERFORM pg_temp.registra('visitante', 'não lê o registro', '0',
+    pg_temp.executa('visitante', NULL, format('SELECT estoque_reservado FROM public.orders WHERE id = %L', p)));
+
+  -- Formato: objeto {uuid: inteiro >= 1}. (Com a sinalização, como só a criação faz.)
+  PERFORM set_config('essencia.registrando_reserva', 'on', true);
+  PERFORM pg_temp.registra('banco', 'formato inválido recusado: chave que não é uuid, zero, fração, lista',
+    'erro 23514|erro 23514|erro 23514|erro 23514',
+    pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET estoque_reservado = '{"x": 1}' WHERE id = %L$$, p)) || '|' ||
+    pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET estoque_reservado = '{"%s": 0}' WHERE id = %L$$, a, p)) || '|' ||
+    pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET estoque_reservado = '{"%s": 1.5}' WHERE id = %L$$, a, p)) || '|' ||
+    pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET estoque_reservado = '[]' WHERE id = %L$$, p)));
+  PERFORM set_config('essencia.registrando_reserva', 'off', true);
+
+  -- Opção apagada depois do pedido (itens alterados pela API): cancelar continua funcionando.
+  INSERT INTO public.options (type, name, price, is_tangible, is_active) VALUES ('extra', 'Opção temporária de teste', 0, true, true)
+    RETURNING id INTO c;
+  INSERT INTO public.inventory (option_id, quantity) VALUES (c, 5);
+  qa := pg_temp.estoque(a);
+  p := pg_temp.novo_pedido(ARRAY[a, c]);
+  DELETE FROM public.order_item_extras WHERE order_item_id IN (SELECT id FROM public.order_items WHERE order_id = p) AND extra_option_id = c;
+  DELETE FROM public.options WHERE id = c;
+  PERFORM pg_temp.registra('admin', 'opção da reserva apagada depois: cancelar funciona e o resto volta', '1|' || qa,
+    pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p)) || '|' || pg_temp.estoque(a));
 
   -- 11. Permissões e acesso direto ---------------------------------------
   p := pg_temp.novo_pedido(ARRAY[a], cli);

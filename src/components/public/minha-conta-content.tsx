@@ -889,6 +889,9 @@ function SignOutButton() {
   async function handleSignOut() {
     const supabase = createClient()
     await supabase.auth.signOut()
+    // Recarga completa de propósito: depois de sair, descarta o estado e o cache
+    // do roteador do cliente, que ainda guardam páginas da sessão encerrada.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = "/"
   }
 

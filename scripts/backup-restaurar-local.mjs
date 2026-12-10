@@ -24,6 +24,7 @@ import { createHash, randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { PG_VERSAO, SQL_VERSAO } from "./banco-local.mjs"
 import { SQL_IMPRESSAO, igualCanonico } from "./impressao-banco.mjs"
 
 const args = process.argv.slice(2)
@@ -61,15 +62,26 @@ for (const [de, para] of [["54321", "55321"], ["54322", "55322"], ["54320", "553
   config = config.replaceAll(`port = ${de}`, `port = ${para}`)
 }
 writeFileSync(join(workdir, "supabase", "config.toml"), config)
-const versao = existsSync("supabase/.temp/postgres-version") ? readFileSync("supabase/.temp/postgres-version", "utf8").trim() : "17.12.0.002"
+const versao = PG_VERSAO
 writeFileSync(join(workdir, "supabase", ".temp", "postgres-version"), versao)
 
 let status
 try {
   console.log(`Supabase de restauração (${versao}) em ${workdir}…`)
+  const inicio = Math.floor(Date.now() / 1000)
   execFileSync("supabase", ["start", "--workdir", workdir], { stdio: ["ignore", "ignore", "inherit"] })
   status = JSON.parse(execFileSync("supabase", ["status", "--workdir", workdir, "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
   if (new URL(status.API_URL).port !== "55321") throw new Error("o Supabase de restauração não subiu nas portas esperadas")
+
+  // O banco tem de ser novo e da imagem pedida: o volume leva o nome do projeto, e
+  // um que tenha sobrado de uma execução interrompida (talvez de outra imagem)
+  // seria reaproveitado pela CLI. Servidor e extensões na versão da imagem (como
+  // em banco-local.mjs) e criado nesta execução (folga de 2 min para o relógio).
+  const [servidor, foraDoPadrao] = q(SQL_VERSAO).split("|")
+  const criadoEm = Number(q("SELECT system_identifier >> 32 FROM pg_control_system()"))
+  const novo = servidor.split(" ")[0] === versao.split(".").slice(0, 2).join(".") && !foraDoPadrao && criadoEm >= inicio - 120
+  confere(`banco de restauração novo e da imagem ${versao}`, novo, `Postgres ${servidor}, criado em ${new Date(criadoEm * 1000).toISOString()}, extensões fora da imagem: ${foraDoPadrao || "nenhuma"}; a limpeza no fim apaga o volume antigo: rode de novo`)
+  if (!novo) throw new Error("banco de restauração reaproveitado")
 
   // 3. Restauração, na ordem do README
   const ordem = ["roles.sql", "schema.sql", ...(soEstrutura ? [] : ["data.sql"]), "historico-schema.sql", "historico-dados.sql", "gerenciados.sql", "permissoes.sql"]

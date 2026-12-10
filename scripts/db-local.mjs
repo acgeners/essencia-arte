@@ -14,18 +14,17 @@
 
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { CONEXAO_ADMIN, MARCADOR, confereBancoLocal, sql } from "./banco-local.mjs"
+import { CONEXAO_ADMIN, MARCADOR, PG_VERSAO, confereBancoLocal, confereVersaoLocal, sql } from "./banco-local.mjs"
 
 const cmd = process.argv[2] ?? "start"
 
-// Mesma imagem do Postgres de produção (atualizada em 2026-12-10, SEC-13). A CLI
-// lê a versão deste arquivo; sem ele, usaria a imagem padrão dela, que pode ser
+// Imagem do Postgres de produção (PG_VERSAO, em banco-local.mjs). A CLI lê a
+// versão deste arquivo; sem ele, usaria a imagem padrão dela, que pode ser
 // outra. Gravado sempre, para um arquivo antigo não deixar o local para trás.
-const PG_VERSION = "17.12.0.002"
 const PIN = "supabase/.temp/postgres-version"
-if (!existsSync(PIN) || readFileSync(PIN, "utf8").trim() !== PG_VERSION) {
+if (!existsSync(PIN) || readFileSync(PIN, "utf8").trim() !== PG_VERSAO) {
   mkdirSync("supabase/.temp", { recursive: true })
-  writeFileSync(PIN, PG_VERSION)
+  writeFileSync(PIN, PG_VERSAO)
 }
 
 if (cmd === "stop") {
@@ -38,6 +37,10 @@ else {
   console.error(`Comando desconhecido: ${cmd} (use start, reset ou stop)`)
   process.exit(2)
 }
+
+// O arquivo acima não basta: com um contêiner ou um volume de outra imagem, a CLI
+// segue usando o antigo. Confere antes de mexer em qualquer coisa.
+confereVersaoLocal()
 
 // Até 2026-12-10 o banco local desligava o supautils.hint_roles (contorno do
 // defeito supabase/supautils#214 da imagem 17.6.1.111). A 17.12.0.002 não tem o

@@ -14,6 +14,7 @@
 
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { CONEXAO_ADMIN, MARCADOR, confereBancoLocal, sql } from "./banco-local.mjs"
 
 const cmd = process.argv[2] ?? "start"
 
@@ -43,16 +44,15 @@ else {
 // sem permissão derruba a conexão (signal 11) em vez de receber "permission
 // denied". O hint_roles só acrescenta uma dica ao texto desse erro; desligá-lo
 // não muda permissões, RLS nem o código do erro (42501). Ver README, "Testes".
-const admin = "postgresql://supabase_admin:postgres@127.0.0.1:54322/postgres"
-execFileSync(
-  "psql",
-  [admin, "-X", "-q", "-v", "ON_ERROR_STOP=1",
-    "-c", "ALTER SYSTEM SET supautils.hint_roles = ''",
-    "-c", "SELECT pg_reload_conf()"],
-  { stdio: ["ignore", "ignore", "inherit"] }
-)
+sql("ALTER SYSTEM SET supautils.hint_roles = ''", { conexao: CONEXAO_ADMIN })
+sql("SELECT pg_reload_conf()", { conexao: CONEXAO_ADMIN })
+
+// Marcador que identifica este banco como o Supabase local de testes: os scripts
+// de teste conferem antes de escrever (scripts/banco-local.mjs). A produção não o tem.
+sql(`ALTER DATABASE postgres SET ${MARCADOR.nome} = '${MARCADOR.valor}'`, { conexao: CONEXAO_ADMIN })
+confereBancoLocal()
 
 console.log("\nBanco local pronto (migrations do repositório, sem dados reais).")
 console.log("  pnpm test:db             testes de banco (RLS, funções, pedidos)")
-console.log("  pnpm test:concorrencia   corridas entre sessões")
+console.log("  pnpm repro:coe20         reproduz o defeito COE-20 (falha até o item 37)")
 console.log("  pnpm db:stop             desliga os contêineres")

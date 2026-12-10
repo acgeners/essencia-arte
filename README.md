@@ -55,13 +55,18 @@ pnpm db:stop     # desliga os contêineres (os dados locais ficam num volume do 
 |---|---|---|
 | `pnpm test` | Preço, entrada, frete, endereço, PIX e as validações do checkout no servidor | Sem banco ([`tests/unit`](tests/unit); o banco é simulado) |
 | `pnpm test:db` | Cada [`supabase/tests/*.sql`](supabase/tests): o que visitante, cliente e admin podem ler e alterar; criação de pedido e estoque. Cada arquivo roda numa transação desfeita no fim | Banco local |
-| `pnpm test:concorrencia` | Corridas entre duas sessões (ex.: dois cancelamentos ao mesmo tempo) | Banco local |
-| `pnpm test:bugs` | Bugs conhecidos ainda abertos: cada teste confirma o comportamento errado de hoje e leva o ID da pendência | Sem banco ([`tests/bugs-conhecidos`](tests/bugs-conhecidos)) |
 
-`pnpm test:bugs` fica fora de `pnpm test` de propósito: não é funcionalidade validada. Se um teste dele falhar, o comportamento mudou: se foi a correção, mova o teste para `tests/unit` com o comportamento certo; se não, é regressão.
+**Não são testes de aprovação** (rodam à parte, com nomes próprios):
+
+| Comando | O que faz |
+|---|---|
+| `pnpm bugs:abertos` | Confirma os bugs conhecidos ainda abertos ([`tests/bugs-conhecidos`](tests/bugs-conhecidos)): cada teste, com o ID da pendência, afirma o comportamento errado exato de hoje. "passed" aqui quer dizer "o bug continua presente". Se um falhar, o comportamento mudou: se foi a correção, mova o teste para `tests/unit` com o comportamento certo; se não, investigue. |
+| `pnpm repro:coe20` | Reproduz o defeito COE-20 (dois cancelamentos simultâneos devolvem o estoque duas vezes) no banco local. Falha enquanto o defeito existir; o item 37 o substitui por uma suíte de regressão. |
 
 **Isolamento:**
-- `pnpm test:db` e `pnpm test:concorrencia` recusam qualquer endereço que não seja a própria máquina. Não há modo remoto: testes que escrevem, mesmo com rollback, não rodam em produção. Conferir uma migration contra os dados reais antes de aplicá-la é um procedimento à parte, só com autorização explícita (consultas de leitura bastam na maioria dos casos).
+- Todo script que escreve no banco ([`scripts/banco-local.mjs`](scripts/banco-local.mjs)) usa uma conexão fixa (`127.0.0.1:54322`, com `hostaddr`, sem URL vinda de fora), roda o `psql` sem nenhuma variável `PG*` herdada e sem `.psqlrc`, e só começa depois de conferir o marcador que o `pnpm db:local` grava no banco local (`essencia.ambiente`); a produção não o tem. Não há modo remoto: testes que escrevem, mesmo com rollback, não rodam em produção.
+- `pnpm test:db` falha se um arquivo não devolver o resultado esperado ou não executar nenhuma verificação.
+- Os scripts também recusam rodar se as migrations aplicadas no banco local não forem exatamente as do branch atual. **Depois de trocar de branch, rode `pnpm db:reset`**: o volume do Docker guarda o banco do branch anterior. Conferir uma migration contra os dados reais antes de aplicá-la é um procedimento à parte, só com autorização explícita (consultas de leitura bastam na maioria dos casos).
 - `pnpm test` apaga as chaves do Supabase do ambiente antes de rodar ([`tests/setup.ts`](tests/setup.ts)): nenhum teste unitário alcança um banco, mesmo com o `.env.local` de produção na pasta.
 - `pnpm db:reset` usa sempre `--local`. A pasta do projeto está ligada ao Supabase remoto (`supabase/.temp`): **nunca** rode `supabase db reset --linked` nem `supabase db push`.
 

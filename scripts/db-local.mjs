@@ -56,5 +56,5 @@ confereBancoLocal()
 
 console.log("\nBanco local pronto (migrations do repositório, sem dados reais).")
 console.log("  pnpm test:db             testes de banco (RLS, funções, pedidos)")
-console.log("  pnpm repro:coe20         reproduz o defeito COE-20 (falha até o item 37)")
+console.log("  pnpm test:concorrencia   corridas de cancelamento e status (item 37)")
 console.log("  pnpm db:stop             desliga os contêineres")

@@ -46,6 +46,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 import { SQL_IMPRESSAO } from "./impressao-banco.mjs"
 
 const local = process.argv.includes("--local")
+// Papéis da plataforma que o postgres não pode alterar (supautils.reserved_roles).
+const RESERVADOS = /^ALTER ROLE "(supabase_[a-z_]+|dashboard_user|pgbouncer|pgsodium_[a-z]+|cli_login_[a-z_]+|authenticator_[a-z_]+)" .*$/gm
 const ambiente = local ? "local" : "producao"
 let pg // variáveis PG* para o pg_dump/psql (a senha só aqui)
 
@@ -128,13 +130,24 @@ async function principal() {
     ["historico-schema.sql", ["--schema", "supabase_migrations"]],
     ["historico-dados.sql", ["--schema", "supabase_migrations", "--data-only", "--use-copy"]],
   ]
+  const comentados = []
   for (const [arquivo, flags] of dumps) {
-    const saida = execFileSync("bash", ["-c", scriptDaCli(flags)], {
+    let saida = execFileSync("bash", ["-c", scriptDaCli(flags)], {
       encoding: "utf8",
       env: ambientePg,
       maxBuffer: 1024 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     })
+    if (arquivo === "roles.sql") {
+      // A CLI mantém os ajustes (ex.: statement_timeout) de papéis reservados da
+      // plataforma, como supabase_admin. Um projeto novo já os traz, e o papel
+      // postgres não pode alterá-los ("reserved role"): a restauração falharia no
+      // primeiro arquivo. Ficam comentados, como a documentação da Supabase orienta.
+      saida = saida.replace(RESERVADOS, (linha) => {
+        comentados.push(linha.trim())
+        return `-- reservado da plataforma, não restaurável: ${linha}`
+      })
+    }
     gravar(arquivo, saida)
     console.log(`  ${arquivo}: ${(Buffer.byteLength(saida) / 1024).toFixed(1)} KB`)
   }
@@ -309,6 +322,7 @@ async function principal() {
     impressao: JSON.parse(psql(SQL_IMPRESSAO)),
     contas: Number(psql("SELECT count(*) FROM auth.users")),
     segredos_no_vault: segredosNoVault,
+    roles_comentados: comentados,
     configuracoes: configs,
     arquivos: hashes,
     validacao: {

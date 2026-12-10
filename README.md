@@ -90,7 +90,7 @@ O plano gratuito não tem backup automático; a Supabase recomenda exportar com 
 | O que o projeto criou em esquemas que o dump exclui: o gatilho `on_auth_user_created` (cadastro → `customers`) e as tabelas da publicação do realtime | `gerenciados.sql` | Depois dos dados. O backup **falha** se encontrar outra customização em esquema gerenciado que ele não cubra |
 | Dados de todas as tabelas, contas de login (`auth`, com o hash das senhas) e metadados do Storage | `data.sql` | `psql` |
 | Histórico de migrations | `historico-*.sql` | `psql` |
-| Papéis próprios (sem senhas) | `roles.sql` | `psql` |
+| Papéis próprios (sem senhas) | `roles.sql` | `psql`. Ajustes de papéis reservados da plataforma (ex.: `supabase_admin`) saem comentados: um projeto novo já os traz e o papel `postgres` não pode alterá-los |
 | Arquivos do Storage (fotos dos produtos) | `storage/` + `storage.json` | Reenvio pela API do Storage |
 | Configurações do projeto (Auth, PostgREST, Postgres, rede, SSL) | `config/*.json` | Reaplicar no painel ou pela Management API |
 | Variáveis da Vercel (PIX, WhatsApp, chaves) | **Não entram**: anotar na Vercel | Cadastrar de novo |

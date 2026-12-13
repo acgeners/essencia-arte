@@ -1,6 +1,6 @@
 # Proposta técnica — item 38: robustez do checkout
 
-**Status:** revisada e aprovada (2026-12-12); **implementada no branch `item38-checkout` (PR funcional), não publicada.** Este documento foi atualizado com o que a implementação adotou: as divergências em relação à proposta revisada estão na §9, com o motivo de cada uma; a implantação e a recuperação, na §10; as autorizações que faltam, na §11.
+**Status:** revisada e aprovada (2026-12-12); **implementada no PR #39 (branch `item38-checkout`), não publicada.** Este documento foi atualizado com o que a implementação adotou: as divergências em relação à proposta revisada estão na §9, com o motivo de cada uma; a implantação e a recuperação, na §10; as autorizações que faltam, na §11.
 **Base:** `main` em `478486c` (proposta mesclada), produção com o item 37.
 **Cobre:** COE-19, COE-21, COE-22, COE-23, COE-24 e COE-25, mais o risco de travamento mútuo (40P01) que ficou do item 37.
 

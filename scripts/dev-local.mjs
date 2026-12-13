@@ -25,6 +25,12 @@ const env = {
   NEXT_PUBLIC_SUPABASE_ANON_KEY: status.ANON_KEY,
   SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
   NEXT_PUBLIC_SITE_URL: "http://localhost:3200",
+  // PIX fictício: o .env.local tem o de produção, que o app local não deve usar.
+  // Para testar outra configuração: PIX_KEY=... pnpm dev:local
+  PIX_KEY: process.env.PIX_KEY ?? "+5519900000000",
+  PIX_KEY_TYPE: process.env.PIX_KEY_TYPE ?? "",
+  PIX_MERCHANT_NAME: process.env.PIX_MERCHANT_NAME ?? "Essencia e Arte",
+  PIX_MERCHANT_CITY: process.env.PIX_MERCHANT_CITY ?? "PAULINIA",
 }
 console.log(`App em http://localhost:3200, com o banco local (${status.API_URL}).`)
 const next = spawn("npx", ["next", "dev", "-p", "3200"], { env, stdio: "inherit" })

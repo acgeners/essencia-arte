@@ -48,22 +48,25 @@ pnpm db:local    # sobe o Supabase local (~1 min; a 1ª vez baixa as imagens)
 pnpm db:reset    # refaz o banco LOCAL do zero com todas as migrations (ex.: depois de criar uma)
 pnpm db:stop     # desliga os contêineres (os dados locais ficam num volume do Docker)
 pnpm dev:local   # o app (porta 3200) contra o banco local; as chaves vêm de `supabase status` e valem mais que o .env.local
+                 # (o PIX é fictício; para testar outro: PIX_KEY=... pnpm dev:local)
 ```
 
 **Testes:**
 
 | Comando | O que testa | Onde |
 |---|---|---|
-| `pnpm test` | Preço, entrada, frete, endereço, PIX e as validações do checkout no servidor | Sem banco ([`tests/unit`](tests/unit); o banco é simulado) |
-| `pnpm test:db` | Cada [`supabase/tests/*.sql`](supabase/tests): o que visitante, cliente e admin podem ler e alterar; criação de pedido e estoque. Cada arquivo roda numa transação desfeita no fim | Banco local |
-| `pnpm test:concorrencia` | Corridas entre duas sessões sobre o mesmo pedido: dois cancelamentos, cancelar × confirmar pagamento, com o painel novo e com a versão anterior ([`tests/concorrencia`](tests/concorrencia)) | Banco local |
+| `pnpm test` | Preço, entrada, frete, endereço, PIX (formatos de chave, bytes, CRC), a compra no servidor (identificação, repetição, valores exibidos, respostas do banco, logs sem dados pessoais) e a sacola e as compras no navegador com várias abas | Sem banco ([`tests/unit`](tests/unit); o banco é simulado) |
+| `pnpm test:db` | Cada [`supabase/tests/*.sql`](supabase/tests): o que visitante, cliente e admin podem ler e alterar; criação de pedido (mesma compra, PIX coerente, estoque somado, COE-25, imutabilidade) e estoque. Cada arquivo roda numa transação desfeita no fim | Banco local |
+| `pnpm test:concorrencia` | Corridas entre sessões de verdade: dois cancelamentos e cancelar × confirmar ([`pedidos.mjs`](tests/concorrencia/pedidos.mjs)); a mesma compra em duas conexões, várias compras pela última unidade e criar × cancelar em ordens opostas ([`checkout.mjs`](tests/concorrencia/checkout.mjs)) | Banco local |
+| `pnpm test:compat` | Pela API local (PostgREST): a reversão da migration do item 38, o 40P01 no estado anterior, a migration aplicada com o app publicado criando pedidos, a chamada do app novo e as permissões ([`tests/compat`](tests/compat)). Volta ao estado do branch no fim | Banco e API locais |
 | `pnpm test:painel` | Painel de pedidos no navegador (Playwright): confirmar, agir a partir de uma tela desatualizada (duas abas), falha de conexão e cancelar. Precisa do `pnpm dev:local` rodando | App e banco locais |
+| `pnpm test:checkout` | Checkout no navegador (Playwright): clique duplo, fechar e recarregar, resposta perdida, duas abas, valores alterados, esgotado, status mudado, WhatsApp, PIX no painel ([`tests/e2e/checkout.mjs`](tests/e2e/checkout.mjs)). Precisa do `pnpm dev:local`; com `--pix-invalido`, do app iniciado com `PIX_KEY=19999999999` | App e banco locais |
 
 **Não são testes de aprovação** (rodam à parte, com nomes próprios):
 
 | Comando | O que faz |
 |---|---|
-| `pnpm bugs:abertos` | Confirma os bugs conhecidos ainda abertos ([`tests/bugs-conhecidos`](tests/bugs-conhecidos)): cada teste, com o ID da pendência, afirma o comportamento errado exato de hoje. "passed" aqui quer dizer "o bug continua presente". Se um falhar, o comportamento mudou: se foi a correção, mova o teste para `tests/unit` com o comportamento certo; se não, investigue. |
+| `pnpm bugs:abertos` | Confirma os bugs conhecidos ainda abertos ([`tests/bugs-conhecidos`](tests/bugs-conhecidos)): cada teste, com o ID da pendência, afirma o comportamento errado exato de hoje. "passed" aqui quer dizer "o bug continua presente". Se um falhar, o comportamento mudou: se foi a correção, mova o teste para `tests/unit` com o comportamento certo; se não, investigue. Vazio desde o item 38 (os cinco viraram regressões em `tests/unit`). |
 
 **Isolamento:**
 - Todo script que escreve no banco ([`scripts/banco-local.mjs`](scripts/banco-local.mjs)) usa uma conexão fixa (`127.0.0.1:54322`, com `hostaddr`, sem URL vinda de fora), roda o `psql` sem nenhuma variável `PG*` herdada e sem `.psqlrc`, e só começa depois de conferir o marcador que o `pnpm db:local` grava no banco local (`essencia.ambiente`); a produção não o tem. Não há modo remoto: testes que escrevem, mesmo com rollback, não rodam em produção.

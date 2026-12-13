@@ -2,6 +2,7 @@ import type { WizardState } from "@/stores/wizard-store"
 import type { PriceCalculation } from "@/types/domain"
 import { DEFAULT_DEPOSIT_RATE, PERSONALIZATION_FEE } from "@/lib/constants"
 import type { FullCatalog } from "@/server/queries/catalog"
+import { nomePersonalizado } from "@/lib/personalizacao"
 
 /**
  * Preço de uma peça montada no wizard, sem frete: a entrega é escolhida uma
@@ -19,9 +20,9 @@ export function calculatePrice(state: WizardState, catalog: FullCatalog): PriceC
     breakdown.push({ label: `${model.name}`, value: basePrice })
   }
 
-  // 2. Personalização (nome)
+  // 2. Personalização (nome). Só espaços não é nome (COE-23).
   let personalizationFee = 0
-  if (state.personalization.enabled && state.personalization.name.length > 0) {
+  if (nomePersonalizado(state)) {
     personalizationFee = PERSONALIZATION_FEE
     breakdown.push({ label: "Nome personalizado", value: personalizationFee })
   }

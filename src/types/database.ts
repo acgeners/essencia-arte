@@ -221,6 +221,7 @@ export type Database = {
           created_at: string | null
           glitter_id: string | null
           id: string
+          linha_hash: string | null
           order_id: string | null
           packaging_id: string | null
           personalization_name: string | null
@@ -236,6 +237,7 @@ export type Database = {
           created_at?: string | null
           glitter_id?: string | null
           id?: string
+          linha_hash?: string | null
           order_id?: string | null
           packaging_id?: string | null
           personalization_name?: string | null
@@ -250,6 +252,7 @@ export type Database = {
           created_at?: string | null
           glitter_id?: string | null
           id?: string
+          linha_hash?: string | null
           order_id?: string | null
           packaging_id?: string | null
           personalization_name?: string | null
@@ -339,6 +342,7 @@ export type Database = {
         Row: {
           balance: number
           code: string
+          conteudo_hash: string | null
           created_at: string | null
           customer_email: string | null
           customer_id: string | null
@@ -348,6 +352,8 @@ export type Database = {
           deposit: number
           estoque_reservado: Json | null
           id: string
+          pix_copia_e_cola: string | null
+          pix_txid: string | null
           shipping_city: string | null
           shipping_complement: string | null
           shipping_cost: number
@@ -365,6 +371,7 @@ export type Database = {
         Insert: {
           balance: number
           code: string
+          conteudo_hash?: string | null
           created_at?: string | null
           customer_email?: string | null
           customer_id?: string | null
@@ -374,6 +381,8 @@ export type Database = {
           deposit: number
           estoque_reservado?: Json | null
           id?: string
+          pix_copia_e_cola?: string | null
+          pix_txid?: string | null
           shipping_city?: string | null
           shipping_complement?: string | null
           shipping_cost?: number
@@ -390,6 +399,7 @@ export type Database = {
         Update: {
           balance?: number
           code?: string
+          conteudo_hash?: string | null
           created_at?: string | null
           customer_email?: string | null
           customer_id?: string | null
@@ -399,6 +409,8 @@ export type Database = {
           deposit?: number
           estoque_reservado?: Json | null
           id?: string
+          pix_copia_e_cola?: string | null
+          pix_txid?: string | null
           shipping_city?: string | null
           shipping_complement?: string | null
           shipping_cost?: number
@@ -507,9 +519,19 @@ export type Database = {
         Args: { p_order_id: string }
         Returns: undefined
       }
+      compra_existente: {
+        Args: {
+          p_conteudo_hash: string
+          p_hashes: string[]
+          p_order_id: string
+        }
+        Returns: string
+      }
       create_order_from_cart: {
         Args: {
           p_balance: number
+          p_code?: string
+          p_conteudo_hash?: string
           p_customer_email: string
           p_customer_id: string
           p_customer_name: string
@@ -517,6 +539,8 @@ export type Database = {
           p_customer_phone: string
           p_deposit: number
           p_items: Json
+          p_pix_copia_e_cola?: string
+          p_pix_txid?: string
           p_shipping_address: Json
           p_shipping_cost: number
           p_shipping_id: string
@@ -527,6 +551,10 @@ export type Database = {
       }
       estoque_reservado_valido: { Args: { r: Json }; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      pix_confere: {
+        Args: { p_payload: string; p_txid: string; p_valor: number }
+        Returns: boolean
+      }
       track_order: {
         Args: { p_code: string }
         Returns: {

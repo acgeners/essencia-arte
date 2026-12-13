@@ -20,6 +20,11 @@ describe("calculatePrice (preço de uma peça, sem frete)", () => {
     expect(calculatePrice(peca({ nome: "" }), catalogo).subtotal).toBe(12)
   })
 
+  it("COE-23 (regressão): nome só com espaços não cobra a taxa", () => {
+    expect(calculatePrice(peca({ nome: "   " }), catalogo).subtotal).toBe(12)
+    expect(calculatePrice(peca({ nome: " Ana " }), catalogo).subtotal).toBe(12 + PERSONALIZATION_FEE)
+  })
+
   it("cores e glitter não têm custo", () => {
     const p = calculatePrice(
       peca({ secondaryId: ID.corAzul, glitterId: ID.glitterPrata, tasselColorId: ID.tasselBranco }),

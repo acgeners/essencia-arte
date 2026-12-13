@@ -1,7 +1,7 @@
 "use client"
 
 import { create } from "zustand"
-import { persist, createJSONStorage } from "zustand/middleware"
+import { persist, type PersistStorage, type StorageValue } from "zustand/middleware"
 import type { WizardState } from "@/stores/wizard-store"
 import { EMPTY_DELIVERY, type Delivery } from "@/lib/delivery"
 import type { ProductionDays } from "@/lib/pricing/deadlines"
@@ -10,6 +10,10 @@ import { generateIdempotencyKey } from "@/lib/utils"
 export type CartView = "items" | "checkout" | "payment"
 
 export interface CartItem {
+  /**
+   * Id da linha da sacola, criado quando a peça entra e nunca alterado. Também
+   * identifica a peça na compra (item 38): a mesma linha nunca vira dois pedidos.
+   */
   id: string
   wizardState: WizardState
   displayName: string
@@ -26,17 +30,96 @@ interface CartState {
   delivery: Delivery
   isOpen: boolean
   view: CartView
+  /** Compra mostrada na tela de pagamento (id do registro em compras-store). */
+  compraAtiva: string | null
 }
 
 interface CartActions {
   addItem: (item: Omit<CartItem, "id">) => void
   removeItem: (id: string) => void
+  /** Tira da sacola as linhas que viraram pedido (e só elas). */
+  removerLinhas: (ids: string[]) => void
   setDelivery: (data: Partial<Delivery>) => void
   clearCart: () => void
   openCart: () => void
   openCartAt: (view: CartView) => void
+  /** Abre a gaveta na tela de pagamento de uma compra. */
+  abrirCompra: (id: string) => void
   closeCart: () => void
   setView: (view: CartView) => void
+}
+
+type Persistido = Pick<CartState, "items" | "delivery">
+
+const CHAVE = "essencia-arte-cart"
+const VERSAO = 1
+
+/*
+ * Várias abas, uma sacola (item 38). O persist do zustand grava o estado
+ * inteiro da memória a cada mudança, inclusive ao abrir ou fechar a gaveta: uma
+ * aba desatualizada apagava as peças que outra aba tinha acabado de pôr (ou
+ * devolvia as que ela tinha tirado). Agora:
+ *   1. toda mudança na sacola parte do que está gravado (lerGravado), e não da
+ *      memória da aba, e aplica só a sua alteração (pôr ou tirar uma linha);
+ *   2. a gravação é pulada quando a parte gravada não mudou (abrir ou fechar a
+ *      gaveta não regrava a sacola);
+ *   3. as outras abas recarregam a sacola pelo evento "storage" (sincronizarAbas).
+ * A janela que sobra é de milissegundos (duas abas mudando a sacola no mesmo
+ * instante). Mesmo nela, uma peça já comprada não vira outro pedido: o banco
+ * recusa a mesma linha duas vezes.
+ */
+
+let ultimoConhecido: string | null = null
+
+function disponivel(): boolean {
+  return typeof window !== "undefined" && typeof window.localStorage !== "undefined"
+}
+
+const armazenamento: PersistStorage<Persistido> = {
+  getItem: (nome) => {
+    if (!disponivel()) return null
+    try {
+      const bruto = window.localStorage.getItem(nome)
+      ultimoConhecido = bruto
+      return bruto ? (JSON.parse(bruto) as StorageValue<Persistido>) : null
+    } catch {
+      return null
+    }
+  },
+  setItem: (nome, valor) => {
+    if (!disponivel()) return
+    const bruto = JSON.stringify(valor)
+    if (bruto === ultimoConhecido) return
+    try {
+      window.localStorage.setItem(nome, bruto)
+      ultimoConhecido = bruto
+    } catch {
+      // Armazenamento cheio ou bloqueado: a sacola continua na memória desta aba.
+    }
+  },
+  removeItem: (nome) => {
+    if (!disponivel()) return
+    try {
+      window.localStorage.removeItem(nome)
+      ultimoConhecido = null
+    } catch {
+      // idem
+    }
+  },
+}
+
+/** A sacola gravada agora (outra aba pode tê-la mudado). null se não der para ler. */
+function lerGravado(): Persistido | null {
+  if (!disponivel()) return null
+  try {
+    const bruto = window.localStorage.getItem(CHAVE)
+    if (!bruto) return { items: [], delivery: EMPTY_DELIVERY }
+    const v = JSON.parse(bruto) as StorageValue<Persistido>
+    if (v.version !== VERSAO || !Array.isArray(v.state?.items)) return null
+    return { items: v.state.items, delivery: v.state.delivery ?? EMPTY_DELIVERY }
+  } catch {
+    return null
+  }
 }
 
 export const useCartStore = create<CartState & CartActions>()(
@@ -46,37 +129,63 @@ export const useCartStore = create<CartState & CartActions>()(
       delivery: EMPTY_DELIVERY,
       isOpen: false,
       view: "items",
+      compraAtiva: null,
 
       addItem: (item) =>
-        set((s) => ({
-          items: [...s.items, { ...item, id: generateIdempotencyKey() }],
-        })),
+        set((s) => {
+          const g = lerGravado()
+          return { items: [...(g?.items ?? s.items), { ...item, id: generateIdempotencyKey() }], delivery: g?.delivery ?? s.delivery }
+        }),
 
       removeItem: (id) =>
-        set((s) => ({ items: s.items.filter((i) => i.id !== id) })),
+        set((s) => {
+          const g = lerGravado()
+          return { items: (g?.items ?? s.items).filter((i) => i.id !== id), delivery: g?.delivery ?? s.delivery }
+        }),
+
+      removerLinhas: (ids) =>
+        set((s) => {
+          const g = lerGravado()
+          const fora = new Set(ids)
+          return { items: (g?.items ?? s.items).filter((i) => !fora.has(i.id)), delivery: g?.delivery ?? s.delivery }
+        }),
 
       setDelivery: (data) =>
-        set((s) => ({ delivery: { ...s.delivery, ...data } })),
+        set((s) => {
+          const g = lerGravado()
+          return { items: g?.items ?? s.items, delivery: { ...(g?.delivery ?? s.delivery), ...data } }
+        }),
 
       // A entrega fica: quem compra de novo costuma mandar para o mesmo endereço.
-      clearCart: () => set({ items: [] }),
+      clearCart: () => set((s) => ({ items: [], delivery: lerGravado()?.delivery ?? s.delivery })),
 
       openCart: () => set({ isOpen: true, view: "items" }),
       openCartAt: (view) => set({ isOpen: true, view }),
+      abrirCompra: (id) => set({ isOpen: true, view: "payment", compraAtiva: id }),
       closeCart: () => set({ isOpen: false }),
       setView: (view) => set({ view }),
     }),
     {
-      name: "essencia-arte-cart",
+      name: CHAVE,
       // v1 (COE-13): cada item trazia a própria entrega e o preço com frete.
       // Sacolas antigas são descartadas (antes de haver clientes reais).
-      version: 1,
-      storage: createJSONStorage(() => localStorage),
+      version: VERSAO,
+      storage: armazenamento,
       partialize: (state) => ({ items: state.items, delivery: state.delivery }),
       migrate: (persisted, version) => {
         if (version < 1) return { items: [], delivery: EMPTY_DELIVERY }
-        return persisted as Pick<CartState, "items" | "delivery">
+        return persisted as Persistido
       },
     }
   )
 )
+
+/** Recarrega a sacola quando outra aba a muda. Devolve a função que desliga. */
+export function sincronizarAbas(): () => void {
+  if (!disponivel()) return () => {}
+  const aoMudar = (e: StorageEvent) => {
+    if (e.key === CHAVE || e.key === null) void useCartStore.persist.rehydrate()
+  }
+  window.addEventListener("storage", aoMudar)
+  return () => window.removeEventListener("storage", aoMudar)
+}

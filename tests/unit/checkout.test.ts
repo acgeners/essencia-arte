@@ -1,157 +1,448 @@
-// Server actions do checkout com o banco simulado: confere o que o servidor
-// valida e o que ele mandaria gravar. Nenhum banco é chamado.
-import { beforeEach, describe, expect, it, vi } from "vitest"
+// Server actions do checkout (item 38) com um banco SIMULADO: confere o que o
+// servidor valida, o que mandaria gravar e como trata cada resposta do banco.
+// Nenhum banco é chamado (as regras do banco estão em supabase/tests/checkout.sql).
+import { createHash } from "node:crypto"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ID, catalogo, entregaCorreios, peca, retirada } from "../fixtures/catalogo"
+import { tlv, valido } from "../fixtures/pix"
+import type { EntradaCompra, ResultadoCompra } from "@/lib/checkout/tipos"
+
+type Pedido = {
+  id: string
+  code: string
+  status: string
+  subtotal: number
+  shipping_cost: number
+  total: number
+  deposit: number
+  balance: number
+  conteudo_hash: string | null
+  pix_copia_e_cola: string | null
+  pix_txid: string | null
+  order_items: { linha_hash: string | null; price: number }[]
+}
 
 const banco = vi.hoisted(() => ({
   rpc: vi.fn(),
   usuario: null as { id: string } | null,
+  pedidos: new Map<string, Pedido>(),
+  linhas: new Map<string, string>(),
+  falharBusca: false,
+  falharLeitura: false,
+  catalogo: null as unknown,
 }))
 
-vi.mock("@/server/queries/catalog", () => ({ getFullCatalog: vi.fn(async () => catalogo) }))
+vi.mock("@/server/queries/catalog", () => ({ getFullCatalog: vi.fn(async () => banco.catalogo) }))
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(async () => ({
-    auth: { getUser: async () => ({ data: { user: banco.usuario } }) },
-  })),
+  createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: banco.usuario } }) } })),
 }))
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     rpc: banco.rpc,
-    from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { code: "PED-TESTE234" } }) }) }) }),
+    from: (tabela: string) =>
+      tabela === "order_items"
+        ? {
+            select: () => ({
+              in: (_c: string, hashes: string[]) => ({
+                order: () => ({
+                  limit: async () =>
+                    banco.falharBusca
+                      ? { data: null, error: { code: "PGRST000", message: "fora do ar" } }
+                      : {
+                          data: hashes.filter((h) => banco.linhas.has(h)).map((h) => ({ order_id: banco.linhas.get(h) })),
+                          error: null,
+                        },
+                }),
+              }),
+            }),
+          }
+        : {
+            select: () => ({
+              eq: (_c: string, id: string) => ({
+                single: async () =>
+                  banco.falharLeitura
+                    ? { data: null, error: { code: "PGRST000" } }
+                    : banco.pedidos.has(id)
+                    ? { data: banco.pedidos.get(id), error: null }
+                    : { data: null, error: { code: "PGRST116" } },
+              }),
+            }),
+          },
   }),
 }))
 
-const { createCartOrderAction, createPixPayload } = await import("@/app/(public)/pedido/confirmacao/actions")
+const { finalizarCompra, consultarCompra } = await import("@/app/(public)/pedido/confirmacao/actions")
 
-const cliente = { name: "Cliente Teste", phone: "(19) 99999-9999", email: "cliente@teste.invalid", notes: "" }
+const hashDaLinha = (l: string) => createHash("sha256").update(`linha:${l}`).digest("hex")
+const L1 = "11111111-1111-4111-8111-111111111111"
+const L2 = "22222222-2222-4222-8222-222222222222"
+const cliente = { name: "Cliente Teste", phone: "(11) 98765-4321", email: "cliente@teste.invalid", notes: "" }
 
-beforeEach(() => {
-  banco.rpc.mockReset()
-  banco.rpc.mockResolvedValue({ data: "00000000-0000-4000-8000-0000000000aa", error: null })
-  banco.usuario = null
-})
-
-function chamadaAoBanco() {
-  expect(banco.rpc).toHaveBeenCalledTimes(1)
-  const [funcao, params] = banco.rpc.mock.calls[0]!
-  expect(funcao).toBe("create_order_from_cart")
-  return params
+/** O que a função do banco faz, em miniatura: grava, ou devolve o pedido que já tem as linhas. */
+function bancoFalso() {
+  let n = 0
+  banco.rpc.mockImplementation(async (_f: string, p: Record<string, unknown>) => {
+    const itens = p.p_items as { linha_hash: string; price: number }[]
+    const existente = itens.map((i) => banco.linhas.get(i.linha_hash)).find(Boolean)
+    if (existente) {
+      const e = banco.pedidos.get(existente)!
+      const mesma = e.conteudo_hash === p.p_conteudo_hash && e.order_items.length === itens.length &&
+        itens.every((i) => e.order_items.some((x) => x.linha_hash === i.linha_hash))
+      return mesma ? { data: existente, error: null } : { data: null, error: { code: "EA001", message: "já", details: existente } }
+    }
+    const id = `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`
+    banco.pedidos.set(id, {
+      id,
+      code: p.p_code as string,
+      status: "pending_payment",
+      subtotal: p.p_subtotal as number,
+      shipping_cost: p.p_shipping_cost as number,
+      total: p.p_total as number,
+      deposit: p.p_deposit as number,
+      balance: p.p_balance as number,
+      conteudo_hash: p.p_conteudo_hash as string,
+      pix_copia_e_cola: p.p_pix_copia_e_cola as string,
+      pix_txid: p.p_pix_txid as string,
+      order_items: itens.map((i) => ({ linha_hash: i.linha_hash, price: i.price })),
+    })
+    for (const i of itens) banco.linhas.set(i.linha_hash, id)
+    return { data: id, error: null }
+  })
 }
 
-describe("createCartOrderAction: o servidor recalcula tudo", () => {
-  it("sacola com 2 peças e PAC: valores do catálogo e um frete só", async () => {
-    const res = await createCartOrderAction(
-      { items: [peca({ nome: "Ana", extras: [ID.pompom] }), peca({ productId: ID.chaveiro })], delivery: entregaCorreios() },
-      cliente
-    )
-    expect(res).toMatchObject({ success: true, code: "PED-TESTE234", total: 45.4, shippingFee: 12.9, deposit: 22.7 })
-    const p = chamadaAoBanco()
-    expect(p).toMatchObject({
-      p_subtotal: 32.5, // (12 + 2 + 3) + 15,50
-      p_shipping_cost: 12.9,
-      p_total: 45.4,
-      p_deposit: 22.7,
-      p_balance: 22.7,
-      p_shipping_id: ID.pac,
-      p_customer_id: null,
+/** Uma compra como a gaveta envia: valores exibidos = os da sacola (que aqui batem com o catálogo). */
+function compra(over: Partial<EntradaCompra> = {}, exibido = { subtotal: 1200, frete: 0, total: 1200, entrada: 600 }): EntradaCompra {
+  return { itens: [{ linha: L1, peca: peca() }], entrega: retirada, cliente, exibido, ...over }
+}
+
+let erros: ReturnType<typeof vi.spyOn>
+beforeEach(() => {
+  banco.rpc.mockReset()
+  banco.usuario = null
+  banco.pedidos.clear()
+  banco.linhas.clear()
+  banco.falharBusca = false
+  banco.falharLeitura = false
+  banco.catalogo = catalogo
+  bancoFalso()
+  vi.stubEnv("PIX_KEY", "+5519999999999")
+  vi.stubEnv("PIX_KEY_TYPE", "")
+  vi.stubEnv("PIX_MERCHANT_NAME", "Essencia e Arte")
+  vi.stubEnv("PIX_MERCHANT_CITY", "PAULINIA")
+  erros = vi.spyOn(console, "error").mockImplementation(() => {})
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  // Nenhum log com a linha da sacola, o PIX ou dados pessoais.
+  const logado = JSON.stringify(erros.mock.calls)
+  for (const proibido of [L1, L2, "Cliente Teste", "98765", "000201", "br.gov.bcb.pix"]) expect(logado).not.toContain(proibido)
+  erros.mockRestore()
+})
+
+type ItemEnviado = { linha_hash: string; personalization_name: string | null; price: number }
+type Chamada = Record<string, unknown> & {
+  p_code: string
+  p_pix_txid: string
+  p_pix_copia_e_cola: string
+  p_conteudo_hash: string
+  p_items: ItemEnviado[]
+}
+const chamadas = () => banco.rpc.mock.calls.map((c) => c[1] as Chamada)
+
+describe("finalizarCompra: criação", () => {
+  it("sacola com 2 peças e PAC: valores do catálogo, um frete, PIX da entrada com o txid do código", async () => {
+    const r = await finalizarCompra({
+      itens: [
+        { linha: L1, peca: peca({ nome: "Ana", extras: [ID.pompom] }) },
+        { linha: L2, peca: peca({ productId: ID.chaveiro }) },
+      ],
+      entrega: entregaCorreios(),
+      cliente,
+      exibido: { subtotal: 3250, frete: 1290, total: 4540, entrada: 2270 },
     })
-    expect(p.p_items).toHaveLength(2)
-    expect(p.p_items[0]).toMatchObject({ product_id: ID.caneta, price: 17, personalization_name: "Ana", extras: [{ id: ID.pompom, price: 3 }] })
-    expect(p.p_items[1]).toMatchObject({ product_id: ID.chaveiro, price: 15.5, personalization_name: null, extras: [] })
-    expect(p.p_shipping_address).toEqual({
-      zip_code: "13140735", street: "Rua das Flores", number: "12", complement: "", district: "Centro", city: "Paulínia", state: "SP",
-    })
+    expect(r.estado).toBe("criado")
+    if (r.estado !== "criado") return
+    expect(r.repeticao).toBe(false)
+    expect(r.pedido.valores).toEqual({ subtotal: 3250, frete: 1290, total: 4540, entrada: 2270, saldo: 2270 })
+    expect(r.pedido.linhas).toEqual([{ linha: L1, precoCentavos: 1700 }, { linha: L2, precoCentavos: 1550 }])
+
+    const [p] = chamadas()
+    expect(p).toMatchObject({ p_subtotal: 32.5, p_shipping_cost: 12.9, p_total: 45.4, p_deposit: 22.7, p_balance: 22.7, p_shipping_id: ID.pac })
+    expect(p!.p_code).toMatch(/^PED-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/)
+    expect(p!.p_pix_txid).toBe(p!.p_code.replace("-", ""))
+    expect(valido(p!.p_pix_copia_e_cola)).toBe(true)
+    expect(tlv(p!.p_pix_copia_e_cola)["54"]).toBe("22.70")
+    expect(tlv(tlv(p!.p_pix_copia_e_cola)["62"]!)["05"]).toBe(p!.p_pix_txid)
+    expect(p!.p_items.map((i) => i.linha_hash)).toEqual([hashDaLinha(L1), hashDaLinha(L2)])
+    expect(p!.p_conteudo_hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(JSON.stringify(p)).not.toContain(L1) // o id da linha não vai ao banco, só o resumo
+    expect(r.pedido.pix).toEqual({ copiaECola: p!.p_pix_copia_e_cola, txid: p!.p_pix_txid })
   })
 
-  it("preço ou frete adulterados no navegador não chegam ao banco", async () => {
-    const adulterada = { ...peca(), price: 0.01, subtotal: 0.01 } as ReturnType<typeof peca>
-    const entrega = entregaCorreios({ shippingQuote: { optionId: ID.pac, name: "PAC", price: 0, minDays: 1, maxDays: 1 } })
-    await createCartOrderAction({ items: [adulterada], delivery: entrega }, cliente)
-    expect(chamadaAoBanco()).toMatchObject({ p_subtotal: 12, p_shipping_cost: 12.9, p_total: 24.9 })
+  it("preço ou frete adulterados no navegador não chegam ao banco (e a tela é avisada)", async () => {
+    const adulterada = { ...peca(), price: 0.01 } as ReturnType<typeof peca>
+    const r = await finalizarCompra(compra({ itens: [{ linha: L1, peca: adulterada }] }, { subtotal: 1, frete: 0, total: 1, entrada: 1 }))
+    expect(r.estado).toBe("valores_mudaram")
+    expect(banco.rpc).not.toHaveBeenCalled()
   })
 
-  it("retirada: sem frete e sem endereço", async () => {
-    await createCartOrderAction({ items: [peca()], delivery: retirada }, cliente)
-    expect(chamadaAoBanco()).toMatchObject({ p_shipping_cost: 0, p_total: 12, p_deposit: 6, p_shipping_address: null })
-  })
-
-  it("comprador logado: pedido ligado à conta dele (SEC-8)", async () => {
+  it("comprador logado: pedido ligado à conta (SEC-8)", async () => {
     banco.usuario = { id: "00000000-0000-4000-8000-0000000000cc" }
-    await createCartOrderAction({ items: [peca()], delivery: retirada }, cliente)
-    expect(chamadaAoBanco()).toMatchObject({ p_customer_id: "00000000-0000-4000-8000-0000000000cc" })
+    await finalizarCompra(compra())
+    expect(chamadas()[0]).toMatchObject({ p_customer_id: "00000000-0000-4000-8000-0000000000cc" })
   })
 })
 
-describe("createCartOrderAction: o que é recusado antes do banco", () => {
-  const casos: Array<[string, Parameters<typeof createCartOrderAction>[0], string]> = [
-    ["sacola vazia", { items: [], delivery: retirada }, "Sua sacola está vazia."],
-    ["produto inexistente", { items: [peca({ productId: "nao-existe" })], delivery: retirada }, "Produto não encontrado."],
-    ["adicional inexistente ou inativo", { items: [peca({ extras: ["nao-existe"] })], delivery: retirada }, "não está mais disponível"],
-    ["adicional de outro produto", { items: [peca({ extras: [ID.extraSoChaveiro] })], delivery: retirada }, "não está mais disponível"],
-    ["cor de outro produto", { items: [peca({ primaryId: ID.corSoChaveiro })], delivery: retirada }, "não está mais disponível"],
-    ["2ª cor de outro produto", { items: [peca({ secondaryId: ID.corSoChaveiro })], delivery: retirada }, "não está mais disponível"],
-    ["glitter inexistente", { items: [peca({ glitterId: "nao-existe" })], delivery: retirada }, "não está mais disponível"],
-    ["nome acima do limite", { items: [peca({ nome: "N".repeat(16) })], delivery: retirada }, "Nome da personalização longo demais."],
-    ["mais de 20 peças", { items: Array.from({ length: 21 }, () => peca()), delivery: retirada }, "até 20 peças"],
-    ["sem forma de entrega", { items: [peca()], delivery: { ...retirada, shippingOptionId: null } }, "Escolha a forma de entrega."],
-    ["Correios sem número", { items: [peca()], delivery: entregaCorreios({ numero: "" }) }, "Informe o número"],
+describe("finalizarCompra: idempotência (COE-19)", () => {
+  it("repetir a mesma compra devolve o mesmo pedido, sem chamar o banco para gravar", async () => {
+    const a = await finalizarCompra(compra())
+    const b = await finalizarCompra(compra())
+    expect(a.estado === "criado" && b.estado === "criado" && a.pedido.codigo === b.pedido.codigo).toBe(true)
+    expect(b.estado === "criado" && b.repeticao).toBe(true)
+    expect(banco.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it("a busca vem antes de recalcular: a repetição acha o pedido mesmo com o preço já mudado", async () => {
+    await finalizarCompra(compra())
+    banco.catalogo = { ...catalogo, products: catalogo.products.map((p) => ({ ...p, basePrice: p.basePrice + 5 })) }
+    const r = await finalizarCompra(compra())
+    expect(r).toMatchObject({ estado: "criado", repeticao: true, pedido: { valores: { total: 1200 } } })
+    expect(banco.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it("mesmas linhas com outros dados: mostra o pedido existente e avisa que as mudanças não valeram", async () => {
+    await finalizarCompra(compra())
+    const r = await finalizarCompra(compra({ cliente: { ...cliente, notes: "mudei de ideia" } }))
+    expect(r.estado).toBe("ja_comprado")
+    expect(r.estado === "ja_comprado" && r.mensagem).toContain("alterações feitas depois não foram aplicadas")
+    expect(banco.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it("o conteúdo não depende da ordem das peças, dos adicionais nem de espaços nas pontas", async () => {
+    const pecaA = peca({ extras: [ID.pompom, ID.folhaOuro] })
+    const pecaB = peca({ extras: [ID.folhaOuro, ID.pompom] })
+    const exib = { subtotal: 3125, frete: 0, total: 3125, entrada: 1563 }
+    await finalizarCompra(compra({ itens: [{ linha: L1, peca: pecaA }, { linha: L2, peca: peca() }] }, exib))
+    const r = await finalizarCompra(
+      compra({ itens: [{ linha: L2, peca: peca() }, { linha: L1, peca: pecaB }], cliente: { ...cliente, name: "  Cliente Teste " } }, exib)
+    )
+    expect(r).toMatchObject({ estado: "criado", repeticao: true })
+  })
+
+  it("compra nova das mesmas peças (linhas novas) é outro pedido", async () => {
+    await finalizarCompra(compra())
+    const r = await finalizarCompra(compra({ itens: [{ linha: L2, peca: peca() }] }))
+    expect(r).toMatchObject({ estado: "criado", repeticao: false })
+    expect(banco.pedidos.size).toBe(2)
+  })
+
+  it("uma linha já comprada junto com outra nova: mostra o pedido da linha comprada", async () => {
+    await finalizarCompra(compra())
+    const r = await finalizarCompra(
+      compra({ itens: [{ linha: L1, peca: peca() }, { linha: L2, peca: peca() }] }, { subtotal: 2400, frete: 0, total: 2400, entrada: 1200 })
+    )
+    expect(r.estado).toBe("ja_comprado")
+    expect(r.estado === "ja_comprado" && r.pedido.linhas.map((l) => l.linha)).toEqual([L1])
+  })
+})
+
+describe("finalizarCompra: o que é recusado antes do banco", () => {
+  const casos: Array<[string, Partial<EntradaCompra>, string]> = [
+    ["sacola vazia", { itens: [] }, "Sua sacola está vazia."],
+    ["linha sem id válido", { itens: [{ linha: "x", peca: peca() }] }, "identificar as peças"],
+    ["a mesma linha duas vezes", { itens: [{ linha: L1, peca: peca() }, { linha: L1, peca: peca() }] }, "identificar as peças"],
+    ["produto inexistente", { itens: [{ linha: L1, peca: peca({ productId: "nao-existe" }) }] }, "Produto não encontrado."],
+    ["adicional de outro produto", { itens: [{ linha: L1, peca: peca({ extras: [ID.extraSoChaveiro] }) }] }, "não está mais disponível"],
+    ["cor de outro produto", { itens: [{ linha: L1, peca: peca({ primaryId: ID.corSoChaveiro }) }] }, "não está mais disponível"],
+    ["COE-24: sem cor principal", { itens: [{ linha: L1, peca: peca({ primaryId: null }) }] }, "sem a cor principal"],
+    ["COE-25: adicional repetido", { itens: [{ linha: L1, peca: peca({ extras: [ID.pompom, ID.pompom] }) }] }, "adicional repetido"],
+    ["nome acima do limite", { itens: [{ linha: L1, peca: peca({ nome: "N".repeat(16) }) }] }, "longo demais"],
+    ["mais de 20 peças", { itens: Array.from({ length: 21 }, (_, i) => ({ linha: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, peca: peca() })) }, "até 20 peças"],
+    ["sem forma de entrega", { entrega: { ...retirada, shippingOptionId: null } }, "Escolha a forma de entrega."],
+    ["Correios sem número", { entrega: entregaCorreios({ numero: "" }) }, "Informe o número"],
+    ["sem nome", { cliente: { ...cliente, name: "  " } }, "Informe seu nome."],
+    ["telefone curto", { cliente: { ...cliente, phone: "123" } }, "Telefone inválido."],
   ]
-  it.each(casos)("%s", async (_nome, cart, erro) => {
-    const res = await createCartOrderAction(cart, cliente)
-    expect(res.success).toBe(false)
-    expect(res.error).toContain(erro)
+  it.each(casos)("%s", async (_nome, over, erro) => {
+    const r = await finalizarCompra(compra(over))
+    expect(r.estado).toBe("recusado")
+    expect(r.estado === "recusado" && r.mensagem).toContain(erro)
     expect(banco.rpc).not.toHaveBeenCalled()
   })
 
+  it("COE-23 (regressão): nome só com espaços não cobra a taxa nem é gravado", async () => {
+    const r = await finalizarCompra(compra({ itens: [{ linha: L1, peca: peca({ nome: "   " }) }] }))
+    expect(r).toMatchObject({ estado: "criado", pedido: { valores: { total: 1200 } } })
+    expect(chamadas()[0]!.p_items[0]).toMatchObject({ personalization_name: null, price: 12 })
+  })
+
+  it("nome com espaços nas pontas: gravado sem eles, com a taxa", async () => {
+    await finalizarCompra(compra({ itens: [{ linha: L1, peca: peca({ nome: "  Ana " }) }] }, { subtotal: 1400, frete: 0, total: 1400, entrada: 700 }))
+    expect(chamadas()[0]!.p_items[0]).toMatchObject({ personalization_name: "Ana", price: 14 })
+  })
+})
+
+describe("finalizarCompra: valores mostrados x valores do servidor", () => {
+  it("entrada diferente: recusa sem gravar, devolve os valores novos, e a confirmação com eles cria o pedido", async () => {
+    const r = await finalizarCompra(compra({}, { subtotal: 1200, frete: 0, total: 1200, entrada: 599 }))
+    expect(r).toMatchObject({
+      estado: "valores_mudaram",
+      valores: { subtotal: 1200, frete: 0, total: 1200, entrada: 600, saldo: 600 },
+      itens: [{ linha: L1, precoCentavos: 1200 }],
+    })
+    expect(banco.rpc).not.toHaveBeenCalled()
+    if (r.estado !== "valores_mudaram") return
+    const { subtotal, frete, total, entrada } = r.valores
+    expect(await finalizarCompra(compra({}, { subtotal, frete, total, entrada }))).toMatchObject({ estado: "criado" })
+  })
+
+  it("frete diferente do mostrado também conta", async () => {
+    const r = await finalizarCompra(compra({ entrega: entregaCorreios() }, { subtotal: 1200, frete: 1000, total: 2200, entrada: 1100 }))
+    expect(r.estado).toBe("valores_mudaram")
+  })
+
+  it("valores ausentes ou malformados: tratados como diferentes (pede confirmação)", async () => {
+    const r = await finalizarCompra({ ...compra(), exibido: undefined as never })
+    expect(r.estado).toBe("valores_mudaram")
+  })
+})
+
+describe("finalizarCompra: PIX sem configuração válida (decisão da Ana)", () => {
   it.each([
-    ["sem nome", { ...cliente, name: "  " }, "Informe seu nome."],
-    ["telefone curto", { ...cliente, phone: "123" }, "Telefone inválido."],
-    ["observação enorme", { ...cliente, notes: "x".repeat(2001) }, "grandes demais"],
-  ])("comprador: %s", async (_nome, dados, erro) => {
-    const res = await createCartOrderAction({ items: [peca()], delivery: retirada }, dados)
-    expect(res).toMatchObject({ success: false })
-    expect(res.error).toContain(erro)
+    ["sem chave", ""],
+    ["celular sem +55 (ambíguo)", "19999999999"],
+  ])("%s: recusa antes do banco, com mensagem ao cliente", async (_n, chave) => {
+    vi.stubEnv("PIX_KEY", chave)
+    const r = await finalizarCompra(compra())
+    expect(r).toMatchObject({ estado: "recusado", motivo: "pagamento_indisponivel" })
+    expect(r.estado === "recusado" && r.mensagem).toContain("Nada foi gravado")
     expect(banco.rpc).not.toHaveBeenCalled()
   })
-})
 
-describe("createCartOrderAction: erros do banco", () => {
-  it("estoque acabou no meio: mensagem própria e nada cobrado", async () => {
-    banco.rpc.mockResolvedValue({ data: null, error: { message: "Extra fora de estoque: 123" } })
-    const res = await createCartOrderAction({ items: [peca({ extras: [ID.pompom] })], delivery: retirada }, cliente)
-    expect(res).toMatchObject({ success: false })
-    expect(res.error).toContain("acabaram de esgotar")
-  })
-
-  it("outro erro do banco: mensagem genérica", async () => {
-    banco.rpc.mockResolvedValue({ data: null, error: { message: "timeout" } })
-    const res = await createCartOrderAction({ items: [peca()], delivery: retirada }, cliente)
-    expect(res).toMatchObject({ success: false, error: expect.stringContaining("Nada foi gravado") })
-  })
-})
-
-describe("createPixPayload", () => {
-  it("sem PIX_KEY: sem QR (a tela manda combinar pelo WhatsApp)", async () => {
+  it("a compra já registrada é devolvida mesmo que o PIX tenha deixado de valer depois", async () => {
+    await finalizarCompra(compra())
     vi.stubEnv("PIX_KEY", "")
-    expect(await createPixPayload(10)).toEqual({ payload: null })
-    vi.unstubAllEnvs()
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "criado", repeticao: true })
+  })
+})
+
+describe("finalizarCompra: respostas do banco", () => {
+  it("falha passageira (40P01, 55P03): repete e cria uma vez", async () => {
+    const impl = banco.rpc.getMockImplementation()!
+    banco.rpc
+      .mockImplementationOnce(async () => ({ data: null, error: { code: "40P01", message: "deadlock" } }))
+      .mockImplementationOnce(async () => ({ data: null, error: { code: "55P03", message: "lock" } }))
+      .mockImplementation(impl)
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "criado" })
+    expect(banco.rpc).toHaveBeenCalledTimes(3)
+    expect(banco.pedidos.size).toBe(1)
   })
 
-  it("valor inválido: sem QR", async () => {
-    vi.stubEnv("PIX_KEY", "+5519999999999")
-    expect(await createPixPayload(0)).toEqual({ payload: null })
-    expect(await createPixPayload(Number.NaN)).toEqual({ payload: null })
-    vi.unstubAllEnvs()
+  it("resposta perdida depois de gravar: a repetição acha o mesmo pedido (sem segundo pedido)", async () => {
+    const impl = banco.rpc.getMockImplementation()!
+    banco.rpc.mockImplementationOnce(async (f: string, p: unknown) => {
+      await impl(f, p) // gravou...
+      return { data: null, error: { message: "TypeError: fetch failed", code: "" } } // ...mas a resposta se perdeu
+    })
+    const r = await finalizarCompra(compra())
+    expect(r).toMatchObject({ estado: "criado" })
+    expect(banco.pedidos.size).toBe(1)
   })
 
-  it("com chave: QR com o valor pedido", async () => {
-    vi.stubEnv("PIX_KEY", "+5519999999999")
-    vi.stubEnv("PIX_MERCHANT_NAME", "Loja Teste")
-    vi.stubEnv("PIX_MERCHANT_CITY", "Paulinia")
-    const { payload } = await createPixPayload(18.45)
-    expect(payload).toContain("540518.45")
-    expect(payload).toContain("5910Loja Teste")
-    expect(payload).toContain("6008PAULINIA")
-    vi.unstubAllEnvs()
+  it("sem resposta em todas as tentativas: incerto (e não 'nada foi gravado')", async () => {
+    banco.rpc.mockImplementation(async () => ({ data: null, error: { message: "TypeError: fetch failed", code: "" } }))
+    const r = await finalizarCompra(compra())
+    expect(r.estado).toBe("incerto")
+    expect(JSON.stringify(r)).not.toContain("Nada foi gravado")
+  })
+
+  it("exceção depois de chamar o banco: incerto", async () => {
+    banco.rpc.mockImplementation(async () => {
+      throw new Error("conexão caiu")
+    })
+    expect((await finalizarCompra(compra())).estado).toBe("incerto")
+  })
+
+  it("pedido gravado mas sem conseguir lê-lo: incerto (a repetição o encontra)", async () => {
+    const impl = banco.rpc.getMockImplementation()!
+    banco.rpc.mockImplementationOnce(async (f: string, p: unknown) => {
+      const r = await impl(f, p)
+      banco.falharLeitura = true
+      return r
+    })
+    expect((await finalizarCompra(compra())).estado).toBe("incerto")
+    banco.falharLeitura = false
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "criado", repeticao: true })
+  })
+
+  it("exceção antes de chamar o banco: recusado, nada gravado", async () => {
+    banco.catalogo = null
+    const r = await finalizarCompra(compra())
+    expect(r).toMatchObject({ estado: "recusado", motivo: "temporario" })
+    expect(r.estado === "recusado" && r.mensagem).toContain("Nada foi gravado")
+  })
+
+  it("busca da compra fora do ar: recusado sem tentar gravar", async () => {
+    banco.falharBusca = true
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "recusado", motivo: "temporario" })
+    expect(banco.rpc).not.toHaveBeenCalled()
+  })
+
+  it("código já usado (EA003): outro código e outro PIX", async () => {
+    const impl = banco.rpc.getMockImplementation()!
+    banco.rpc.mockImplementationOnce(async () => ({ data: null, error: { code: "EA003", message: "código" } })).mockImplementation(impl)
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "criado" })
+    const [a, b] = chamadas()
+    expect(a!.p_code).not.toBe(b!.p_code)
+    expect(a!.p_pix_copia_e_cola).not.toBe(b!.p_pix_copia_e_cola)
+  })
+
+  it("estoque acabou (EA002): mensagem com as opções, nada gravado", async () => {
+    banco.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "EA002", message: "Item fora de estoque: Pompom", details: '[{"opcao":"Pompom","disponivel":0,"pedido":1}]' },
+    })
+    const r = await finalizarCompra(compra())
+    expect(r).toMatchObject({ estado: "recusado", motivo: "esgotado" })
+    expect(r.estado === "recusado" && r.mensagem).toContain("de: Pompom")
+  })
+
+  it("COE-25 (regressão) também pela resposta do banco: mensagem própria", async () => {
+    banco.rpc.mockResolvedValue({ data: null, error: { code: "22023", message: "Adicional repetido no mesmo item", hint: "adicional_repetido" } })
+    const r = await finalizarCompra(compra())
+    expect(r.estado === "recusado" && r.mensagem).toContain("adicional repetido")
+  })
+
+  it("recusa definitiva do banco (ex.: CHECK): recusado, nada gravado, sem repetir", async () => {
+    banco.rpc.mockResolvedValue({ data: null, error: { code: "23514", message: "violates check constraint" } })
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "recusado", motivo: "temporario" })
+    expect(banco.rpc).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("consultarCompra (só leitura, pelas linhas da sacola)", () => {
+  it("aguardando pagamento: devolve o PIX gravado; pago ou cancelado: sem PIX", async () => {
+    const r = (await finalizarCompra(compra())) as Extract<ResultadoCompra, { estado: "criado" }>
+    const c1 = await consultarCompra([L1])
+    expect(c1).toMatchObject({ estado: "encontrado", pedido: { codigo: r.pedido.codigo, status: "pending_payment" } })
+    expect(c1.estado === "encontrado" && c1.pedido.pix?.txid).toBe(r.pedido.codigo.replace("-", ""))
+    for (const status of ["payment_confirmed", "cancelled"]) {
+      banco.pedidos.get([...banco.pedidos.keys()][0]!)!.status = status
+      expect(await consultarCompra([L1])).toMatchObject({ estado: "encontrado", pedido: { status, pix: null } })
+    }
+  })
+
+  it("não encontrado, entrada inválida e banco fora do ar", async () => {
+    expect(await consultarCompra([L2])).toEqual({ estado: "nao_encontrado" })
+    expect(await consultarCompra(["PED-TESTE234"])).toEqual({ estado: "erro" }) // o código público não serve
+    expect(await consultarCompra([])).toEqual({ estado: "erro" })
+    banco.falharBusca = true
+    expect(await consultarCompra([L1])).toEqual({ estado: "erro" })
+  })
+
+  it("não devolve nome, telefone, e-mail nem endereço", async () => {
+    await finalizarCompra(compra({ entrega: entregaCorreios() }, { subtotal: 1200, frete: 1290, total: 2490, entrada: 1245 }))
+    const c = JSON.stringify(await consultarCompra([L1]))
+    for (const dado of ["Cliente Teste", "98765", "cliente@teste.invalid", "Rua das Flores"]) expect(c).not.toContain(dado)
   })
 })

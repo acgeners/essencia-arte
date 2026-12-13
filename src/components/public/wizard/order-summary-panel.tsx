@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator"
 import { Heart, Truck, Package } from "lucide-react"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { useWizardStore } from "@/stores/wizard-store"
+import { nomePersonalizado } from "@/lib/personalizacao"
 
 interface OrderSummaryPanelProps {
   pricing: PriceCalculation
@@ -73,10 +74,11 @@ export function OrderSummaryPanel({ pricing, productionLabel }: OrderSummaryPane
       included: true,
     })
   }
-  if (state.personalization.enabled && state.personalization.name) {
+  const nome = nomePersonalizado(state)
+  if (nome) {
     rows.push({
       label: "Nome personalizado",
-      detail: state.personalization.name,
+      detail: nome,
       value: PERSONALIZATION_FEE,
     })
   }

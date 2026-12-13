@@ -8,7 +8,9 @@ import {
   ordersByShipping,
   periodRange,
   periodSummary,
+  revisaoDePagamentos,
 } from "@/lib/admin-stats"
+import { agoraDoServidor } from "@/server/agora"
 
 export const metadata = {
   title: "Home Admin | Essência & Arte",
@@ -27,6 +29,8 @@ export default async function AdminHomePage() {
     })
   const last30Orders = inRange(last30)
   const situation = currentSituation(orders)
+  // Pedidos a revisar (item 39a), com o horário do servidor.
+  const revisao = revisaoDePagamentos(orders, agoraDoServidor())
 
   return (
     <AdminHome
@@ -36,6 +40,7 @@ export default async function AdminHomePage() {
         readyOrShipped: situation.readyOrShipped,
         toCollect: situation.toCollect,
       }}
+      revisao={revisao}
       monthSales={periodSummary(inRange(month))}
       revenue={dailySales(orders, 7)}
       recentOrders={orders.slice(0, 6).map((o) => ({

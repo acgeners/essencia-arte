@@ -63,7 +63,8 @@ import type {
   ValoresCentavos,
 } from "@/lib/checkout/tipos"
 import { ORDER_STATUS } from "@/lib/constants"
-import { formatBRL } from "@/lib/format"
+import { formatBRL, formatDateTime } from "@/lib/format"
+import { PRAZO_PAGAMENTO_HORAS } from "@/lib/pedidos/prazo"
 import { cn } from "@/lib/utils"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
 import { Separator } from "@/components/ui/separator"
@@ -921,7 +922,8 @@ function CheckoutView({
         <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <p className="text-xs text-muted-foreground">
           Pagamento via <span className="font-semibold text-foreground">PIX</span> — o QR Code
-          e o copia-e-cola da entrada (50%) aparecem na próxima etapa.
+          e o copia-e-cola da entrada (50%) aparecem na próxima etapa. O prazo para pagar a entrada é de{" "}
+          {PRAZO_PAGAMENTO_HORAS} horas.
         </p>
       </div>
 
@@ -1147,6 +1149,12 @@ function PaymentView({
               </div>
               <span className="text-lg font-bold text-primary">{reais(pedido.valores.entrada)}</span>
             </div>
+            {pedido.pagarAte && (
+              <p data-testid="prazo-pagamento" className="text-xs text-foreground">
+                Pague a entrada até <span className="font-semibold">{formatDateTime(pedido.pagarAte)}</span>. Se precisar
+                de mais tempo, fale com a gente.
+              </p>
+            )}
 
             {consulta === "carregando" || (!temPix && consulta === undefined) ? (
               <p className="text-xs text-muted-foreground">Verificando o pedido...</p>

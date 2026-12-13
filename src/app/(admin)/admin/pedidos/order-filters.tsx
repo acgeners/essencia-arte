@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { Search } from "lucide-react"
 import { ORDER_STATUS, ORDER_STATUS_GROUPS } from "@/lib/constants"
+import { FILTRO_A_REVISAR, ROTULO_FILTRO_A_REVISAR } from "@/lib/pedidos/prazo"
 
 /**
  * Busca e filtro da lista de pedidos (UI-4). Formulário GET: os filtros ficam
@@ -50,6 +51,7 @@ export function OrderFilters({ q, status }: { q: string; status: string }) {
           className="h-10 w-full rounded-[var(--radius-md)] border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
         >
           <option value="">Todos os status</option>
+          <option value={FILTRO_A_REVISAR}>{ROTULO_FILTRO_A_REVISAR}</option>
           <optgroup label="Grupos">
             {Object.entries(ORDER_STATUS_GROUPS).map(([value, group]) => (
               <option key={value} value={value}>

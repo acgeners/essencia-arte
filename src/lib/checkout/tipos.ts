@@ -59,6 +59,8 @@ export interface PedidoDaCompra {
   linhas: PrecoDaLinha[]
   /** Quantas peças o pedido tem ao todo (pode ter peças de outra compra, se as compras se sobrepuseram). */
   pecas: number
+  /** Só com o pedido aguardando pagamento: até quando pagar a entrada (ISO, calculado no servidor; item 39a). */
+  pagarAte: string | null
 }
 
 export type MotivoRecusa = "dados" | "esgotado" | "pagamento_indisponivel" | "temporario"

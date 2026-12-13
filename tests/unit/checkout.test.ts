@@ -11,6 +11,7 @@ type Pedido = {
   id: string
   code: string
   status: string
+  created_at?: string
   subtotal: number
   shipping_cost: number
   total: number
@@ -97,6 +98,7 @@ function bancoFalso() {
       id,
       code: p.p_code as string,
       status: "pending_payment",
+      created_at: "2026-12-13T14:17:37.994Z",
       subtotal: p.p_subtotal as number,
       shipping_cost: p.p_shipping_cost as number,
       total: p.p_total as number,
@@ -556,5 +558,17 @@ describe("revisão final do item 38: compras sobrepostas (2.5)", () => {
     pedidoCom("00000000-0000-4000-8000-0000000000d4", "PED-DDDDDDD5", "pending_payment", [L1])
     banco.falharLeitura = true
     expect(await consultarCompra([L1])).toEqual({ estado: "erro" })
+  })
+})
+
+describe("item 39a: prazo de pagamento informado ao cliente", () => {
+  it("aguardando pagamento: até 48 h depois da criação (calculado no servidor); pago ou cancelado: sem prazo", async () => {
+    const r = await finalizarCompra(compra())
+    expect(r).toMatchObject({ estado: "criado", pedido: { pagarAte: "2026-12-15T14:17:37.994Z" } })
+    expect(await consultarCompra([L1])).toMatchObject({ estado: "encontrado", pedido: { pagarAte: "2026-12-15T14:17:37.994Z" } })
+    for (const status of ["payment_confirmed", "cancelled"]) {
+      banco.pedidos.get([...banco.pedidos.keys()][0]!)!.status = status
+      expect(await consultarCompra([L1])).toMatchObject({ estado: "encontrado", pedido: { status, pagarAte: null } })
+    }
   })
 })

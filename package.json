@@ -19,6 +19,7 @@
     "db:stop": "node scripts/db-local.mjs stop",
     "dev:local": "node scripts/dev-local.mjs",
     "test:painel": "node tests/e2e/painel-status.mjs",
+    "test:revisao": "node tests/e2e/painel-revisao.mjs",
     "backup:dados": "node scripts/backup-dados.mjs",
     "backup:completo": "node scripts/backup-completo.mjs",
     "backup:restaurar-local": "node scripts/backup-restaurar-local.mjs",

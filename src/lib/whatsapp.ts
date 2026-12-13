@@ -29,9 +29,9 @@ function customerNumber(phone: string): string {
   return digits.startsWith("55") ? digits : `55${digits}`
 }
 
-/** Conversa com o cliente, sem mensagem pronta. */
-export function customerWhatsAppUrl(phone: string): string {
-  return whatsappUrl(customerNumber(phone))
+/** Conversa com o cliente, com mensagem pronta opcional. */
+export function customerWhatsAppUrl(phone: string, text?: string): string {
+  return whatsappUrl(customerNumber(phone), text)
 }
 
 const templates: Record<OrderStatus, (name: string, code: string) => string> = {

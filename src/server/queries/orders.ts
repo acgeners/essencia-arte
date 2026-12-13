@@ -1,8 +1,10 @@
 import { cache } from "react"
 import { createClient } from "@/lib/supabase/server"
 import { ORDER_STATUS, ORDER_STATUS_GROUPS, type OrderStatus } from "@/lib/constants"
+import { FILTRO_A_REVISAR, corteARevisar } from "@/lib/pedidos/prazo"
 
-export type OrderFilters = { q?: string; status?: string }
+/** `agora`: o horário do servidor, para o filtro "a revisar" (item 39a). */
+export type OrderFilters = { q?: string; status?: string; agora?: Date }
 
 /**
  * Texto da busca, sem os caracteres que a sintaxe de filtros do PostgREST
@@ -36,9 +38,12 @@ export const getOrders = cache(async (filters: OrderFilters = {}) => {
     query = query.or(`code.ilike.${like},customer_name.ilike.${like},customer_phone.ilike.${like}`)
   }
 
-  // Filtro por status, ou por grupo de status
+  // Filtro por status, por grupo de status ou "a revisar" (aguardando pagamento
+  // passado o prazo; o mesmo limite de situacaoDoPrazo, item 39a)
   const status = filters.status
-  if (status && status in ORDER_STATUS_GROUPS) {
+  if (status === FILTRO_A_REVISAR) {
+    query = query.eq("status", "pending_payment").lt("created_at", corteARevisar(filters.agora ?? new Date()))
+  } else if (status && status in ORDER_STATUS_GROUPS) {
     query = query.in("status", [...ORDER_STATUS_GROUPS[status as keyof typeof ORDER_STATUS_GROUPS].statuses])
   } else if (status && status in ORDER_STATUS) {
     query = query.eq("status", status)

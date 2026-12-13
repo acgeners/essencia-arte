@@ -1,9 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import type { CartView } from "@/stores/cart-store"
 import { AnimatePresence, motion } from "framer-motion"
 import {
   X,
@@ -21,47 +20,92 @@ import {
   Banknote,
   Truck,
   Calendar,
+  AlertTriangle,
+  Clock,
+  RefreshCw,
 } from "lucide-react"
-import { useCartStore, type CartItem } from "@/stores/cart-store"
+import { sincronizarAbas, useCartStore, type CartItem, type CartView } from "@/stores/cart-store"
+import {
+  aguardandoPagamento,
+  atualizarPedido,
+  carregarCompras,
+  emAberto,
+  marcarCriado,
+  marcarIncerto,
+  registrarEnvio,
+  resolverRecusa,
+  semPedido,
+  sincronizarCompras,
+  useComprasStore,
+  type Compra,
+  type EnvioCompra,
+  type PedidoGuardado,
+} from "@/stores/compras-store"
 import { LAST_STEP, useWizardStore } from "@/stores/wizard-store"
 import {
-  createCartOrderAction,
-  createPixPayload,
+  consultarCompra,
+  finalizarCompra,
   getCartProductImages,
   getCheckoutCustomerData,
 } from "@/app/(public)/pedido/confirmacao/actions"
 import QRCode from "react-qr-code"
 import { DeliveryForm } from "@/components/public/checkout/delivery-form"
-import { deliveryAddress, formatAddress } from "@/lib/address"
-import {
-  deliveryProblem,
-  isCorreiosDelivery,
-  shippingFee,
-  type Delivery,
-  type ShippingOption,
-} from "@/lib/delivery"
+import { deliveryProblem, shippingFee, type Delivery, type ShippingOption } from "@/lib/delivery"
 import { calculateOrderTotals } from "@/lib/pricing/calculate"
 import { estimateDelivery } from "@/lib/pricing/deadlines"
+import { centavos, exibidos, valoresEmCentavos } from "@/lib/checkout/valores"
+import type {
+  DadosCliente,
+  PedidoDaCompra,
+  PrecoDaLinha,
+  ResultadoCompra,
+  ResultadoConsulta,
+  ValoresCentavos,
+} from "@/lib/checkout/tipos"
+import { ORDER_STATUS } from "@/lib/constants"
 import { formatBRL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
 import { Separator } from "@/components/ui/separator"
 
 type View = CartView
+type Pix = PedidoDaCompra["pix"]
 
-interface CustomerData {
-  name: string
-  phone: string
-  email: string
-  notes: string
+const reais = (c: number) => formatBRL(c / 100)
+
+/** O pedido sem o PIX: o PIX nunca é guardado no aparelho (vem sempre do servidor). */
+function semPix(p: PedidoDaCompra): PedidoGuardado {
+  const { pix, ...pedido } = p
+  void pix
+  return pedido
 }
 
-/** Pedido criado: valores calculados pelo servidor (o que foi gravado e cobrado). */
-interface PlacedOrder {
-  code: string | null
-  total: number
-  shippingFee: number
-  deposit: number
+const SEM_RESPOSTA =
+  "Não recebemos a resposta do servidor. O pedido pode ter sido registrado: tente de novo, sem medo. Se ele já existir, mostramos o mesmo pedido."
+
+/** As condições dependem das peças e da entrega: mudou uma delas, os valores do servidor deixam de valer. */
+function chaveDosValores(linhas: string[], d: Delivery): string {
+  return JSON.stringify([linhas, d.shippingOptionId, d.cep, d.address?.state ?? null])
+}
+
+/** Mensagem de WhatsApp para a loja: as peças da compra e os valores do servidor, sem dados pessoais. */
+function mensagemWhatsApp(c: Compra): string {
+  const p = c.pedido
+  if (!p) return "Olá! Fiz um pedido no site."
+  const preco = new Map(p.linhas.map((l) => [l.linha, l.precoCentavos]))
+  const linhas = c.resumo.itens
+    .map((i, n) => `${n + 1}. ${i.nome}${preco.has(i.linha) ? ` — ${reais(preco.get(i.linha)!)}` : ""}`)
+    .join("\n")
+  // O total é do pedido inteiro: se ele tem peças de outra compra, a lista diz.
+  const outras = p.pecas - c.resumo.itens.length
+  const mais = outras > 0 ? `\n(e mais ${outras} ${outras === 1 ? "peça" : "peças"} no mesmo pedido)` : ""
+  return (
+    `Olá! Fiz o pedido ${p.codigo} no site:\n\n${linhas}${mais}\n\n` +
+    (c.resumo.entrega ? `📦 ${c.resumo.entrega}\n` : "") +
+    `💰 Total: ${reais(p.valores.total)}` +
+    (p.valores.frete > 0 ? ` (frete ${reais(p.valores.frete)})` : "") +
+    `\n💳 Entrada: ${reais(p.valores.entrada)}\n\nSegue o comprovante.`
+  )
 }
 
 export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOption[] }) {
@@ -75,25 +119,50 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     setView,
     closeCart,
     removeItem,
-    clearCart,
+    removerLinhas,
+    compraAtiva,
+    abrirCompra,
   } = useCartStore()
-  const [customerData, setCustomerData] = useState<CustomerData>({
-    name: "",
-    phone: "",
-    email: "",
-    notes: "",
-  })
+  const compras = useComprasStore((s) => s.compras)
+  const persistente = useComprasStore((s) => s.persistente)
+  const [customerData, setCustomerData] = useState<DadosCliente>({ name: "", phone: "", email: "", notes: "" })
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
   const [hasLoadedCustomerData, setHasLoadedCustomerData] = useState(false)
   const [productImages, setProductImages] = useState<Record<string, string | null>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [pixPayload, setPixPayload] = useState<string | null>(null)
-  const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null)
+  /** Compra que ESTA aba está enviando (o botão fica travado e o clique duplo não envia de novo). */
+  const [enviandoId, setEnviandoId] = useState<string | null>(null)
+  const enviandoRef = useRef<string | null>(null)
+  /** Valores do servidor depois de "os valores mudaram", para o cliente confirmar. */
+  const [novosValores, setNovosValores] = useState<{ chave: string; valores: ValoresCentavos; itens: PrecoDaLinha[] } | null>(null)
+  /** PIX por compra: só o que o servidor acabou de devolver (nunca guardado no aparelho). */
+  const [pix, setPix] = useState<Record<string, Pix>>({})
+  const [consulta, setConsulta] = useState<Record<string, "carregando" | "erro" | undefined>>({})
   const [copied, setCopied] = useState(false)
+  /** Compra sem confirmação que a consulta não encontrou (passado o prazo): avisa, em vez de sumir calada. */
+  const [descartada, setDescartada] = useState<string | null>(null)
+  const resolvendo = useRef(false)
 
-  // Reset to items view when drawer closes
+  // Compras deste aparelho: carrega, acompanha as outras abas e resolve as pendentes.
+  useEffect(() => {
+    carregarCompras()
+    const pararSacola = sincronizarAbas()
+    const pararCompras = sincronizarCompras()
+    void resolverPendentes()
+    return () => {
+      pararSacola()
+      pararCompras()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (isOpen) void resolverPendentes()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen])
+
+  // Ao fechar, volta para a lista (a compra continua guardada: o aviso no topo leva de volta).
   useEffect(() => {
     if (!isOpen) {
       const timer = setTimeout(() => {
@@ -124,6 +193,60 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     }
   }, [items, productImages])
 
+  /** Pergunta ao servidor pelo pedido de uma compra e atualiza o registro. */
+  async function consultar(c: Compra): Promise<void> {
+    setConsulta((m) => ({ ...m, [c.id]: "carregando" }))
+    // Antes de perguntar: o prazo conta até a leitura no banco, que vem depois.
+    const inicio = Date.now()
+    let r: ResultadoConsulta
+    try {
+      r = await consultarCompra(c.linhas)
+    } catch {
+      r = { estado: "erro" }
+    }
+    if (r.estado === "encontrado") {
+      const { pix: p, ...pedido } = r.pedido
+      const outros = (r.outros ?? []).map(semPix)
+      if (emAberto(c) || outros.length > 0) {
+        marcarCriado(c, pedido, null, outros)
+        removerLinhas([pedido, ...outros].flatMap((x) => x.linhas.map((l) => l.linha)))
+      } else {
+        atualizarPedido(c.id, pedido)
+      }
+      setPix((m) => ({ ...m, [c.id]: p }))
+      setConsulta((m) => ({ ...m, [c.id]: undefined }))
+    } else if (r.estado === "nao_encontrado") {
+      if (semPedido(c, inicio) === "descartada") {
+        const naSacola = c.linhas.some((l) => useCartStore.getState().items.some((i) => i.id === l))
+        setDescartada(
+          "Não encontramos pedido registrado para a compra que estava sem confirmação." +
+            (naSacola ? " As peças continuam na sacola: se você confirmar de novo e o pedido existir, mostramos o mesmo pedido." : "")
+        )
+      }
+      setConsulta((m) => ({ ...m, [c.id]: undefined }))
+    } else {
+      setConsulta((m) => ({ ...m, [c.id]: "erro" }))
+    }
+  }
+
+  /** Compras sem resposta e pedidos aguardando pagamento: consulta o servidor (com folga entre consultas). */
+  async function resolverPendentes() {
+    if (resolvendo.current) return
+    resolvendo.current = true
+    try {
+      const agora = Date.now()
+      for (const c of useComprasStore.getState().compras) {
+        if (c.id === enviandoRef.current) continue
+        // "enviando" recente pode estar em andamento em outra aba.
+        if (c.estado === "enviando" && agora - c.ultimoEnvioEm < 60_000) continue
+        if (!emAberto(c) && !(aguardandoPagamento(c) && agora - (c.consultadoEm ?? 0) > 120_000)) continue
+        await consultar(c)
+      }
+    } finally {
+      resolvendo.current = false
+    }
+  }
+
   async function loadCustomerData() {
     if (hasLoadedCustomerData) return
     setIsLoadingCustomerData(true)
@@ -144,19 +267,32 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     }
   }
 
+  // Compra sem resposta com alguma destas peças (ex.: depois de recarregar a página).
+  const compraPendente = compras.find((c) => emAberto(c) && c.linhas.some((l) => items.some((i) => i.id === l)))
+
   function handleCheckout() {
     setView("checkout")
+    // Retomando uma compra sem resposta: os mesmos dados, para ser a mesma compra.
+    const anterior = compraPendente?.envio?.cliente
+    if (anterior && !customerData.name && !customerData.phone) setCustomerData(anterior)
     void loadCustomerData()
   }
 
-  // Uma compra = um pedido, com um frete só (COE-13). O servidor recalcula tudo.
+  // Uma compra = um pedido, com um frete só (COE-13). A sacola é uma estimativa;
+  // o servidor recalcula e, se mudou, mostra os valores novos para confirmar.
   const itemsSubtotal = items.reduce((sum, i) => sum + i.totalPrice, 0)
   const fee = shippingFee(delivery, shippingOptions)
   const totals = calculateOrderTotals(itemsSubtotal, fee ?? 0)
+  const chaveAtual = chaveDosValores(items.map((i) => i.id), delivery)
+  const valoresDoServidor = novosValores?.chave === chaveAtual ? novosValores : null
+  const valores: ValoresCentavos = valoresDoServidor?.valores ?? valoresEmCentavos(totals)
+  const precoDe = (item: CartItem) =>
+    valoresDoServidor?.itens.find((x) => x.linha === item.id)?.precoCentavos ?? centavos(item.totalPrice)
   const production = {
     min: Math.max(0, ...items.map((i) => i.productionDays?.min ?? 3)),
     max: Math.max(0, ...items.map((i) => i.productionDays?.max ?? 5)),
   }
+  const shipName = shippingOptions.find((s) => s.id === delivery.shippingOptionId)?.name ?? ""
 
   function validate(): boolean {
     const newErrors: Record<string, string> = {}
@@ -173,35 +309,80 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
   }
 
   async function handleSubmit() {
+    if (enviandoRef.current || items.length === 0) return
     if (!validate()) return
-    setIsSubmitting(true)
+    // A compra é gravada no aparelho ANTES do envio: se a página fechar no meio,
+    // ela volta como "pode ter sido registrada", e não some.
+    const envio: EnvioCompra = {
+      itens: items.map((i) => ({ linha: i.id, peca: i.wizardState })),
+      entrega: delivery,
+      cliente: customerData,
+      exibido: exibidos(valores),
+    }
+    // Se a gravação falhar, a compra segue: o pedido e o PIX ficam no servidor e
+    // repetir continua seguro. Só a volta à tela depois de recarregar se perde;
+    // a store fica com persistente = false e a tela de pagamento pede para anotar o código.
+    const { compra } = registrarEnvio(envio, {
+      itens: items.map((i) => ({ linha: i.id, nome: i.displayName })),
+      entrega: shipName,
+    })
+    setDescartada(null)
+    await enviar(compra, envio)
+  }
+
+  async function enviar(compra: Compra, envio: EnvioCompra) {
+    if (enviandoRef.current) return
+    const id = compra.id
+    enviandoRef.current = id
+    setEnviandoId(id)
     setSubmitError(null)
-
-    // Um pedido para a sacola inteira, gravado de uma vez: se algo falhar, nada
-    // fica gravado (COE-15).
-    const res = await createCartOrderAction(
-      { items: items.map((i) => i.wizardState), delivery },
-      customerData
-    )
-    if (!res.success) {
-      setSubmitError(res.error ?? "Erro ao processar o pedido.")
-      setIsSubmitting(false)
-      return
+    let r: ResultadoCompra
+    try {
+      r = await finalizarCompra(envio)
+    } catch {
+      r = { estado: "incerto", mensagem: SEM_RESPOSTA }
+    } finally {
+      enviandoRef.current = null
+      setEnviandoId(null)
     }
-    const order: PlacedOrder = {
-      code: res.code ?? null,
-      total: res.total ?? 0,
-      shippingFee: res.shippingFee ?? 0,
-      deposit: res.deposit ?? 0,
+    aplicar(compra, envio, r)
+  }
+
+  function aplicar(compra: Compra, envio: EnvioCompra, r: ResultadoCompra) {
+    const id = compra.id
+    switch (r.estado) {
+      case "criado":
+      case "ja_comprado": {
+        const { pix: p, ...pedido } = r.pedido
+        const outros = r.estado === "ja_comprado" ? (r.outros ?? []).map(semPix) : []
+        marcarCriado(compra, pedido, r.estado === "ja_comprado" ? r.mensagem : null, outros)
+        // Saem da sacola só as peças que estão em pedido: o que foi posto depois fica.
+        removerLinhas([pedido, ...outros].flatMap((x) => x.linhas.map((l) => l.linha)))
+        setPix((m) => ({ ...m, [id]: p }))
+        setNovosValores(null)
+        abrirCompra(id)
+        break
+      }
+      case "incerto":
+        marcarIncerto(compra, r.mensagem)
+        abrirCompra(id)
+        break
+      case "valores_mudaram":
+        resolverRecusa(compra, r.mensagem)
+        setNovosValores({
+          chave: chaveDosValores(envio.itens.map((i) => i.linha), envio.entrega),
+          valores: r.valores,
+          itens: r.itens,
+        })
+        setSubmitError(r.mensagem)
+        setView("checkout")
+        break
+      case "recusado":
+        resolverRecusa(compra, r.mensagem)
+        setSubmitError(r.mensagem)
+        if (useCartStore.getState().view === "payment") setView("checkout")
+        break
     }
-    setPlacedOrder(order)
-
-    // QR PIX da entrada (valor calculado no servidor)
-    const { payload } = await createPixPayload(order.deposit)
-    setPixPayload(payload)
-
-    setIsSubmitting(false)
-    setView("payment")
   }
 
   function handleCopy(text: string) {
@@ -209,34 +390,6 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     })
-  }
-
-  function handleWhatsApp() {
-    const itemLines = items
-      .map((i, idx) => `${idx + 1}. ${i.displayName} — ${formatBRL(i.totalPrice)}`)
-      .join("\n")
-    // Entrega da compra: forma de envio e, nos Correios, o endereço (COE-9).
-    const shipName = shippingOptions.find((s) => s.id === delivery.shippingOptionId)?.name ?? ""
-    const address = isCorreiosDelivery(delivery, shippingOptions) ? deliveryAddress(delivery) : null
-    const deliveryLine = address
-      ? `📦 ${shipName}: ${formatAddress(address)}`
-      : shipName
-      ? `📦 ${shipName}`
-      : ""
-    const msg =
-      `Olá! Acabei de fazer um pedido no site:\n\n${itemLines}\n\n` +
-      (deliveryLine ? `${deliveryLine}\n` : "") +
-      (placedOrder?.code ? `Código: ${placedOrder.code}\n` : "") +
-      `\n💰 Total: ${formatBRL(placedOrder?.total ?? totals.total)}` +
-      ((placedOrder?.shippingFee ?? 0) > 0 ? ` (frete ${formatBRL(placedOrder!.shippingFee)})` : "") +
-      `\n💳 Entrada: ${formatBRL(placedOrder?.deposit ?? totals.deposit)}\n\n` +
-      `Nome: ${customerData.name}\nTelefone: ${customerData.phone}`
-    window.open(storeWhatsAppUrl(msg), "_blank")
-  }
-
-  function handleFinish() {
-    clearCart()
-    closeCart()
   }
 
   function handleCustomize() {
@@ -267,6 +420,12 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     payment: "Pagamento",
   }
 
+  const compraDaTela = compras.find((c) => c.id === compraAtiva) ?? null
+  // Pendências para o aviso no topo da sacola: compras sem resposta e pedidos aguardando pagamento.
+  const pendencias = compras
+    .filter((c) => emAberto(c) || aguardandoPagamento(c))
+    .filter((c, i, todas) => !c.pedido || todas.findIndex((x) => x.pedido?.codigo === c.pedido!.codigo) === i)
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -293,12 +452,12 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
               <div className="flex items-center gap-2">
-                {view !== "items" && view !== "payment" && (
+                {view !== "items" && (
                   <button
                     type="button"
                     onClick={() => setView("items")}
                     className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    title="Voltar"
+                    title="Voltar à sacola"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
@@ -324,22 +483,35 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto">
+              {view !== "payment" && descartada && <Aviso texto={descartada} onFechar={() => setDescartada(null)} />}
               {view === "items" && (
-                <ItemsView
-                  items={items}
-                  itemsSubtotal={itemsSubtotal}
-                  productImages={productImages}
-                  onRemove={removeItem}
-                  onCheckout={handleCheckout}
-                  onContinueShopping={handleContinueShopping}
-                  onCustomize={handleCustomize}
-                  onReviewItem={handleReviewItem}
-                />
+                <>
+                  <Pendencias compras={pendencias} onAbrir={abrirCompra} />
+                  <ItemsView
+                    items={items}
+                    itemsSubtotal={itemsSubtotal}
+                    productImages={productImages}
+                    onRemove={removeItem}
+                    onCheckout={handleCheckout}
+                    onContinueShopping={handleContinueShopping}
+                    onCustomize={handleCustomize}
+                    onReviewItem={handleReviewItem}
+                  />
+                </>
               )}
-              {view === "checkout" && (
+              {view === "checkout" && <Pendencias compras={pendencias} onAbrir={abrirCompra} />}
+              {view === "checkout" && items.length === 0 && (
+                <p className="px-6 py-10 text-center text-sm text-muted-foreground">
+                  Sua sacola está vazia. Se as peças viraram pedido (nesta ou em outra aba), o pagamento está no aviso
+                  acima.
+                </p>
+              )}
+              {view === "checkout" && items.length > 0 && (
                 <CheckoutView
                   items={items}
-                  totals={totals}
+                  valores={valores}
+                  precoDe={precoDe}
+                  valoresAtualizados={!!valoresDoServidor}
                   hasShippingFee={fee !== null}
                   deliveryLabels={estimateDelivery(production, delivery)}
                   delivery={delivery}
@@ -348,21 +520,30 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
                   customerData={customerData}
                   setCustomerData={setCustomerData}
                   errors={errors}
-                  isSubmitting={isSubmitting}
+                  isSubmitting={enviandoId !== null}
                   isLoadingCustomerData={isLoadingCustomerData}
                   submitError={submitError}
+                  compraPendente={!!compraPendente}
+                  semArmazenamento={!persistente}
                   onSubmit={handleSubmit}
                 />
               )}
               {view === "payment" && (
                 <PaymentView
-                  deposit={placedOrder?.deposit ?? 0}
-                  orderCode={placedOrder?.code ?? null}
-                  pixPayload={pixPayload}
+                  compra={compraDaTela}
+                  descartada={descartada}
+                  semArmazenamento={!persistente}
+                  enviandoAqui={!!compraDaTela && enviandoId === compraDaTela.id}
+                  pix={compraDaTela ? pix[compraDaTela.id] ?? null : null}
+                  temPix={!!compraDaTela && compraDaTela.id in pix}
+                  consulta={compraDaTela ? consulta[compraDaTela.id] : undefined}
                   copied={copied}
                   onCopy={handleCopy}
-                  onWhatsApp={handleWhatsApp}
-                  onFinish={handleFinish}
+                  onVerificar={() => compraDaTela && void consultar(compraDaTela)}
+                  onTentarDeNovo={() => compraDaTela?.envio && void enviar(compraDaTela, compraDaTela.envio)}
+                  onRever={() => setView("checkout")}
+                  onWhatsApp={() => compraDaTela && window.open(storeWhatsAppUrl(mensagemWhatsApp(compraDaTela)), "_blank")}
+                  onFinish={closeCart}
                 />
               )}
             </div>
@@ -374,6 +555,48 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
 }
 
 /* ===== Sub-views ===== */
+
+/** Aviso informativo no topo da gaveta, que o cliente pode fechar. */
+function Aviso({ texto, onFechar }: { texto: string; onFechar: () => void }) {
+  return (
+    <div role="status" className="flex items-start gap-2 border-b border-border bg-muted/60 px-6 py-3 text-xs text-foreground">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      <span className="flex-1">{texto}</span>
+      <button type="button" onClick={onFechar} className="shrink-0 text-muted-foreground hover:text-foreground" title="Fechar aviso">
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  )
+}
+
+/** Aviso no topo da sacola: compras sem resposta e pedidos aguardando pagamento. */
+function Pendencias({ compras, onAbrir }: { compras: Compra[]; onAbrir: (id: string) => void }) {
+  if (compras.length === 0) return null
+  return (
+    <ul className="space-y-2 border-b border-border px-6 py-4">
+      {compras.map((c) => (
+        <li
+          key={c.id}
+          className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] bg-warning/10 px-3 py-2.5 text-sm"
+        >
+          <span className="flex min-w-0 items-center gap-2 text-foreground">
+            <Clock className="h-4 w-4 shrink-0 text-warning" />
+            <span className="truncate">
+              {c.pedido ? `Pedido ${c.pedido.codigo} aguardando pagamento` : "Compra aguardando confirmação"}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => onAbrir(c.id)}
+            className="shrink-0 text-sm font-semibold text-primary hover:underline"
+          >
+            {c.pedido ? "Ver pagamento" : "Ver"}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 function ItemsView({
   items,
@@ -503,7 +726,9 @@ function ItemsView({
 
 function CheckoutView({
   items,
-  totals,
+  valores,
+  precoDe,
+  valoresAtualizados,
   hasShippingFee,
   deliveryLabels,
   delivery,
@@ -515,21 +740,27 @@ function CheckoutView({
   isSubmitting,
   isLoadingCustomerData,
   submitError,
+  compraPendente,
+  semArmazenamento,
   onSubmit,
 }: {
   items: CartItem[]
-  totals: ReturnType<typeof calculateOrderTotals>
+  valores: ValoresCentavos
+  precoDe: (item: CartItem) => number
+  valoresAtualizados: boolean
   hasShippingFee: boolean
   deliveryLabels: { shippingLabel: string; deliveryLabel: string }
   delivery: Delivery
   setDelivery: (data: Partial<Delivery>) => void
   shippingOptions: ShippingOption[]
-  customerData: CustomerData
-  setCustomerData: React.Dispatch<React.SetStateAction<CustomerData>>
+  customerData: DadosCliente
+  setCustomerData: React.Dispatch<React.SetStateAction<DadosCliente>>
   errors: Record<string, string>
   isSubmitting: boolean
   isLoadingCustomerData: boolean
   submitError: string | null
+  compraPendente: boolean
+  semArmazenamento: boolean
   onSubmit: () => void
 }) {
   const shipName = shippingOptions.find((s) => s.id === delivery.shippingOptionId)?.name
@@ -537,12 +768,20 @@ function CheckoutView({
     ? "Escolha a entrega"
     : delivery.type === "transportadora"
     ? "A combinar"
-    : totals.shippingFee === 0
+    : valores.frete === 0
     ? "Sem frete"
-    : formatBRL(totals.shippingFee)
+    : reais(valores.frete)
 
   return (
     <div className="flex flex-col gap-6 px-6 py-6">
+      {compraPendente && (
+        <p className="flex items-start gap-2 rounded-[var(--radius-md)] bg-warning/10 px-3 py-2.5 text-xs text-foreground">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          Uma compra anterior com estas peças ainda não foi confirmada. Ao confirmar, se ela já tiver sido
+          registrada, mostramos o pedido existente: nenhuma peça vira dois pedidos.
+        </p>
+      )}
+
       {/* Itens */}
       <div className="rounded-[var(--radius-xl)] border border-border bg-card p-4">
         <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
@@ -553,7 +792,7 @@ function CheckoutView({
             <li key={item.id} className="flex items-center justify-between text-sm">
               <span className="truncate text-foreground">{item.displayName}</span>
               <span className="ml-2 shrink-0 font-medium text-foreground">
-                {formatBRL(item.totalPrice)}
+                {reais(precoDe(item))}
               </span>
             </li>
           ))}
@@ -641,11 +880,19 @@ function CheckoutView({
       </div>
 
       {/* Totais da compra: peças + um frete */}
-      <div className="rounded-[var(--radius-xl)] border border-border bg-card p-4">
+      <div
+        className={cn(
+          "rounded-[var(--radius-xl)] border bg-card p-4",
+          valoresAtualizados ? "border-warning" : "border-border"
+        )}
+      >
+        {valoresAtualizados && (
+          <p className="mb-3 text-xs font-semibold text-warning">Valores atualizados pela loja</p>
+        )}
         <div className="space-y-1.5 text-sm">
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Peças</span>
-            <span className="font-medium text-foreground">{formatBRL(totals.subtotal)}</span>
+            <span className="font-medium text-foreground">{reais(valores.subtotal)}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Frete{shipName ? ` (${shipName})` : ""}</span>
@@ -655,11 +902,11 @@ function CheckoutView({
         <Separator className="my-3" />
         <div className="flex items-center justify-between text-sm font-semibold">
           <span>Total</span>
-          <span className="text-primary">{formatBRL(totals.total)}</span>
+          <span className="text-primary" data-testid="total-checkout">{reais(valores.total)}</span>
         </div>
         <div className="mt-2 flex items-center justify-between rounded-[var(--radius-md)] bg-primary/5 px-3 py-2 text-xs">
           <span className="text-muted-foreground">Entrada (50%)</span>
-          <span className="font-semibold text-primary">{formatBRL(totals.deposit)}</span>
+          <span className="font-semibold text-primary">{reais(valores.entrada)}</span>
         </div>
         {hasShippingFee && (
           <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -678,8 +925,16 @@ function CheckoutView({
         </p>
       </div>
 
+      {semArmazenamento && (
+        <p className="flex items-start gap-2 rounded-[var(--radius-md)] bg-warning/10 px-3 py-2.5 text-xs text-foreground">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          Seu navegador não está guardando dados deste site. A compra funciona, mas, se a página for
+          fechada ou recarregada, a tela de pagamento não volta: anote o código do pedido.
+        </p>
+      )}
+
       {submitError && (
-        <p className="rounded-[var(--radius-md)] bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p role="alert" className="rounded-[var(--radius-md)] bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {submitError}
         </p>
       )}
@@ -698,7 +953,7 @@ function CheckoutView({
         ) : (
           <>
             <Check className="h-4 w-4" />
-            Confirmar e pagar
+            {valoresAtualizados ? "Confirmar com os novos valores" : "Confirmar e pagar"}
           </>
         )}
       </button>
@@ -707,108 +962,249 @@ function CheckoutView({
 }
 
 function PaymentView({
-  deposit,
-  orderCode,
-  pixPayload,
+  compra,
+  descartada,
+  semArmazenamento,
+  enviandoAqui,
+  pix,
+  temPix,
+  consulta,
   copied,
   onCopy,
+  onVerificar,
+  onTentarDeNovo,
+  onRever,
   onWhatsApp,
   onFinish,
 }: {
-  deposit: number
-  orderCode: string | null
-  pixPayload: string | null
+  compra: Compra | null
+  descartada: string | null
+  /** O navegador não está guardando as compras: a tela não volta depois de recarregar. */
+  semArmazenamento: boolean
+  enviandoAqui: boolean
+  pix: Pix
+  /** O servidor já respondeu nesta visita (com ou sem PIX)? */
+  temPix: boolean
+  consulta: "carregando" | "erro" | undefined
   copied: boolean
   onCopy: (text: string) => void
+  onVerificar: () => void
+  onTentarDeNovo: () => void
+  onRever: () => void
   onWhatsApp: () => void
   onFinish: () => void
 }) {
+  // Sem resposta do servidor ainda nesta visita: consulta antes de mostrar o QR.
+  const precisaConsultar = !!compra?.pedido && !temPix && consulta === undefined
+  useEffect(() => {
+    if (precisaConsultar) onVerificar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [precisaConsultar, compra?.id])
+
+  if (!compra) {
+    return (
+      <div className="px-6 py-10 text-center text-sm text-muted-foreground">
+        {descartada ??
+          "Esta compra não está mais guardada neste aparelho. Se você fez o pedido, o código está na mensagem enviada à loja; fale com a gente no WhatsApp."}
+      </div>
+    )
+  }
+
+  const avisoArmazenamento = semArmazenamento && (
+    <p className="flex items-start gap-2 rounded-[var(--radius-md)] bg-warning/10 px-3 py-2.5 text-xs text-foreground">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      {compra.pedido
+        ? "Seu navegador não está guardando dados deste site: se a página for fechada ou recarregada, esta tela não volta. Anote o código do pedido."
+        : "Seu navegador não está guardando dados deste site: não feche nem recarregue a página até confirmar o pedido."}
+    </p>
+  )
+
+  if (enviandoAqui) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-muted-foreground">
+        <span className="h-6 w-6 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+        Registrando o pedido...
+      </div>
+    )
+  }
+
+  // Sem resposta do servidor: pode ter sido registrado.
+  if (!compra.pedido) {
+    return (
+      <div className="space-y-5 px-6 py-6">
+        <div className="text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-warning/10">
+            <AlertTriangle className="h-7 w-7 text-warning" />
+          </div>
+          <h3 className="mt-4 font-display text-xl font-semibold text-foreground">
+            Não conseguimos confirmar o pedido
+          </h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Ele pode ter sido registrado. Tente de novo: se já existir, mostramos o mesmo pedido, sem criar
+            outro.
+          </p>
+        </div>
+        {compra.aviso && (
+          <p role="alert" className="rounded-[var(--radius-md)] bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {compra.aviso}
+          </p>
+        )}
+        {avisoArmazenamento}
+        <div className="flex flex-col gap-3">
+          {compra.envio ? (
+            <button
+              type="button"
+              onClick={onTentarDeNovo}
+              className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-lg)] bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary-hover"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Tentar de novo
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onVerificar}
+              className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-lg)] bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary-hover"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Verificar de novo
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onRever}
+            className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-lg)] border border-border px-6 py-2.5 text-sm font-medium text-foreground transition-all hover:bg-muted"
+          >
+            Rever a compra
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const pedido = compra.pedido
+  const status = pedido.status
+  const titulo =
+    status === "pending_payment"
+      ? "Pedido criado!"
+      : status === "cancelled"
+      ? "Pedido cancelado"
+      : ORDER_STATUS[status]
+
   return (
     <div className="px-6 py-6 space-y-6">
-      {/* Success header */}
       <div className="text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10">
-          <Check className="h-7 w-7 text-success" />
+        <div
+          className={cn(
+            "mx-auto flex h-14 w-14 items-center justify-center rounded-full",
+            status === "cancelled" ? "bg-destructive/10" : "bg-success/10"
+          )}
+        >
+          {status === "cancelled" ? (
+            <X className="h-7 w-7 text-destructive" />
+          ) : (
+            <Check className="h-7 w-7 text-success" />
+          )}
         </div>
-        <h3 className="mt-4 font-display text-xl font-semibold text-foreground">
-          Pedido criado!
-        </h3>
+        <h3 className="mt-4 font-display text-xl font-semibold text-foreground">{titulo}</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Pague a entrada via PIX para confirmar.
+          {status === "pending_payment"
+            ? "Pague a entrada via PIX para confirmar."
+            : status === "cancelled"
+            ? "Este pedido foi cancelado. Em caso de dúvida, fale com a loja."
+            : "O pagamento da entrada já foi confirmado."}
         </p>
       </div>
 
-      {/* Código para acompanhar o pedido (quem compra sem login só tem o código) */}
-      {orderCode && (
-        <div className="rounded-[var(--radius-lg)] border border-border p-4 text-center">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Código do pedido
-          </p>
-          <div className="mt-2 flex justify-center">
-            <span className="rounded-[var(--radius-md)] bg-muted px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-foreground">
-              {orderCode}
-            </span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Guarde para acompanhar em &ldquo;Acompanhar pedido&rdquo;, no menu do site.
-          </p>
-        </div>
+      {compra.aviso && (
+        <p className="rounded-[var(--radius-md)] bg-warning/10 px-4 py-3 text-xs text-foreground">{compra.aviso}</p>
       )}
+      {avisoArmazenamento}
 
-      <Separator />
-
-      {/* Payment info */}
-      <div className="rounded-[var(--radius-lg)] bg-primary/5 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Banknote className="h-4 w-4 text-primary" />
-            Entrada (50%)
-          </div>
-          <span className="text-lg font-bold text-primary">{formatBRL(deposit)}</span>
+      {/* Código para acompanhar o pedido (quem compra sem login só tem o código) */}
+      <div className="rounded-[var(--radius-lg)] border border-border p-4 text-center">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Código do pedido
+        </p>
+        <div className="mt-2 flex justify-center">
+          <span className="rounded-[var(--radius-md)] bg-muted px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-foreground">
+            {pedido.codigo}
+          </span>
         </div>
-
-        {pixPayload ? (
-          <div className="space-y-3">
-            <div className="flex justify-center">
-              <div className="rounded-[var(--radius-md)] border border-border bg-white p-3">
-                <QRCode value={pixPayload} size={148} />
-              </div>
-            </div>
-            <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-border bg-card px-3 py-2">
-              <code className="flex-1 break-all text-xs font-medium text-foreground line-clamp-2">
-                {pixPayload}
-              </code>
-              <button
-                type="button"
-                onClick={() => onCopy(pixPayload)}
-                className="shrink-0 p-1 text-muted-foreground hover:text-foreground"
-                title="Copiar código PIX"
-              >
-                {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-              </button>
-            </div>
-            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <QrCode className="h-3.5 w-3.5 shrink-0" />
-              Escaneie o QR Code ou use o copia-e-cola no app do seu banco.
-            </p>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Combine o pagamento da entrada via WhatsApp e envie o comprovante.
-          </p>
-        )}
+        <p className="mt-2 text-xs text-muted-foreground">
+          Guarde para acompanhar em &ldquo;Acompanhar pedido&rdquo;, no menu do site.
+        </p>
       </div>
+
+      {status === "pending_payment" && (
+        <>
+          <Separator />
+          <div className="rounded-[var(--radius-lg)] bg-primary/5 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Banknote className="h-4 w-4 text-primary" />
+                Entrada (50%)
+              </div>
+              <span className="text-lg font-bold text-primary">{reais(pedido.valores.entrada)}</span>
+            </div>
+
+            {consulta === "carregando" || (!temPix && consulta === undefined) ? (
+              <p className="text-xs text-muted-foreground">Verificando o pedido...</p>
+            ) : consulta === "erro" && !temPix ? (
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Não foi possível verificar o pedido agora. O QR aparece depois da verificação.
+                </p>
+                <button type="button" onClick={onVerificar} className="text-xs font-semibold text-primary hover:underline">
+                  Verificar de novo
+                </button>
+              </div>
+            ) : pix ? (
+              <div className="space-y-3">
+                <div className="flex justify-center">
+                  <div className="rounded-[var(--radius-md)] border border-border bg-white p-3">
+                    <QRCode value={pix.copiaECola} size={148} />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-border bg-card px-3 py-2">
+                  <code data-testid="pix-copia-e-cola" className="flex-1 break-all text-xs font-medium text-foreground line-clamp-2">
+                    {pix.copiaECola}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => onCopy(pix.copiaECola)}
+                    className="shrink-0 p-1 text-muted-foreground hover:text-foreground"
+                    title="Copiar código PIX"
+                  >
+                    {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+                  </button>
+                </div>
+                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <QrCode className="h-3.5 w-3.5 shrink-0" />
+                  Escaneie o QR Code ou use o copia-e-cola no app do seu banco.
+                </p>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Combine o pagamento da entrada via WhatsApp e envie o comprovante.
+              </p>
+            )}
+          </div>
+        </>
+      )}
 
       {/* Actions */}
       <div className="flex flex-col gap-3">
-        <button
-          type="button"
-          onClick={onWhatsApp}
-          className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-lg)] bg-[#25D366] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#1da851]"
-        >
-          <MessageCircle className="h-4 w-4" />
-          Enviar comprovante no WhatsApp
-        </button>
+        {status === "pending_payment" && (
+          <button
+            type="button"
+            onClick={onWhatsApp}
+            className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-lg)] bg-[#25D366] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#1da851]"
+          >
+            <MessageCircle className="h-4 w-4" />
+            Enviar comprovante no WhatsApp
+          </button>
+        )}
         <button
           type="button"
           onClick={onFinish}
@@ -816,6 +1212,11 @@ function PaymentView({
         >
           Voltar à loja
         </button>
+        {status === "pending_payment" && (
+          <p className="text-center text-[11px] text-muted-foreground">
+            O pagamento continua disponível aqui na sacola até ser confirmado.
+          </p>
+        )}
       </div>
     </div>
   )

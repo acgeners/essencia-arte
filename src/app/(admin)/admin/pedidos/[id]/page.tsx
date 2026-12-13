@@ -8,10 +8,12 @@ import {
   ShoppingBag,
   MessageCircle,
   AlertTriangle,
-  MapPin
+  MapPin,
+  QrCode
 } from "lucide-react"
 import { getNextStatuses, getOrderById } from "@/server/queries/orders"
 import { StatusActions } from "./status-actions"
+import { PixDoPedido } from "./pix-do-pedido"
 import { formatZipCode } from "@/lib/address"
 import { isCorreiosOption } from "@/lib/pricing/freight"
 import { customerWhatsAppUrl } from "@/lib/whatsapp"
@@ -198,6 +200,29 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                 customerPhone={order.customer_phone ?? ""}
                 orderCode={order.code}
               />
+            </div>
+          </div>
+
+          {/* Card Pagamento: o PIX gravado no pedido (item 38) */}
+          <div className="rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
+            <div className="flex items-center gap-2 border-b border-border p-5">
+              <QrCode className="h-5 w-5 text-primary" />
+              <h2 className="font-display text-lg font-semibold text-foreground">
+                Pagamento (PIX)
+              </h2>
+            </div>
+            <div className="p-5">
+              {order.pix_copia_e_cola && order.pix_txid ? (
+                <PixDoPedido
+                  copiaECola={order.pix_copia_e_cola}
+                  txid={order.pix_txid}
+                  aguardando={order.status === "pending_payment"}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Pedido anterior ao PIX gravado: combine o pagamento pelo WhatsApp.
+                </p>
+              )}
             </div>
           </div>
 

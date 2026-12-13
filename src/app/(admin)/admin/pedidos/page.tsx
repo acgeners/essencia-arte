@@ -2,7 +2,8 @@ import Link from "next/link"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ORDER_STATUS, ORDER_STATUS_GROUPS, type OrderStatus } from "@/lib/constants"
 import { formatDateTime } from "@/lib/format"
-import { ChevronRight } from "lucide-react"
+import { AlertTriangle, ChevronRight } from "lucide-react"
+import { conferirConfiguracaoPix } from "@/lib/pix"
 import { getOrders } from "@/server/queries/orders"
 import { OrderFilters } from "./order-filters"
 
@@ -28,6 +29,8 @@ export default async function AdminOrdersPage({
   const status = rawStatus in ORDER_STATUS || rawStatus in ORDER_STATUS_GROUPS ? rawStatus : ""
   const orders = await getOrders({ q, status })
   const filtered = !!q || !!status
+  // Sem PIX válido a loja não aceita pedidos (item 38): o aviso não pode passar despercebido.
+  const pix = conferirConfiguracaoPix()
   return (
     <div className="min-w-0 space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -40,6 +43,21 @@ export default async function AdminOrdersPage({
           </p>
         </div>
       </div>
+
+      {!pix.ok && (
+        <div role="alert" className="flex items-start gap-3 rounded-[var(--radius-xl)] border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+          <div>
+            <p className="font-semibold text-destructive">PIX com problema: o site não está aceitando pedidos.</p>
+            <p className="mt-1 text-foreground">Corrija na Vercel (variáveis PIX_*) e refaça o deploy: {pix.problemas.join("; ")}.</p>
+          </div>
+        </div>
+      )}
+      {pix.avisos.length > 0 && (
+        <p className="rounded-[var(--radius-md)] bg-warning/10 px-4 py-2 text-xs text-foreground">
+          PIX: {pix.avisos.join("; ")}.
+        </p>
+      )}
 
       <div className="min-w-0 overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
         {/* Busca e filtro (UI-4): na URL, ?q= e ?status= */}

@@ -204,7 +204,8 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     SELECT concat_ws('|', (SELECT quantity FROM inventory WHERE option_id = v_extra),
                      (SELECT count(*) FROM orders WHERE customer_name = 'RLS-SACOLA-FALHA'),
-                     CASE WHEN SQLERRM LIKE 'Extra fora de estoque%' THEN 'sem estoque' ELSE SQLSTATE END)
+                     -- O app publicado antes do item 38 reconhece a falta pelo texto "fora de estoque".
+                     CASE WHEN SQLERRM LIKE '%fora de estoque%' THEN 'sem estoque' ELSE SQLSTATE END)
       INTO v_code;
   END;
   INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)

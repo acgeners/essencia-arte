@@ -7,6 +7,7 @@ import { calculatePrice } from "@/lib/pricing/calculate"
 import { productionDays } from "@/lib/pricing/deadlines"
 import { useWizardStore } from "@/stores/wizard-store"
 import { formatBRL } from "@/lib/format"
+import { nomePersonalizado } from "@/lib/personalizacao"
 
 const TRUST_ITEMS = [
   { icon: Heart, label: "Feito", strong: "com amor" },
@@ -41,7 +42,7 @@ export function StepReview() {
   const checklist = [
     {
       label: "Nome escrito corretamente",
-      ok: !state.personalization.enabled || !!state.personalization.name,
+      ok: !state.personalization.enabled || !!nomePersonalizado(state),
     },
     { label: "Cores e detalhes escolhidos", ok: !!state.colors.primaryId },
     { label: "Valor da peça", ok: pricing.total > 0 },
@@ -103,9 +104,7 @@ export function StepReview() {
               {secondaryColor && <FichaRow label="2ª cor" value={secondaryColor} />}
               {glitterName && <FichaRow label="Glitter" value={glitterName} />}
               {tasselColor && <FichaRow label="Tassel" value={tasselColor} />}
-              {state.personalization.enabled && state.personalization.name && (
-                <FichaRow label="Nome" value={state.personalization.name} />
-              )}
+              {nomePersonalizado(state) && <FichaRow label="Nome" value={nomePersonalizado(state)!} />}
               {extras.length > 0 && <FichaRow label="Adicionais" value={extras.join(", ")} />}
             </dl>
           </div>

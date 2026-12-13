@@ -1,0 +1,108 @@
+// SQL das compras de teste (item 38), para os scripts que falam com o banco
+// LOCAL em várias sessões (corridas e compatibilidade). O formato do PIX é o
+// mesmo do src/lib/pix.ts; o CRC é calculado aqui, à parte.
+
+import { createHash } from "node:crypto"
+import { sessao, sql } from "../../scripts/banco-local.mjs"
+
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+export async function esperar(cond, ms = 8000) {
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (cond()) return true
+  return false
+}
+
+export const esperandoTrava = (nome) =>
+  sql(`SELECT count(*) FROM pg_stat_activity WHERE application_name = '${nome}' AND wait_event_type = 'Lock'`) === "1"
+
+export const hash = (t) => createHash("sha256").update(t).digest("hex")
+
+const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+export const codigo = () => "PED-" + Array.from({ length: 8 }, () => ALFABETO[Math.floor(Math.random() * 32)]).join("")
+
+/** BR Code com CRC, no formato do servidor. */
+export function brCode(txid, valor) {
+  const f = (id, v) => id + String(v.length).padStart(2, "0") + v
+  const s = f("00", "01") + f("01", "12") + f("26", f("00", "br.gov.bcb.pix") + f("01", "+5519999999999")) +
+    f("52", "0000") + f("53", "986") + f("54", valor.toFixed(2)) + f("58", "BR") + f("59", "Essencia e Arte") +
+    f("60", "PAULINIA") + f("62", f("05", txid)) + "6304"
+  let crc = 0xffff
+  for (const b of Buffer.from(s)) {
+    crc ^= b << 8
+    for (let i = 0; i < 8; i++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff
+  }
+  return s + crc.toString(16).toUpperCase().padStart(4, "0")
+}
+
+export const produto = () => sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
+
+/** Dois adicionais físicos com estoque, em ordem de id (X < Y). */
+export const adicionaisXY = () =>
+  sql(`SELECT o.id FROM public.options o JOIN public.inventory i ON i.option_id = o.id
+        WHERE o.is_tangible AND o.type = 'extra' ORDER BY o.id LIMIT 2`).split("\n")
+
+export const estoque = (o) => Number(sql(`SELECT quantity FROM public.inventory WHERE option_id = '${o}'`))
+
+/** Compra pelo checkout novo: um item por linha, cada um com os adicionais (lista, ou lista por item). */
+export function sqlCompra({ nome, linhas, extras = [], conteudo = "c1", code = codigo() }) {
+  const p = produto()
+  const itens = linhas.map((l, i) => ({
+    product_id: p,
+    price: 5,
+    linha_hash: hash(`linha:${l}`),
+    extras: (Array.isArray(extras[0]) ? extras[i] : extras).map((id) => ({ id, price: 0 })),
+  }))
+  const entrada = (5 * linhas.length) / 2
+  return `SELECT 'R:' || public.create_order_from_cart('${nome}', '11999999999', NULL, NULL, NULL,
+    ${5 * linhas.length}, 0, ${5 * linhas.length}, ${entrada}, ${entrada}, NULL, NULL, '${JSON.stringify(itens)}'::jsonb,
+    '${hash(conteudo)}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}');`
+}
+
+/** Compra pelo app publicado antes do item 38 (13 parâmetros, sem linhas nem PIX). */
+export function sqlCompraAnterior(nome, extrasPorItem) {
+  const p = produto()
+  const itens = extrasPorItem.map((ex) => ({ product_id: p, price: 5, extras: ex.map((id) => ({ id, price: 0 })) }))
+  return `SELECT 'R:' || public.create_order_from_cart('${nome}', '11999999999', NULL, NULL, NULL,
+    10, 0, 10, 5, 5, NULL, NULL, '${JSON.stringify(itens)}'::jsonb);`
+}
+
+export const resultado = (s) => s.saida().split("\n").find((l) => /^R:|ERROR/.test(l)) ?? "(nada)"
+
+/**
+ * Criar × cancelar em ordens opostas sobre as opções X < Y. O pedido O tem a
+ * reserva {X:1, Y:1}. Uma terceira sessão segura X; o cancelamento de O (trava
+ * X, depois Y) espera por X; a criação (sqlCriacao, itens na ordem Y, X) começa.
+ * Solta-se X. Criação travando na ordem dos itens (antes do item 38): ela pega
+ * Y e espera X, enquanto o cancelamento pega X e espera Y: travamento mútuo
+ * (40P01). Com as duas na ordem de option_id, a criação espera o cancelamento.
+ */
+export async function criarECancelar({ nome, admin, X, Y, sqlCriacao }) {
+  sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
+       VALUES ('${admin}', 'corrida-${admin.slice(-4)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')
+       ON CONFLICT (id) DO NOTHING`)
+  const o = sql(`SET ROLE service_role; ${sqlCompraAnterior(nome, [[X, Y]])}`).split("\n").pop().replace("R:", "")
+  const antes = { X: estoque(X), Y: estoque(Y) }
+  const trava = sessao("ck-trava")
+  const cancela = sessao("ck-cancela")
+  const cria = sessao("ck-cria")
+  trava.enviar(`BEGIN; SELECT 1 FROM public.inventory WHERE option_id = '${X}' FOR UPDATE;`)
+  await sleep(300)
+  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${admin}","role":"authenticated"}', false); SET ROLE authenticated;
+    UPDATE public.orders SET status = 'cancelled' WHERE id = '${o}'; SELECT 'R:cancelou'; COMMIT;`)
+  const cancelaEsperou = await esperar(() => esperandoTrava("ck-cancela"))
+  cria.enviar(`BEGIN; SET ROLE service_role; ${sqlCriacao} COMMIT;`)
+  const criaEsperou = await esperar(() => esperandoTrava("ck-cria"))
+  trava.enviar("COMMIT;")
+  for (const s of [trava, cancela, cria]) s.encerrar()
+  await Promise.all([trava.fim, cancela.fim, cria.fim])
+  const travou = /40P01|deadlock/i.test(cancela.saida() + cria.saida())
+  return { travou, cancelaEsperou, criaEsperou, rc: resultado(cancela), rr: resultado(cria), antes, depois: { X: estoque(X), Y: estoque(Y) } }
+}
+
+/** Apaga os pedidos de teste com este nome de cliente. */
+export function apagarPedidos(nome) {
+  sql(`DELETE FROM public.order_item_extras WHERE order_item_id IN
+         (SELECT i.id FROM public.order_items i JOIN public.orders o ON o.id = i.order_id WHERE o.customer_name = '${nome}');
+       DELETE FROM public.order_items WHERE order_id IN (SELECT id FROM public.orders WHERE customer_name = '${nome}');
+       DELETE FROM public.orders WHERE customer_name = '${nome}';`)
+}

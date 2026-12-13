@@ -209,9 +209,11 @@ BEGIN
   UPDATE public.orders SET updated_at = '2000-01-01' WHERE id = p;
   PERFORM pg_temp.registra('admin', 'confirmar de novo com o mesmo status esperado: 0 linhas', '0',
     pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'payment_confirmed' WHERE id = %L AND status = 'pending_payment'$$, p)));
+  -- Ação e leitura em comandos separados: numa expressão só, a subconsulta seria
+  -- avaliada antes do UPDATE (InitPlan) e o teste não provaria nada.
+  r := pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'payment_confirmed' WHERE id = %L$$, p));
   PERFORM pg_temp.registra('admin', 'confirmar de novo sem status esperado: sem efeito (nem updated_at)', '1|2000-01-01',
-    pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'payment_confirmed' WHERE id = %L$$, p))
-      || '|' || (SELECT updated_at::date FROM public.orders WHERE id = p)::text);
+    r || '|' || (SELECT updated_at::date FROM public.orders WHERE id = p)::text);
 
   -- 10. Função antiga de cancelamento (app no ar) devolve uma vez ---------
   qa := pg_temp.estoque(a);

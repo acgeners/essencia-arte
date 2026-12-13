@@ -26,21 +26,26 @@ SELECT '55555555-5555-4555-8555-555555555555', '44444444-4444-4444-8444-44444444
 -- Pedido da sacola inteira (COE-13): dois produtos, um frete, um endereço.
 -- p_extra entra nos dois itens (NULL = sem adicionais). Devolve o id do pedido.
 CREATE FUNCTION pg_temp.sql_cria_pedido_sacola(p_nome text DEFAULT 'RLS', p_extra uuid DEFAULT NULL)
-RETURNS text LANGUAGE sql AS $f$
-  SELECT format($q$SELECT create_order_from_cart(
+RETURNS text LANGUAGE plpgsql AS $f$
+DECLARE
+  v_extras jsonb := CASE WHEN p_extra IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('id', p_extra, 'price', 0)) END;
+  v_code text := pg_temp.codigo_teste();
+BEGIN
+  -- Tudo como literal: o texto roda também como visitante e cliente (que recebem 42501).
+  RETURN format($q$SELECT create_order_from_cart(
     p_customer_name => %L, p_customer_phone => '11999999999', p_customer_email => NULL,
     p_customer_notes => NULL, p_customer_id => NULL, p_subtotal => 20, p_shipping_cost => 12.90,
     p_total => 32.90, p_deposit => 16.45, p_balance => 16.45, p_shipping_id => NULL,
     p_shipping_address => '{"zip_code":"13140735","street":" Rua Teste ","number":"12","complement":"","district":"Centro","city":"Paulinia","state":"SP"}'::jsonb,
-    p_items => jsonb_build_array(
-      jsonb_build_object('product_id', %L, 'price', 10, 'extras',
-        CASE WHEN %L::uuid IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('id', %L::uuid, 'price', 0)) END),
-      jsonb_build_object('product_id', %L, 'price', 10, 'extras',
-        CASE WHEN %L::uuid IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('id', %L::uuid, 'price', 0)) END)
-    ))::text$q$,
+    p_items => %L::jsonb,
+    p_conteudo_hash => %L, p_code => %L, p_pix_copia_e_cola => %L, p_pix_txid => %L)::text$q$,
     p_nome,
-    (SELECT id FROM public.products ORDER BY name LIMIT 1), p_extra, p_extra,
-    (SELECT id FROM public.products ORDER BY name OFFSET 1 LIMIT 1), p_extra, p_extra)
+    pg_temp.com_linhas(jsonb_build_array(
+      jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 10, 'extras', v_extras),
+      jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name OFFSET 1 LIMIT 1), 'price', 10, 'extras', v_extras))),
+    encode(extensions.digest(gen_random_uuid()::text, 'sha256'), 'hex'),
+    v_code, pg_temp.br_code(replace(v_code, '-', ''), 16.45), replace(v_code, '-', ''));
+END
 $f$;
 
 -- INSERTs diretos nas tabelas de pedido (sem passar pelo RPC).

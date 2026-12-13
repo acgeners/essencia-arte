@@ -11,6 +11,13 @@
 //   4. a chamada do app novo (17 parâmetros) passa assim que o PostgREST
 //      recarrega o esquema; visitante e cliente logado continuam sem acesso;
 //   5. no estado novo, o mesmo criar × cancelar não trava.
+// E o fechamento do caminho anterior (20261213000000), que vem por cima:
+//   0. no estado do branch, a chamada de 13 parâmetros é recusada pela API
+//      (EA004, nada gravado); a reversão do fechamento devolve a função do
+//      item 38 idêntica (md5), com as mesmas permissões;
+//   6. o fechamento é aplicado numa transação enquanto o app NOVO cria pedidos
+//      sem parar pela API: nenhuma chamada pode falhar; depois, a chamada de
+//      13 parâmetros volta a ser recusada.
 // Termina com o banco local igual ao do branch (mesmas migrations).
 //
 // Uso: pnpm db:local; pnpm test:compat
@@ -19,7 +26,7 @@ import { createHmac, randomUUID } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sql } from "../../scripts/banco-local.mjs"
-import { adicionaisXY, apagarPedidos, criarECancelar, estoque, sleep, sqlCompra, sqlCompraAnterior } from "../helpers/compra-sql.mjs"
+import { adicionaisXY, apagarPedidos, brCode, codigo, criarECancelar, estoque, hash, sleep, sqlCompra, sqlCompraAnterior } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -28,10 +35,15 @@ if (new URL(status.API_URL).hostname !== "127.0.0.1") throw new Error("Só no Su
 const VERSAO = "20261212000000"
 const MIGRATION = readFileSync(`supabase/migrations/${VERSAO}_checkout_robusto.sql`, "utf8")
 const REVERSAO = readFileSync(`supabase/rollbacks/${VERSAO}_checkout_robusto_down.sql`, "utf8")
+const VERSAO_F = "20261213000000"
+const FECHAMENTO = readFileSync(`supabase/migrations/${VERSAO_F}_fechar_caminho_anterior.sql`, "utf8")
+const REVERSAO_F = readFileSync(`supabase/rollbacks/${VERSAO_F}_fechar_caminho_anterior_down.sql`, "utf8")
 const NOME = "Teste compat"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0c0ca"
 const [X, Y] = adicionaisXY()
 const estoqueInicial = { X: estoque(X), Y: estoque(Y) }
+// Folga para o tráfego contínuo (dezenas de pedidos); o fim devolve o estoque original.
+sql(`UPDATE public.inventory SET quantity = 1000 WHERE option_id IN ('${X}', '${Y}')`)
 
 /** psql com um script inteiro; devolve { ok, saida }. */
 function psql(texto) {
@@ -47,13 +59,18 @@ const md5Funcao = () =>
         WHERE proname = 'create_order_from_cart' AND pronamespace = 'public'::regnamespace`)
 const temColunas = () => sql(`SELECT count(*) FROM information_schema.columns
   WHERE table_schema = 'public' AND column_name IN ('conteudo_hash', 'pix_copia_e_cola', 'pix_txid', 'linha_hash')`)
-const naHistoria = () => sql(`SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '${VERSAO}'`)
+const naHistoria = (v = VERSAO) => sql(`SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '${v}'`)
 
 // Corpo da função do item 37, como está na migration 20261210000000 (o prosrc é o texto entre os $function$).
 const md5 = (t) => execFileSync("md5", ["-q"], { input: t, encoding: "utf8" }).trim()
 const m37 = readFileSync("supabase/migrations/20261210000000_status_e_estoque.sql", "utf8")
 const ini37 = m37.indexOf("AS $function$", m37.indexOf("FUNCTION public.create_order_from_cart(")) + "AS $function$".length
 const md5Do37 = md5(m37.slice(ini37, m37.indexOf("$function$;", ini37)))
+// E o do item 38 (migration 20261212000000), que a reversão do fechamento devolve.
+const ini38 = MIGRATION.indexOf("AS $function$", MIGRATION.indexOf("FUNCTION public.create_order_from_cart(")) + "AS $function$".length
+const md5Do38 = md5(MIGRATION.slice(ini38, MIGRATION.indexOf("$function$;", ini38)))
+const ACL = "postgres=X/postgres,service_role=X/postgres"
+const pedidosDoTeste = () => sql(`SELECT count(*) FROM public.orders WHERE customer_name = '${NOME}'`)
 
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1")
 const PRODUTO = sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
@@ -109,6 +126,19 @@ const confere = (nome, ok, detalhe = "") => {
 }
 
 try {
+  const md5Fechado = md5Funcao()
+
+  // 0. Caminho anterior fechado; reversão do fechamento -----------------------
+  const n0 = pedidosDoTeste()
+  const recusa13 = await rpc(chamadaAnterior())
+  confere("estado do branch: a chamada do app de antes do item 38 (13 parâmetros) pela API é recusada (EA004), sem gravar",
+    recusa13.status !== 200 && recusa13.corpo?.code === "EA004" && pedidosDoTeste() === n0,
+    `HTTP ${recusa13.status} ${recusa13.corpo?.code}: ${String(recusa13.corpo?.message).slice(0, 80)}`)
+  const revF = psql(REVERSAO_F)
+  const [md5F, aclF, nargsF] = md5Funcao().split("|")
+  confere("reversão do fechamento: a função do item 38 volta idêntica (md5), com as mesmas permissões, fora do histórico",
+    revF.ok && md5F === md5Do38 && nargsF === "17" && aclF === ACL && naHistoria(VERSAO_F) === "0",
+    `md5 ${md5F} (esperado ${md5Do38})` + (revF.ok ? "" : ` | ${revF.saida.slice(0, 200)}`))
   const md5Novo = md5Funcao()
 
   // 1. Reversão -------------------------------------------------------------
@@ -126,7 +156,7 @@ try {
     `md5 ${md5Agora} (esperado ${md5Do37}), ${nargs} parâmetros, permissões ${acl}`)
 
   // 2. Antes: o travamento mútuo ----------------------------------------------
-  const antes = await criarECancelar({ nome: NOME, admin: ADMIN, X, Y, sqlCriacao: sqlCompraAnterior(NOME, [[Y], [X]]) })
+  const antes = await criarECancelar({ nome: NOME, admin: ADMIN, X, Y, sqlCriacao: sqlCompraAnterior(NOME, [[Y], [X]]), anterior: true })
   confere("estado do item 37: criar (itens Y,X) × cancelar (X,Y) TRAVA (40P01), o problema que a migration resolve",
     antes.travou, `cancelar: ${antes.rc} | criar: ${antes.rr}`)
 
@@ -164,7 +194,6 @@ try {
   // 4. App novo pela API, permissões --------------------------------------------
   const codigoNovo = "PED-" + "CMPAT234"
   const itensNovos = [{ product_id: PRODUTO, primary_color_id: COR, price: 10, linha_hash: "a".repeat(64), extras: [{ id: X, price: 0 }] }]
-  const { brCode, hash } = await import("../helpers/compra-sql.mjs")
   const corpoNovo = {
     ...chamadaAnterior(),
     p_items: itensNovos,
@@ -216,14 +245,48 @@ try {
   confere("estado novo: o mesmo criar × cancelar termina sem 40P01", !depois.travou && depois.rr.startsWith("R:") && depois.rc === "R:cancelou",
     `cancelar: ${depois.rc} | criar: ${depois.rr}`)
 
-  confere("a função reaplicada é idêntica à da migration do branch (md5 e permissões)", md5Funcao() === md5Novo, md5Funcao())
+  confere("a função reaplicada é idêntica à da migration do item 38 (md5 e permissões)", md5Funcao() === md5Novo, md5Funcao())
+
+  // 6. Fechamento com o app novo criando pedidos sem parar ----------------------
+  const chamadaNova = () => {
+    const c = codigo()
+    return { ...corpoNovo, p_items: [{ ...itensNovos[0], linha_hash: hash(randomUUID()) }], p_conteudo_hash: hash(randomUUID()),
+      p_code: c, p_pix_txid: c.replace("-", ""), p_pix_copia_e_cola: brCode(c.replace("-", ""), 5) }
+  }
+  let pararNovo = false
+  const novas = []
+  const trafegoNovo = (async () => {
+    while (!pararNovo) {
+      novas.push(await rpc(chamadaNova()))
+      await sleep(40)
+    }
+  })()
+  await sleep(500)
+  const tF = Date.now()
+  const fechada = psql(
+    `BEGIN;\n${FECHAMENTO}\nINSERT INTO supabase_migrations.schema_migrations (version, name, statements) VALUES ('${VERSAO_F}', 'fechar_caminho_anterior', ARRAY[${"$m$" + FECHAMENTO + "$m$"}]);\nCOMMIT;\n`
+  )
+  const duracaoF = Date.now() - tF
+  await sleep(1500)
+  pararNovo = true
+  await trafegoNovo
+  const falhasNovas = novas.filter((c) => c.status !== 200 || typeof c.corpo !== "string")
+  confere(`fechamento aplicado numa transação (${duracaoF} ms) com o app novo chamando a API: nenhuma chamada falhou`,
+    fechada.ok && novas.length > 20 && falhasNovas.length === 0,
+    `${novas.length} chamadas, ${falhasNovas.length} falhas${falhasNovas[0] ? ` (ex.: ${falhasNovas[0].status} ${JSON.stringify(falhasNovas[0].corpo).slice(0, 120)})` : ""}, maior espera ${Math.max(...novas.map((c) => c.ms))} ms` +
+      (fechada.ok ? "" : ` | ${fechada.saida.slice(0, 200)}`))
+  const n6 = pedidosDoTeste()
+  const depoisF = await rpc(chamadaAnterior())
+  confere("depois do fechamento: 13 parâmetros recusados (EA004), nada gravado; função igual à do branch, mesmas permissões",
+    depoisF.corpo?.code === "EA004" && pedidosDoTeste() === n6 && md5Funcao() === md5Fechado && naHistoria(VERSAO_F) === "1",
+    `HTTP ${depoisF.status} ${depoisF.corpo?.code} | ${md5Funcao()}`)
 } finally {
   apagarPedidos(NOME)
   sql(`UPDATE public.inventory SET quantity = ${estoqueInicial.X} WHERE option_id = '${X}';
        UPDATE public.inventory SET quantity = ${estoqueInicial.Y} WHERE option_id = '${Y}';
        DELETE FROM auth.users WHERE id = '${ADMIN}';`)
   // Se algo parou no meio, o banco local pode ter ficado no estado do item 37.
-  if (naHistoria() !== "1") console.error("\nATENÇÃO: o banco local não está no estado do branch. Rode `pnpm db:reset`.")
+  if (naHistoria() !== "1" || naHistoria(VERSAO_F) !== "1") console.error("\nATENÇÃO: o banco local não está no estado do branch. Rode `pnpm db:reset`.")
 }
 
 const ok = resultados.filter(Boolean).length

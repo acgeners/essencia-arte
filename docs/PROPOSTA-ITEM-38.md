@@ -1,6 +1,6 @@
 # Proposta técnica — item 38: robustez do checkout
 
-**Status:** revisada e aprovada (2026-12-12); implementada no PR #39; **em produção desde 2026-12-13** (migration `20261212000000` aplicada, deploy `f530746`, pedido de teste PED-ZLQBKMT7 validado e cancelado; §10). O fechamento do caminho anterior (§9.6) vem em PR próprio, **não aplicado**. Este documento foi atualizado com o que a implementação adotou: as divergências em relação à proposta revisada estão na §9, com o motivo de cada uma; os ajustes da revisão final (2026-12-13), na §9.10; a implantação e a recuperação, na §10; as autorizações, na §11.
+**Status:** revisada e aprovada (2026-12-12); implementada no PR #39; **em produção desde 2026-12-13** (migration `20261212000000` aplicada, deploy `f530746`, pedido de teste PED-ZLQBKMT7 validado e cancelado; §10). O fechamento do caminho anterior (§9.6) está no PR #41, **não aplicado**. Este documento foi atualizado com o que a implementação adotou: as divergências em relação à proposta revisada estão na §9, com o motivo de cada uma; os ajustes da revisão final (2026-12-13), na §9.10; a implantação e a recuperação, na §10; as autorizações, na §11.
 **Base:** `main` em `478486c` (proposta mesclada), produção com o item 37.
 **Cobre:** COE-19, COE-21, COE-22, COE-23, COE-24 e COE-25, mais o risco de travamento mútuo (40P01) que ficou do item 37.
 
@@ -372,6 +372,12 @@ Um PR (migration, reversão, banco, servidor, interface, painel, testes e docume
   - é ele que permite voltar o app na Vercel sem mexer no banco.
 - **[R] Recomendação:** manter aberto até a validação em produção. Depois, uma migration pequena que torna obrigatórios os 4 parâmetros novos, com autorização própria.
 - **Alternativa:** incluí-la agora, como segunda migration aplicada no fim da janela. Custa uma etapa a mais no banco e tira a possibilidade de voltar o app sem mexer no banco.
+- **Feito (PR #41, 2026-12-13, não aplicado):** migration `20261213000000_fechar_caminho_anterior.sql`.
+  - `CREATE OR REPLACE` da mesma função, e não DROP + CREATE: mesmo OID, mesmas permissões (só a service role) e a assinatura que o PostgREST já conhece. Uma chamada em andamento termina com o corpo anterior; as seguintes usam o novo assim que a transação confirma.
+  - Os padrões `NULL` dos 4 parâmetros continuam na assinatura, porque o Postgres não deixa removê-los sem DROP. A recusa fica no corpo: sem `p_conteudo_hash`, `EA004` ("o site foi atualizado; recarregue a página"), sem gravar nada. Saem os ramos que só serviam ao caminho anterior (código gerado no banco).
+  - **Clientes com a versão anterior:** só o servidor chama a função. Com o deploy `f530746`, o app anterior deixou de existir em produção; uma aba aberta antes dele chama ações que não existem mais no servidor novo. A chamada de 13 parâmetros só voltaria com um rollback do app na Vercel para antes do item 38: depois do fechamento, esse rollback exige rodar antes a reversão do fechamento.
+  - **Reversão:** `supabase/rollbacks/20261213000000_fechar_caminho_anterior_down.sql` devolve o corpo do item 38, copiado literalmente (md5 conferido), e apaga o registro do histórico. Não depende de dados.
+  - **Testes:** `checkout.sql` (recusa sem gravar nem baixar, mesma assinatura e permissões); `test:compat` (recusa pela API, reversão idêntica, fechamento aplicado com o app novo criando pedidos pela API: 41 chamadas, nenhuma falha); corridas, painel e navegador com os pedidos de apoio pela chamada nova.
 
 ### 9.7 Acesso autenticado aos próprios pedidos (decisão 1)
 
@@ -477,4 +483,4 @@ As cinco ressalvas foram conferidas no código. As quatro primeiras se confirmar
 
 Nenhuma mudança de configuração ou de credencial é necessária, e não há custo.
 
-**Situação em 2026-12-13:** 1 a 4 autorizados na revisão final e executados (§10). Falta o 5: a migration que fecha o caminho anterior, em PR próprio; aplicar em produção e mesclar exige autorização própria.
+**Situação em 2026-12-13:** 1 a 4 autorizados na revisão final e executados (§10). Falta o 5: o PR #41 está pronto e testado no local; aplicar em produção e mesclar exige autorização própria.

@@ -67,3 +67,53 @@ BEGIN
   RETURN v::text;
 END
 $f$;
+
+-- ===== Compras de teste (item 38) ==========================================
+-- Desde o fechamento do caminho anterior (20261213000000), todo pedido criado
+-- pela função leva a identificação da compra (linhas e conteúdo) e o PIX.
+
+-- BR Code de teste (mesmo formato do src/lib/pix.ts), com CRC calculado aqui.
+CREATE FUNCTION pg_temp.br_code(p_txid text, p_valor numeric) RETURNS text LANGUAGE plpgsql AS $f$
+DECLARE
+  v_conta constant text := '0014br.gov.bcb.pix' || '0114+5519999999999';
+  v_valor text := to_char(p_valor, 'FM999999999990.00');
+  v_adic text := '05' || lpad(length(p_txid)::text, 2, '0') || p_txid;
+  s text;
+  crc int := 65535;
+  k int; j int;
+BEGIN
+  s := '000201' || '010212' || '26' || lpad(length(v_conta)::text, 2, '0') || v_conta
+       || '52040000' || '5303986' || '54' || lpad(length(v_valor)::text, 2, '0') || v_valor
+       || '5802BR' || '5915Essencia e Arte' || '6008PAULINIA'
+       || '62' || lpad(length(v_adic)::text, 2, '0') || v_adic || '6304';
+  FOR k IN 1 .. length(s) LOOP
+    crc := crc # (ascii(substr(s, k, 1)) << 8);
+    FOR j IN 1 .. 8 LOOP
+      crc := CASE WHEN (crc & 32768) <> 0 THEN ((crc << 1) # 4129) & 65535 ELSE (crc << 1) & 65535 END;
+    END LOOP;
+  END LOOP;
+  RETURN s || upper(lpad(to_hex(crc), 4, '0'));
+END
+$f$;
+
+-- Código de pedido aleatório, no alfabeto do servidor.
+CREATE FUNCTION pg_temp.codigo_teste() RETURNS text LANGUAGE sql AS $f$
+  SELECT 'PED-' || string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 1 + get_byte(b, i) % 32, 1), '' ORDER BY i)
+    FROM (SELECT extensions.gen_random_bytes(8) AS b) r, generate_series(0, 7) AS g(i)
+$f$;
+
+-- Os itens com uma linha da sacola nova (aleatória) em cada um.
+CREATE FUNCTION pg_temp.com_linhas(p_itens jsonb) RETURNS jsonb LANGUAGE sql AS $f$
+  SELECT jsonb_agg(i || jsonb_build_object('linha_hash', encode(extensions.digest('linha:' || gen_random_uuid()::text, 'sha256'), 'hex')))
+    FROM jsonb_array_elements(p_itens) i
+$f$;
+
+-- Os 4 argumentos finais de uma compra nova (conteúdo, código, PIX da entrada e
+-- txid), já como texto SQL: ", '<conteudo>', '<code>', '<pix>', '<txid>'".
+CREATE FUNCTION pg_temp.args_compra(p_entrada numeric) RETURNS text LANGUAGE plpgsql AS $f$
+DECLARE c text := pg_temp.codigo_teste();
+BEGIN
+  RETURN format(', %L, %L, %L, %L', encode(extensions.digest(gen_random_uuid()::text, 'sha256'), 'hex'),
+                c, pg_temp.br_code(replace(c, '-', ''), p_entrada), replace(c, '-', ''));
+END
+$f$;

@@ -44,15 +44,21 @@ $f$;
 -- os adicionais indicados (um adicional não se repete no mesmo item). Devolve o id.
 CREATE FUNCTION pg_temp.novo_pedido(p_extras uuid[] DEFAULT '{}', p_cliente uuid DEFAULT NULL, p_itens int DEFAULT 1,
                                      p_cor uuid DEFAULT NULL)
-RETURNS uuid LANGUAGE sql AS $f$
-  SELECT public.create_order_from_cart(
-    'Teste pedidos', '11999999999', NULL, NULL, p_cliente, 10, 0, 10, 5, 5, NULL, NULL,
-    (SELECT jsonb_agg(jsonb_build_object(
+RETURNS uuid LANGUAGE plpgsql AS $f$
+DECLARE
+  v_id uuid;
+BEGIN
+  EXECUTE format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s)',
+    'Teste pedidos', '11999999999', p_cliente,
+    pg_temp.com_linhas((SELECT jsonb_agg(jsonb_build_object(
        'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
        'primary_color_id', p_cor,
        'price', 10,
        'extras', coalesce((SELECT jsonb_agg(jsonb_build_object('id', e, 'price', 0)) FROM unnest(p_extras) e), '[]'::jsonb)))
-       FROM generate_series(1, p_itens)))
+       FROM generate_series(1, p_itens))),
+    pg_temp.args_compra(5)) INTO v_id;
+  RETURN v_id;
+END
 $f$;
 
 -- Leva o pedido até p_status pelo caminho válido (como dono do banco: o gatilho

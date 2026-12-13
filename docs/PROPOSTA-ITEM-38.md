@@ -1,6 +1,6 @@
 # Proposta técnica — item 38: robustez do checkout
 
-**Status:** revisada e aprovada (2026-12-12); **implementada no PR #39 (branch `item38-checkout`), não publicada.** Este documento foi atualizado com o que a implementação adotou: as divergências em relação à proposta revisada estão na §9, com o motivo de cada uma; os ajustes da revisão final (2026-12-13), na §9.10; a implantação e a recuperação, na §10; as autorizações, na §11.
+**Status:** revisada e aprovada (2026-12-12); implementada no PR #39; **em produção desde 2026-12-13** (migration `20261212000000` aplicada, deploy `f530746`, pedido de teste PED-ZLQBKMT7 validado e cancelado; §10). O fechamento do caminho anterior (§9.6) vem em PR próprio, **não aplicado**. Este documento foi atualizado com o que a implementação adotou: as divergências em relação à proposta revisada estão na §9, com o motivo de cada uma; os ajustes da revisão final (2026-12-13), na §9.10; a implantação e a recuperação, na §10; as autorizações, na §11.
 **Base:** `main` em `478486c` (proposta mesclada), produção com o item 37.
 **Cobre:** COE-19, COE-21, COE-22, COE-23, COE-24 e COE-25, mais o risco de travamento mútuo (40P01) que ficou do item 37.
 
@@ -444,6 +444,18 @@ As cinco ressalvas foram conferidas no código. As quatro primeiras se confirmar
    - conferir o estoque restituído.
 8. **Depois de validado:** a migration que fecha o caminho anterior (§9.6), com autorização própria.
 
+**Execução em 2026-12-13** (autorizada na revisão final; a Ana disponível durante a janela):
+
+| Passo | Resultado |
+|---|---|
+| 1. Leitura | `ACTIVE_HEALTHY`, Postgres 17.12.0.002; 13 pedidos, todos cancelados; nomes livres; `create_order_from_cart` igual à do item 37 (`50afe32f…`), só service role; 20 migrations; gatilhos do PostgREST presentes; `statement_timeout = 8s` no `authenticator` (base do prazo de 15 minutos, §9.2) |
+| 2. PIX de produção | pela ação pública ainda no ar, sem imprimir valores: chave de celular com +55, nome de 15 e cidade de 8 caracteres ASCII; **validador novo: OK, sem avisos** |
+| 3. Backup e linha de base | `completo-producao-2026-12-13-14-10-37-cabc`: 45 tabelas, 407 linhas, recuperação da estrutura 14/14, permissões 700/600; linha de base gravada |
+| 4. Migration | ensaiada antes no banco local com o mesmo texto (reversão ao item 37, aplicação em 32 ms, segunda aplicação recusada pela trava); em produção, um POST, HTTP 201 em 532 ms |
+| 5. Conferência | colunas, restrições e gatilhos ativos; função com 17 parâmetros, md5 igual ao local (`5dc7a77a…`), só service role; auxiliares fechadas; 21 migrations, registro igual ao arquivo; linha de base: só os objetos do item 38 |
+| 6. Merge e deploy | PR #39 mesclado (`f530746`), deploy OK; rotas 200, `/admin` → login; `finalizarCompra` e `consultarCompra` no ar, `createPixPayload` e `createCartOrderAction` fora |
+| 7. Pedido de teste | **PED-ZLQBKMT7** ("TESTE item 38", Caneta Avião + Folha de ouro, retirada): R$ 13,50, entrada R$ 6,75; txid `PEDZLQBKMT7`; PIX gravado = PIX da tela (md5) e aceito pelo `pix_confere`; reserva {Folha de ouro: 1}; estoque 50 → 49. A mesma compra repetida devolveu o mesmo código e o mesmo PIX, sem segunda baixa. Fechar, reabrir e recarregar: a tela de pagamento voltou com o mesmo PIX. A Ana conferiu o cartão do PIX no painel e confirmou o pagamento (sem pagar): o site deixou de mostrar o QR e o aviso de pendência. A Ana cancelou: estoque de volta a 50, PIX e txid preservados, 14 pedidos cancelados, nenhum em aberto. Nenhum erro de JavaScript; nenhum WhatsApp enviado; nenhum pedido apagado |
+
 **Recuperação:**
 
 | Quando | O que fazer |
@@ -464,3 +476,5 @@ As cinco ressalvas foram conferidas no código. As quatro primeiras se confirmar
 5. Depois da validação: a migration que fecha o caminho anterior (§9.6).
 
 Nenhuma mudança de configuração ou de credencial é necessária, e não há custo.
+
+**Situação em 2026-12-13:** 1 a 4 autorizados na revisão final e executados (§10). Falta o 5: a migration que fecha o caminho anterior, em PR próprio; aplicar em produção e mesclar exige autorização própria.

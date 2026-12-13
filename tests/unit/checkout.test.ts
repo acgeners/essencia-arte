@@ -42,22 +42,24 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: (tabela: string) =>
       tabela === "order_items"
         ? {
+            // pedidosComAsLinhas, 1ª consulta: os pedidos que têm alguma das linhas
             select: () => ({
-              in: (_c: string, hashes: string[]) => ({
-                order: () => ({
-                  limit: async () =>
-                    banco.falharBusca
-                      ? { data: null, error: { code: "PGRST000", message: "fora do ar" } }
-                      : {
-                          data: hashes.filter((h) => banco.linhas.has(h)).map((h) => ({ order_id: banco.linhas.get(h) })),
-                          error: null,
-                        },
-                }),
-              }),
+              in: async (_c: string, hashes: string[]) =>
+                banco.falharBusca
+                  ? { data: null, error: { code: "PGRST000", message: "fora do ar" } }
+                  : { data: hashes.filter((h) => banco.linhas.has(h)).map((h) => ({ order_id: banco.linhas.get(h) })), error: null },
             }),
           }
         : {
             select: () => ({
+              // pedidosComAsLinhas, 2ª consulta: os pedidos, do mais antigo ao mais novo
+              in: (_c: string, ids: string[]) => ({
+                order: async () =>
+                  banco.falharLeitura
+                    ? { data: null, error: { code: "PGRST000" } }
+                    : { data: [...banco.pedidos.values()].filter((p) => ids.includes(p.id)), error: null },
+              }),
+              // lerPedido (depois de gravar)
               eq: (_c: string, id: string) => ({
                 single: async () =>
                   banco.falharLeitura
@@ -444,5 +446,115 @@ describe("consultarCompra (só leitura, pelas linhas da sacola)", () => {
     await finalizarCompra(compra({ entrega: entregaCorreios() }, { subtotal: 1200, frete: 1290, total: 2490, entrada: 1245 }))
     const c = JSON.stringify(await consultarCompra([L1]))
     for (const dado of ["Cliente Teste", "98765", "cliente@teste.invalid", "Rua das Flores"]) expect(c).not.toContain(dado)
+  })
+})
+
+describe("revisão final do item 38: incerteza que não se perde (2.3)", () => {
+  const semResposta = { data: null, error: { message: "TypeError: fetch failed", code: "" } }
+  const esgotado = {
+    data: null,
+    error: { code: "EA002", message: "Item fora de estoque: Pompom", details: '[{"opcao":"Pompom","disponivel":0,"pedido":1}]' },
+  }
+
+  it("tentativa sem resposta e a seguinte recusada (EA002): incerto, e não 'nada foi gravado'", async () => {
+    banco.rpc.mockResolvedValueOnce(semResposta).mockResolvedValueOnce(esgotado)
+    const r = await finalizarCompra(compra())
+    expect(r.estado).toBe("incerto")
+    expect(JSON.stringify(r)).not.toContain("Nada foi gravado")
+    expect(banco.rpc).toHaveBeenCalledTimes(2)
+  })
+
+  it("EA002 sem tentativa anterior sem resposta: continua recusa definitiva", async () => {
+    banco.rpc.mockResolvedValue(esgotado)
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "recusado", motivo: "esgotado" })
+  })
+
+  it("tentativa sem resposta e a seguinte com recusa do banco (23514): incerto ao fim das tentativas", async () => {
+    banco.rpc
+      .mockResolvedValueOnce(semResposta)
+      .mockResolvedValue({ data: null, error: { code: "23514", message: "violates check constraint" } })
+    expect((await finalizarCompra(compra())).estado).toBe("incerto")
+  })
+
+  it("adicional repetido (22023) depois de uma sem resposta: recusa (a anterior, igual, também foi recusada)", async () => {
+    banco.rpc
+      .mockResolvedValueOnce(semResposta)
+      .mockResolvedValue({ data: null, error: { code: "22023", message: "Adicional repetido no mesmo item", hint: "adicional_repetido" } })
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "recusado", motivo: "dados" })
+  })
+
+  it.each([
+    ["08006", "conexão perdida"],
+    ["08003", "conexão inexistente"],
+    ["57P01", "banco desligando"],
+    ["XX000", "erro interno do servidor"],
+    ["PGRST001", "PostgREST perdeu a conexão no meio"],
+    ["PGRSTX00", "erro interno do PostgREST"],
+  ])("erro codificado que pode ter ocorrido no COMMIT (%s, %s): repete e, sem sucesso, fica incerto", async (code) => {
+    banco.rpc.mockResolvedValue({ data: null, error: { code, message: "x" } })
+    expect((await finalizarCompra(compra())).estado).toBe("incerto")
+    expect(banco.rpc).toHaveBeenCalledTimes(4)
+  })
+
+  it("conexão perdida depois de gravar (08006): a repetição devolve o mesmo pedido", async () => {
+    const impl = banco.rpc.getMockImplementation()!
+    banco.rpc.mockImplementationOnce(async (f: string, p: unknown) => {
+      await impl(f, p)
+      return { data: null, error: { code: "08006", message: "connection failure" } }
+    })
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "criado" })
+    expect(banco.pedidos.size).toBe(1)
+  })
+
+  it.each([
+    ["PGRST003", "fila de conexões esgotada (nem começou)"],
+    ["57014", "tempo de comando esgotado (desfeita)"],
+    ["40P01", "deadlock (desfeita)"],
+  ])("recusa passageira com prova de que nada foi gravado (%s, %s): repete e termina em 'tente de novo'", async (code) => {
+    banco.rpc.mockResolvedValue({ data: null, error: { code, message: "x" } })
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "recusado", motivo: "temporario" })
+    expect(banco.rpc).toHaveBeenCalledTimes(4)
+  })
+})
+
+describe("revisão final do item 38: compras sobrepostas (2.5)", () => {
+  /** Pedido com estas linhas, gravado direto no banco simulado. */
+  function pedidoCom(id: string, code: string, status: string, linhas: string[]) {
+    banco.pedidos.set(id, {
+      id, code, status, subtotal: 12 * linhas.length, shipping_cost: 0, total: 12 * linhas.length,
+      deposit: 6 * linhas.length, balance: 6 * linhas.length, conteudo_hash: "c".repeat(64),
+      pix_copia_e_cola: null, pix_txid: null,
+      order_items: linhas.map((l) => ({ linha_hash: hashDaLinha(l), price: 12 })),
+    })
+    for (const l of linhas) banco.linhas.set(hashDaLinha(l), id)
+  }
+  const L3 = "33333333-3333-4333-8333-333333333333"
+
+  it("linhas em dois pedidos: o que aguarda pagamento vem primeiro, e o outro também volta", async () => {
+    pedidoCom("00000000-0000-4000-8000-0000000000a1", "PED-AAAAAAA2", "cancelled", [L1])
+    pedidoCom("00000000-0000-4000-8000-0000000000b2", "PED-BBBBBBB3", "pending_payment", [L2])
+    const c = await consultarCompra([L1, L2])
+    expect(c).toMatchObject({
+      estado: "encontrado",
+      pedido: { codigo: "PED-BBBBBBB3", status: "pending_payment", linhas: [{ linha: L2 }] },
+      outros: [{ codigo: "PED-AAAAAAA2", status: "cancelled", linhas: [{ linha: L1 }] }],
+    })
+    const r = await finalizarCompra(
+      compra({ itens: [{ linha: L1, peca: peca() }, { linha: L2, peca: peca() }] }, { subtotal: 2400, frete: 0, total: 2400, entrada: 1200 })
+    )
+    expect(r).toMatchObject({ estado: "ja_comprado", pedido: { codigo: "PED-BBBBBBB3" }, outros: [{ codigo: "PED-AAAAAAA2" }] })
+    expect(banco.rpc).not.toHaveBeenCalled()
+  })
+
+  it("pedido com peças de outra compra: valores do pedido inteiro, com o total de peças para a tela dizer", async () => {
+    pedidoCom("00000000-0000-4000-8000-0000000000c3", "PED-CCCCCCC4", "pending_payment", [L1, L3])
+    const c = await consultarCompra([L1])
+    expect(c).toMatchObject({ estado: "encontrado", pedido: { linhas: [{ linha: L1 }], pecas: 2, valores: { total: 2400 } }, outros: [] })
+  })
+
+  it("leitura dos pedidos incompleta ou fora do ar: erro, e não 'não encontrado'", async () => {
+    pedidoCom("00000000-0000-4000-8000-0000000000d4", "PED-DDDDDDD5", "pending_payment", [L1])
+    banco.falharLeitura = true
+    expect(await consultarCompra([L1])).toEqual({ estado: "erro" })
   })
 })

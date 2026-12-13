@@ -18,6 +18,7 @@ import {
   sincronizarCompras,
   registrarEnvio,
   resolverRecusa,
+  semPedido,
   useComprasStore,
   type Compra,
   type EnvioCompra,
@@ -52,6 +53,7 @@ const pedido = (codigo: string, linhas: string[], status: "pending_payment" | "p
   status,
   valores: { subtotal: 1200, frete: 0, total: 1200, entrada: 600, saldo: 600 },
   linhas: linhas.map((linha) => ({ linha, precoCentavos: 1200 })),
+  pecas: linhas.length,
 })
 const gravadas = (): Compra[] => JSON.parse(localStorage.getItem(CHAVE_COMPRAS) ?? '{"compras":[]}').compras
 
@@ -223,13 +225,132 @@ describe("retenção (5 compras, 30 dias)", () => {
     expect(podar(lista, agora)).toHaveLength(LIMITE_COMPRAS)
   })
 
-  it("criadas há mais de 30 dias saem; sem resposta nunca saem pela idade", () => {
+  it("resolvidas há mais de 30 dias saem; sem resposta e aguardando pagamento nunca saem pela idade (2.2)", () => {
     const velha = agora - RETENCAO_MS - 1
-    const lista = [base("x", { criadaEm: velha }), base("y", { estado: "incerto", pedido: null, criadaEm: velha })]
-    expect(podar(lista, agora).map((c) => c.id)).toEqual(["y"])
+    const lista = [
+      base("x", { criadaEm: velha }),
+      base("y", { estado: "incerto", pedido: null, criadaEm: velha }),
+      base("z", { criadaEm: velha, pedido: pedido("PED-Z", ["z"]) }),
+    ]
+    expect(podar(lista, agora).map((c) => c.id)).toEqual(["y", "z"])
   })
 
   it("o prazo que prova 'não registrado' é maior que qualquer execução do servidor", () => {
     expect(PRAZO_INCERTO_MS).toBeGreaterThanOrEqual(15 * 60 * 1000)
+  })
+})
+
+describe("respostas atrasadas, prazo e armazenamento (revisão final do item 38)", () => {
+  const regravar = (compras: Compra[]) => localStorage.setItem(CHAVE_COMPRAS, JSON.stringify({ versao: 1, compras }))
+
+  it("2.1 recusa atrasada não apaga o pedido que outra aba já registrou", () => {
+    const { compra } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    regravar([{ ...compra, estado: "criado", envio: null, pedido: pedido("PED-AAAAAAA2", ["l1"]) }]) // a outra aba
+    resolverRecusa(compra, "os valores mudaram")
+    expect(gravadas()).toMatchObject([{ estado: "criado", pedido: { codigo: "PED-AAAAAAA2" }, aviso: null }])
+    expect(useComprasStore.getState().compras).toMatchObject([{ estado: "criado" }])
+  })
+
+  it("2.1 recusa atrasada não faz regredir o pedido que esta aba já conhece (mesmo com incertoDesde)", () => {
+    const { compra } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    marcarIncerto(compra)
+    const { compra: denovo } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    marcarCriado(denovo, pedido("PED-AAAAAAA2", ["l1"]))
+    resolverRecusa(denovo, "esgotou")
+    expect(gravadas()).toMatchObject([{ estado: "criado", pedido: { codigo: "PED-AAAAAAA2" } }])
+  })
+
+  it("2.1 recusa de um envio velho não apaga o envio mais novo (outra aba)", () => {
+    const { compra: velho } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    regravar([{ ...velho, ultimoEnvioEm: velho.ultimoEnvioEm + 5 }])
+    resolverRecusa(velho, "esgotou")
+    expect(gravadas()).toMatchObject([{ estado: "enviando", ultimoEnvioEm: velho.ultimoEnvioEm + 5 }])
+  })
+
+  it("2.1 envio por cima de um 'enviando' de resultado desconhecido: a compra fica incerta e a recusa não a apaga", () => {
+    const { compra: a } = registrarEnvio(envio(["l1"]), resumo(["l1"])) // outra aba, ainda sem resposta
+    vi.spyOn(Date, "now").mockReturnValue(a.ultimoEnvioEm + 1000)
+    const { compra: b } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    expect(b.incertoDesde).toBe(a.ultimoEnvioEm)
+    resolverRecusa(b, "esgotou")
+    expect(gravadas()).toMatchObject([{ estado: "incerto", aviso: "esgotou" }])
+  })
+
+  it("2.3 'não encontrado' dentro do prazo não descarta: 'enviando' vira incerto", () => {
+    const { compra } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    expect(semPedido(compra, compra.ultimoEnvioEm + PRAZO_INCERTO_MS)).toBe("incerta")
+    expect(gravadas()).toMatchObject([{ estado: "incerto" }])
+  })
+
+  it("2.3 o prazo conta do início da consulta: resposta que chega depois do prazo não descarta", () => {
+    const { compra } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    vi.spyOn(Date, "now").mockReturnValue(compra.ultimoEnvioEm + PRAZO_INCERTO_MS + 60_000) // a resposta demorou
+    expect(semPedido(compra, compra.ultimoEnvioEm + 1000)).toBe("incerta")
+    expect(gravadas()).toHaveLength(1)
+  })
+
+  it("2.3 'não encontrado' passado o prazo: a compra sai e a tela é avisada", () => {
+    const { compra } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    expect(semPedido(compra, compra.ultimoEnvioEm + PRAZO_INCERTO_MS + 1)).toBe("descartada")
+    expect(gravadas()).toHaveLength(0)
+  })
+
+  it("2.3 'não encontrado' velho não apaga o pedido registrado por outra aba enquanto a consulta andava", () => {
+    const { compra } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    regravar([{ ...compra, estado: "criado", envio: null, pedido: pedido("PED-AAAAAAA2", ["l1"]) }])
+    expect(semPedido(compra, compra.ultimoEnvioEm + PRAZO_INCERTO_MS + 1)).toBe("nada")
+    expect(gravadas()).toMatchObject([{ estado: "criado" }])
+  })
+
+  it("2.3 'não encontrado' não descarta se houve envio novo depois", () => {
+    const { compra } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    regravar([{ ...compra, ultimoEnvioEm: compra.ultimoEnvioEm + PRAZO_INCERTO_MS }])
+    expect(semPedido(compra, compra.ultimoEnvioEm + PRAZO_INCERTO_MS + 1)).toBe("nada")
+    expect(gravadas()).toHaveLength(1)
+  })
+
+  it("2.2 pedido conhecido que deixou de existir sai (não fica 'aguardando pagamento' para sempre)", () => {
+    const { compra } = registrarEnvio(envio(["l1"]), resumo(["l1"]))
+    marcarCriado(compra, pedido("PED-AAAAAAA2", ["l1"]))
+    const criada = useComprasStore.getState().compras[0]!
+    expect(semPedido(criada, Date.now())).toBe("pedido_removido")
+    expect(gravadas()).toHaveLength(0)
+  })
+
+  it("2.5 linhas em dois pedidos: cada pedido ganha o seu registro, com as suas peças", () => {
+    const { compra } = registrarEnvio(envio(["l1", "l2"]), resumo(["l1", "l2"]))
+    marcarCriado(compra, pedido("PED-AAAAAAA2", ["l1"]), "aviso", [pedido("PED-BBBBBBB3", ["l2"])])
+    const porCodigo = Object.fromEntries(gravadas().map((c) => [c.pedido!.codigo, c]))
+    expect(porCodigo["PED-AAAAAAA2"]).toMatchObject({ id: compra.id, linhas: ["l1"], resumo: { itens: [{ linha: "l1" }] }, envio: null })
+    expect(porCodigo["PED-BBBBBBB3"]).toMatchObject({ id: idDaCompra(["l2"]), linhas: ["l2"], resumo: { itens: [{ linha: "l2" }] }, envio: null })
+    expect(localStorage.getItem(CHAVE_COMPRAS)).not.toContain("Cliente Teste")
+  })
+
+  it("2.4 navegador em que só LER window.localStorage já lança: nada quebra, a compra segue e a tela avisa", () => {
+    const proprio = Object.getOwnPropertyDescriptor(window, "localStorage")
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Access is denied for this document.", "SecurityError")
+      },
+    })
+    try {
+      expect(() => carregarCompras()).not.toThrow()
+      expect(useComprasStore.getState().persistente).toBe(false)
+      expect(() => sincronizarCompras()()).not.toThrow()
+      expect(() => sincronizarAbas()()).not.toThrow()
+      useCartStore.getState().addItem(item("Caneta"))
+      const linha = useCartStore.getState().items[0]!.id
+      const { compra, gravou } = registrarEnvio(envio([linha]), resumo([linha]))
+      expect(gravou).toBe(false)
+      marcarCriado(compra, pedido("PED-AAAAAAA2", [linha]))
+      useCartStore.getState().removerLinhas([linha])
+      expect(useComprasStore.getState()).toMatchObject({ persistente: false, compras: [{ estado: "criado" }] })
+      expect(useCartStore.getState().items).toHaveLength(0)
+    } finally {
+      if (proprio) Object.defineProperty(window, "localStorage", proprio)
+      else delete (window as { localStorage?: Storage }).localStorage
+    }
+    expect(() => window.localStorage.getItem("x")).not.toThrow()
   })
 })

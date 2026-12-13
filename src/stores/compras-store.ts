@@ -12,9 +12,12 @@
  *     das peças. Os dados pessoais saem. O PIX não é guardado: vem sempre do
  *     servidor, junto com o status.
  *
- * Um registro sem resposta nunca é descartado em silêncio: só sai quando a
- * consulta encontra o pedido (vira "criado") ou quando prova que ele não existe
- * (não encontrado, passado PRAZO_INCERTO_MS do último envio).
+ * Um registro sem resposta só sai quando a consulta encontra o pedido (vira
+ * "criado") ou quando não o encontra passado PRAZO_INCERTO_MS do último envio;
+ * nesse caso a tela avisa. A integridade não depende desse prazo: as peças
+ * continuam na sacola, e confirmar de novo devolve o pedido, se ele existir.
+ * Uma resposta atrasada nunca apaga nem faz regredir um registro que já sabe
+ * mais (pedido criado, ou envio mais novo).
  *
  * Várias abas: o registro de uma compra tem o id derivado das linhas (duas
  * abas com a mesma sacola usam o mesmo registro). Cada mudança parte do que
@@ -33,14 +36,17 @@ import type { WizardState } from "@/stores/wizard-store"
 export const CHAVE_COMPRAS = "essencia-arte-compras"
 const VERSAO = 1
 
-/** Máximo de compras resolvidas guardadas (as em aberto não contam para o corte). */
+/** Máximo de compras resolvidas guardadas (as sem resposta e as aguardando pagamento não saem pelo corte). */
 export const LIMITE_COMPRAS = 5
-/** Compras criadas ficam guardadas por até 30 dias. */
+/** Compras resolvidas (pagas, canceladas...) ficam guardadas por até 30 dias. */
 export const RETENCAO_MS = 30 * 24 * 60 * 60 * 1000
 /**
- * Passado este tempo do último envio, "não encontrado" prova que a compra não
- * foi registrada: nenhuma execução do servidor dura tanto (o limite de uma
- * função na Vercel é de minutos).
+ * Referência operacional, não prova absoluta: passado este tempo do último
+ * envio, "não encontrado" é tratado como "não registrado". Base: nenhuma
+ * chamada daquele envio ainda pode gravar. A função do servidor dura no máximo
+ * 300 s (padrão da Vercel; o teto configurável é 800 s), a espera por conexão
+ * no PostgREST no máximo 10 s, e a transação no banco no máximo 8 s
+ * (statement_timeout). Total abaixo de 14 minutos (docs/PROPOSTA-ITEM-38.md, §9.2).
  */
 export const PRAZO_INCERTO_MS = 15 * 60 * 1000
 
@@ -81,8 +87,13 @@ interface ComprasState {
 
 export const useComprasStore = create<ComprasState>(() => ({ compras: [], persistente: true }))
 
+/** Em alguns navegadores (dados do site bloqueados), só LER window.localStorage já lança. */
 function disponivel(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined"
+  try {
+    return typeof window !== "undefined" && !!window.localStorage
+  } catch {
+    return false
+  }
 }
 
 function lerGravado(): Compra[] | null {
@@ -152,14 +163,15 @@ export const emAberto = (c: Compra) => c.estado !== "criado"
 export const aguardandoPagamento = (c: Compra) => c.estado === "criado" && c.pedido?.status === "pending_payment"
 
 /**
- * Retenção: compras criadas há mais de 30 dias saem; acima de LIMITE_COMPRAS,
- * saem primeiro as já resolvidas (pagas, canceladas, entregues), as mais antigas
- * antes. Compras sem resposta e pedidos aguardando pagamento nunca saem pelo corte.
+ * Retenção: só as compras resolvidas (pagas, canceladas, entregues) saem, pela
+ * idade (30 dias) ou pelo corte (acima de LIMITE_COMPRAS, as mais antigas antes).
+ * Compras sem resposta e pedidos aguardando pagamento nunca saem por aqui.
  */
 export function podar(compras: Compra[], agora: number): Compra[] {
-  let lista = compras.filter((c) => emAberto(c) || agora - c.criadaEm <= RETENCAO_MS)
+  const resolvida = (c: Compra) => !emAberto(c) && !aguardandoPagamento(c)
+  let lista = compras.filter((c) => !resolvida(c) || agora - c.criadaEm <= RETENCAO_MS)
   const resolvidas = lista
-    .filter((c) => !emAberto(c) && !aguardandoPagamento(c))
+    .filter(resolvida)
     .sort((a, b) => a.criadaEm - b.criadaEm)
   let excesso = lista.length - LIMITE_COMPRAS
   for (const c of resolvidas) {
@@ -197,8 +209,13 @@ export function sincronizarCompras(): () => void {
  * Grava a compra ANTES de enviá-la. Mesmas linhas = mesmo registro (o id vem
  * delas): uma compra sem resposta tem o envio atualizado; uma já criada fica
  * como está (as peças já viraram pedido, e o servidor vai devolvê-lo).
- * Devolve o registro e se a gravação deu certo (se não, a recuperação depois de
- * recarregar a página não funciona, e a tela avisa).
+ * Um registro ainda "enviando" é um envio de que esta aba não sabe o resultado
+ * (outra aba, ou página fechada no meio): o novo envio o marca como incerto, e
+ * uma recusa depois disso não apaga o registro.
+ * Devolve o registro e se a gravação deu certo. Se não deu, a compra segue (o
+ * pedido e o PIX ficam no servidor, e repetir continua seguro), mas a tela não
+ * volta depois de recarregar: a store fica com persistente = false e a tela
+ * pede para anotar o código.
  */
 export function registrarEnvio(envio: EnvioCompra, resumo: Compra["resumo"]): { compra: Compra; gravou: boolean } {
   const linhas = envio.itens.map((i) => i.linha)
@@ -212,7 +229,8 @@ export function registrarEnvio(envio: EnvioCompra, resumo: Compra["resumo"]): { 
       return compras
     }
     if (mesma) {
-      registro = { ...mesma, estado: "enviando", envio, resumo, ultimoEnvioEm: agora, aviso: null }
+      const incertoDesde = mesma.incertoDesde ?? (mesma.estado === "enviando" ? mesma.ultimoEnvioEm : null)
+      registro = { ...mesma, estado: "enviando", envio, resumo, ultimoEnvioEm: agora, incertoDesde, aviso: null }
       return compras.map((c) => (c.id === mesma.id ? registro! : c))
     }
     const nova: Compra = {
@@ -252,29 +270,47 @@ export function marcarIncerto(base: Compra, aviso: string | null = null): void {
   mudarRegistro(base, (c) => (emAberto(c) ? { ...c, estado: "incerto", incertoDesde: c.incertoDesde ?? agora, aviso } : c))
 }
 
+/** O registro como compra criada com este pedido: só as linhas e os nomes das peças que estão nele. */
+function comoCriado(alvo: Compra, pedido: PedidoGuardado, aviso: string | null, agora: number): Compra {
+  const linhas = pedido.linhas.map((l) => l.linha)
+  return {
+    ...alvo,
+    linhas: linhas.length > 0 ? linhas : alvo.linhas,
+    estado: "criado",
+    envio: null,
+    resumo: { ...alvo.resumo, itens: alvo.resumo.itens.filter((i) => linhas.length === 0 || linhas.includes(i.linha)) },
+    pedido,
+    consultadoEm: agora,
+    incertoDesde: null,
+    aviso,
+  }
+}
+
 /**
  * O servidor devolveu o pedido (novo ou já existente). Os dados pessoais saem.
+ * Se as linhas da compra estão em mais de um pedido (`outros`), cada um ganha
+ * o seu registro: nenhum pagamento pendente fica escondido atrás do primeiro.
  */
-export function marcarCriado(base: Compra, pedido: PedidoGuardado, aviso: string | null = null): void {
+export function marcarCriado(
+  base: Compra,
+  pedido: PedidoGuardado,
+  aviso: string | null = null,
+  outros: PedidoGuardado[] = []
+): void {
   const agora = Date.now()
   const id = base.id
   mudar((compras) => {
     const gravado = compras.find((c) => c.id === id)
     const alvo = gravado ?? base
     if (!gravado) compras = [base, ...compras]
-    const linhas = pedido.linhas.map((l) => l.linha)
-    const atualizado: Compra = {
-      ...alvo,
-      linhas: linhas.length > 0 ? linhas : alvo.linhas,
-      estado: "criado",
-      envio: null,
-      resumo: { ...alvo.resumo, itens: alvo.resumo.itens.filter((i) => linhas.length === 0 || linhas.includes(i.linha)) },
-      pedido,
-      consultadoEm: agora,
-      incertoDesde: null,
-      aviso,
+    let lista = compras.map((c) => (c.id === id ? comoCriado(alvo, pedido, aviso, agora) : c))
+    for (const p of outros) {
+      const idOutro = idDaCompra(p.linhas.map((l) => l.linha))
+      const existente = lista.find((c) => c.id === idOutro)
+      const novo = comoCriado(existente ?? { ...alvo, id: idOutro }, p, existente?.aviso ?? null, agora)
+      lista = existente ? lista.map((c) => (c.id === idOutro ? novo : c)) : [novo, ...lista]
     }
-    return compras.map((c) => (c.id === id ? atualizado : c))
+    return lista
   })
 }
 
@@ -285,17 +321,55 @@ export function atualizarPedido(id: string, pedido: PedidoGuardado): void {
 }
 
 /**
- * Recusa definitiva DESTE envio (nada foi gravado por ele). Se a compra já
- * estava incerta, um envio anterior pode ainda ter criado o pedido: ela continua
- * incerta, com o aviso. Senão, sai.
+ * Recusa definitiva DESTE envio (`base`: nada foi gravado por ele). Resposta
+ * atrasada não apaga nem faz regredir: se o registro já é de pedido criado
+ * (outra aba, consulta) ou teve um envio mais novo, fica como está. Se a compra
+ * já estava incerta, um envio anterior pode ainda ter criado o pedido: ela
+ * continua incerta, com o aviso. Senão, sai.
  */
 export function resolverRecusa(base: Compra, aviso: string): void {
-  mudarRegistro(base, (c) => (c.incertoDesde ? { ...c, estado: "incerto", aviso } : null))
+  mudarRegistro(base, (c) => {
+    if (!emAberto(c) || c.ultimoEnvioEm !== base.ultimoEnvioEm) return c
+    return c.incertoDesde ? { ...c, estado: "incerto", aviso } : null
+  })
 }
 
-/** A consulta provou que a compra não foi registrada (ou o cliente a dispensou já resolvida). */
-export function removerCompra(id: string): void {
-  mudar((compras) => compras.filter((c) => c.id !== id))
+/**
+ * A consulta (iniciada em `inicio`, com o registro como estava em `base`) não
+ * achou pedido com estas linhas. Devolve o que fez:
+ *   - "descartada": compra sem resposta, passado PRAZO_INCERTO_MS do último
+ *     envio, sem envio novo desde então (a tela avisa; as peças continuam na sacola);
+ *   - "incerta": dentro do prazo, um envio sem resposta pode ainda estar em
+ *     andamento (registro "enviando" vira "incerto");
+ *   - "pedido_removido": o pedido conhecido deixou de existir (foi apagado na loja);
+ *   - "nada": o registro mudou enquanto a consulta andava (pedido criado por
+ *     outra aba, envio novo): a resposta é velha e não vale.
+ */
+export function semPedido(base: Compra, inicio: number): "descartada" | "incerta" | "pedido_removido" | "nada" {
+  let feito: "descartada" | "incerta" | "pedido_removido" | "nada" = "nada"
+  mudar((compras) => {
+    const c = compras.find((x) => x.id === base.id)
+    if (!c) return compras
+    let novo: Compra | null = c
+    if (!emAberto(base)) {
+      if (!emAberto(c) && c.pedido?.codigo === base.pedido?.codigo) {
+        feito = "pedido_removido"
+        novo = null
+      }
+    } else if (emAberto(c) && c.ultimoEnvioEm === base.ultimoEnvioEm) {
+      if (inicio - c.ultimoEnvioEm > PRAZO_INCERTO_MS) {
+        feito = "descartada"
+        novo = null
+      } else if (c.estado === "enviando") {
+        feito = "incerta"
+        novo = { ...c, estado: "incerto", incertoDesde: c.incertoDesde ?? inicio }
+      }
+    }
+    const final = novo
+    if (final === c) return compras
+    return final ? compras.map((x) => (x.id === c.id ? final : x)) : compras.filter((x) => x.id !== c.id)
+  })
+  return feito
 }
 
 /** Grava e apaga um valor de teste: o armazenamento está funcionando? */

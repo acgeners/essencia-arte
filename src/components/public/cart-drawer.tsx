@@ -32,14 +32,14 @@ import {
   emAberto,
   marcarCriado,
   marcarIncerto,
-  PRAZO_INCERTO_MS,
   registrarEnvio,
-  removerCompra,
   resolverRecusa,
+  semPedido,
   sincronizarCompras,
   useComprasStore,
   type Compra,
   type EnvioCompra,
+  type PedidoGuardado,
 } from "@/stores/compras-store"
 import { LAST_STEP, useWizardStore } from "@/stores/wizard-store"
 import {
@@ -73,6 +73,13 @@ type Pix = PedidoDaCompra["pix"]
 
 const reais = (c: number) => formatBRL(c / 100)
 
+/** O pedido sem o PIX: o PIX nunca é guardado no aparelho (vem sempre do servidor). */
+function semPix(p: PedidoDaCompra): PedidoGuardado {
+  const { pix, ...pedido } = p
+  void pix
+  return pedido
+}
+
 const SEM_RESPOSTA =
   "Não recebemos a resposta do servidor. O pedido pode ter sido registrado: tente de novo, sem medo. Se ele já existir, mostramos o mesmo pedido."
 
@@ -89,8 +96,11 @@ function mensagemWhatsApp(c: Compra): string {
   const linhas = c.resumo.itens
     .map((i, n) => `${n + 1}. ${i.nome}${preco.has(i.linha) ? ` — ${reais(preco.get(i.linha)!)}` : ""}`)
     .join("\n")
+  // O total é do pedido inteiro: se ele tem peças de outra compra, a lista diz.
+  const outras = p.pecas - c.resumo.itens.length
+  const mais = outras > 0 ? `\n(e mais ${outras} ${outras === 1 ? "peça" : "peças"} no mesmo pedido)` : ""
   return (
-    `Olá! Fiz o pedido ${p.codigo} no site:\n\n${linhas}\n\n` +
+    `Olá! Fiz o pedido ${p.codigo} no site:\n\n${linhas}${mais}\n\n` +
     (c.resumo.entrega ? `📦 ${c.resumo.entrega}\n` : "") +
     `💰 Total: ${reais(p.valores.total)}` +
     (p.valores.frete > 0 ? ` (frete ${reais(p.valores.frete)})` : "") +
@@ -130,6 +140,8 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
   const [pix, setPix] = useState<Record<string, Pix>>({})
   const [consulta, setConsulta] = useState<Record<string, "carregando" | "erro" | undefined>>({})
   const [copied, setCopied] = useState(false)
+  /** Compra sem confirmação que a consulta não encontrou (passado o prazo): avisa, em vez de sumir calada. */
+  const [descartada, setDescartada] = useState<string | null>(null)
   const resolvendo = useRef(false)
 
   // Compras deste aparelho: carrega, acompanha as outras abas e resolve as pendentes.
@@ -184,6 +196,8 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
   /** Pergunta ao servidor pelo pedido de uma compra e atualiza o registro. */
   async function consultar(c: Compra): Promise<void> {
     setConsulta((m) => ({ ...m, [c.id]: "carregando" }))
+    // Antes de perguntar: o prazo conta até a leitura no banco, que vem depois.
+    const inicio = Date.now()
     let r: ResultadoConsulta
     try {
       r = await consultarCompra(c.linhas)
@@ -192,18 +206,23 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     }
     if (r.estado === "encontrado") {
       const { pix: p, ...pedido } = r.pedido
-      if (emAberto(c)) {
-        marcarCriado(c, pedido, null)
-        removerLinhas(pedido.linhas.map((l) => l.linha))
+      const outros = (r.outros ?? []).map(semPix)
+      if (emAberto(c) || outros.length > 0) {
+        marcarCriado(c, pedido, null, outros)
+        removerLinhas([pedido, ...outros].flatMap((x) => x.linhas.map((l) => l.linha)))
       } else {
         atualizarPedido(c.id, pedido)
       }
       setPix((m) => ({ ...m, [c.id]: p }))
       setConsulta((m) => ({ ...m, [c.id]: undefined }))
-    } else if (r.estado === "nao_encontrado" && emAberto(c)) {
-      // Só prova que não foi registrado depois do prazo: antes, o 1º envio pode estar em andamento.
-      if (Date.now() - c.ultimoEnvioEm > PRAZO_INCERTO_MS) removerCompra(c.id)
-      else if (c.estado === "enviando") marcarIncerto(c, null)
+    } else if (r.estado === "nao_encontrado") {
+      if (semPedido(c, inicio) === "descartada") {
+        const naSacola = c.linhas.some((l) => useCartStore.getState().items.some((i) => i.id === l))
+        setDescartada(
+          "Não encontramos pedido registrado para a compra que estava sem confirmação." +
+            (naSacola ? " As peças continuam na sacola: se você confirmar de novo e o pedido existir, mostramos o mesmo pedido." : "")
+        )
+      }
       setConsulta((m) => ({ ...m, [c.id]: undefined }))
     } else {
       setConsulta((m) => ({ ...m, [c.id]: "erro" }))
@@ -300,10 +319,14 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       cliente: customerData,
       exibido: exibidos(valores),
     }
+    // Se a gravação falhar, a compra segue: o pedido e o PIX ficam no servidor e
+    // repetir continua seguro. Só a volta à tela depois de recarregar se perde;
+    // a store fica com persistente = false e a tela de pagamento pede para anotar o código.
     const { compra } = registrarEnvio(envio, {
       itens: items.map((i) => ({ linha: i.id, nome: i.displayName })),
       entrega: shipName,
     })
+    setDescartada(null)
     await enviar(compra, envio)
   }
 
@@ -331,9 +354,10 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       case "criado":
       case "ja_comprado": {
         const { pix: p, ...pedido } = r.pedido
-        marcarCriado(compra, pedido, r.estado === "ja_comprado" ? r.mensagem : null)
-        // Saem da sacola só as peças desta compra: o que foi posto depois fica.
-        removerLinhas(pedido.linhas.map((l) => l.linha))
+        const outros = r.estado === "ja_comprado" ? (r.outros ?? []).map(semPix) : []
+        marcarCriado(compra, pedido, r.estado === "ja_comprado" ? r.mensagem : null, outros)
+        // Saem da sacola só as peças que estão em pedido: o que foi posto depois fica.
+        removerLinhas([pedido, ...outros].flatMap((x) => x.linhas.map((l) => l.linha)))
         setPix((m) => ({ ...m, [id]: p }))
         setNovosValores(null)
         abrirCompra(id)
@@ -459,6 +483,7 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
 
             {/* Content */}
             <div className="flex-1 overflow-y-auto">
+              {view !== "payment" && descartada && <Aviso texto={descartada} onFechar={() => setDescartada(null)} />}
               {view === "items" && (
                 <>
                   <Pendencias compras={pendencias} onAbrir={abrirCompra} />
@@ -506,6 +531,8 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
               {view === "payment" && (
                 <PaymentView
                   compra={compraDaTela}
+                  descartada={descartada}
+                  semArmazenamento={!persistente}
                   enviandoAqui={!!compraDaTela && enviandoId === compraDaTela.id}
                   pix={compraDaTela ? pix[compraDaTela.id] ?? null : null}
                   temPix={!!compraDaTela && compraDaTela.id in pix}
@@ -528,6 +555,19 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
 }
 
 /* ===== Sub-views ===== */
+
+/** Aviso informativo no topo da gaveta, que o cliente pode fechar. */
+function Aviso({ texto, onFechar }: { texto: string; onFechar: () => void }) {
+  return (
+    <div role="status" className="flex items-start gap-2 border-b border-border bg-muted/60 px-6 py-3 text-xs text-foreground">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      <span className="flex-1">{texto}</span>
+      <button type="button" onClick={onFechar} className="shrink-0 text-muted-foreground hover:text-foreground" title="Fechar aviso">
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  )
+}
 
 /** Aviso no topo da sacola: compras sem resposta e pedidos aguardando pagamento. */
 function Pendencias({ compras, onAbrir }: { compras: Compra[]; onAbrir: (id: string) => void }) {
@@ -923,6 +963,8 @@ function CheckoutView({
 
 function PaymentView({
   compra,
+  descartada,
+  semArmazenamento,
   enviandoAqui,
   pix,
   temPix,
@@ -936,6 +978,9 @@ function PaymentView({
   onFinish,
 }: {
   compra: Compra | null
+  descartada: string | null
+  /** O navegador não está guardando as compras: a tela não volta depois de recarregar. */
+  semArmazenamento: boolean
   enviandoAqui: boolean
   pix: Pix
   /** O servidor já respondeu nesta visita (com ou sem PIX)? */
@@ -959,11 +1004,20 @@ function PaymentView({
   if (!compra) {
     return (
       <div className="px-6 py-10 text-center text-sm text-muted-foreground">
-        Esta compra não está mais guardada neste aparelho. Se você fez o pedido, o código está na mensagem
-        enviada à loja; fale com a gente no WhatsApp.
+        {descartada ??
+          "Esta compra não está mais guardada neste aparelho. Se você fez o pedido, o código está na mensagem enviada à loja; fale com a gente no WhatsApp."}
       </div>
     )
   }
+
+  const avisoArmazenamento = semArmazenamento && (
+    <p className="flex items-start gap-2 rounded-[var(--radius-md)] bg-warning/10 px-3 py-2.5 text-xs text-foreground">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      {compra.pedido
+        ? "Seu navegador não está guardando dados deste site: se a página for fechada ou recarregada, esta tela não volta. Anote o código do pedido."
+        : "Seu navegador não está guardando dados deste site: não feche nem recarregue a página até confirmar o pedido."}
+    </p>
+  )
 
   if (enviandoAqui) {
     return (
@@ -995,6 +1049,7 @@ function PaymentView({
             {compra.aviso}
           </p>
         )}
+        {avisoArmazenamento}
         <div className="flex flex-col gap-3">
           {compra.envio ? (
             <button
@@ -1064,6 +1119,7 @@ function PaymentView({
       {compra.aviso && (
         <p className="rounded-[var(--radius-md)] bg-warning/10 px-4 py-3 text-xs text-foreground">{compra.aviso}</p>
       )}
+      {avisoArmazenamento}
 
       {/* Código para acompanhar o pedido (quem compra sem login só tem o código) */}
       <div className="rounded-[var(--radius-lg)] border border-border p-4 text-center">

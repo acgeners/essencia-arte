@@ -28,7 +28,8 @@
   - o pagamento volta depois de fechar ou recarregar;
   - criar e cancelar travam o estoque na mesma ordem;
   - os 5 bugs viraram regressões.
-  - Testes locais: `test` 119/119, `test:db` 164/164, corridas 6/6 e 6/6, `test:compat` 10/10, `test:checkout` 15/15 e 3/3, `test:painel` 7/7.
+  - Revisão final (2026-12-13): recusa atrasada não apaga pedido conhecido; pagamento pendente não sai por idade; incerteza mantida entre tentativas e para erros de conexão com código; navegador sem armazenamento não quebra a página; linhas em dois pedidos não escondem um pagamento pendente (proposta §9.10).
+  - Testes locais: `test` 148/148, `test:db` 165/165, corridas 6/6 e 6/6, `test:compat` 10/10, `test:checkout` 19/19 e 3/3, `test:painel` 7/7.
 
 **Achados de 2026-12-10, a resolver antes de vender** (detalhes em §3, §5, §9 e §11):
 - 🔴 **COE-19 Pedido duplicado ou QR perdido depois de criar o pedido:** a sacola só se esvazia no botão "Concluir"; fechar a gaveta ou recarregar a página perde a tela de pagamento e deixa a sacola cheia para um segundo pedido. **Corrigido no item 38 (PR funcional, não publicado).**
@@ -333,7 +334,7 @@ Ordem recomendada: do menor risco / maior retorno para o mais elaborado. 29 aç�
   - **Identidade da compra:** as linhas da sacola. O banco guarda o sha256 de cada linha em `order_items.linha_hash` (único) e o do conteúdo, sem preços, em `orders.conteudo_hash`. A busca vem antes de recalcular. Repetir a compra devolve o mesmo pedido; outros dados com as mesmas linhas mostram o pedido existente, com aviso.
   - **PIX:** validado antes da baixa (com `PIX_KEY_TYPE` opcional para chaves de 11 dígitos), montado com txid = código e gravado no pedido. O `CHECK orders_pix_coerente` confere valor, txid e CRC, e os gatilhos tornam o registro imutável. Saiu a ação pública que montava PIX para qualquer valor.
   - **Navegador:** a compra é gravada no aparelho antes do envio, com os estados `enviando`, `incerto` e `criado`.
-    - "Não encontrado" só prova que não houve pedido 15 minutos depois do último envio.
+    - "Não encontrado" só descarta a compra 15 minutos depois do último envio (referência operacional com base declarada, proposta §9.2), com aviso; as peças continuam na sacola.
     - Os dados pessoais saem quando a compra se resolve.
     - A sacola perde só as peças compradas.
     - Várias abas: o registro tem id derivado das linhas e a junção nunca anda para trás; a sacola parte do que está gravado.
@@ -430,3 +431,4 @@ Achados durante a implementação:
 - o `next dev` registra no terminal os argumentos das server actions; o build de produção, não (conferido).
 
 Divergências e autorizações para publicar: `docs/PROPOSTA-ITEM-38.md` §9 a §11. |
+| 2026-12-13 | **Item 38, revisão final (local).** As 5 ressalvas dos revisores foram conferidas no código; 4 confirmadas, e a 2.4 era mais grave (ler `window.localStorage` em navegador com dados bloqueados derrubava a página). Ajustes no PR #39, com regressões que falham no código anterior: respostas atrasadas não apagam nem fazem regredir o registro; retenção só para compras resolvidas; incerteza mantida entre tentativas e para erros de conexão com SQLSTATE/PGRST; prazo de 15 minutos como referência operacional (com aviso ao descartar); aviso para anotar o código quando o aparelho não grava; busca que devolve todos os pedidos das linhas. Testes: `test` 148/148, `test:db` 165/165, corridas 6/6 e 6/6, `test:compat` 10/10, `test:checkout` 19/19 (dev e build de produção local) e 3/3, `test:painel` 7/7; `tsc` e `next build` OK; lint com os 9 do HIG-8. Detalhes: proposta §9.10. |

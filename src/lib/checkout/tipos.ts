@@ -57,6 +57,8 @@ export interface PedidoDaCompra {
   pix: { copiaECola: string; txid: string } | null
   /** As linhas enviadas que estão neste pedido, com o preço gravado de cada uma. */
   linhas: PrecoDaLinha[]
+  /** Quantas peças o pedido tem ao todo (pode ter peças de outra compra, se as compras se sobrepuseram). */
+  pecas: number
 }
 
 export type MotivoRecusa = "dados" | "esgotado" | "pagamento_indisponivel" | "temporario"
@@ -68,12 +70,13 @@ export type MotivoRecusa = "dados" | "esgotado" | "pagamento_indisponivel" | "te
  */
 export type ResultadoCompra =
   | { estado: "criado"; pedido: PedidoDaCompra; repeticao: boolean }
-  | { estado: "ja_comprado"; pedido: PedidoDaCompra; mensagem: string }
+  /** `outros`: outros pedidos com linhas desta compra (compras sobrepostas), para nenhum ficar escondido. */
+  | { estado: "ja_comprado"; pedido: PedidoDaCompra; outros: PedidoDaCompra[]; mensagem: string }
   | { estado: "valores_mudaram"; valores: ValoresCentavos; itens: PrecoDaLinha[]; mensagem: string }
   | { estado: "recusado"; motivo: MotivoRecusa; mensagem: string }
   | { estado: "incerto"; mensagem: string }
 
 export type ResultadoConsulta =
-  | { estado: "encontrado"; pedido: PedidoDaCompra }
+  | { estado: "encontrado"; pedido: PedidoDaCompra; outros: PedidoDaCompra[] }
   | { estado: "nao_encontrado" }
   | { estado: "erro" }

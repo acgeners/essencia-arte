@@ -174,6 +174,13 @@ BEGIN
           || '|public=' || coalesce((SELECT bool_or(acl.grantee = 0) FROM aclexplode(p.proacl) acl), false)
           || '|service_role=' || has_function_privilege('service_role', p.oid, 'EXECUTE')
        FROM pg_proc p WHERE p.proname = 'create_order_from_cart' AND p.pronamespace = 'public'::regnamespace));
+  -- pix_confere fica executável: o CHECK roda no papel de quem grava, e o admin
+  -- muda o status pela API (authenticated). É pura: não lê tabela nem tem privilégio próprio.
+  PERFORM pg_temp.registra('banco', 'pix_confere: pura (IMMUTABLE, sem SECURITY DEFINER), executável por quem atualiza pedidos',
+    'imutavel=true|definer=false|authenticated=true',
+    (SELECT 'imutavel=' || (p.provolatile = 'i') || '|definer=' || p.prosecdef
+          || '|authenticated=' || has_function_privilege('authenticated', p.oid, 'EXECUTE')
+       FROM pg_proc p WHERE p.proname = 'pix_confere' AND p.pronamespace = 'public'::regnamespace));
   PERFORM pg_temp.registra('visitante', 'não cria pedido pela função', 'erro 42501',
     pg_temp.executa('visitante', NULL, pg_temp.sql_compra(ARRAY['v1'], 'PED-AAAAAAA2')));
   PERFORM pg_temp.registra('cliente', 'cliente logado não cria pedido pela função', 'erro 42501',

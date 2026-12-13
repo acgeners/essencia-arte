@@ -3,6 +3,8 @@
 // LOCAIS: clique duplo, fechar e recarregar, resposta perdida depois de gravar,
 // duas abas, valores alterados, estoque esgotado, status mudado no painel,
 // mensagem de WhatsApp, compra sem resposta ao recarregar e o PIX no painel.
+// Revisão final: recusa que chega depois do pedido criado em outra aba,
+// navegador sem armazenamento e compra com linhas em dois pedidos.
 // Cria pedidos fictícios no banco local e apaga tudo no fim. Não abre o
 // WhatsApp (a chamada é bloqueada e só a URL é conferida).
 //
@@ -420,7 +422,7 @@ try {
       envio: { itens: linhas.map((l) => ({ linha: l, peca: peca() })), entrega, cliente: { name: n7, phone: "11987654321", email: "", notes: "" }, exibido: { subtotal: 0, frete: 0, total: 0, entrada: 0 } },
       resumo: { itens: linhas.map((l) => ({ linha: l, nome: NOME_PRODUTO })), entrega: "Retirada" }, pedido: null, consultadoEm: null, aviso: null,
     })
-    // (b) não gravado, envio de 20 minutos atrás: provado que não existe, sai.
+    // (b) não gravado, envio de 20 minutos atrás: passado o prazo, sai, com aviso.
     // (c) não gravado, envio de 1 minuto atrás: pode estar em andamento, fica.
     const semPedidoVelha = itemDaSacola()
     const semPedidoNova = itemDaSacola()
@@ -438,14 +440,140 @@ try {
     }, null, { timeout: 20000 }).catch(() => {})
     const compras7 = await p7.evaluate(() => JSON.parse(localStorage.getItem("essencia-arte-compras")).compras.map((c) => `${c.id}:${c.estado}`).sort())
     const sacola7 = await sacolaGravada(p7)
-    confere("recarregada com compras sem resposta: a gravada vira pedido (e sai da sacola); a velha sem pedido sai; a recente fica incerta",
+    const avisoDescarte = await p7.getByRole("status").filter({ hasText: "Não encontramos pedido registrado" }).innerText().catch(() => "")
+    confere("recarregada com compras sem resposta: a gravada vira pedido (e sai da sacola); a velha sem pedido sai, com aviso; a recente fica incerta",
       JSON.stringify(compras7) === JSON.stringify(["r-a:criado", "r-c:incerto"]) &&
-        sacola7.length === 2 && !sacola7.includes(linha.id) && (await p7.getByText("Compra aguardando confirmação").count()) === 1,
-      `${compras7.join(", ")} | sacola com ${sacola7.length}`)
+        sacola7.length === 2 && !sacola7.includes(linha.id) && (await p7.getByText("Compra aguardando confirmação").count()) === 1 &&
+        avisoDescarte.includes("As peças continuam na sacola"),
+      `${compras7.join(", ")} | sacola com ${sacola7.length} | aviso: ${avisoDescarte || "nenhum"}`)
     const semDados = await p7.evaluate(() => localStorage.getItem("essencia-arte-compras"))
     confere("a compra resolvida não guarda mais nome nem telefone; a sem resposta ainda guarda (para repetir igual)",
       (semDados.match(/11987654321/g) ?? []).length === 1)
     await ctx7.close()
+
+    // 12. Recusa que chega depois de o pedido ser criado em outra aba (revisão 2.1)
+    etapa = "recusa atrasada"
+    const ctx8 = await contexto()
+    const g = await aba(ctx8) // compra
+    const h = await aba(ctx8) // envia antes, com um nome que só o servidor recusa; a resposta demora
+    const n8 = nomeCliente("recusa-atrasada")
+    await prepararAparelho(g, [itemDaSacola()])
+    await h.goto(APP + "/")
+    let pedidoB = null
+    let respondeuB = false
+    let soltarB
+    const soltoB = new Promise((r) => (soltarB = r))
+    await h.route("**/*", async (route) => {
+      const req = route.request()
+      if (!pedidoB && req.method() === "POST" && req.headers()["next-action"] && (req.postData() ?? "").includes('"exibido"')) {
+        pedidoB = req
+        const resposta = await route.fetch() // o servidor recusa agora...
+        respondeuB = true
+        await soltoB // ...mas a resposta só chega depois
+        return route.fulfill({ response: resposta })
+      }
+      return route.continue()
+    })
+    await irAoCheckout(h, n8)
+    await h.fill("#cart-name", "N".repeat(121)) // o navegador aceita; o servidor recusa (mais de 120 caracteres)
+    await h.getByRole("button", { name: "Confirmar e pagar" }).click()
+    while (!respondeuB) await new Promise((r) => setTimeout(r, 50))
+    await irAoCheckout(g, n8)
+    await g.getByRole("button", { name: "Confirmar e pagar" }).click()
+    await g.getByText("Pedido criado!").waitFor()
+    const ped8 = pedidoDe(n8)
+    await g.close() // quem comprou fecha a aba
+    const terminou = h.waitForEvent("requestfinished", (r) => r === pedidoB)
+    soltarB()
+    await terminou
+    await new Promise((r) => setTimeout(r, 1000))
+    const compras8 = await h.evaluate(() =>
+      JSON.parse(localStorage.getItem("essencia-arte-compras") ?? '{"compras":[]}').compras.map((c) => `${c.estado}:${c.pedido?.codigo ?? ""}`)
+    )
+    const avisoB = await h.getByText(`Pedido ${ped8.code} aguardando pagamento`).count()
+    confere("recusa que chega depois do pedido criado em outra aba (já fechada): o pedido continua guardado e o pagamento acessível",
+      pedidos(n8) === "1" && JSON.stringify(compras8) === JSON.stringify([`criado:${ped8.code}`]) && avisoB === 1,
+      `registros: ${compras8.join(", ") || "nenhum"} | aviso na aba: ${avisoB} | gaveta: ${(await h.locator("h2").allInnerTexts()).join("/")}`)
+    await ctx8.close()
+
+    // 13. Navegador sem armazenamento (revisão 2.4)
+    etapa = "sem armazenamento"
+    // (a) só LER window.localStorage já lança (dados do site bloqueados): o site não quebra.
+    const ctx9 = await contexto()
+    await ctx9.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        get() {
+          throw new DOMException("Access is denied for this document.", "SecurityError")
+        },
+      })
+    })
+    const p9 = await aba(ctx9)
+    const errosAntes = errosDaPagina.length
+    await p9.goto(APP + "/")
+    await abrirSacola(p9)
+    await p9.getByRole("heading", { name: "Minha Sacola" }).waitFor()
+    await p9.waitForTimeout(500)
+    confere("dados do site bloqueados (ler o localStorage lança): a página e a sacola abrem, sem erro de JavaScript",
+      errosDaPagina.length === errosAntes, errosDaPagina.slice(errosAntes, errosAntes + 2).join(" | "))
+    await ctx9.close()
+
+    // (b) gravar falha (cheio ou bloqueado): a compra segue, a tela pede para anotar o
+    // código, e repetir depois de recarregar mostra o mesmo pedido.
+    const ctx10 = await contexto()
+    const p10 = await aba(ctx10)
+    const n10 = nomeCliente("sem-gravar")
+    await prepararAparelho(p10, [itemDaSacola()])
+    await ctx10.addInitScript(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError")
+      }
+    })
+    await p10.reload()
+    await irAoCheckout(p10, n10)
+    const avisoCheckout = await p10.getByText("Seu navegador não está guardando dados deste site").count()
+    await p10.getByRole("button", { name: "Confirmar e pagar" }).click()
+    await p10.getByText("Pedido criado!").waitFor()
+    const ped10 = pedidoDe(n10)
+    const avisoPagamento = await p10.getByText("Anote o código do pedido").count()
+    await p10.reload() // a sacola gravada ainda tem a peça (a remoção não pôde ser gravada)
+    await irAoCheckout(p10, n10)
+    await p10.getByRole("button", { name: "Confirmar e pagar" }).click()
+    await p10.getByText("Pedido criado!").waitFor()
+    confere("gravação falhando: avisa no checkout e no pagamento (anotar o código); depois de recarregar, confirmar de novo mostra o mesmo pedido",
+      avisoCheckout === 1 && avisoPagamento === 1 && pedidos(n10) === "1" && (await p10.getByText(ped10.code).count()) > 0,
+      `avisos ${avisoCheckout}/${avisoPagamento}, pedidos ${pedidos(n10)}`)
+    await ctx10.close()
+
+    // 14. Compra com linhas em dois pedidos (revisão 2.5), pela API local de verdade
+    etapa = "linhas em dois pedidos"
+    const ctx11 = await contexto()
+    const p11 = await aba(ctx11)
+    const n11 = nomeCliente("dois-pedidos")
+    const criarPedido = (linhaId) => {
+      const cod = "PED-" + Array.from(randomBytes(8), (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("")
+      sql(`SET ROLE service_role; SELECT public.create_order_from_cart('${n11}', '11987654321', NULL, NULL, NULL, ${TOTAL}, 0, ${TOTAL}, ${entrada}, ${TOTAL - entrada}, '${RETIRADA}', NULL,
+        '${JSON.stringify([{ product_id: PRODUTO, primary_color_id: COR, price: TOTAL, linha_hash: hash(`linha:${linhaId}`), extras: [{ id: EXTRA, price: PRECO_EXTRA }] }])}'::jsonb,
+        '${hash("e2e-" + linhaId)}', '${cod}', '${brCode(cod.replace("-", ""), entrada)}', '${cod.replace("-", "")}')`)
+      return cod
+    }
+    const lx = itemDaSacola()
+    const ly = itemDaSacola()
+    const cancelado = criarPedido(lx.id)
+    sql(`UPDATE orders SET status = 'cancelled' WHERE code = '${cancelado}'`)
+    const pendente = criarPedido(ly.id)
+    await prepararAparelho(p11, [lx, ly], [{ ...registro("r-xy", [lx.id, ly.id], 5 * 60_000), envio: null }])
+    await abrirSacola(p11)
+    await p11.getByText(`Pedido ${pendente} aguardando pagamento`).waitFor()
+    await p11.waitForFunction(() => JSON.parse(localStorage.getItem("essencia-arte-compras") ?? '{"compras":[]}').compras.length === 2, null, { timeout: 10000 }).catch(() => {})
+    const compras11 = await p11.evaluate(() =>
+      JSON.parse(localStorage.getItem("essencia-arte-compras")).compras.map((c) => `${c.pedido?.codigo}:${c.pedido?.status}:${c.linhas.length}`).sort()
+    )
+    confere("compra com linhas em dois pedidos (um cancelado, um aguardando): cada um ganha o seu registro; o pendente aparece no aviso",
+      JSON.stringify(compras11) === JSON.stringify([`${cancelado}:cancelled:1`, `${pendente}:pending_payment:1`].sort()) &&
+        (await sacolaGravada(p11)).length === 0,
+      compras11.join(", "))
+    await ctx11.close()
   }
 } catch (e) {
   confere("o roteiro chegou ao fim", false, `etapa "${etapa}": ${String(e.message ?? e).split("\n")[0]}`)

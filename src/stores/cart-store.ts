@@ -71,8 +71,13 @@ const VERSAO = 1
 
 let ultimoConhecido: string | null = null
 
+/** Em alguns navegadores (dados do site bloqueados), só LER window.localStorage já lança. */
 function disponivel(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined"
+  try {
+    return typeof window !== "undefined" && !!window.localStorage
+  } catch {
+    return false
+  }
 }
 
 const armazenamento: PersistStorage<Persistido> = {

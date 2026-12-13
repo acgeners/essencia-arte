@@ -78,6 +78,8 @@ type Admin = ReturnType<typeof createAdminClient>
 
 const INCERTO =
   "Não conseguimos confirmar se o pedido foi registrado. Tente de novo: se ele já existir, mostramos o mesmo pedido, sem criar outro."
+const INCERTO_DEPOIS_DE_RECUSA =
+  "Não conseguimos confirmar se o pedido foi registrado: uma tentativa ficou sem resposta e a seguinte foi recusada. Tente de novo: se ele já existir, mostramos o mesmo pedido, sem criar outro."
 const TEMPORARIO = "Não foi possível registrar o pedido agora. Nada foi gravado: tente de novo em instantes."
 const PAGAMENTO_INDISPONIVEL =
   "O pagamento pelo site está indisponível no momento. Nada foi gravado: fale com a gente no WhatsApp para fazer o pedido."
@@ -126,7 +128,8 @@ type LinhaPedido = {
 /**
  * O pedido como o cliente pode vê-lo: código, status, valores e, só se ainda
  * aguarda pagamento, o PIX gravado. Sem nome, telefone nem endereço (o
- * navegador já os tem). `linhas`: as linhas da compra que estão nele.
+ * navegador já os tem). `linhas`: as linhas da compra que estão nele; `pecas`:
+ * quantas peças ele tem ao todo (mostrar a lista como parcial quando sobram).
  */
 function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
   const precoPorHash = new Map((p.order_items ?? []).map((i) => [i.linha_hash, centavos(Number(i.price ?? 0))]))
@@ -148,6 +151,7 @@ function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
     linhas: linhas
       .filter((l) => precoPorHash.has(linhaHash(l)))
       .map((l) => ({ linha: l, precoCentavos: precoPorHash.get(linhaHash(l)) ?? 0 })),
+    pecas: (p.order_items ?? []).length,
   }
 }
 
@@ -157,17 +161,20 @@ async function lerPedido(admin: Admin, id: string): Promise<LinhaPedido> {
   return data as unknown as LinhaPedido
 }
 
-/** O pedido que já tem alguma destas linhas, ou null. Lança em falha de leitura. */
-async function pedidoComAsLinhas(admin: Admin, linhas: string[]): Promise<LinhaPedido | null> {
-  const { data, error } = await admin
-    .from("order_items")
-    .select("order_id, created_at")
-    .in("linha_hash", linhas.map(linhaHash))
-    .order("created_at")
-    .limit(1)
-  if (error) throw new Error(`busca da compra: ${error.code}`)
-  const id = data?.[0]?.order_id
-  return id ? lerPedido(admin, id) : null
+/**
+ * Os pedidos que têm alguma destas linhas (cada linha está em no máximo um
+ * pedido; compras sobrepostas podem espalhar as linhas por mais de um). Primeiro
+ * os que aguardam pagamento, depois o mais antigo. Lança em falha de leitura.
+ */
+async function pedidosComAsLinhas(admin: Admin, linhas: string[]): Promise<LinhaPedido[]> {
+  const itens = await admin.from("order_items").select("order_id").in("linha_hash", linhas.map(linhaHash))
+  if (itens.error) throw new Error(`busca da compra: ${itens.error.code}`)
+  const ids = [...new Set((itens.data ?? []).map((i) => i.order_id).filter((id): id is string => !!id))]
+  if (ids.length === 0) return []
+  const { data, error } = await admin.from("orders").select(`${COLUNAS_PEDIDO}, created_at`).in("id", ids).order("created_at")
+  if (error || !data || data.length !== ids.length) throw new Error(`leitura dos pedidos: ${error?.code ?? "incompleta"}`)
+  const pedidos = data as unknown as LinhaPedido[]
+  return [...pedidos.filter((p) => p.status === "pending_payment"), ...pedidos.filter((p) => p.status !== "pending_payment")]
 }
 
 /** Mesma compra (exatamente as mesmas linhas e o mesmo conteúdo) que a do pedido? */
@@ -180,10 +187,18 @@ function mesmaCompra(p: LinhaPedido, linhas: string[], conteudoHash: string): bo
   )
 }
 
-function compraExistente(p: LinhaPedido, linhas: string[], conteudoHash: string): ResultadoCompra {
-  return mesmaCompra(p, linhas, conteudoHash)
-    ? { estado: "criado", pedido: pedidoDaCompra(p, linhas), repeticao: true }
-    : { estado: "ja_comprado", pedido: pedidoDaCompra(p, linhas), mensagem: JA_COMPRADO }
+/** Já existe pedido com linhas desta compra: o mesmo (repetição) ou outro (compras sobrepostas). */
+function compraExistente(pedidos: LinhaPedido[], linhas: string[], conteudoHash: string): ResultadoCompra {
+  const [p, ...resto] = pedidos
+  if (pedidos.length === 1 && mesmaCompra(p!, linhas, conteudoHash)) {
+    return { estado: "criado", pedido: pedidoDaCompra(p!, linhas), repeticao: true }
+  }
+  return {
+    estado: "ja_comprado",
+    pedido: pedidoDaCompra(p!, linhas),
+    outros: resto.map((o) => pedidoDaCompra(o, linhas)),
+    mensagem: JA_COMPRADO,
+  }
 }
 
 function exibidoValido(v: unknown): v is ValoresExibidos {
@@ -191,20 +206,27 @@ function exibidoValido(v: unknown): v is ValoresExibidos {
   return !!o && [o.subtotal, o.frete, o.total, o.entrada].every((n) => Number.isSafeInteger(n) && n >= 0)
 }
 
-/** Erros do banco em que repetir a chamada é seguro e pode dar certo. */
-const TRANSITORIOS = new Set(["40P01", "40001", "55P03", "57014", "53300", "57P01", "08000", "08003", "08006"])
-
-type ErroBanco = { code?: string; message?: string; details?: string; hint?: string }
+type ErroBanco = { code?: unknown; message?: string; details?: string; hint?: string }
 
 /**
- * Sem SQLSTATE (falha de rede, tempo esgotado no gateway, resposta ilegível):
- * a chamada pode ter sido executada e confirmada. Com SQLSTATE ou erro do
- * PostgREST (PGRST...): o banco respondeu, e a transação foi desfeita.
+ * A chamada pode ter gravado? Repetir é sempre seguro (a mesma compra nunca
+ * vira dois pedidos); a dúvida só muda o que se diz ao cliente.
+ *   - Sem código do banco (rede, tempo esgotado, gateway, resposta ilegível): pode.
+ *   - Conexão perdida ou servidor parando no meio da requisição (classe 08,
+ *     57P01/57P02, classes 58 e XX; PGRST001 e PGRSTX..): pode ter sido no COMMIT.
+ *   - Os demais SQLSTATE (erro dentro da função, trava, tempo de comando) e
+ *     PGRST (requisição recusada antes de executar, fila de conexões): a
+ *     transação foi desfeita ou nem começou.
  */
-function resultadoDesconhecido(e: ErroBanco): boolean {
-  const code = e.code ?? ""
-  return !/^[0-9A-Z]{5}$/.test(code) && !code.startsWith("PGRST")
+function podeTerGravado(e: ErroBanco): boolean {
+  const code = typeof e.code === "string" ? e.code : ""
+  if (code.startsWith("PGRST")) return code === "PGRST001" || code.startsWith("PGRSTX")
+  if (!/^[0-9A-Z]{5}$/.test(code)) return true
+  return /^(08|57P0[12]|58|XX)/.test(code)
 }
+
+/** Recusas passageiras do banco (nada gravado): repetir pode dar certo. */
+const TRANSITORIOS = new Set(["40P01", "40001", "55P03", "57014", "53300", "57P03", "PGRST000", "PGRST002", "PGRST003"])
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -238,14 +260,14 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
     const admin = createAdminClient()
 
     // 2. Compra já registrada?
-    let existente: LinhaPedido | null
+    let existentes: LinhaPedido[]
     try {
-      existente = await pedidoComAsLinhas(admin, linhas)
+      existentes = await pedidosComAsLinhas(admin, linhas)
     } catch (err) {
       console.error("finalizarCompra: busca da compra falhou:", err instanceof Error ? err.message : "erro")
       return recusa("temporario", TEMPORARIO)
     }
-    if (existente) return compraExistente(existente, linhas, conteudoHash)
+    if (existentes.length > 0) return compraExistente(existentes, linhas, conteudoHash)
 
     // 3. PIX: sem configuração válida, nenhum pedido (decisão da Ana, item 38).
     //    Antes dos valores: não adianta pedir nova confirmação de valores e depois recusar.
@@ -319,8 +341,13 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
     // 5. Banco, com o PIX montado com o código. Cada tentativa leva um código novo (e o PIX dele): se a mesma
     //    compra já tiver sido gravada por uma tentativa anterior, o banco devolve
     //    aquele pedido e ignora o código desta.
+    //    Uma tentativa sem resposta deixa a compra incerta até o fim: uma recusa
+    //    numa tentativa seguinte não prova que a anterior não gravou (ela pode
+    //    ainda estar em andamento no banco).
     let codigo = ""
-    let ultimoErro: ErroBanco | null = null
+    let semResposta = false
+    const recusaDepois = (motivo: Parameters<typeof recusa>[0], mensagem: string): ResultadoCompra =>
+      semResposta ? { estado: "incerto", mensagem: INCERTO_DEPOIS_DE_RECUSA } : recusa(motivo, mensagem)
     for (let tentativa = 1; tentativa <= 4; tentativa++) {
       codigo = gerarCodigoPedido()
       const txid = txidDoCodigo(codigo)
@@ -341,40 +368,50 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
           // O pedido existe, mas não deu para ler: repetir a compra o encontra.
           return { estado: "incerto", mensagem: INCERTO }
         }
-        if (pedido.code === codigo) return { estado: "criado", pedido: pedidoDaCompra(pedido, linhas), repeticao: false }
-        return compraExistente(pedido, linhas, conteudoHash)
-      }
-
-      ultimoErro = error ?? { message: "resposta sem id" }
-      const code = ultimoErro.code ?? ""
-      console.error("finalizarCompra: banco:", code || "sem código", ultimoErro.message ?? "")
-
-      if (code === "EA001") {
-        // As linhas já estão em outro pedido, com outro conteúdo ou junto com outras peças.
+        if (pedido.code === codigo) {
+          return { estado: "criado", pedido: pedidoDaCompra(pedido, linhas), repeticao: false }
+        }
         try {
-          return compraExistente(await lerPedido(admin, String(ultimoErro.details ?? "")), linhas, conteudoHash)
+          return compraExistente(await pedidosComAsLinhas(admin, linhas), linhas, conteudoHash)
         } catch {
           return { estado: "incerto", mensagem: INCERTO }
         }
       }
+
+      const erro: ErroBanco = error ?? { message: "resposta sem id" }
+      const code = typeof erro.code === "string" ? erro.code : ""
+      console.error("finalizarCompra: banco:", code || "sem código", erro.message ?? "")
+
+      if (code === "EA001") {
+        // As linhas já estão em pedido (outro conteúdo, outras peças junto, ou mais de um pedido).
+        try {
+          const pedidos = await pedidosComAsLinhas(admin, linhas)
+          if (pedidos.length > 0) return compraExistente(pedidos, linhas, conteudoHash)
+        } catch {
+          // segue para incerto
+        }
+        return { estado: "incerto", mensagem: INCERTO }
+      }
       if (code === "EA002") {
         const nomes = (() => {
           try {
-            return (JSON.parse(ultimoErro.details ?? "[]") as { opcao: string }[]).map((f) => f.opcao).join(", ")
+            return (JSON.parse(erro.details ?? "[]") as { opcao: string }[]).map((f) => f.opcao).join(", ")
           } catch {
             return ""
           }
         })()
-        return recusa(
+        return recusaDepois(
           "esgotado",
           `Desculpe, acabou o estoque${nomes ? ` de: ${nomes}` : " de um item"}. Nada foi gravado: ajuste a sacola e tente de novo.`
         )
       }
       if (code === "EA003") continue // código já usado: outro código, outro PIX
-      if (code === "22023" && ultimoErro.hint === "adicional_repetido") {
+      if (code === "22023" && erro.hint === "adicional_repetido") {
+        // Mesmo conteúdo em todas as tentativas: a anterior também foi recusada.
         return recusa("dados", "Uma peça da sacola tem um adicional repetido. Remova-a e monte de novo.")
       }
-      if (TRANSITORIOS.has(code) || resultadoDesconhecido(ultimoErro)) {
+      if (podeTerGravado(erro)) semResposta = true
+      if (semResposta || TRANSITORIOS.has(code)) {
         if (tentativa < 4) await espera(150 * tentativa)
         continue
       }
@@ -382,10 +419,8 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
       return recusa("temporario", TEMPORARIO)
     }
 
-    // Esgotaram as tentativas. Sem resposta do banco em alguma delas: incerto.
-    return ultimoErro && resultadoDesconhecido(ultimoErro)
-      ? { estado: "incerto", mensagem: INCERTO }
-      : recusa("temporario", TEMPORARIO)
+    // Esgotaram as tentativas. Alguma sem resposta: incerto.
+    return semResposta ? { estado: "incerto", mensagem: INCERTO } : recusa("temporario", TEMPORARIO)
   } catch (err) {
     console.error("finalizarCompra:", err instanceof Error ? err.message : "erro")
     // Antes do banco, nada foi gravado. Depois de chamá-lo, não dá para saber.
@@ -402,8 +437,10 @@ export async function consultarCompra(linhasInformadas: string[]): Promise<Resul
   const linhas = linhasDaCompra(linhasInformadas)
   if (!linhas) return { estado: "erro" }
   try {
-    const pedido = await pedidoComAsLinhas(createAdminClient(), linhas)
-    return pedido ? { estado: "encontrado", pedido: pedidoDaCompra(pedido, linhas) } : { estado: "nao_encontrado" }
+    const [pedido, ...outros] = await pedidosComAsLinhas(createAdminClient(), linhas)
+    return pedido
+      ? { estado: "encontrado", pedido: pedidoDaCompra(pedido, linhas), outros: outros.map((o) => pedidoDaCompra(o, linhas)) }
+      : { estado: "nao_encontrado" }
   } catch (err) {
     console.error("consultarCompra:", err instanceof Error ? err.message : "erro")
     return { estado: "erro" }

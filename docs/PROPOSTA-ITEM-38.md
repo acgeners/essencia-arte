@@ -1,6 +1,6 @@
 # Proposta técnica — item 38: robustez do checkout
 
-**Status:** revisada e aprovada (2026-12-12); **implementada no PR #39 (branch `item38-checkout`), não publicada.** Este documento foi atualizado com o que a implementação adotou: as divergências em relação à proposta revisada estão na §9, com o motivo de cada uma; a implantação e a recuperação, na §10; as autorizações que faltam, na §11.
+**Status:** revisada e aprovada (2026-12-12); **implementada no PR #39 (branch `item38-checkout`), não publicada.** Este documento foi atualizado com o que a implementação adotou: as divergências em relação à proposta revisada estão na §9, com o motivo de cada uma; os ajustes da revisão final (2026-12-13), na §9.10; a implantação e a recuperação, na §10; as autorizações, na §11.
 **Base:** `main` em `478486c` (proposta mesclada), produção com o item 37.
 **Cobre:** COE-19, COE-21, COE-22, COE-23, COE-24 e COE-25, mais o risco de travamento mútuo (40P01) que ficou do item 37.
 
@@ -129,8 +129,8 @@ Ficam em `essencia-arte-compras`, no `localStorage`. É uma lista curta: até 5 
 | Duas abas confirmando a mesma compra, no mesmo instante | mesmas linhas: a 2ª chamada espera a 1ª no índice único e recebe o mesmo pedido; se a 1ª terminar antes, a sacola da 2ª aba esvazia e o aviso leva ao pagamento | 1 pedido; as duas abas no mesmo pagamento |
 | A requisição não chega ao servidor | estado `incerto`; "Tentar de novo" envia a mesma compra | o pedido é criado na repetição |
 | O pedido foi gravado, mas a resposta se perdeu | estado `incerto`; a repetição encontra as linhas | devolve **o mesmo** pedido; nenhuma baixa nova |
-| Página recarregada com a compra em `enviando` ou `incerto` | aviso "Compra aguardando confirmação"; `consultarCompra` (só leitura) | existe: vira pedido e as peças saem da sacola. Não existe: continua incerta, com [Tentar de novo], até 15 minutos depois do último envio; só então sai (§9.2) |
-| Falha passageira no banco (40P01, 55P03, 57014, 5xx) | o servidor repete o RPC até 2 vezes, com espera curta | seguro: a repetição não duplica |
+| Página recarregada com a compra em `enviando` ou `incerto` | aviso "Compra aguardando confirmação"; `consultarCompra` (só leitura) | existe: vira pedido (cada pedido com linhas dela ganha o seu registro) e as peças saem da sacola. Não existe: continua incerta, com [Tentar de novo], até 15 minutos depois do último envio; só então sai, **com aviso**, e as peças continuam na sacola (§9.2) |
+| Falha passageira no banco (40P01, 55P03, 57014, conexão) | o servidor repete o RPC até 3 vezes, com espera curta | seguro: a repetição não duplica. Se alguma tentativa ficou sem resposta, o resultado final é `incerto`, mesmo que uma tentativa seguinte seja recusada (§9.10) |
 | Colisão de código (≈1 em 10¹² por pedido) | violação de unicidade em `orders.code`; o servidor gera outro código e outro PIX e repete | transparente |
 | Mesmas linhas com outros dados (aba desatualizada; endereço mudado depois de um resultado incerto) | o banco recusa (EA001); o servidor devolve o pedido existente | nenhum pedido novo; a tela mostra o existente e avisa que as mudanças não valeram |
 | Outra compra, com outras peças, enquanto uma está incerta | permitida; uma peça que esteja nas duas não vira dois itens (o banco recusa a linha repetida) | sem pedido duplicado de nenhuma peça |
@@ -270,7 +270,7 @@ Um PR (migration, reversão, banco, servidor, interface, painel, testes e docume
 6. Os 5 bugs passam a ser testes de regressão verdes, e `bugs:abertos` fica sem esses casos.
 7. O valor da tela de confirmação, do QR, da tela de pagamento e da mensagem de WhatsApp é o mesmo, o calculado pelo servidor.
 
-### Resultado dos critérios (local, 2026-12-12)
+### Resultado dos critérios (local, 2026-12-12; refeito em 2026-12-13, depois da revisão final)
 
 | # | Critério | Evidência |
 |---|---|---|
@@ -286,11 +286,11 @@ Um PR (migration, reversão, banco, servidor, interface, painel, testes e docume
 
 | Comando | Resultado | O que cobre |
 |---|---|---|
-| `pnpm test` | 119 de 119 (6 arquivos) | PIX, preços, a compra no servidor com o banco simulado (inclusive logs sem dados pessoais), sacola e compras com várias abas (jsdom) |
-| `pnpm test:db` | 164 de 164 (43 novas em `checkout.sql`) | identidade, PIX coerente, soma, faltas, COE-25, imutabilidade, quem lê o quê, caminho anterior, permissões |
+| `pnpm test` | 148 de 148 (6 arquivos) | PIX, preços, a compra no servidor com o banco simulado (inclusive logs sem dados pessoais e a classificação das falhas), sacola e compras com várias abas, respostas atrasadas, retenção e armazenamento bloqueado (jsdom) |
+| `pnpm test:db` | 165 de 165 (44 em `checkout.sql`) | identidade, PIX coerente, soma, faltas, COE-25, imutabilidade, quem lê o quê, caminho anterior, permissões |
 | `pnpm test:concorrencia` | 6 de 6 (item 37) e 6 de 6 (criação) | mesma compra em duas conexões, primeira desfeita, outros dados, última unidade (6 sessões), criar × cancelar |
 | `pnpm test:compat` | 10 de 10 | reversão (recusa e função idêntica), 40P01 antes, migration com o app publicado chamando a API, app novo, permissões pela API, sem 40P01 depois |
-| `pnpm test:checkout` | 15 de 15, e 3 de 3 com `--pix-invalido` | navegador, contra `next dev` e contra o build de produção local |
+| `pnpm test:checkout` | 19 de 19, e 3 de 3 com `--pix-invalido` | navegador, contra `next dev` e contra o build de produção local; inclui recusa atrasada, armazenamento bloqueado e linhas em dois pedidos |
 | `pnpm test:painel` | 7 de 7 | painel do item 37, sem regressão |
 | `tsc`, `next build`, lint | ok, ok, os mesmos 9 apontamentos da `main` (HIG-8) | |
 
@@ -323,18 +323,24 @@ Um PR (migration, reversão, banco, servidor, interface, painel, testes e docume
 
 ### 9.2 Resultado incerto (complemento 3.2)
 
-- **"Não encontrado" não prova nada logo depois do envio.** O registro só sai quando a consulta acha o pedido (vira "criado") ou quando não acha **15 minutos depois do último envio**. [I] Nenhuma execução do servidor dura tanto: o limite de uma função na Vercel é de minutos. Antes disso, a compra continua incerta, com "Tentar de novo", que reenvia exatamente o mesmo conteúdo.
+- **"Não encontrado" não prova nada logo depois do envio.** O registro só sai quando a consulta acha o pedido (vira "criado") ou quando não acha **15 minutos depois do último envio**, contados até o **início** da consulta. Antes disso, a compra continua incerta, com "Tentar de novo", que reenvia exatamente o mesmo conteúdo.
+- **Os 15 minutos são uma referência operacional, não prova absoluta** (revisão final). Base: nenhuma chamada daquele envio ainda pode gravar depois disso.
+  - [F] A função do servidor dura no máximo 300 s: é o padrão da Vercel, e o projeto não configura `maxDuration`. O teto configurável sem o beta por função é 800 s (documentação da Vercel, atualizada em 2026-08-24).
+  - [F] No banco local, o papel `authenticator` tem `statement_timeout = 8s`. Pelo PostgREST, a transação de criar pedido não passa disso. A conferência em produção está no passo 1 da §10.
+  - [I] A espera por conexão no PostgREST é de até 10 s (padrão `db-pool-acquisition-timeout`).
+  - Total abaixo de 14 minutos. Resta o relógio do aparelho, que o cliente pode mudar.
+  - **A integridade não depende desse prazo:** as peças continuam na sacola, e confirmar de novo devolve o pedido, se ele existir. Ao descartar, a tela avisa: "Não encontramos pedido registrado para a compra que estava sem confirmação. As peças continuam na sacola…".
 - **Recusa depois de um incerto não apaga o registro.** Se o reenvio for recusado (valores mudaram, esgotou), a compra continua incerta, com o aviso, porque o primeiro envio pode estar em andamento.
 - **Repetição com a primeira em andamento:** a segunda espera no índice único e recebe o mesmo pedido. Se a primeira for desfeita, a segunda cria (corridas).
 - **Mudanças entre requisições simultâneas:** a busca vem antes de recalcular. Se a primeira gravou, vale o pedido dela, com os valores em que foi feito; senão, a segunda decide com o preço, o estoque e a configuração de agora.
-- **Recusa definitiva x resultado desconhecido:** o servidor responde `recusado` só quando nada foi gravado por aquele envio (antes do banco, ou com SQLSTATE do banco). Sem resposta, responde `incerto`.
-- **Limite de 5 e 30 dias:** vale só para compras resolvidas.
+- **Recusa definitiva x resultado desconhecido:** o servidor responde `recusado` só quando nada foi gravado por aquele envio e por nenhuma tentativa anterior dele (§9.10). Erros de conexão ou de servidor que podem ter acontecido no COMMIT contam como sem resposta, mesmo com código.
+- **Limite de 5 e 30 dias:** vale só para compras resolvidas (pagas, canceladas, entregues). Compras sem resposta e pedidos aguardando pagamento não saem por idade nem pelo corte.
 
 ### 9.3 Dados no aparelho e logs (complemento 3.3)
 
 - **Enquanto a compra não se resolve,** o aparelho guarda o envio exato, necessário para repetir igual. Depois, os dados pessoais saem, e o PIX nunca é guardado.
 - **Mensagem de WhatsApp:** deixou de levar nome, telefone e endereço. A loja tem tudo pelo código, e o telefone aparece no próprio WhatsApp. É reversível, se a Ana preferir como era.
-- **Armazenamento bloqueado:** a compra funciona, e a tela avisa antes de confirmar.
+- **Armazenamento bloqueado:** a compra funciona; a tela avisa antes de confirmar e, na tela de pagamento, pede para anotar o código (§9.10).
 - **"Voltar à loja"** não apaga nada.
 - **Logs:** só o código e a mensagem do erro. [F] No build de produção local, o servidor não registra os argumentos das server actions; só o `next dev` os mostra, no terminal local (documentação do Next 16, `logging.serverFunctions`).
 - **Permissões das colunas novas** (testadas no SQL e pela API): visitante e outro cliente não leem nada; o dono logado lê o PIX do próprio pedido; o acompanhamento público não mudou.
@@ -383,6 +389,25 @@ Um PR (migration, reversão, banco, servidor, interface, painel, testes e docume
 - **Um teste do item 37 não provava o que dizia:** "confirmar de novo sem status esperado: sem efeito (nem updated_at)". A subconsulta da leitura era avaliada antes do UPDATE (InitPlan). Ação e leitura foram separadas, e o teste continua passando, agora de verdade.
 - **`pnpm dev:local`** usa um PIX fictício (o `.env.local` tem o de produção).
 
+### 9.10 Revisão final (2026-12-13): ajustes
+
+As cinco ressalvas foram conferidas no código. As quatro primeiras se confirmaram, e a 2.4 tinha um caso mais grave que o apontado. Cada ajuste tem teste de regressão, e cada teste novo falha com o código anterior (conferido por mutação).
+
+| Ressalva | Confirmada? | Ajuste | Regressão |
+|---|---|---|---|
+| 2.1 Recusa atrasada apagava o registro de pedido criado | **sim**: `resolverRecusa` removia qualquer registro sem `incertoDesde`, e "criado" nunca tem | uma resposta só vale para o envio que a pediu. Registro "criado", ou com envio mais novo, fica como está. Enviar por cima de um "enviando" (outra aba, página fechada) marca a compra como incerta. O mesmo cuidado na consulta: um "não encontrado" velho não apaga o que mudou enquanto ela andava | unitários (4); e2e: a recusa chega depois do pedido criado na outra aba, já fechada (com o código antigo, o registro some) |
+| 2.2 Pedido aguardando pagamento saía aos 30 dias | **sim**: o filtro de idade valia para todo "criado" | idade e corte só para compras resolvidas. Pedido que deixou de existir (apagado na loja) sai, para não ficar "aguardando" para sempre | unitários (2) |
+| 2.3 Incerteza perdida entre tentativas | **sim**: a classificação final olhava só o último erro | uma tentativa sem resposta deixa a compra incerta até o fim. Recusa de estoque numa tentativa seguinte vira `incerto`. Adicional repetido continua recusa, porque o conteúdo é o mesmo e a anterior também foi recusada | unitários |
+| 2.3 Erro com código tratado como "nada gravado" | **sim**: todo SQLSTATE ou PGRST contava como prova | podem ter gravado: classe 08, 57P01, 57P02, classes 58 e XX, PGRST001, PGRSTX… e erros sem código. Não gravaram: os demais SQLSTATE (erro na função, trava, tempo de comando) e PGRST000, 002, 003 e 1xx a 3xx (recusa antes de executar, fila de conexões) | unitários (9 códigos) |
+| 2.3 Prazo de 15 minutos apresentado como prova | **sim**, na redação | referência operacional com a base declarada; contado até o início da consulta; descarte com aviso (§9.2) | unitários; e2e (aviso) |
+| 2.4 `gravou` ignorado | **sim** | a compra segue: pedido e PIX ficam no servidor, e repetir continua seguro. A tela de pagamento pede para anotar o código | e2e: com a gravação falhando, aviso no checkout e no pagamento; depois de recarregar, confirmar de novo mostra o mesmo pedido |
+| 2.4 Ler `window.localStorage` lança | **sim, e mais grave:** `typeof window.localStorage` chama o getter, e a exceção nos efeitos da gaveta derrubava a página, não só a compra | `disponivel()` com `try` na sacola e nas compras; sem armazenamento alternativo | unitário; e2e: com o código antigo, a página não chega a abrir a sacola |
+| 2.5 Linhas em pedidos diferentes | **sim**: a busca devolvia só o primeiro pedido (por data); um pagamento pendente podia ficar escondido atrás de um cancelado | a busca devolve todos (primeiro os que aguardam pagamento), e cada pedido ganha o seu registro e sai da sacola. Duas consultas simples pela API, em vez de filtro embutido | unitários; e2e pela API local: um cancelado e um aguardando |
+| 2.5 Permissões | conferidas | colunas novas: escrita só pelo servidor e pelo admin (RLS), com os gatilhos de imutabilidade; leitura só do dono e do admin (testado pela API). Funções: `create_order_from_cart` só pela service role; `compra_existente` e os gatilhos por ninguém. `pix_confere` continua executável: o CHECK roda no papel de quem grava, e o admin muda status pela API (sem ela, confirmar pagamento falharia). Ela é pura, sem tabela e sem SECURITY DEFINER | `checkout.sql` (nova verificação), `test:compat` |
+| 2.5 Valores na recuperação parcial | **sim**, na mensagem: a lista de peças da compra e o total do pedido inteiro não batiam quando o pedido tinha peças de outra compra | o servidor devolve quantas peças o pedido tem; a mensagem de WhatsApp diz "e mais N peças no mesmo pedido". Os valores são sempre os do pedido, os mesmos do PIX | unitário |
+
+**Fora do escopo, registrado:** `favoritos/favorites-grid.tsx` e `admin-home.tsx` também acessam o `localStorage` sem proteção. Não fazem parte do checkout, e a página de favoritos já era assim antes do item 38.
+
 ---
 
 ## 10. Implantação e recuperação (procedimento B adaptado)
@@ -395,7 +420,8 @@ Um PR (migration, reversão, banco, servidor, interface, painel, testes e docume
    - nomes livres (colunas, funções, gatilhos e restrições novas);
    - md5 de `create_order_from_cart` igual ao da migration do item 37;
    - 20 migrations no histórico;
-   - gatilhos de evento do PostgREST (`pgrst_ddl_watch`, `pgrst_drop_watch`) presentes.
+   - gatilhos de evento do PostgREST (`pgrst_ddl_watch`, `pgrst_drop_watch`) presentes;
+   - `statement_timeout` dos papéis `authenticator` e `service_role` (base do prazo de 15 minutos, §9.2).
 2. **Configuração do PIX de produção, só leitura:**
    - montar um QR pela ação pública ainda no ar (`createPixPayload`, como em 2026-12-10);
    - extrair a chave (campo 26), o nome (59) e a cidade (60);

@@ -15,7 +15,9 @@ import {
 import { toast } from "sonner"
 import { updateOrderStatus } from "../actions"
 import { ORDER_STATUS } from "@/lib/constants"
-import { buildWhatsAppUrl } from "@/lib/whatsapp"
+import { buildWhatsAppUrl, customerWhatsAppUrl } from "@/lib/whatsapp"
+import { mensagemCancelamentoNaoPago } from "@/lib/pedidos/mensagens"
+import type { SituacaoDoPrazo } from "@/lib/pedidos/prazo"
 import type { OrderStatus } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 
@@ -37,6 +39,8 @@ interface Props {
   customerName: string
   customerPhone: string
   orderCode: string
+  /** Só para pedido aguardando pagamento (item 39a): situação do prazo e data a partir da qual pode cancelar. */
+  prazo?: { situacao: SituacaoDoPrazo; cancelavelDesde: string } | null
 }
 
 export function StatusActions({
@@ -46,6 +50,7 @@ export function StatusActions({
   customerName,
   customerPhone,
   orderCode,
+  prazo = null,
 }: Props) {
   const router = useRouter()
   const [isUpdating, setIsUpdating] = useState(false)
@@ -85,7 +90,12 @@ export function StatusActions({
     }
 
     toast.success(`Status atualizado para: ${ORDER_STATUS[newStatus]}`)
-    const url = buildWhatsAppUrl(customerPhone, newStatus, customerName, orderCode)
+    // Pedido não pago cancelado: o PIX estático continua pagável, então a mensagem
+    // pede ao cliente que não o use mais (item 39a).
+    const url =
+      currentStatus === "pending_payment" && newStatus === "cancelled"
+        ? customerWhatsAppUrl(customerPhone, mensagemCancelamentoNaoPago({ nome: customerName, codigo: orderCode }))
+        : buildWhatsAppUrl(customerPhone, newStatus, customerName, orderCode)
     setPendingWhatsApp(url)
   }
 
@@ -129,6 +139,21 @@ export function StatusActions({
           <p className="mt-1 text-xs text-muted-foreground">
             O estoque das peças volta para o painel. Não dá para desfazer.
           </p>
+          {prazo && (
+            <ul data-testid="avisos-cancelamento" className="mt-2 list-disc space-y-1 pl-4 text-xs text-foreground">
+              {prazo.situacao !== "pode_cancelar" && (
+                <li>
+                  Pelo combinado, o cancelamento por falta de pagamento fica para a partir de {prazo.cancelavelDesde}.
+                  Antes disso, cancele só por outro motivo (por exemplo, a pedido do cliente).
+                </li>
+              )}
+              <li>Se for por falta de pagamento, confira antes o extrato (roteiro em “Prazo de pagamento”).</li>
+              <li>
+                <span className="font-semibold">O PIX deste pedido não expira:</span> o cliente ainda consegue pagar depois
+                do cancelamento. Avise-o com a mensagem que aparece em seguida.
+              </li>
+            </ul>
+          )}
           <div className="mt-3 flex gap-2">
             <button
               type="button"

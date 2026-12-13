@@ -5,11 +5,37 @@ import { formatDateTime } from "@/lib/format"
 import { AlertTriangle, ChevronRight } from "lucide-react"
 import { conferirConfiguracaoPix } from "@/lib/pix"
 import { getOrders } from "@/server/queries/orders"
+import { agoraDoServidor } from "@/server/agora"
+import { FILTRO_A_REVISAR, precisaRevisao, situacaoDoPrazo, tempoDecorrido, ROTULO_SITUACAO } from "@/lib/pedidos/prazo"
+import { cn } from "@/lib/utils"
 import { OrderFilters } from "./order-filters"
 
 export const metadata = {
   title: "Pedidos | Essência & Arte",
 }
+
+/** Idade e situação do prazo de um pedido aguardando pagamento (item 39a); nada para os outros status. */
+function PrazoNaLista({ status, createdAt, agora }: { status: string; createdAt: string | null; agora: Date }) {
+  if (status !== "pending_payment" || !createdAt) return null
+  const situacao = situacaoDoPrazo(createdAt, agora)
+  return (
+    <span
+      data-testid="prazo-na-lista"
+      data-situacao={situacao}
+      className={cn(
+        "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+        situacao === "no_prazo" && "bg-muted text-muted-foreground",
+        situacao === "a_revisar" && "bg-warning/15 text-warning",
+        situacao === "pode_cancelar" && "bg-destructive/10 text-destructive"
+      )}
+    >
+      {situacao === "no_prazo" ? tempoDecorrido(createdAt, agora) : `${ROTULO_SITUACAO[situacao]} · ${tempoDecorrido(createdAt, agora)}`}
+    </span>
+  )
+}
+
+const destacar = (status: string, createdAt: string | null, agora: Date) =>
+  status === "pending_payment" && !!createdAt && precisaRevisao(situacaoDoPrazo(createdAt, agora))
 
 /** "Caneta Angel" ou, com várias peças (COE-13), "Caneta Angel + 2 itens". */
 function itemsLabel(items: { products: { name: string } | null }[] | null | undefined): string {
@@ -26,8 +52,11 @@ export default async function AdminOrdersPage({
   const params = await searchParams
   const q = typeof params.q === "string" ? params.q : ""
   const rawStatus = typeof params.status === "string" ? params.status : ""
-  const status = rawStatus in ORDER_STATUS || rawStatus in ORDER_STATUS_GROUPS ? rawStatus : ""
-  const orders = await getOrders({ q, status })
+  const status =
+    rawStatus in ORDER_STATUS || rawStatus in ORDER_STATUS_GROUPS || rawStatus === FILTRO_A_REVISAR ? rawStatus : ""
+  // Um único "agora" do servidor para o filtro e para as marcações (item 39a).
+  const agora = agoraDoServidor()
+  const orders = await getOrders({ q, status, agora })
   const filtered = !!q || !!status
   // Sem PIX válido a loja não aceita pedidos (item 38): o aviso não pode passar despercebido.
   const pix = conferirConfiguracaoPix()
@@ -77,7 +106,13 @@ export default async function AdminOrdersPage({
         {/* Table/List */}
         <div className="grid gap-3 p-3 md:hidden">
           {orders.map((order) => (
-            <article key={order.id} className="rounded-[var(--radius-lg)] border border-border bg-background p-4">
+            <article
+              key={order.id}
+              className={cn(
+                "rounded-[var(--radius-lg)] border border-border bg-background p-4",
+                destacar(order.status, order.created_at, agora) && "border-warning/50 bg-warning/5"
+              )}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-foreground">{order.code}</h2>
@@ -96,6 +131,7 @@ export default async function AdminOrdersPage({
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <StatusBadge status={order.status as OrderStatus} size="sm" />
+                <PrazoNaLista status={order.status} createdAt={order.created_at} agora={agora} />
                 <span className="text-sm font-semibold text-primary">
                   R$ {(order.total || 0).toFixed(2).replace(".", ",")}
                 </span>
@@ -129,7 +165,10 @@ export default async function AdminOrdersPage({
               {orders.map((order) => (
                 <tr
                   key={order.id}
-                  className="transition-colors hover:bg-muted/50"
+                  className={cn(
+                    "transition-colors hover:bg-muted/50",
+                    destacar(order.status, order.created_at, agora) && "bg-warning/5"
+                  )}
                 >
                   <td className="whitespace-nowrap px-6 py-4 font-medium text-foreground">
                     {order.code}
@@ -144,7 +183,10 @@ export default async function AdminOrdersPage({
                     {itemsLabel(order.order_items)}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4">
-                    <StatusBadge status={order.status as OrderStatus} />
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge status={order.status as OrderStatus} />
+                      <PrazoNaLista status={order.status} createdAt={order.created_at} agora={agora} />
+                    </div>
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-right font-medium text-foreground">
                     R$ {(order.total || 0).toFixed(2).replace(".", ",")}

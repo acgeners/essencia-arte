@@ -1,12 +1,15 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import { prazoDePagamento } from "@/lib/pedidos/prazo"
 
 export interface TrackedOrder {
   code: string
   status: string
   createdAt: string | null
   productName: string
+  /** Só aguardando pagamento: até quando pagar a entrada (ISO, do servidor; item 39a). */
+  pagarAte: string | null
 }
 
 /**
@@ -29,5 +32,7 @@ export async function trackOrder(code: string): Promise<TrackedOrder | null> {
     status: order.status,
     createdAt: order.created_at,
     productName: order.product_name ?? "Pedido personalizado",
+    pagarAte:
+      order.status === "pending_payment" && order.created_at ? prazoDePagamento(order.created_at).toISOString() : null,
   }
 }

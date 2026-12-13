@@ -170,6 +170,15 @@ try {
     await p1.getByRole("button", { name: "Confirmar e pagar" }).dblclick()
     await p1.getByText("Pedido criado!").waitFor()
     const ped1 = pedidoDe(n1)
+    // Item 39a: o prazo para pagar a entrada (criação + 48 h, no horário de Brasília), calculado no servidor.
+    const criado1 = new Date(um(`SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM orders WHERE code = '${ped1.code}'`))
+    const ate1 = new Date(criado1.getTime() + 48 * 3_600_000)
+    const fmt = (d) =>
+      `${new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(d)} às ` +
+      new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(d)
+    const prazo1 = await p1.getByTestId("prazo-pagamento").innerText()
+    confere("tela de pagamento: \"pague a entrada até\" a criação + 48 h, sem dizer que o PIX expira",
+      prazo1.includes(fmt(ate1)) && !/expir|automaticamente/i.test(prazo1), prazo1)
     confere("clique duplo: 1 pedido, 1 baixa, PIX gravado com o txid do código e o mesmo na tela; a peça sai da sacola",
       pedidos(n1) === "1" && estoque() === e1 - 1 && ped1.txid === ped1.code.replace("-", "") &&
         (await copiaECola(p1)) === ped1.pix && (await sacolaGravada(p1)).length === 0,

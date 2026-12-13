@@ -17,6 +17,7 @@ import { RevenueChart } from "@/components/admin/revenue-chart"
 import { RecentOrdersPanel, type RecentOrder } from "@/components/admin/recent-orders-panel"
 import { PieChart } from "@/components/admin/pie-chart"
 import { formatBRL } from "@/lib/format"
+import { FILTRO_A_REVISAR, PRAZO_PAGAMENTO_HORAS } from "@/lib/pedidos/prazo"
 import { cn } from "@/lib/utils"
 
 // v3: os blocos passaram a ter dados reais e aparecem por padrão. As escolhas
@@ -73,6 +74,8 @@ export interface AdminHomeProps {
     readyOrShipped: number
     toCollect: { count: number; balance: number }
   }
+  /** Aguardando pagamento passado o prazo (item 39a). */
+  revisao: { aRevisar: number; podeCancelar: number }
   monthSales: { sales: number; paidOrders: number }
   revenue: { date: string; value: number }[]
   recentOrders: RecentOrder[]
@@ -82,6 +85,7 @@ export interface AdminHomeProps {
 
 export function AdminHome({
   situation,
+  revisao,
   monthSales,
   revenue,
   recentOrders,
@@ -119,7 +123,7 @@ export function AdminHome({
     {
       label: "Aguardando pagamento",
       value: String(situation.awaitingPayment.count),
-      hint: `${formatBRL(situation.awaitingPayment.deposit)} em entradas a confirmar`,
+      hint: `${formatBRL(situation.awaitingPayment.deposit)} em entradas a confirmar · ${revisao.aRevisar} a revisar`,
       href: "/admin/pedidos?status=pending_payment",
       icon: Clock,
     },
@@ -211,6 +215,26 @@ export function AdminHome({
             </div>
           </div>
         </section>
+      )}
+
+      {/* Pedidos a revisar (item 39a): sempre visível, independente da personalização. */}
+      {revisao.aRevisar > 0 && (
+        <Link
+          href={`/admin/pedidos?status=${FILTRO_A_REVISAR}`}
+          data-testid="aviso-a-revisar"
+          className="flex items-start gap-3 rounded-[var(--radius-lg)] border border-warning/50 bg-warning/10 p-4 text-sm transition-colors hover:bg-warning/15"
+        >
+          <Clock className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+          <span className="text-foreground">
+            <span className="font-semibold">
+              {revisao.aRevisar} {revisao.aRevisar === 1 ? "pedido a revisar" : "pedidos a revisar"}
+            </span>{" "}
+            (aguardando pagamento há mais de {PRAZO_PAGAMENTO_HORAS} h)
+            {revisao.podeCancelar > 0 &&
+              `; ${revisao.podeCancelar} ${revisao.podeCancelar === 1 ? "já pode ser cancelado" : "já podem ser cancelados"}, se você decidir, depois de conferir o extrato`}
+            . <span className="font-semibold text-primary">Ver pedidos a revisar</span>
+          </span>
+        </Link>
       )}
 
       {enabled.has("kpis") && (

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Search, Package, Clock, CheckCircle2, Truck, Star, Heart, XCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
+import { formatDateTime } from "@/lib/format"
 import { trackOrder, type TrackedOrder } from "@/app/(public)/pedido/acompanhar/actions"
 
 const STATUS_STEPS: { id: OrderStatus; icon: React.ElementType }[] = [
@@ -111,6 +112,12 @@ export function OrderTracking() {
                 <p className="text-sm text-muted-foreground">
                   Realizado em {formatDate(order.createdAt)}
                 </p>
+                {order.pagarAte && (
+                  <p data-testid="prazo-pagamento" className="mt-1 text-sm text-foreground">
+                    Pague a entrada até <span className="font-semibold">{formatDateTime(order.pagarAte)}</span>. Se
+                    precisar de mais tempo, fale com a gente.
+                  </p>
+                )}
               </div>
               <div className="rounded-[var(--radius-md)] bg-primary/10 px-3 py-1.5">
                 <p className="text-sm font-semibold text-primary">{order.productName}</p>

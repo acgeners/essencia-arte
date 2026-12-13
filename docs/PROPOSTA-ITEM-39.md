@@ -1,6 +1,6 @@
 # Proposta técnica e operacional: item 39 (pedidos aguardando pagamento, abuso e cancelamentos)
 
-**Status:** aprovada com ajustes na revisão de 2026-12-13 (§10). **A 39a está autorizada para implementação local**, com as regras da §10.1. A 39b e a 39c dependem das ressalvas da §10 e de nova aprovação.
+**Status:** aprovada com ajustes na revisão de 2026-12-13 (§10). **A 39a está implementada e testada no ambiente local (PR funcional, não publicado; §11).** A 39b e a 39c dependem das ressalvas da §10 e de nova aprovação.
 **Base:** `main` em `2330037`, com o item 38 encerrado em produção.
 **Cobre:** EF-5 (pedido não pago segura estoque), SEC-11 (criação de pedidos sem limite), OPS-10 (cancelamento, materiais e reembolso) e o pagamento feito depois do cancelamento.
 
@@ -286,3 +286,33 @@ Nenhuma etapa tem custo.
 | 6, 7, 8, 10 | pendentes (39c) |
 | 9 | propostas iniciais, a validar (39b) |
 | 11 | pendente (39b) |
+
+---
+
+## 11. Implementação da 39a (2026-12-13, local, não publicada)
+
+**Regras numa fonte só:** `src/lib/pedidos/prazo.ts`.
+- Constantes: `PRAZO_PAGAMENTO_HORAS = 48` e `CANCELAMENTO_ELEGIVEL_HORAS = 72`.
+- Funções: `situacaoDoPrazo`, `prazoDePagamento`, `cancelavelDesde` e `corteARevisar`.
+- O corte da consulta no banco decide exatamente como `situacaoDoPrazo`, inclusive com os microssegundos do banco (testado).
+- O "agora" vem de `src/server/agora.ts`, o relógio do servidor. A tela do cliente mostra só a data-limite, calculada no servidor.
+
+**Onde aparece:**
+
+| Lugar | O que mostra |
+|---|---|
+| Lista de pedidos | Filtro "A revisar (aguardando pagamento há mais de 48 h)"; idade do pedido; marcação "A revisar" ou "A revisar · pode cancelar"; destaque da linha |
+| Painel inicial | Aviso com o número de pedidos a revisar e dos que já podem ser cancelados, sempre visível, com link para a lista filtrada; o mesmo número no cartão "Aguardando pagamento" |
+| Página do pedido | Cartão "Prazo de pagamento": pagar até, quanto falta ou quando o prazo passou, e a partir de quando pode cancelar. Roteiro de conferência que não depende do txid (também pelo valor exato da entrada, pelo período e pelo pagador; comprovante em caso de dúvida). Botão do lembrete (abre o WhatsApp com a mensagem pronta e o PIX; nada é enviado sozinho) |
+| Cancelar um pedido não pago | O diálogo orienta sem bloquear: antes de 72 h, só por outro motivo; conferir o extrato; o PIX não expira. Depois de cancelar, a mensagem pronta pede ao cliente que não use mais o PIX |
+| Estoque | "Reservado por pedidos aguardando pagamento": por material, o total e a parte em pedidos a revisar, com o número de pedidos |
+| Cliente | Na tela de pagamento e no acompanhamento: "Pague a entrada até dd/mm/aaaa às hh:mm. Se precisar de mais tempo, fale com a gente." No checkout: "O prazo para pagar a entrada é de 48 horas." Nada diz que o PIX expira ou que o pedido será cancelado |
+
+**Sem mudanças:** banco, migrations, matriz de status, regras de estoque e criação de pedidos.
+
+**Testes:**
+- `test` 157/157, com as regras, os limites exatos, a concordância com o banco, as mensagens e a contagem;
+- `test:revisao` 11/11 (novo, no navegador);
+- `test:checkout` 20/20, com o prazo na tela de pagamento;
+- `test:painel` 7/7, `test:db` 165/165, corridas 6/6 e 6/6;
+- `tsc` e `next build` OK; lint com os 9 apontamentos do HIG-8.

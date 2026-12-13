@@ -14,6 +14,9 @@ import {
 import { getNextStatuses, getOrderById } from "@/server/queries/orders"
 import { StatusActions } from "./status-actions"
 import { PixDoPedido } from "./pix-do-pedido"
+import { PrazoDoPedido } from "./prazo-do-pedido"
+import { agoraDoServidor } from "@/server/agora"
+import { cancelavelDesde, situacaoDoPrazo } from "@/lib/pedidos/prazo"
 import { formatZipCode } from "@/lib/address"
 import { isCorreiosOption } from "@/lib/pricing/freight"
 import { customerWhatsAppUrl } from "@/lib/whatsapp"
@@ -33,6 +36,13 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
 
   // Botões de status: a matriz do banco (item 37), a mesma que o banco confere.
   const nextStatuses = await getNextStatuses(order.status)
+
+  // Prazo de pagamento (item 39a), com o horário do servidor.
+  const agora = agoraDoServidor()
+  const criadoEm = order.status === "pending_payment" ? order.created_at : null
+  const prazo = criadoEm
+    ? { situacao: situacaoDoPrazo(criadoEm, agora), cancelavelDesde: formatDateTime(cancelavelDesde(criadoEm)) }
+    : null
 
   // Entrega (COE-9): forma escolhida no item e endereço gravado no pedido.
   const shippingName: string | null = order.order_items?.[0]?.shipping?.name ?? null
@@ -184,6 +194,8 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
 
         {/* Coluna Lateral - Cliente, Ações, Histórico */}
         <div className="space-y-6">
+          {criadoEm && <PrazoDoPedido order={{ ...order, created_at: criadoEm }} agora={agora} />}
+
           {/* Card Ações Rápidas (Mudar Status) */}
           <div className="rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
             <div className="border-b border-border p-5">
@@ -199,6 +211,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                 customerName={order.customer_name}
                 customerPhone={order.customer_phone ?? ""}
                 orderCode={order.code}
+                prazo={prazo}
               />
             </div>
           </div>

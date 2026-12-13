@@ -9,6 +9,7 @@ import { deliveryAddress } from "@/lib/address"
 import { MAX_ITEMS_PER_ORDER, deliveryProblem, isCorreiosDelivery, shippingFee, type Delivery } from "@/lib/delivery"
 import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
 import { nomePersonalizado } from "@/lib/personalizacao"
+import { prazoDePagamento } from "@/lib/pedidos/prazo"
 import {
   gerarCodigoPedido,
   linhaHash,
@@ -108,12 +109,13 @@ function shippingAddressPayload(delivery: Delivery, catalog: FullCatalog) {
 }
 
 const COLUNAS_PEDIDO =
-  "id, code, status, subtotal, shipping_cost, total, deposit, balance, conteudo_hash, pix_copia_e_cola, pix_txid, order_items (linha_hash, price)"
+  "id, code, status, created_at, subtotal, shipping_cost, total, deposit, balance, conteudo_hash, pix_copia_e_cola, pix_txid, order_items (linha_hash, price)"
 
 type LinhaPedido = {
   id: string
   code: string
   status: string
+  created_at: string | null
   subtotal: number | null
   shipping_cost: number | null
   total: number | null
@@ -152,6 +154,7 @@ function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
       .filter((l) => precoPorHash.has(linhaHash(l)))
       .map((l) => ({ linha: l, precoCentavos: precoPorHash.get(linhaHash(l)) ?? 0 })),
     pecas: (p.order_items ?? []).length,
+    pagarAte: status === "pending_payment" && p.created_at ? prazoDePagamento(p.created_at).toISOString() : null,
   }
 }
 
@@ -171,7 +174,7 @@ async function pedidosComAsLinhas(admin: Admin, linhas: string[]): Promise<Linha
   if (itens.error) throw new Error(`busca da compra: ${itens.error.code}`)
   const ids = [...new Set((itens.data ?? []).map((i) => i.order_id).filter((id): id is string => !!id))]
   if (ids.length === 0) return []
-  const { data, error } = await admin.from("orders").select(`${COLUNAS_PEDIDO}, created_at`).in("id", ids).order("created_at")
+  const { data, error } = await admin.from("orders").select(COLUNAS_PEDIDO).in("id", ids).order("created_at")
   if (error || !data || data.length !== ids.length) throw new Error(`leitura dos pedidos: ${error?.code ?? "incompleta"}`)
   const pedidos = data as unknown as LinhaPedido[]
   return [...pedidos.filter((p) => p.status === "pending_payment"), ...pedidos.filter((p) => p.status !== "pending_payment")]

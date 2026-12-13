@@ -54,6 +54,7 @@ const pedido = (codigo: string, linhas: string[], status: "pending_payment" | "p
   valores: { subtotal: 1200, frete: 0, total: 1200, entrada: 600, saldo: 600 },
   linhas: linhas.map((linha) => ({ linha, precoCentavos: 1200 })),
   pecas: linhas.length,
+  pagarAte: null,
 })
 const gravadas = (): Compra[] => JSON.parse(localStorage.getItem(CHAVE_COMPRAS) ?? '{"compras":[]}').compras
 

@@ -10,6 +10,7 @@
  */
 
 import type { OrderStatus } from "@/lib/constants"
+import { precisaRevisao, situacaoDoPrazo } from "@/lib/pedidos/prazo"
 
 export interface StatsOrder {
   id: string
@@ -107,6 +108,21 @@ export function currentSituation(orders: StatsOrder[]) {
     toCollect: { count: toCollect.length, balance: sum(toCollect, "balance") },
     awaitingOrders: awaiting,
     toCollectOrders: toCollect,
+  }
+}
+
+/**
+ * Pedidos aguardando pagamento que passaram do prazo (item 39a): "a revisar"
+ * (48 h ou mais) e, entre eles, os já elegíveis para cancelamento (72 h). Mesma
+ * regra da lista e da página do pedido (situacaoDoPrazo).
+ */
+export function revisaoDePagamentos(orders: StatsOrder[], agora: Date) {
+  const situacoes = orders
+    .filter((o) => o.status === "pending_payment")
+    .map((o) => situacaoDoPrazo(o.createdAt, agora))
+  return {
+    aRevisar: situacoes.filter(precisaRevisao).length,
+    podeCancelar: situacoes.filter((s) => s === "pode_cancelar").length,
   }
 }
 

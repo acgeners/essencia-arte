@@ -1,6 +1,7 @@
 -- Testes do item 38 (checkout robusto): identificação da compra pelas linhas da
 -- sacola, PIX gravado e coerente, estoque somado e travado em ordem, COE-25,
--- imutabilidade, permissões e o caminho anterior (app publicado antes do 38).
+-- imutabilidade, permissões e o caminho anterior (app publicado antes do 38),
+-- fechado pela migration 20261213000000.
 -- Roda com `pnpm test:db`, depois da base comum (_harness.sql), numa transação
 -- desfeita no fim.
 --
@@ -49,30 +50,6 @@ CREATE FUNCTION pg_temp.registra(p_papel text, p_verificacao text, p_esperado te
 RETURNS void LANGUAGE sql AS $f$
   INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
   VALUES (p_papel, p_verificacao, p_esperado, coalesce(p_obtido, 'null'), p_obtido IS NOT DISTINCT FROM p_esperado)
-$f$;
-
--- BR Code de teste (mesmo formato do src/lib/pix.ts), com CRC calculado aqui.
-CREATE FUNCTION pg_temp.br_code(p_txid text, p_valor numeric) RETURNS text LANGUAGE plpgsql AS $f$
-DECLARE
-  v_conta constant text := '0014br.gov.bcb.pix' || '0114+5519999999999';
-  v_valor text := to_char(p_valor, 'FM999999999990.00');
-  v_adic text := '05' || lpad(length(p_txid)::text, 2, '0') || p_txid;
-  s text;
-  crc int := 65535;
-  k int; j int;
-BEGIN
-  s := '000201' || '010212' || '26' || lpad(length(v_conta)::text, 2, '0') || v_conta
-       || '52040000' || '5303986' || '54' || lpad(length(v_valor)::text, 2, '0') || v_valor
-       || '5802BR' || '5915Essencia e Arte' || '6008PAULINIA'
-       || '62' || lpad(length(v_adic)::text, 2, '0') || v_adic || '6304';
-  FOR k IN 1 .. length(s) LOOP
-    crc := crc # (ascii(substr(s, k, 1)) << 8);
-    FOR j IN 1 .. 8 LOOP
-      crc := CASE WHEN (crc & 32768) <> 0 THEN ((crc << 1) # 4129) & 65535 ELSE (crc << 1) & 65535 END;
-    END LOOP;
-  END LOOP;
-  RETURN s || upper(lpad(to_hex(crc), 4, '0'));
-END
 $f$;
 
 -- Linha da sacola de teste: sha256 de um texto (o servidor faz o mesmo com o id).
@@ -152,7 +129,7 @@ DECLARE
   outro CONSTANT uuid := '99999999-9999-4999-8999-999999999938';
   ids text;
   a uuid; b uuid;
-  qa int; qb int;
+  qa int; qb int; n bigint;
   p text; p2 text; r text;
   n_pedidos int;
 BEGIN
@@ -324,31 +301,24 @@ BEGIN
     'TABLE(code text, status text, created_at timestamp with time zone, product_name text)',
     (SELECT pg_get_function_result('public.track_order(text)'::regprocedure)));
 
-  -- 9. Caminho anterior (app publicado antes do item 38: 13 parâmetros) ----
+  -- 9. Caminho anterior FECHADO (20261213000000): a chamada do app de antes do
+  --    item 38 (13 parâmetros) é recusada, sem gravar nada nem tocar no estoque.
   qa := pg_temp.estoque(a);
-  SET LOCAL ROLE service_role;
-  p := public.create_order_from_cart('Teste anterior', '11999999999', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
-         jsonb_build_array(
-           jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 5,
-                              'extras', jsonb_build_array(jsonb_build_object('id', a, 'price', 0))),
-           jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 5,
-                              'extras', jsonb_build_array(jsonb_build_object('id', a, 'price', 0)))))::text;
-  RESET ROLE;
-  PERFORM pg_temp.registra('servidor', 'caminho anterior: cria como antes (código gerado, sem PIX nem linhas), com a soma por opção',
-    'true|true|true|' || (qa - 2) || '|2',
-    (SELECT code ~ '^PED-[A-Z2-9]{8}$' FROM public.orders WHERE id = p::uuid)::text || '|' ||
-    (SELECT pix_copia_e_cola IS NULL AND pix_txid IS NULL AND conteudo_hash IS NULL FROM public.orders WHERE id = p::uuid)::text || '|' ||
-    (SELECT bool_and(linha_hash IS NULL) FROM public.order_items WHERE order_id = p::uuid)::text || '|' ||
-    pg_temp.estoque(a) || '|' || (SELECT estoque_reservado->>a::text FROM public.orders WHERE id = p::uuid));
-  PERFORM pg_temp.registra('servidor', 'caminho anterior com linha da sacola ou PIX sem o conteúdo: recusado', 'erro 22023|erro 22023',
+  n := (SELECT count(*) FROM public.orders);
+  PERFORM pg_temp.registra('servidor', 'caminho anterior (13 parâmetros): recusado com EA004, nada gravado, estoque intacto',
+    'erro EA004|0|' || qa,
+    pg_temp.executa('servidor', NULL, format($$SELECT public.create_order_from_cart('Teste anterior', '11999999999', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
+      jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 10,
+        'extras', jsonb_build_array(jsonb_build_object('id', %L, 'price', 0)))))$$, a))
+    || '|' || ((SELECT count(*) FROM public.orders) - n) || '|' || pg_temp.estoque(a));
+  PERFORM pg_temp.registra('servidor', 'sem o conteúdo, mesmo com linha, código ou PIX: recusado com EA004', 'erro EA004|erro EA004',
     pg_temp.executa('servidor', NULL, format($$SELECT public.create_order_from_cart('X', '11999999999', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
       jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10, 'linha_hash', %L)))$$, pg_temp.linha('x'))) || '|' ||
     pg_temp.executa('servidor', NULL, $$SELECT public.create_order_from_cart('X', '11999999999', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
       jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10)), p_code => 'PED-AAAAAAA9')$$));
-  PERFORM pg_temp.registra('servidor', 'caminho anterior com adicional repetido: 22023 (COE-25 também aqui)', 'erro 22023',
-    pg_temp.executa('servidor', NULL, format($$SELECT public.create_order_from_cart('X', '11999999999', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
-      jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10,
-        'extras', jsonb_build_array(jsonb_build_object('id', %L, 'price', 0), jsonb_build_object('id', %L, 'price', 0)))))$$, a, a)));
+  PERFORM pg_temp.registra('banco', 'a função continua só da service role, com a mesma assinatura (CREATE OR REPLACE)',
+    '17|{postgres=X/postgres,service_role=X/postgres}',
+    (SELECT pronargs || '|' || proacl::text FROM pg_proc WHERE proname = 'create_order_from_cart' AND pronamespace = 'public'::regnamespace));
 END
 $t$;
 

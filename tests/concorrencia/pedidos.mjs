@@ -13,6 +13,7 @@
 // status atual).
 
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
+import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
 const ADMIN = "22222222-2222-4222-8222-2222c0c0c0c0"
@@ -84,9 +85,7 @@ let falhas = 0
 try {
   for (const c of cenarios) {
     const antes = Number(sql(`SELECT quantity FROM public.inventory WHERE option_id = '${extra}'`))
-    const id = sql(`SET ROLE service_role; SELECT public.create_order_from_cart('Teste concorrência', '11999999999', NULL, NULL, NULL,
-      10, 0, 10, 5, 5, NULL, NULL, jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1),
-      'price', 10, 'extras', jsonb_build_array(jsonb_build_object('id', '${extra}', 'price', 0)))))`).split("\n").pop()
+    const id = sql(`SET ROLE service_role; ${sqlPedidoDeApoio("Teste concorrência", [extra])}`).split("\n").pop()
     pedidos.push(id)
 
     const a = sessao("conc-A")

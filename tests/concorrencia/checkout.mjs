@@ -2,7 +2,9 @@
 // Corridas da criação de pedidos (item 38) entre sessões de verdade, no banco
 // LOCAL: a mesma compra em duas conexões ao mesmo tempo, várias compras pela
 // última unidade, e criar × cancelar com as mesmas opções em ordens opostas (o
-// travamento mútuo que ficou do item 37). Cria pedidos de teste e desfaz tudo no fim.
+// travamento mútuo que ficou do item 37). Desde o fechamento do caminho anterior
+// (20261213000000), a chamada de 13 parâmetros é recusada (EA004). Cria pedidos
+// de teste e desfaz tudo no fim.
 //
 // Uso: pnpm test:concorrencia (roda também tests/concorrencia/pedidos.mjs)
 
@@ -105,12 +107,18 @@ cenario("6 compras simultâneas pela última unidade: exatamente 1 vence, estoqu
   return { ok: todasEsperando && venceram === 1 && esgotou === 5 && q === 0, detalhe: `venceram ${venceram}, esgotou ${esgotou}, estoque final ${q}` }
 })
 
-cenario("criar (app publicado, itens Y,X) × cancelar (X,Y) com as mesmas opções: sem 40P01, os dois terminam", async () => {
-  const r = await criarECancelar(sqlCompraAnterior([[Y], [X]]))
+cenario("app publicado antes do item 38 (13 parâmetros): recusado (EA004), sem pedido e sem baixa (caminho anterior fechado)", async () => {
+  const antes = { X: estoque(X), Y: estoque(Y), n: sql(`SELECT count(*) FROM public.orders WHERE customer_name = '${NOME}'`) }
+  let r
+  try {
+    r = sql(`SET ROLE service_role; ${sqlCompraAnterior([[Y], [X]])}`)
+  } catch (e) {
+    r = String(e.stderr ?? e.message).split("\n")[0]
+  }
+  const n = sql(`SELECT count(*) FROM public.orders WHERE customer_name = '${NOME}'`)
   return {
-    ok: !r.travou && r.cancelaEsperou && r.criaEsperou && r.rc === "R:cancelou" && r.rr.startsWith("R:") &&
-      r.depois.X === r.antes.X && r.depois.Y === r.antes.Y,
-    detalhe: `40P01: ${r.travou ? "SIM" : "não"} | cancelar: ${r.rc} | criar: ${r.rr} | estoque X ${r.depois.X - r.antes.X}, Y ${r.depois.Y - r.antes.Y} (o cancelado devolve 1, o novo baixa 1)`,
+    ok: /site foi atualizado/.test(r) && n === antes.n && estoque(X) === antes.X && estoque(Y) === antes.Y,
+    detalhe: r.slice(0, 120),
   }
 })
 

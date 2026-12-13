@@ -13,6 +13,7 @@ import { existsSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
+import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "painel-e2e@teste.invalid"
@@ -38,9 +39,7 @@ const criado = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
 }).then((r) => r.json())
 const extra = sql(`SELECT o.id FROM options o JOIN inventory i ON i.option_id = o.id WHERE o.is_tangible AND o.type = 'extra' ORDER BY o.name LIMIT 1`)
 const estoqueAntes = Number(sql(`SELECT quantity FROM inventory WHERE option_id = '${extra}'`))
-const pedido = sql(`SET ROLE service_role; SELECT create_order_from_cart('Cliente E2E', '11999999999', NULL, NULL, NULL,
-  10, 0, 10, 5, 5, NULL, NULL, jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM products LIMIT 1),
-  'price', 10, 'extras', jsonb_build_array(jsonb_build_object('id', '${extra}', 'price', 0)))))`).split("\n").pop()
+const pedido = sql(`SET ROLE service_role; ${sqlPedidoDeApoio("Cliente E2E", [extra])}`).split("\n").pop()
 const statusNoBanco = () => sql(`SELECT status FROM orders WHERE id = '${pedido}'`)
 const estoque = () => Number(sql(`SELECT quantity FROM inventory WHERE option_id = '${extra}'`))
 

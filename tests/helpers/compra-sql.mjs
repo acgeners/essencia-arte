@@ -2,7 +2,7 @@
 // LOCAL em várias sessões (corridas e compatibilidade). O formato do PIX é o
 // mesmo do src/lib/pix.ts; o CRC é calculado aqui, à parte.
 
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { sessao, sql } from "../../scripts/banco-local.mjs"
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -58,7 +58,19 @@ export function sqlCompra({ nome, linhas, extras = [], conteudo = "c1", code = c
     '${hash(conteudo)}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}');`
 }
 
-/** Compra pelo app publicado antes do item 38 (13 parâmetros, sem linhas nem PIX). */
+/**
+ * Pedido de apoio pelo checkout novo (uma peça com os adicionais), para testes
+ * que só precisam de um pedido: devolve o SQL que seleciona o id.
+ */
+export function sqlPedidoDeApoio(nome, extras = [], preco = 10) {
+  const code = codigo()
+  const entrada = preco / 2
+  const itens = [{ product_id: produto(), price: preco, linha_hash: hash(`linha:${randomUUID()}`), extras: extras.map((id) => ({ id, price: 0 })) }]
+  return `SELECT public.create_order_from_cart('${nome}', '11999999999', NULL, NULL, NULL, ${preco}, 0, ${preco}, ${entrada}, ${entrada}, NULL, NULL,
+    '${JSON.stringify(itens)}'::jsonb, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}')`
+}
+
+/** Compra pelo app publicado antes do item 38 (13 parâmetros, sem linhas nem PIX): recusada desde o fechamento (EA004). */
 export function sqlCompraAnterior(nome, extrasPorItem) {
   const p = produto()
   const itens = extrasPorItem.map((ex) => ({ product_id: p, price: 5, extras: ex.map((id) => ({ id, price: 0 })) }))
@@ -75,12 +87,16 @@ export const resultado = (s) => s.saida().split("\n").find((l) => /^R:|ERROR/.te
  * Solta-se X. Criação travando na ordem dos itens (antes do item 38): ela pega
  * Y e espera X, enquanto o cancelamento pega X e espera Y: travamento mútuo
  * (40P01). Com as duas na ordem de option_id, a criação espera o cancelamento.
+ * `anterior`: o pedido O é criado pela chamada de 13 parâmetros (estado do
+ * item 37, em que a chamada nova não existe); senão, pelo checkout novo.
  */
-export async function criarECancelar({ nome, admin, X, Y, sqlCriacao }) {
+export async function criarECancelar({ nome, admin, X, Y, sqlCriacao, anterior = false }) {
   sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
        VALUES ('${admin}', 'corrida-${admin.slice(-4)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')
        ON CONFLICT (id) DO NOTHING`)
-  const o = sql(`SET ROLE service_role; ${sqlCompraAnterior(nome, [[X, Y]])}`).split("\n").pop().replace("R:", "")
+  const o = anterior
+    ? sql(`SET ROLE service_role; ${sqlCompraAnterior(nome, [[X, Y]])}`).split("\n").pop().replace("R:", "")
+    : sql(`SET ROLE service_role; ${sqlPedidoDeApoio(nome, [X, Y])}`).split("\n").pop()
   const antes = { X: estoque(X), Y: estoque(Y) }
   const trava = sessao("ck-trava")
   const cancela = sessao("ck-cancela")

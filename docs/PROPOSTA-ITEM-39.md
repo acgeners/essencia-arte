@@ -1,6 +1,6 @@
 # Proposta técnica e operacional: item 39 (pedidos aguardando pagamento, abuso e cancelamentos)
 
-**Status:** proposta, 2026-12-13. **Nada implementado.** A implementação depende da aprovação desta proposta e das decisões comerciais da §6.
+**Status:** aprovada com ajustes na revisão de 2026-12-13 (§10). **A 39a está autorizada para implementação local**, com as regras da §10.1. A 39b e a 39c dependem das ressalvas da §10 e de nova aprovação.
 **Base:** `main` em `2330037`, com o item 38 encerrado em produção.
 **Cobre:** EF-5 (pedido não pago segura estoque), SEC-11 (criação de pedidos sem limite), OPS-10 (cancelamento, materiais e reembolso) e o pagamento feito depois do cancelamento.
 
@@ -142,7 +142,7 @@ Convenção: **[F]** fato verificado (código, banco, documentação oficial), *
 
 ### 3.4 Etapa 39c: cancelamento, materiais e reembolso (OPS-10)
 
-- **Estoque:** a regra fica como está. Todo cancelamento devolve exatamente o que foi reservado, e enviado ou entregue não cancela. **Novo:** ao cancelar um pedido "em produção" ou "pronto", o painel avisa que o estoque das opções X foi devolvido e que, se o material foi usado, é preciso ajustar em Estoque. Isso substitui, por ora, a decisão por material (OPS-10 (2)).
+- ~~**Estoque:** a regra fica como está. Todo cancelamento devolve exatamente o que foi reservado, e enviado ou entregue não cancela. **Novo:** ao cancelar um pedido "em produção" ou "pronto", o painel avisa que o estoque das opções X foi devolvido e que, se o material foi usado, é preciso ajustar em Estoque. Isso substitui, por ora, a decisão por material (OPS-10 (2)).~~ **Recusado na revisão (§10.3):** a devolução integral deixaria disponível, por algum tempo, material que não existe. Volta a valer a decisão administrativa por material, aplicada de forma coerente e atômica no cancelamento.
 - **Reembolso: registro separado do status, sem mudar a matriz.**
   - Situação: "não se aplica", "pendente" ou "feito", com valor e data.
   - Aparece para o pedido cancelado que teve o pagamento confirmado e para o que recebeu pagamento depois de cancelado.
@@ -234,3 +234,55 @@ Nenhuma etapa tem custo.
 
 - **Termos da Vercel:** a documentação de limites lida não restringe uso comercial no plano gratuito, mas os Termos de Serviço não foram lidos. [R] A Ana deve conferir o plano do projeto e os termos antes de vender (OPS).
 - **Riscos residuais do item 38:** registrados como COE-27, COE-28 e HIG-16, sem relação com este item.
+
+---
+
+## 10. Revisão de 2026-12-13: decisões e ressalvas
+
+### 10.1 Regras aprovadas para a 39a
+
+- **Prazo de pagamento:** 48 horas desde a criação do pedido. Depois disso, o pedido aguardando pagamento é sinalizado como **"A revisar"**.
+- **Informar o prazo ao cliente**, sem dizer que o PIX expira nem que o pedido será cancelado automaticamente.
+- **Lembrete:** manual, opcional, com mensagem pronta.
+- **Com 72 horas**, o pedido fica **elegível para cancelamento**, mediante conferência do extrato e decisão administrativa. O lembrete não é condição para cancelar.
+- **Pagamento feito dentro do prazo é honrado**, mesmo conferido depois.
+- **Sem cancelamento automático e sem cancelamento em lote.** A administradora mantém flexibilidade para casos excepcionais: o painel orienta, mas não bloqueia.
+- **Requisitos de implementação:**
+  - regras de prazo centralizadas, sem constante nem cálculo duplicados;
+  - horário do servidor, nunca o do navegador;
+  - a lista, o painel inicial e o detalhe consistentes entre si;
+  - conferência do extrato **sem presumir que ele mostra o txid**: também pelo valor exato da entrada, pelo período e pelo pagador;
+  - a matriz de status e as regras de estoque não mudam.
+
+### 10.2 Ressalvas para a 39b (para a próxima proposta)
+
+- **As recuperações idempotentes não consomem limite.** Repetir a mesma compra, ou consultá-la, não conta. O limite é conferido depois da busca pela compra existente, e uma tentativa recusada não conta.
+- **Telefone normalizado** da mesma forma no servidor e no banco (só dígitos, com e sem DDI).
+- **Origem confiável e comportamento sem origem:** conferir na prática que a Vercel não aceita um `X-Forwarded-For` enviado pelo cliente. Definir o que acontece quando a origem não chega.
+- **Retenção efetiva de 24 h.** A limpeza disparada só por pedidos novos não garante a exclusão: sem pedidos, os registros ficam. Opções: um agendamento no banco ou a tarefa diária que já existe na Vercel (com ela, a retenção máxima passa a até 48 h).
+- **O BotID depende da hospedagem.** Com o OPS-11 em aberto (a Vercel Hobby não permite uso comercial), a escolha do BotID espera a decisão sobre a hospedagem.
+- **Os limites (3 por telefone; 5 por hora e 10 por dia por origem)** são propostas iniciais, ainda a validar.
+
+### 10.3 Ressalvas para a 39c
+
+- **Recusada** a devolução integral seguida de ajuste manual (§3.4): ela deixa disponível, por algum tempo, material que não existe. Volta a valer a decisão administrativa por material reaproveitável, com restituição coerente e atômica no cancelamento.
+- **[F] Risco atual, até a 39c:** cancelar um pedido "em produção" ou "pronto" já devolve hoje tudo o que foi reservado (item 37), inclusive material usado. [R] Até a 39c, evitar esse cancelamento ou, se ele for necessário, ajustar o estoque em seguida.
+- **O registro de reembolso** separado do status continua aprovado conceitualmente.
+- **Não descontar do reembolso o material usado** sem antes avaliar a legislação aplicável às vendas a distância de produtos personalizados (por exemplo, o direito de arrependimento do Código de Defesa do Consumidor).
+- As regras definitivas serão aprovadas antes da implementação.
+
+### 10.4 OPS-11: hospedagem comercial
+
+- **Informado pelos revisores**, nos Termos da Vercel: o plano Hobby é restrito a uso pessoal e não comercial. Não reverifiquei.
+- **É requisito para o lançamento comercial.** Não tenho acesso ao painel da Vercel para confirmar o plano atual: a Ana precisa confirmar.
+- **Depois:** avaliar a Vercel Pro ou uma alternativa compatível com a arquitetura. Nada de migração nem de custo nesta etapa.
+
+### 10.5 Situação das decisões da §6
+
+| # | Situação |
+|---|---|
+| 1, 2, 3, 5 | aprovadas |
+| 4 | aprovada com ajuste: elegível para cancelamento com 72 h, sem exigir lembrete |
+| 6, 7, 8, 10 | pendentes (39c) |
+| 9 | propostas iniciais, a validar (39b) |
+| 11 | pendente (39b) |

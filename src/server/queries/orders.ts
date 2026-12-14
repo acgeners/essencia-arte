@@ -112,3 +112,13 @@ export const getNextStatuses = cache(async (status: string): Promise<OrderStatus
     .filter((s): s is OrderStatus => Object.hasOwn(ORDER_STATUS, s))
     .sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b))
 })
+
+/** Nomes das opções (materiais) pelo id; as que não existem mais ficam de fora. */
+export async function getNomesDasOpcoes(ids: string[]): Promise<Record<string, string>> {
+  const unicos = [...new Set(ids)].filter((id) => UUID_RE.test(id))
+  if (unicos.length === 0) return {}
+  const supabase = await createClient()
+  const { data, error } = await supabase.from("options").select("id, name").in("id", unicos)
+  if (error) throw error
+  return Object.fromEntries((data ?? []).map((o) => [o.id, o.name]))
+}

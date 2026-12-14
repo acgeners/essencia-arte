@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Painel de pedidos de ponta a ponta (item 37), no navegador, contra o app e o
 // banco LOCAIS: confirmar pagamento, agir a partir de uma tela desatualizada
-// (duas abas) e cancelar. Cria um admin e um pedido fictícios no banco local e
-// apaga tudo no fim.
+// (duas abas) e cancelar em produção, informando quanto de cada material volta
+// (item 39c-1; o diálogo em detalhe está em painel-devolucao.mjs). Cria um admin
+// e um pedido fictícios no banco local e apaga tudo no fim.
 //
 // Uso: pnpm db:local; pnpm dev:local (outro terminal); pnpm test:painel
 // Navegador: o Chromium do Playwright; se a versão instalada não for a que o
@@ -94,15 +95,22 @@ try {
   confere("falha de conexão: avisa que não deu para confirmar, nada muda e o botão volta a funcionar",
     statusNoBanco() === "in_production" && (await botaoPronto.isEnabled()), statusNoBanco())
 
-  // 3. Duas abas: a 2ª abre agora (em produção); a 1ª cancela.
+  // 3. Duas abas: a 2ª abre agora (em produção); a 1ª cancela, informando que o
+  // material reservado volta inteiro (item 39c-1: em produção, nada vem preenchido).
   const aba2 = await ctx.newPage()
   aba2.on("pageerror", (e) => erros.push(e.message))
   await aba2.goto(url)
   await aba1.getByRole("button", { name: "Cancelar pedido" }).click()
-  await aba1.getByRole("button", { name: "Sim, cancelar" }).click()
-  await aba1.getByText("Status atualizado para: Cancelado").waitFor()
+  const sim = aba1.getByRole("button", { name: "Sim, cancelar" })
+  const travadoSemDecisao = await sim.isDisabled()
+  await aba1.locator(`[data-testid="decisao-devolucao"] input[data-material="${extra}"]`).fill("1")
+  await sim.click()
+  await aba1.getByText("Pedido cancelado. Voltou ao estoque: 1 de").waitFor()
   await aba1.getByText("Nenhuma ação disponível para este status.").waitFor()
-  confere("cancelar: status cancelado e estoque devolvido", statusNoBanco() === "cancelled" && estoque() === estoqueAntes, `${statusNoBanco()} | estoque ${estoque()} (antes do pedido ${estoqueAntes})`)
+  await aba1.locator('[data-testid="devolucao-do-pedido"][data-modo="decisao"]').waitFor()
+  confere("cancelar em produção: botão travado até decidir; com tudo de volta, cancelado e estoque devolvido",
+    travadoSemDecisao && statusNoBanco() === "cancelled" && estoque() === estoqueAntes,
+    `travado: ${travadoSemDecisao} | ${statusNoBanco()} | estoque ${estoque()} (antes do pedido ${estoqueAntes})`)
 
   // 4. Na 2ª aba (ainda "em produção"), tentar marcar como pronto e cancelar de novo.
   await aba2.getByRole("button", { name: "Marcar como pronto" }).click()

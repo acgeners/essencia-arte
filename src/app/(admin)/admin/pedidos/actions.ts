@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
+import type { Devolucao } from "@/lib/pedidos/devolucao"
 
 const isStatus = (s: unknown): s is OrderStatus => typeof s === "string" && Object.hasOwn(ORDER_STATUS, s)
 const rotulo = (s: string) => (isStatus(s) ? ORDER_STATUS[s] : s)
@@ -18,8 +19,8 @@ const INCERTO =
 
 /**
  * Muda o status de um pedido (item 37). As regras ficam no banco: o gatilho
- * orders_status_guard confere a transição e, ao cancelar, devolve o estoque na
- * mesma transação, uma vez só. Aqui se garante a intenção: a mudança só vale se
+ * orders_status_guard confere a transição. Cancelar não passa por aqui, e sim por
+ * cancelarPedido (item 39c-1). Aqui se garante a intenção: a mudança só vale se
  * o pedido ainda estiver no status que a tela mostrava (fromStatus). Se ele
  * mudou nesse meio tempo (outra aba, outra pessoa), nada é alterado, mesmo que a
  * transição fosse permitida a partir do status novo.
@@ -42,6 +43,11 @@ export async function updateOrderStatus(
   if (!admin) return NAO_AUTORIZADO
   if (!isStatus(fromStatus) || !isStatus(toStatus)) {
     return { success: false, error: "Status inválido. Nada foi alterado." }
+  }
+  // Cancelar tem caminho próprio (cancelarPedido, item 39c-1): a decisão sobre os
+  // materiais vai junto. O banco também exige a decisão em produção ou pronto.
+  if (toStatus === "cancelled") {
+    return { success: false, error: "Para cancelar, use o botão Cancelar pedido. Nada foi alterado." }
   }
 
   let resposta
@@ -115,7 +121,7 @@ async function lerStatus(admin: Admin, orderId: string): Promise<string | null |
  * Resultado incerto: não afirma sucesso nem "nada mudou". Relê o status só para
  * informar o que se vê agora.
  */
-async function conferirResultado(admin: Admin, orderId: string): Promise<UpdateOrderStatusResult> {
+async function conferirResultado(admin: Admin, orderId: string): Promise<Exclude<UpdateOrderStatusResult, { success: true }>> {
   revalidar(orderId)
   const atual = await lerStatus(admin, orderId)
   if (atual === undefined) return { success: false, uncertain: true, error: INCERTO }
@@ -138,4 +144,88 @@ function revalidar(orderId: string) {
     // Não muda o resultado da operação: a tela recarrega de qualquer forma.
     console.error("Erro ao revalidar as páginas de pedidos:", error)
   }
+}
+
+/* ===== Cancelamento com devolução de materiais (item 39c-1) ===== */
+
+export type CancelarPedidoResult = { success: true; devolucao: Devolucao } | Exclude<UpdateOrderStatusResult, { success: true }>
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const MENSAGEM_DA_DECISAO = {
+  decisao_obrigatoria: "Informe quanto de cada material volta ao estoque (de 0 até o reservado).",
+  decisao_incompleta: "Falta decidir algum material: informe quanto de cada um volta ao estoque.",
+  material_nao_reservado: "A decisão tem um material que este pedido não reservou. Recarregue a página.",
+  quantidade_invalida: "Quantidade fora do permitido: use um número inteiro de 0 até o reservado.",
+  material_removido: "Um material foi removido do catálogo e não tem para onde voltar: informe 0 para ele.",
+  decisao_indevida: "Este cancelamento devolve tudo automaticamente, sem decisão. Recarregue a página.",
+} as const
+
+/**
+ * Cancela o pedido pela função do banco (item 39c-1), que confere o status que a
+ * tela mostrava e, para pedido em produção ou pronto, a decisão de quanto de cada
+ * material volta ao estoque. Cancelamento, devolução e registro acontecem juntos
+ * no banco, ou nada acontece. `devolver`: só para em produção ou pronto com
+ * materiais reservados; nos outros casos, null (a devolução é integral, ou não
+ * há o que devolver).
+ */
+export async function cancelarPedido(
+  orderId: string,
+  statusEsperado: string,
+  devolver: Record<string, number> | null
+): Promise<CancelarPedidoResult> {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+  if (!UUID_RE.test(orderId) || !isStatus(statusEsperado)) {
+    return { success: false, error: "Pedido ou status inválido. Nada foi alterado." }
+  }
+  if (
+    devolver !== null &&
+    (typeof devolver !== "object" ||
+      Object.entries(devolver).some(([k, v]) => !UUID_RE.test(k) || !Number.isSafeInteger(v) || v < 0))
+  ) {
+    return { success: false, error: MENSAGEM_DA_DECISAO.quantidade_invalida }
+  }
+
+  let resposta
+  try {
+    resposta = await admin.supabase.rpc("cancelar_pedido", {
+      p_pedido: orderId,
+      p_status_esperado: statusEsperado,
+      p_devolver: devolver,
+    })
+  } catch (error: unknown) {
+    console.error("Exceção ao cancelar pedido:", error instanceof Error ? error.message : "erro")
+    return conferirResultado(admin, orderId)
+  }
+  const { data, error } = resposta
+  if (error) {
+    if (!recusaDoBanco(error.code)) {
+      console.error("Erro sem resposta do banco ao cancelar pedido:", error.message)
+      return conferirResultado(admin, orderId)
+    }
+    if (error.code === "EA007") {
+      const atual = error.details ?? ""
+      return {
+        success: false,
+        conflict: true,
+        currentStatus: atual,
+        error: `Este pedido já está como "${rotulo(atual)}": ele mudou depois que a página foi aberta. Nada foi cancelado nem devolvido ao estoque; confira o pedido antes de agir.`,
+      }
+    }
+    if (error.code === "22023") {
+      const dica = (error.hint ?? "") as keyof typeof MENSAGEM_DA_DECISAO
+      return { success: false, error: `${Object.hasOwn(MENSAGEM_DA_DECISAO, dica) ? MENSAGEM_DA_DECISAO[dica] : "Decisão de devolução inválida."} Nada foi alterado.` }
+    }
+    if (error.code === "23514") {
+      return { success: false, error: "Este pedido não pode ser cancelado no status atual. O banco recusou; nada foi alterado." }
+    }
+    if (error.code === "42501") return NAO_AUTORIZADO
+    if (error.code === "P0002") return { success: false, error: "Pedido não encontrado." }
+    console.error("Erro ao cancelar pedido:", error.code, error.message)
+    return { success: false, error: "O banco recusou o cancelamento; nada foi alterado. Tente de novo." }
+  }
+
+  revalidar(orderId)
+  return { success: true, devolucao: data as unknown as Devolucao }
 }

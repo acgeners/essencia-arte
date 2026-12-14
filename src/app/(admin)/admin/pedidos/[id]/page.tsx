@@ -11,7 +11,9 @@ import {
   MapPin,
   QrCode
 } from "lucide-react"
-import { getNextStatuses, getOrderById } from "@/server/queries/orders"
+import { getNextStatuses, getNomesDasOpcoes, getOrderById } from "@/server/queries/orders"
+import { DevolucaoDoPedido } from "./devolucao-do-pedido"
+import type { Devolucao } from "@/lib/pedidos/devolucao"
 import { StatusActions } from "./status-actions"
 import { PixDoPedido } from "./pix-do-pedido"
 import { PrazoDoPedido } from "./prazo-do-pedido"
@@ -42,6 +44,24 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
   const criadoEm = order.status === "pending_payment" ? order.created_at : null
   const prazo = criadoEm
     ? { situacao: situacaoDoPrazo(criadoEm, agora), cancelavelDesde: formatDateTime(cancelavelDesde(criadoEm)) }
+    : null
+
+  // Materiais reservados e devolução no cancelamento (item 39c-1). Sem registro
+  // da reserva (pedido antigo): null, e nada volta automaticamente.
+  const reservado = order.estoque_reservado as Record<string, number> | null
+  const devolucao = order.devolucao_estoque as Devolucao | null
+  const nomesDosMateriais = await getNomesDasOpcoes([
+    ...Object.keys(reservado ?? {}),
+    ...Object.keys(devolucao?.materiais ?? {}),
+    ...Object.keys(devolucao?.nao_devolvidos ?? {}),
+  ])
+  const materiais = reservado
+    ? Object.entries(reservado).map(([id, n]) => ({
+        id,
+        nome: nomesDosMateriais[id] ?? "Material removido do catálogo",
+        reservado: Number(n),
+        removido: !Object.hasOwn(nomesDosMateriais, id),
+      }))
     : null
 
   // Entrega (COE-9): forma escolhida no item e endereço gravado no pedido.
@@ -212,9 +232,12 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                 customerPhone={order.customer_phone ?? ""}
                 orderCode={order.code}
                 prazo={prazo}
+                materiais={materiais}
               />
             </div>
           </div>
+
+          {devolucao && <DevolucaoDoPedido devolucao={devolucao} nomes={nomesDosMateriais} />}
 
           {/* Card Pagamento: o PIX gravado no pedido (item 38) */}
           <div className="rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">

@@ -104,9 +104,10 @@ RETURNS jsonb LANGUAGE sql AS $f$
   SELECT pg_temp.como(p_adm, format('SELECT public.confirmar_pagamento(%L, %L, %L::jsonb, %L, %s)', p_pedido, p_esperado, p_rec, p_chave, p_confirmo))
 $f$;
 CREATE FUNCTION pg_temp.confent(p_adm uuid, p_pedido uuid, p_rec jsonb DEFAULT NULL, p_saldo text DEFAULT 'false',
-                                p_chave uuid DEFAULT gen_random_uuid(), p_esperado text DEFAULT 'shipped')
+                                p_chave uuid DEFAULT gen_random_uuid(), p_esperado text DEFAULT 'shipped',
+                                p_declaracao text DEFAULT 'cliente recebeu e pagará o restante depois')
 RETURNS jsonb LANGUAGE sql AS $f$
-  SELECT pg_temp.como(p_adm, format('SELECT public.confirmar_entrega(%L, %L, %L::jsonb, %L, %s, false)', p_pedido, p_esperado, p_rec, p_chave, p_saldo))
+  SELECT pg_temp.como(p_adm, format('SELECT public.confirmar_entrega(%L, %L, %L::jsonb, %L, %s, false, %L)', p_pedido, p_esperado, p_rec, p_chave, p_saldo, p_declaracao))
 $f$;
 CREATE FUNCTION pg_temp.aplica(p_adm uuid, p_origem uuid, p_destino uuid, p_valor numeric, p_consent jsonb DEFAULT NULL,
                                p_chave uuid DEFAULT gen_random_uuid(), p_titulares text DEFAULT 'false')
@@ -164,6 +165,28 @@ BEGIN
   PERFORM pg_temp.registra('admin', 'recebimento malformado: recusado', '22023|recebimento_malformado',
     pg_temp.r(pg_temp.confpag(adm, p, '{"valor": "5", "data": "ontem"}'::jsonb)));
 
+  -- 1b. Idempotência pela confirmação (e não pelo recebimento) ------------------------
+  p := pg_temp.novo_pedido();
+  k := gen_random_uuid();
+  t := pg_temp.r(pg_temp.como(adm, format('SELECT public.registrar_recebimento(%L, 5, %L, ''pix'', NULL, NULL, %L, false)', p, pg_temp.hoje(), k)), 'id');
+  x := pg_temp.confpag(adm, p);  -- outra chave confirma
+  t := pg_temp.r(pg_temp.confpag(adm, p, pg_temp.recj(5), k));
+  PERFORM pg_temp.registra('admin', 'chave de um recebimento registrado à parte: repetir com ela não afirma uma confirmação que ela não fez (EA007, status atual)',
+    'payment_confirmed|EA007||payment_confirmed', pg_temp.r(x) || '|' || t);
+  k := gen_random_uuid();
+  q := pg_temp.novo_pedido();
+  x := pg_temp.confpag(adm, q, pg_temp.recj(5), k);
+  PERFORM pg_temp.registra('admin', 'mesma chave com outro recebimento, ou em outro pedido: recusado (chave reutilizada)',
+    '22023|chave_reutilizada|22023|chave_reutilizada',
+    pg_temp.r(pg_temp.confpag(adm, q, pg_temp.recj(4), k)) || '|' || pg_temp.r(pg_temp.confpag(adm, p, pg_temp.recj(5), k)));
+  PERFORM pg_temp.registra('banco', 'cada confirmação registrada (tipo, status anterior, recebimento, líquido)',
+    'pagamento|pending_payment|true|5.00', (SELECT tipo || '|' || status_anterior || '|' || (recebimento_id IS NOT NULL) || '|' || liquido
+      FROM public.confirmacoes_do_pedido WHERE chave = k));
+  PERFORM pg_temp.registra('admin', 'registro de confirmações: ninguém altera, apaga ou insere direto (42501)', '42501|42501|42501',
+    split_part(pg_temp.como(adm, format('UPDATE public.confirmacoes_do_pedido SET liquido = 0 WHERE chave = %L RETURNING jsonb_build_object()', k))->>'erro', '|', 1) || '|' ||
+    split_part(pg_temp.como(NULL, format('DELETE FROM public.confirmacoes_do_pedido WHERE chave = %L RETURNING jsonb_build_object()', k), 'service_role')->>'erro', '|', 1) || '|' ||
+    split_part(pg_temp.como(adm, format('INSERT INTO public.confirmacoes_do_pedido (order_id, tipo, chave, status_anterior, liquido, registrado_por) VALUES (%L, ''pagamento'', gen_random_uuid(), ''pending_payment'', 0, %L) RETURNING jsonb_build_object()', q, adm))->>'erro', '|', 1));
+
   -- 2. O caminho legado não confirma ----------------------------------------------------
   p := pg_temp.novo_pedido();
   m1 := pg_temp.rec(adm, p, 5);
@@ -191,9 +214,16 @@ BEGIN
   q := pg_temp.novo_pedido();
   m1 := pg_temp.rec(adm, q, 5);
   PERFORM pg_temp.leva(q, 'shipped');
+  PERFORM pg_temp.registra('admin', 'saldo declarado sem justificativa (ou curta): recusado', '22023|declaracao_obrigatoria|22023|declaracao_obrigatoria',
+    pg_temp.r(pg_temp.confent(adm, q, NULL, 'true', gen_random_uuid(), 'shipped', NULL)) || '|' ||
+    pg_temp.r(pg_temp.confent(adm, q, NULL, 'true', gen_random_uuid(), 'shipped', 'depois')));
   x := pg_temp.confent(adm, q, NULL, 'true');
-  PERFORM pg_temp.registra('admin', 'restante não pago, declarado: entregue com saldo a receber; nenhum lançamento fictício',
+  PERFORM pg_temp.registra('admin', 'restante não pago, declarado e justificado: entregue com saldo a receber (pendência); nenhum lançamento fictício',
     'delivered|5.00|restante_nao_registrado|5.00|5.00|1', pg_temp.r(x) || '|' || (x->>'saldo') || '|' || pg_temp.sit(adm, q) || '|' || pg_temp.n_mov(q));
+  PERFORM pg_temp.registra('banco', 'a declaração fica registrada, com quem e quando, no registro da confirmação',
+    'entrega|5.00|cliente recebeu e pagará o restante depois|' || adm || '|true',
+    (SELECT tipo || '|' || saldo_declarado || '|' || declaracao || '|' || registrado_por || '|' || (registrado_em IS NOT NULL)
+       FROM public.confirmacoes_do_pedido WHERE order_id = q));
   p := pg_temp.novo_pedido();
   PERFORM pg_temp.leva(p, 'shipped');
   t := split_part(pg_temp.como(adm, format('UPDATE public.orders SET status = ''delivered'' WHERE id = %L RETURNING jsonb_build_object()', p))->>'erro', '|', 2);

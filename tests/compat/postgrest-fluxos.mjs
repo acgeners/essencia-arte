@@ -6,8 +6,8 @@
 //      cancelando e acompanhando; as funções novas só para a administração;
 //   2. o limite de linhas da API (1000) trunca a leitura direta, e não os
 //      relatórios agregados (conciliação e resumo);
-//   3. a reversão recusa com aplicação entre pedidos, inclusive em andamento;
-//      sem aplicações, devolve o gatilho da 39c-1 e as funções da 2a idênticos
+//   3. a reversão recusa com aplicação entre pedidos, inclusive em andamento,
+//      e com confirmação registrada; sem elas, devolve o gatilho da 39c-1 e as funções da 2a idênticos
 //      (md5), e o app publicado volta a confirmar;
 //   4. a migration é reaplicada numa transação com o app publicado criando,
 //      cancelando e acompanhando sem parar: nenhuma chamada falha;
@@ -56,6 +56,7 @@ const funcoes = () => FUNCOES.map((f) => `${f}:${md5Funcao(f)}`).join(" ")
 const naHistoria = () => sql(`SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '${VERSAO}'`)
 const colunas2b = () => sql(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'movimentos_do_pedido' AND column_name IN ('par_id', 'pedido_relacionado', 'consentimento')`)
   + "|" + sql(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'situacao_financeira' AND column_name IN ('aplicado_entrada', 'aplicado_saida')`)
+  + "|" + sql("SELECT to_regclass('public.confirmacoes_do_pedido') IS NOT NULL")
 
 function psql(texto) {
   try {
@@ -130,7 +131,12 @@ try {
     `${confPatch.status} ${confPatch.corpo?.hint} | ${entPatch.status} ${entPatch.corpo?.hint} | ${criado.status} ${cancelado.status} ${acompanhado.status}`)
 
   const conf = await api("rpc/confirmar_pagamento", { corpo: { p_pedido: p, p_status_esperado: "pending_payment", p_recebimento: rec(5), p_chave: randomUUID() }, token: TOKEN_ADMIN })
-  const ent = await api("rpc/confirmar_entrega", { corpo: { p_pedido: q, p_status_esperado: "shipped", p_chave: randomUUID(), p_confirmo_saldo: true }, token: TOKEN_ADMIN })
+  const semDeclaracao = await api("rpc/confirmar_entrega", { corpo: { p_pedido: q, p_status_esperado: "shipped", p_chave: randomUUID(), p_confirmo_saldo: true }, token: TOKEN_ADMIN })
+  const ent = await api("rpc/confirmar_entrega", {
+    corpo: { p_pedido: q, p_status_esperado: "shipped", p_chave: randomUUID(), p_confirmo_saldo: true, p_declaracao: "entregue na retirada; cliente pagará o restante" },
+    token: TOKEN_ADMIN,
+  })
+  const declarada = sql(`SELECT tipo || '|' || saldo_declarado || '|' || declaracao FROM public.confirmacoes_do_pedido WHERE order_id = '${q}'`)
   const o = pedidoNovo()
   await api("rpc/registrar_recebimento", { corpo: { p_pedido: o, p_valor: 5, p_data: HOJE, p_meio: "pix", p_chave: randomUUID() }, token: TOKEN_ADMIN })
   await api("rpc/cancelar_pedido", { corpo: { p_pedido: o, p_status_esperado: "pending_payment" }, token: TOKEN_ADMIN })
@@ -141,9 +147,10 @@ try {
     await api("rpc/aplicar_valor", { corpo: { p_origem: o, p_destino: d, p_valor: 1, p_consentimento: consent, p_chave: randomUUID() }, token: status.ANON_KEY }),
     await api("rpc/resumo_financeiro", { corpo: { p_de: HOJE, p_ate: HOJE }, token: status.SERVICE_ROLE_KEY }),
   ]
-  confere("painel novo pela API: confirma pagamento (com o recebimento), entrega (com saldo declarado) e aplica; cliente, visitante e servidor não (42501)",
-    conf.corpo?.status === "payment_confirmed" && ent.corpo?.status === "delivered" && ent.corpo?.saldo === 10 && apl.corpo?.saida?.id && negados.every((n) => n.corpo?.code === "42501"),
-    `${conf.status} ${conf.corpo?.status} | ${ent.status} saldo ${ent.corpo?.saldo} | ${apl.status} | ${negados.map((n) => `${n.status} ${n.corpo?.code}`).join(" ")}`)
+  confere("painel novo pela API: confirma pagamento (com o recebimento), entrega com saldo (só com a declaração, registrada) e aplica; cliente, visitante e servidor não (42501)",
+    conf.corpo?.status === "payment_confirmed" && semDeclaracao.corpo?.hint === "declaracao_obrigatoria" && ent.corpo?.status === "delivered" && ent.corpo?.saldo === 10 &&
+      declarada === "entrega|10.00|entregue na retirada; cliente pagará o restante" && apl.corpo?.saida?.id && negados.every((n) => n.corpo?.code === "42501"),
+    `${conf.status} ${conf.corpo?.status} | sem declaração: ${semDeclaracao.status} ${semDeclaracao.corpo?.hint} | ${ent.status} saldo ${ent.corpo?.saldo} (${declarada}) | ${apl.status} | ${negados.map((n) => `${n.status} ${n.corpo?.code}`).join(" ")}`)
 
   // 2. Limite de linhas: a leitura direta trunca; os agregados não ----------------------------
   const muitos = pedidoNovo()
@@ -161,7 +168,15 @@ try {
   // 3. Reversão --------------------------------------------------------------------------
   const recusada = psql(REVERSAO)
   confere("reversão com aplicação entre pedidos: recusada; nada muda",
-    !recusada.ok && /Há aplicações entre pedidos/.test(recusada.saida) && naHistoria() === "1" && colunas2b() === "3|2", colunas2b())
+    !recusada.ok && /Há aplicações entre pedidos/.test(recusada.saida) && naHistoria() === "1" && colunas2b() === "3|2|t", colunas2b())
+
+  apagarPedidos(NOME)
+  const c1 = pedidoNovo()
+  const soConfirmacao = await api("rpc/confirmar_pagamento", { corpo: { p_pedido: c1, p_status_esperado: "pending_payment", p_recebimento: rec(5), p_chave: randomUUID() }, token: TOKEN_ADMIN })
+  const recusadaConf = psql(REVERSAO)
+  confere("reversão com uma confirmação registrada (sem aplicações): recusada; nada muda",
+    soConfirmacao.corpo?.status === "payment_confirmed" && !recusadaConf.ok && /Há confirmações registradas/.test(recusadaConf.saida) && naHistoria() === "1" && colunas2b() === "3|2|t",
+    `${soConfirmacao.corpo?.status} | ${colunas2b()}`)
 
   apagarPedidos(NOME)
   const o2 = pedidoNovo()
@@ -191,7 +206,7 @@ try {
   const p3 = pedidoNovo()
   const confAntigo = await api(`orders?id=eq.${p3}&status=eq.pending_payment&select=status`, { metodo: "PATCH", corpo: { status: "payment_confirmed" }, token: TOKEN_ADMIN })
   confere("reversão sem aplicações: gatilho da 39c-1 e funções da 2a idênticos (md5); sem as funções e colunas da 2b; o app publicado volta a confirmar",
-    revertida.ok && iguais.every((x) => x.endsWith("igual")) && md5Funcao("confirmar_pagamento") === "nenhuma" && colunas2b() === "0|0" &&
+    revertida.ok && iguais.every((x) => x.endsWith("igual")) && md5Funcao("confirmar_pagamento") === "nenhuma" && colunas2b() === "0|0|f" &&
       naHistoria() === "0" && confAntigo.corpo?.[0]?.status === "payment_confirmed",
     `${iguais.join(" ")} | colunas ${colunas2b()} | confirmar (UPDATE): ${confAntigo.status}` + (revertida.ok ? "" : ` | ${revertida.saida.slice(0, 200)}`))
 

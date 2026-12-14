@@ -262,7 +262,90 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.orders_status_guard() FROM PUBLIC, anon, authenticated, service_role;
 
--- 5. Confirmar pagamento e entrega ------------------------------------------------------
+-- 5. Registro das confirmações -------------------------------------------------------------
+-- Cada confirmação de pagamento ou de entrega fica registrada, na mesma transação
+-- da mudança de status: prova a operação (a idempotência confere por ela, e não
+-- por um recebimento, que pode ter outra origem) e guarda, de forma auditável, a
+-- declaração de entrega com saldo a receber. Só acréscimos.
+
+CREATE TABLE public.confirmacoes_do_pedido (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id uuid NOT NULL REFERENCES public.orders(id),
+  tipo text NOT NULL CHECK (tipo IN ('pagamento', 'entrega')),
+  chave uuid NOT NULL UNIQUE,
+  status_anterior text NOT NULL,
+  recebimento_id uuid REFERENCES public.movimentos_do_pedido(id),
+  liquido numeric(10,2) NOT NULL,
+  saldo_declarado numeric(10,2),
+  declaracao text,
+  registrado_por uuid NOT NULL,
+  registrado_em timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT confirmacao_declaracao CHECK (
+    (saldo_declarado IS NULL AND declaracao IS NULL)
+    OR (tipo = 'entrega' AND saldo_declarado > 0 AND length(btrim(coalesce(declaracao, ''))) >= 10))
+);
+CREATE INDEX confirmacoes_do_pedido_order_id ON public.confirmacoes_do_pedido (order_id);
+
+COMMENT ON TABLE public.confirmacoes_do_pedido IS
+  'Confirmações de pagamento e de entrega (item 39c-2b), gravadas com a mudança de status. saldo_declarado e declaracao: entrega efetivamente realizada sem quitação (exceção, não venda a prazo; o saldo segue como pendência). Só acréscimos.';
+
+CREATE FUNCTION public.confirmacoes_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF TG_OP = 'INSERT' AND coalesce(current_setting('essencia.confirmando', true), '') = 'on' THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    RAISE EXCEPTION 'Confirmações só pelas funções de confirmação' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RAISE EXCEPTION 'O registro de confirmações só aceita acréscimos' USING ERRCODE = 'insufficient_privilege';
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.confirmacoes_guard() FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER confirmacoes_do_pedido_guard
+  BEFORE INSERT OR UPDATE OR DELETE ON public.confirmacoes_do_pedido
+  FOR EACH ROW EXECUTE FUNCTION public.confirmacoes_guard();
+CREATE TRIGGER confirmacoes_do_pedido_sem_truncate
+  BEFORE TRUNCATE ON public.confirmacoes_do_pedido
+  FOR EACH STATEMENT EXECUTE FUNCTION public.confirmacoes_guard();
+
+ALTER TABLE public.confirmacoes_do_pedido ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Admin lê as confirmações" ON public.confirmacoes_do_pedido
+  FOR SELECT TO authenticated USING ((SELECT public.is_admin()));
+REVOKE ALL ON public.confirmacoes_do_pedido FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON public.confirmacoes_do_pedido TO authenticated;
+
+-- O recebimento de uma confirmação registrada é o mesmo que o informado agora?
+-- (Os dois ausentes também contam como o mesmo.)
+CREATE FUNCTION public.livro_mesmo_recebimento(p_mov uuid, p_rec jsonb)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+  m public.movimentos_do_pedido;
+BEGIN
+  IF p_mov IS NULL OR p_rec IS NULL THEN
+    RETURN p_mov IS NULL AND p_rec IS NULL;
+  END IF;
+  SELECT * INTO m FROM public.movimentos_do_pedido WHERE id = p_mov;
+  RETURN m.valor = (p_rec->>'valor')::numeric AND m.data_no_banco = (p_rec->>'data')::date AND m.meio = p_rec->>'meio'
+     AND m.id_transacao IS NOT DISTINCT FROM nullif(btrim(coalesce(p_rec->>'id_transacao', '')), '')
+     AND m.observacao IS NOT DISTINCT FROM nullif(btrim(coalesce(p_rec->>'observacao', '')), '');
+EXCEPTION WHEN OTHERS THEN
+  RETURN false;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.livro_mesmo_recebimento(uuid, jsonb) FROM PUBLIC, anon, authenticated, service_role;
+
+-- 5b. Confirmar pagamento e entrega ------------------------------------------------------
 
 -- O recebimento informado (opcional), como objeto: {valor, data, meio, id_transacao, observacao}.
 CREATE FUNCTION public.livro_recebimento_informado(p_pedido uuid, p_recebimento jsonb, p_chave uuid, p_confirmo_repetido boolean)
@@ -304,19 +387,27 @@ DECLARE
   v_entrada numeric;
   v_liquido numeric;
   v_rec uuid;
+  v_conf public.confirmacoes_do_pedido;
 BEGIN
   IF NOT public.is_admin() THEN
     RAISE EXCEPTION 'Só a administração confirma pagamentos' USING ERRCODE = '42501';
+  END IF;
+  IF p_chave IS NULL THEN
+    RAISE EXCEPTION 'Envio sem chave' USING ERRCODE = '22023', HINT = 'chave_obrigatoria';
   END IF;
   SELECT o.status, o.deposit INTO v_status, v_entrada FROM public.orders o WHERE o.id = p_pedido FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Pedido não encontrado' USING ERRCODE = 'P0002';
   END IF;
-  -- Mesmo envio de novo (resposta perdida): o recebimento desta chave existe, e
-  -- o pedido já saiu de "aguardando". Os dois aconteceram juntos.
-  IF p_chave IS NOT NULL AND v_status <> 'pending_payment' AND EXISTS (
-       SELECT 1 FROM public.movimentos_do_pedido m WHERE m.chave = p_chave AND m.order_id = p_pedido AND m.tipo = 'recebimento') THEN
-    RETURN jsonb_build_object('status', v_status, 'repetido', true, 'liquido', public.liquido_do_pedido(p_pedido));
+  -- Mesmo envio de novo (resposta perdida): a confirmação desta chave existe, é
+  -- deste pedido, desta operação e com o mesmo recebimento. Só isso prova que
+  -- foi esta solicitação que confirmou.
+  SELECT * INTO v_conf FROM public.confirmacoes_do_pedido c WHERE c.chave = p_chave;
+  IF FOUND THEN
+    IF v_conf.order_id = p_pedido AND v_conf.tipo = 'pagamento' AND public.livro_mesmo_recebimento(v_conf.recebimento_id, p_recebimento) THEN
+      RETURN jsonb_build_object('status', v_status, 'repetido', true, 'liquido', public.liquido_do_pedido(p_pedido));
+    END IF;
+    RAISE EXCEPTION 'Esta chave de envio já foi usada para outra confirmação' USING ERRCODE = '22023', HINT = 'chave_reutilizada';
   END IF;
   IF v_status IS DISTINCT FROM p_status_esperado THEN
     RAISE EXCEPTION 'O pedido não está mais no status mostrado na tela' USING ERRCODE = 'EA007', DETAIL = v_status;
@@ -336,13 +427,18 @@ BEGIN
   PERFORM set_config('essencia.pagamento_confirmado', p_pedido::text, true);
   UPDATE public.orders SET status = 'payment_confirmed' WHERE id = p_pedido;
   PERFORM set_config('essencia.pagamento_confirmado', '', true);
+  PERFORM set_config('essencia.confirmando', 'on', true);
+  INSERT INTO public.confirmacoes_do_pedido (order_id, tipo, chave, status_anterior, recebimento_id, liquido, registrado_por)
+  VALUES (p_pedido, 'pagamento', p_chave, v_status, v_rec, v_liquido, auth.uid());
+  PERFORM set_config('essencia.confirmando', '', true);
   RETURN jsonb_build_object('status', 'payment_confirmed', 'repetido', false, 'liquido', v_liquido, 'recebimento', v_rec);
 END;
 $$;
 
 CREATE FUNCTION public.confirmar_entrega(
   p_pedido uuid, p_status_esperado text, p_recebimento jsonb DEFAULT NULL,
-  p_chave uuid DEFAULT NULL, p_confirmo_saldo boolean DEFAULT false, p_confirmo_repetido boolean DEFAULT false)
+  p_chave uuid DEFAULT NULL, p_confirmo_saldo boolean DEFAULT false, p_confirmo_repetido boolean DEFAULT false,
+  p_declaracao text DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -354,17 +450,28 @@ DECLARE
   v_total numeric;
   v_liquido numeric;
   v_rec uuid;
+  v_conf public.confirmacoes_do_pedido;
+  v_declaracao text := nullif(btrim(coalesce(p_declaracao, '')), '');
+  v_saldo numeric;
 BEGIN
   IF NOT public.is_admin() THEN
     RAISE EXCEPTION 'Só a administração confirma entregas' USING ERRCODE = '42501';
+  END IF;
+  IF p_chave IS NULL THEN
+    RAISE EXCEPTION 'Envio sem chave' USING ERRCODE = '22023', HINT = 'chave_obrigatoria';
   END IF;
   SELECT o.status, o.total INTO v_status, v_total FROM public.orders o WHERE o.id = p_pedido FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Pedido não encontrado' USING ERRCODE = 'P0002';
   END IF;
-  IF p_chave IS NOT NULL AND v_status = 'delivered' AND EXISTS (
-       SELECT 1 FROM public.movimentos_do_pedido m WHERE m.chave = p_chave AND m.order_id = p_pedido AND m.tipo = 'recebimento') THEN
-    RETURN jsonb_build_object('status', v_status, 'repetido', true, 'liquido', public.liquido_do_pedido(p_pedido));
+  SELECT * INTO v_conf FROM public.confirmacoes_do_pedido c WHERE c.chave = p_chave;
+  IF FOUND THEN
+    IF v_conf.order_id = p_pedido AND v_conf.tipo = 'entrega' AND public.livro_mesmo_recebimento(v_conf.recebimento_id, p_recebimento)
+       AND (v_conf.saldo_declarado IS NULL OR v_conf.declaracao = v_declaracao) THEN
+      RETURN jsonb_build_object('status', v_status, 'repetido', true, 'liquido', public.liquido_do_pedido(p_pedido),
+                                'saldo', coalesce(v_conf.saldo_declarado, 0));
+    END IF;
+    RAISE EXCEPTION 'Esta chave de envio já foi usada para outra confirmação' USING ERRCODE = '22023', HINT = 'chave_reutilizada';
   END IF;
   IF v_status IS DISTINCT FROM p_status_esperado THEN
     RAISE EXCEPTION 'O pedido não está mais no status mostrado na tela' USING ERRCODE = 'EA007', DETAIL = v_status;
@@ -375,18 +482,30 @@ BEGIN
 
   v_rec := public.livro_recebimento_informado(p_pedido, p_recebimento, p_chave, p_confirmo_repetido);
   v_liquido := public.liquido_do_pedido(p_pedido);
-  -- Restante não registrado: só com a declaração explícita de que ficou saldo a
-  -- receber. Nenhum lançamento é criado por presunção.
-  IF v_liquido < v_total AND p_confirmo_saldo IS NOT TRUE THEN
-    RAISE EXCEPTION 'Falta registrar R$ % do restante (ou declarar que ficou saldo a receber)', v_total - v_liquido
-      USING ERRCODE = '22023', HINT = 'restante_pendente', DETAIL = (v_total - v_liquido)::text;
+  -- Restante não registrado: exceção para uma entrega efetivamente realizada sem
+  -- quitação. Exige a confirmação explícita e a justificativa, gravadas no
+  -- registro da confirmação; o saldo segue como pendência a receber. Não é venda
+  -- a prazo, e nenhum lançamento é criado por presunção.
+  IF v_liquido < v_total THEN
+    IF p_confirmo_saldo IS NOT TRUE THEN
+      RAISE EXCEPTION 'Falta registrar R$ % do restante (ou declarar que ficou saldo a receber)', v_total - v_liquido
+        USING ERRCODE = '22023', HINT = 'restante_pendente', DETAIL = (v_total - v_liquido)::text;
+    END IF;
+    IF length(coalesce(v_declaracao, '')) < 10 THEN
+      RAISE EXCEPTION 'Justifique a entrega sem quitação (pelo menos 10 caracteres)' USING ERRCODE = '22023', HINT = 'declaracao_obrigatoria';
+    END IF;
+    v_saldo := v_total - v_liquido;
   END IF;
 
   PERFORM set_config('essencia.entrega_confirmada', p_pedido::text, true);
   UPDATE public.orders SET status = 'delivered' WHERE id = p_pedido;
   PERFORM set_config('essencia.entrega_confirmada', '', true);
+  PERFORM set_config('essencia.confirmando', 'on', true);
+  INSERT INTO public.confirmacoes_do_pedido (order_id, tipo, chave, status_anterior, recebimento_id, liquido, saldo_declarado, declaracao, registrado_por)
+  VALUES (p_pedido, 'entrega', p_chave, v_status, v_rec, v_liquido, v_saldo, CASE WHEN v_saldo IS NOT NULL THEN v_declaracao END, auth.uid());
+  PERFORM set_config('essencia.confirmando', '', true);
   RETURN jsonb_build_object('status', 'delivered', 'repetido', false, 'liquido', v_liquido,
-                            'saldo', greatest(v_total - v_liquido, 0), 'recebimento', v_rec);
+                            'saldo', coalesce(v_saldo, 0), 'recebimento', v_rec);
 END;
 $$;
 
@@ -546,6 +665,12 @@ BEGIN
   -- Devolução do PIX original: aponta o recebimento devolvido. O banco não devolve
   -- mais do que o PIX original valia: passar disso é erro de digitação.
   IF p_meio = 'devolucao_pix' THEN
+    -- Devoluções do MESMO PIX original, em qualquer pedido, uma de cada vez: a
+    -- soma conferida abaixo não muda até esta transação terminar. A anulação do
+    -- PIX ou de uma devolução dele usa a mesma trava (item 39c-2b).
+    IF p_devolve IS NOT NULL THEN
+      PERFORM pg_advisory_xact_lock(hashtextextended('essencia:pix-original:' || p_devolve::text, 0));
+    END IF;
     -- O PIX original pode ser deste pedido ou do pedido de onde o valor foi
     -- aplicado (um passo de aplicação não anulada): o dinheiro está aqui, a
     -- transação original está lá (item 39c-2b).
@@ -677,6 +802,13 @@ BEGIN
   IF length(v_motivo) < 5 THEN
     RAISE EXCEPTION 'Informe o motivo da anulação' USING ERRCODE = '22023', HINT = 'motivo_obrigatorio';
   END IF;
+  -- O PIX original e as devoluções dele, um de cada vez (a mesma trava de
+  -- registrar_saida, e antes da do identificador, na mesma ordem dela).
+  IF v_alvo.tipo = 'recebimento' AND v_alvo.meio = 'pix' THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('essencia:pix-original:' || v_alvo.id::text, 0));
+  ELSIF v_alvo.devolve_id IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('essencia:pix-original:' || v_alvo.devolve_id::text, 0));
+  END IF;
   IF v_alvo.id_transacao IS NOT NULL THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('essencia:transacao:' || v_alvo.id_transacao, 0));
   END IF;
@@ -724,12 +856,12 @@ END;
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.confirmar_pagamento(uuid, text, jsonb, uuid, boolean),
-                           public.confirmar_entrega(uuid, text, jsonb, uuid, boolean, boolean),
+                           public.confirmar_entrega(uuid, text, jsonb, uuid, boolean, boolean, text),
                            public.aplicar_valor(uuid, uuid, numeric, jsonb, uuid, boolean),
                            public.anular_movimento(uuid, text, uuid, boolean)
   FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.confirmar_pagamento(uuid, text, jsonb, uuid, boolean),
-                          public.confirmar_entrega(uuid, text, jsonb, uuid, boolean, boolean),
+                          public.confirmar_entrega(uuid, text, jsonb, uuid, boolean, boolean, text),
                           public.aplicar_valor(uuid, uuid, numeric, jsonb, uuid, boolean),
                           public.anular_movimento(uuid, text, uuid, boolean)
   TO authenticated;

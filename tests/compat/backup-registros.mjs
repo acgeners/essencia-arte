@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { adicionaisXY, apagarPedidos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { adicionaisXY, apagarPedidos, liberaConfirmacoes, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
 const NOME = "Teste backup registros"
@@ -54,10 +54,16 @@ try {
   rec(p3, 5, null)
   sql(`${COMO_ADMIN} SELECT public.cancelar_pedido('${p3}', 'pending_payment', NULL);`)
   sql(`${COMO_ADMIN} SELECT public.aplicar_valor('${p3}', '${p4}', 3, jsonb_build_object('meio', 'whatsapp', 'data', '${HOJE}', 'descricao', 'cliente pediu para usar no pedido novo', 'cliente_concordou', true), '${randomUUID()}', true);`)
+  // Pedido 5 (39c-2b): pagamento confirmado com o recebimento; entrega com saldo declarado e justificada.
+  const p5 = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop()
+  sql(`${COMO_ADMIN} SELECT public.confirmar_pagamento('${p5}', 'pending_payment', jsonb_build_object('valor', 5, 'data', '${HOJE}', 'meio', 'dinheiro'), '${randomUUID()}', false);`)
+  sql(`${liberaConfirmacoes(p5)} UPDATE public.orders SET status = 'in_production' WHERE id = '${p5}'; UPDATE public.orders SET status = 'ready' WHERE id = '${p5}'; UPDATE public.orders SET status = 'shipped' WHERE id = '${p5}';`)
+  sql(`${COMO_ADMIN} SELECT public.confirmar_entrega('${p5}', 'shipped', NULL, '${randomUUID()}', true, false, 'cliente recebeu e pagará o restante depois');`)
   const n = sql(`SELECT count(*) FROM public.movimentos_do_pedido m JOIN public.orders o ON o.id = m.order_id WHERE o.customer_name = '${NOME}'`)
+  const nc = sql(`SELECT count(*) FROM public.confirmacoes_do_pedido c JOIN public.orders o ON o.id = c.order_id WHERE o.customer_name = '${NOME}'`)
   const dev = sql(`SELECT count(*) FROM public.orders WHERE customer_name = '${NOME}' AND devolucao_estoque IS NOT NULL`)
-  confere("registros criados: 9 lançamentos (com devolução do PIX, anulação e uma aplicação entre pedidos) e 2 registros de devolução de materiais",
-    n === "9" && dev === "2", `${n} lançamentos, ${dev} devoluções`)
+  confere("registros criados: 10 lançamentos (com devolução do PIX, anulação e uma aplicação entre pedidos), 2 confirmações (uma entrega com saldo declarado) e 2 registros de devolução de materiais",
+    n === "10" && nc === "2" && dev === "2", `${n} lançamentos, ${nc} confirmações, ${dev} devoluções`)
 
   const backup = execFileSync("node", ["scripts/backup-completo.mjs", "--local"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
   const pasta = backup.match(/(\/\S+\/completo-local-[^\s]+)/)?.[1]

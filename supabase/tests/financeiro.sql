@@ -280,8 +280,10 @@ BEGIN
     split_part(pg_temp.como(adm, format(
       'INSERT INTO public.movimentos_do_pedido (order_id, tipo, valor, data_no_banco, meio, chave, registrado_por) VALUES (%L, ''recebimento'', 1, current_date, ''pix'', gen_random_uuid(), %L) RETURNING jsonb_build_object()',
       p, adm))->>'erro', '|', 1));
+  -- TRUNCATE: com a 39c-2b, o registro de confirmações referencia o livro, e o
+  -- banco recusa antes da guarda (0A000); sem ela, a guarda recusa (42501).
   PERFORM pg_temp.registra('banco', 'nem o dono do banco altera, apaga, trunca ou insere direto (a sinalização não fica ligada depois de um lançamento)',
-    '42501|42501|42501|42501|42501|',
+    '42501|42501|' || CASE WHEN to_regclass('public.confirmacoes_do_pedido') IS NULL THEN '42501' ELSE '0A000' END || '|42501|42501|',
     pg_temp.dono(format('UPDATE public.movimentos_do_pedido SET valor = 1 WHERE id = %L', m1)) || '|' ||
     pg_temp.dono(format('DELETE FROM public.movimentos_do_pedido WHERE id = %L', m1)) || '|' ||
     pg_temp.dono('TRUNCATE public.movimentos_do_pedido') || '|' ||
@@ -312,6 +314,12 @@ BEGIN
        (SELECT code FROM public.orders WHERE id = q)), 'service_role')->>'r') || '|' ||
     split_part(pg_temp.como(NULL, 'SELECT jsonb_build_object(''r'', count(*)) FROM public.entrada_recebida(ARRAY[''x''])', 'anon')->>'erro', '|', 1) || '|' ||
     split_part(pg_temp.como(cli, 'SELECT jsonb_build_object(''r'', count(*)) FROM public.entrada_recebida(ARRAY[''x''])')->>'erro', '|', 1));
+
+  PERFORM pg_temp.registra('servidor', 'entrada_recebida com mais de 50 códigos: nenhuma linha (as telas tratam como "não verificado", nunca como "sem pagamento")',
+    '0|1', (pg_temp.como(NULL, format('SELECT jsonb_build_object(''n'', count(*)) FROM public.entrada_recebida(array_fill(%L::text, ARRAY[51]))',
+       (SELECT code FROM public.orders WHERE id = q)), 'service_role')->>'n') || '|' ||
+    (pg_temp.como(NULL, format('SELECT jsonb_build_object(''n'', count(*)) FROM public.entrada_recebida(array_fill(%L::text, ARRAY[50]))',
+       (SELECT code FROM public.orders WHERE id = q)), 'service_role')->>'n'));
 
   -- 11. Pedido anterior ao livro: nada presumido ----------------------------------------------
   r := pg_temp.novo_pedido();

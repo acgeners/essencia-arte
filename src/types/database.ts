@@ -36,6 +36,70 @@ export type Database = {
         }
         Relationships: []
       }
+      confirmacoes_do_pedido: {
+        Row: {
+          chave: string
+          declaracao: string | null
+          id: string
+          liquido: number
+          order_id: string
+          recebimento_id: string | null
+          registrado_em: string
+          registrado_por: string
+          saldo_declarado: number | null
+          status_anterior: string
+          tipo: string
+        }
+        Insert: {
+          chave: string
+          declaracao?: string | null
+          id?: string
+          liquido: number
+          order_id: string
+          recebimento_id?: string | null
+          registrado_em?: string
+          registrado_por: string
+          saldo_declarado?: number | null
+          status_anterior: string
+          tipo: string
+        }
+        Update: {
+          chave?: string
+          declaracao?: string | null
+          id?: string
+          liquido?: number
+          order_id?: string
+          recebimento_id?: string | null
+          registrado_em?: string
+          registrado_por?: string
+          saldo_declarado?: number | null
+          status_anterior?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "confirmacoes_do_pedido_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "confirmacoes_do_pedido_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "situacao_financeira"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "confirmacoes_do_pedido_recebimento_id_fkey"
+            columns: ["recebimento_id"]
+            isOneToOne: false
+            referencedRelation: "movimentos_do_pedido"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_addresses: {
         Row: {
           city: string
@@ -699,6 +763,7 @@ export type Database = {
           p_chave?: string
           p_confirmo_repetido?: boolean
           p_confirmo_saldo?: boolean
+          p_declaracao?: string
           p_pedido: string
           p_recebimento?: Json
           p_status_esperado: string

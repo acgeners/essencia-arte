@@ -541,7 +541,9 @@ AS $$
   SELECT o.code, l.liquido, greatest(o.deposit - greatest(l.liquido, 0), 0)
     FROM public.orders o
    CROSS JOIN LATERAL (SELECT public.liquido_do_pedido(o.id) AS liquido) l
-   WHERE o.code = ANY (p_codigos[1:20])
+   -- Até 50 códigos; mais que isso, nenhuma linha. Quem chama trata um código
+   -- ausente da resposta como "não verificado" (sem PIX), nunca como "sem pagamento".
+   WHERE o.code = ANY (p_codigos) AND cardinality(p_codigos) <= 50
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.entrada_recebida(text[]) FROM PUBLIC, anon, authenticated;

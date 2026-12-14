@@ -135,7 +135,15 @@ export async function criarECancelar({ nome, admin, X, Y, sqlCriacao, anterior =
  */
 export const sqlApagaLancamentos = (filtro) =>
   `SET session_replication_role = replica;
-   DELETE FROM public.movimentos_do_pedido WHERE order_id IN (SELECT id FROM public.orders WHERE ${filtro});
+   DO $apaga$ BEGIN
+     -- As confirmações (39c-2b) e o livro (39c-2a) podem ter sido desfeitos por um teste de compatibilidade.
+     IF to_regclass('public.confirmacoes_do_pedido') IS NOT NULL THEN
+       EXECUTE $f$DELETE FROM public.confirmacoes_do_pedido WHERE order_id IN (SELECT id FROM public.orders WHERE ${filtro})$f$;
+     END IF;
+     IF to_regclass('public.movimentos_do_pedido') IS NOT NULL THEN
+       EXECUTE $f$DELETE FROM public.movimentos_do_pedido WHERE order_id IN (SELECT id FROM public.orders WHERE ${filtro})$f$;
+     END IF;
+   END $apaga$;
    SET session_replication_role = origin;`
 
 /**

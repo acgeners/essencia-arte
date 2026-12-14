@@ -125,6 +125,41 @@ try {
       !r.travou && r.bEsperou && r.a.startsWith("A:") && r.dicaB === "ja_anulado" && anulacoes === "2" && liquido(o) === "5.00" && liquido(d) === "0.00",
       `travou: ${r.travou} | B: ${r.b.slice(0, 50)} (${r.dicaB}) | anulações ${anulacoes} | líquidos ${liquido(o)} e ${liquido(d)}`)
   }
+
+  // 6. Devoluções do MESMO PIX original em pedidos diferentes, ao mesmo tempo:
+  //    a origem (onde o PIX entrou) e o destino de uma aplicação. Juntas, não
+  //    podem passar do valor do PIX.
+  {
+    const o = pedido()
+    const d = pedido()
+    const pix = sql(`${COMO_ADMIN} SELECT public.registrar_recebimento('${o}', 5, '${HOJE}', 'pix', NULL, NULL, '${randomUUID()}', true) ->> 'id';`).split("\n").pop()
+    lancarRecebimento(o, 5)
+    sql(`${COMO_ADMIN} SELECT public.cancelar_pedido('${o}', 'pending_payment', NULL);`)
+    sql(`${COMO_ADMIN} ${aplicar("X", o, d, 5)}`)
+    const devolver = (rot, pedidoId, valor) =>
+      `SELECT '${rot}:' || (public.registrar_saida('${pedidoId}', 'reembolso', ${valor}, '${HOJE}', 'devolucao_pix', NULL, '${pix}', NULL, '${randomUUID()}', true, true) ->> 'id');`
+    const r = await corrida("devolucoes", devolver("A", o, 4), devolver("B", d, 3))
+    const devolvido = sql(`SELECT coalesce(sum(valor), 0) FROM public.movimentos_do_pedido s WHERE s.devolve_id = '${pix}' AND public.movimento_efetivo(s.id)`)
+    confere("devolução do mesmo PIX (5) na origem (A, 4) e no destino da aplicação (B, 3) ao mesmo tempo: B espera e é recusado; nunca mais que o PIX",
+      r.bEsperou && r.a.startsWith("A:") && r.dicaB === "devolucao_acima_do_original" && devolvido === "4.00",
+      `B esperou: ${r.bEsperou} | B: ${r.b.slice(0, 60)} (${r.dicaB}) | devolvido do PIX: ${devolvido}`)
+
+    // 7. Anular o PIX original (A, na origem) × devolvê-lo no destino (B)
+    const pix2 = sql(`${COMO_ADMIN} SELECT public.registrar_recebimento('${d}', 1, '${HOJE}', 'pix', NULL, NULL, '${randomUUID()}', true) ->> 'id';`).split("\n").pop()
+    void pix2
+    const o2 = pedido()
+    const d2 = pedido()
+    const pixO2 = sql(`${COMO_ADMIN} SELECT public.registrar_recebimento('${o2}', 5, '${HOJE}', 'pix', NULL, NULL, '${randomUUID()}', true) ->> 'id';`).split("\n").pop()
+    sql(`${COMO_ADMIN} SELECT public.cancelar_pedido('${o2}', 'pending_payment', NULL);`)
+    sql(`${COMO_ADMIN} ${aplicar("X", o2, d2, 5)}`)
+    const r2 = await corrida("anularpix",
+      `SELECT 'A:' || (public.registrar_saida('${d2}', 'reembolso', 2, '${HOJE}', 'devolucao_pix', NULL, '${pixO2}', NULL, '${randomUUID()}', true, true) ->> 'id');`,
+      `SELECT 'B:' || (public.anular_movimento('${pixO2}', 'lançado errado', '${randomUUID()}', true) ->> 'id');`)
+    const pixEfetivo = sql(`SELECT public.movimento_efetivo('${pixO2}')`)
+    confere("devolver o PIX da origem no destino (A) × anular esse PIX na origem (B) ao mesmo tempo: B espera e é recusado (há devolução); nenhuma devolução fica apontando PIX anulado",
+      r2.bEsperou && r2.a.startsWith("A:") && r2.dicaB === "anular_devolucoes_antes" && pixEfetivo === "t",
+      `B esperou: ${r2.bEsperou} | B: ${r2.b.slice(0, 60)} (${r2.dicaB}) | PIX efetivo: ${pixEfetivo}`)
+  }
 } finally {
   apagarPedidos(NOME)
   sql(`DELETE FROM auth.users WHERE id = '${ADMIN}'`)

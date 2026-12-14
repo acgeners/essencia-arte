@@ -6,8 +6,9 @@
 -- (pagamento e entrega confirmáveis por UPDATE, como no painel anterior).
 --
 -- RECUSA se houver qualquer aplicação entre pedidos (o livro da 2a não as
--- representa; apagá-las perderia o registro de para onde o dinheiro foi). Sem
--- confirmação que libere. Com aplicações, a recuperação é a correção progressiva.
+-- representa; apagá-las perderia o registro de para onde o dinheiro foi) ou
+-- qualquer confirmação registrada (inclusive declarações de entrega com saldo).
+-- Sem confirmação que libere. Nesses casos, a recuperação é a correção progressiva.
 --
 -- Tudo numa transação; as tabelas são travadas ANTES da conferência. Com elas
 -- ocupadas por mais de 5 s, a reversão desiste sem mudar nada.
@@ -15,12 +16,15 @@
 BEGIN;
 
 SET LOCAL lock_timeout = '5s';
-LOCK TABLE public.movimentos_do_pedido IN ACCESS EXCLUSIVE MODE;
+LOCK TABLE public.movimentos_do_pedido, public.confirmacoes_do_pedido IN ACCESS EXCLUSIVE MODE;
 
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.movimentos_do_pedido WHERE tipo IN ('aplicacao_saida', 'aplicacao_entrada')) THEN
     RAISE EXCEPTION 'Há aplicações entre pedidos no livro (item 39c-2b). Reverter apagaria o registro de para onde o dinheiro foi: faça uma correção progressiva.';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.confirmacoes_do_pedido) THEN
+    RAISE EXCEPTION 'Há confirmações registradas (item 39c-2b), inclusive declarações de entrega com saldo. Reverter as apagaria: faça uma correção progressiva.';
   END IF;
 END
 $$;
@@ -30,9 +34,12 @@ DROP FUNCTION public.pendencias_financeiras(text[]);
 DROP FUNCTION public.conciliacao(date, date);
 DROP FUNCTION public.resumo_financeiro(date, date);
 DROP FUNCTION public.aplicar_valor(uuid, uuid, numeric, jsonb, uuid, boolean);
-DROP FUNCTION public.confirmar_entrega(uuid, text, jsonb, uuid, boolean, boolean);
+DROP FUNCTION public.confirmar_entrega(uuid, text, jsonb, uuid, boolean, boolean, text);
 DROP FUNCTION public.confirmar_pagamento(uuid, text, jsonb, uuid, boolean);
 DROP FUNCTION public.livro_recebimento_informado(uuid, jsonb, uuid, boolean);
+DROP TABLE public.confirmacoes_do_pedido;
+DROP FUNCTION public.livro_mesmo_recebimento(uuid, jsonb);
+DROP FUNCTION public.confirmacoes_guard();
 
 -- Gatilho de status da 39c-1 (migration 20261215000000), literal.
 CREATE OR REPLACE FUNCTION public.orders_status_guard()

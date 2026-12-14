@@ -581,7 +581,7 @@ describe("revisão final do item 38: compras sobrepostas (2.5)", () => {
     expect(c).toMatchObject({ estado: "encontrado", pedido: { pix: null, pagamentoRegistrado: { recebido: 200, falta: 1000 } } })
   })
 
-  it("leitura do livro falhou: segue como antes do livro (o PIX aparece), sem quebrar a consulta", async () => {
+  it("leitura do livro falhou: sem o PIX da entrada inteira (pode já haver pagamento); pede verificar de novo; não quebra a consulta", async () => {
     pedidoCom("00000000-0000-4000-8000-0000000000e5", "PED-EEEEEEE6", "pending_payment", [L1])
     Object.assign(banco.pedidos.get("00000000-0000-4000-8000-0000000000e5")!, { pix_copia_e_cola: "000201teste", pix_txid: "PEDEEEEEEE6" })
     const impl = banco.rpc.getMockImplementation()!
@@ -589,7 +589,7 @@ describe("revisão final do item 38: compras sobrepostas (2.5)", () => {
       f === "entrada_recebida" ? { data: null, error: { code: "PGRST202", message: "função não existe" } } : impl(f, p)
     )
     const c = await consultarCompra([L1])
-    expect(c.estado === "encontrado" && c.pedido.pix !== null && !c.pedido.pagamentoRegistrado).toBe(true)
+    expect(c).toMatchObject({ estado: "encontrado", pedido: { pix: null, pagamentoIndisponivel: true, pagamentoRegistrado: null } })
   })
 
   it("pedido com peças de outra compra: valores do pedido inteiro, com o total de peças para a tela dizer", async () => {

@@ -1003,6 +1003,30 @@ function PaymentView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [precisaConsultar, compra?.id])
 
+  // Ao voltar para a página (por exemplo, do app do banco), confere de novo o
+  // pedido que aguarda pagamento (item 39c-2b): um pagamento registrado pela loja,
+  // parcial ou total, ou uma aplicação de valor, muda o que a tela mostra. No
+  // máximo uma consulta a cada 15 s.
+  const ultimaVerificacao = useRef(0)
+  const aguardando = compra?.pedido?.status === "pending_payment"
+  useEffect(() => {
+    if (!aguardando) return
+    function aoVoltar() {
+      if (document.visibilityState !== "visible") return
+      const agora = Date.now()
+      if (agora - ultimaVerificacao.current < 15000) return
+      ultimaVerificacao.current = agora
+      onVerificar()
+    }
+    document.addEventListener("visibilitychange", aoVoltar)
+    window.addEventListener("focus", aoVoltar)
+    return () => {
+      document.removeEventListener("visibilitychange", aoVoltar)
+      window.removeEventListener("focus", aoVoltar)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aguardando, compra?.id])
+
   if (!compra) {
     return (
       <div className="px-6 py-10 text-center text-sm text-muted-foreground">
@@ -1149,14 +1173,25 @@ function PaymentView({
               </div>
               <span className="text-lg font-bold text-primary">{reais(pedido.valores.entrada)}</span>
             </div>
-            {pedido.pagarAte && (pedido.pagamentoRegistrado?.falta ?? 1) > 0 && (
+            {pedido.pagarAte && !pedido.pagamentoIndisponivel && (pedido.pagamentoRegistrado?.falta ?? 1) > 0 && (
               <p data-testid="prazo-pagamento" className="text-xs text-foreground">
                 {pedido.pagamentoRegistrado ? "Complete a entrada até" : "Pague a entrada até"}{" "}
                 <span className="font-semibold">{formatDateTime(pedido.pagarAte)}</span>. Se precisar de mais tempo, fale com a gente.
               </p>
             )}
 
-            {pedido.pagamentoRegistrado ? (
+            {pedido.pagamentoIndisponivel ? (
+              // Livro financeiro (39c-2b): sem saber se já há pagamento, nada de PIX da entrada inteira.
+              <div data-testid="pagamento-indisponivel" className="space-y-2">
+                <p className="text-xs text-foreground">
+                  Não foi possível verificar o pagamento deste pedido agora. Para não cobrar de novo o que já pode ter sido pago, o PIX
+                  aparece depois da verificação.
+                </p>
+                <button type="button" onClick={onVerificar} className="text-xs font-semibold text-primary hover:underline">
+                  Verificar de novo
+                </button>
+              </div>
+            ) : pedido.pagamentoRegistrado ? (
               // Livro financeiro (item 39c-2a): já há pagamento registrado. Sem o PIX
               // da entrada inteira, para não pagar de novo.
               <p data-testid="pagamento-registrado" className="text-xs text-foreground">

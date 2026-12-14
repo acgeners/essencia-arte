@@ -116,6 +116,10 @@ export function OrderTracking() {
                   <p data-testid="pagamento-registrado" className="mt-1 text-sm text-foreground">
                     Recebemos parte da entrada. Não pague a entrada inteira de novo: fale com a loja pelo WhatsApp para completar.
                   </p>
+                ) : order.pagamento === "indisponivel" ? (
+                  <p data-testid="pagamento-indisponivel" className="mt-1 text-sm text-foreground">
+                    Não foi possível verificar o pagamento agora. Tente de novo em instantes, ou fale com a loja.
+                  </p>
                 ) : order.pagamento === "recebido" ? (
                   <p data-testid="pagamento-registrado" className="mt-1 text-sm text-foreground">
                     Recebemos o pagamento da entrada. A confirmação do pedido aparece aqui em breve.

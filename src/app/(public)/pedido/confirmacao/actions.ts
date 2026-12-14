@@ -136,6 +136,8 @@ type LinhaPedido = {
   /** Livro financeiro (item 39c-2a), só para pedido aguardando pagamento: o líquido recebido e o que falta da entrada. */
   recebido?: number | null
   falta_entrada?: number | null
+  /** A leitura do livro falhou: não dá para saber se já há pagamento (39c-2b). */
+  pagamento_indisponivel?: boolean
 }
 
 /**
@@ -153,6 +155,9 @@ function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
     status === "pending_payment" && Number(p.recebido ?? 0) > 0
       ? { recebido: centavos(Number(p.recebido)), falta: centavos(Number(p.falta_entrada ?? 0)) }
       : null
+  // Sem saber se já há pagamento, o PIX da entrada inteira não aparece (39c-2b):
+  // a tela pede para verificar de novo.
+  const pagamentoIndisponivel = status === "pending_payment" && p.pagamento_indisponivel === true
   return {
     codigo: p.code,
     status,
@@ -164,10 +169,11 @@ function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
       saldo: centavos(Number(p.balance ?? 0)),
     },
     pix:
-      status === "pending_payment" && !pagamentoRegistrado && p.pix_copia_e_cola && p.pix_txid
+      status === "pending_payment" && !pagamentoRegistrado && !pagamentoIndisponivel && p.pix_copia_e_cola && p.pix_txid
         ? { copiaECola: p.pix_copia_e_cola, txid: p.pix_txid }
         : null,
     pagamentoRegistrado,
+    pagamentoIndisponivel,
     linhas: linhas
       .filter((l) => precoPorHash.has(linhaHash(l)))
       .map((l) => ({ linha: l, precoCentavos: precoPorHash.get(linhaHash(l)) ?? 0 })),
@@ -199,9 +205,10 @@ async function pedidosComAsLinhas(admin: Admin, linhas: string[]): Promise<Linha
 }
 
 /**
- * Anexa o que o livro financeiro (item 39c-2a) já registrou nos pedidos que
- * aguardam pagamento. Se a leitura falhar, segue sem: a tela mostra o PIX da
- * entrada, como antes do livro.
+ * Anexa o que o livro financeiro (itens 39c-2a e 39c-2b) já registrou nos
+ * pedidos que aguardam pagamento. Se a leitura falhar, os pedidos vão marcados
+ * como "pagamento indisponível": a tela não mostra o PIX da entrada inteira
+ * (pode já haver pagamento parcial ou aplicação) e pede para verificar de novo.
  */
 async function comPagamentos(admin: Admin, pedidos: LinhaPedido[]): Promise<LinhaPedido[]> {
   const codigos = pedidos.filter((p) => p.status === "pending_payment").map((p) => p.code)
@@ -216,7 +223,7 @@ async function comPagamentos(admin: Admin, pedidos: LinhaPedido[]): Promise<Linh
     })
   } catch (e) {
     console.error("entrada_recebida:", e instanceof Error ? e.message : "erro")
-    return pedidos
+    return pedidos.map((p) => (p.status === "pending_payment" ? { ...p, pagamento_indisponivel: true } : p))
   }
 }
 

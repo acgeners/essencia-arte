@@ -16,7 +16,7 @@ export interface TrackedOrder {
    * "parcial": parte da entrada; "recebido": a entrada toda, falta confirmar. Sem
    * valores: o código do pedido basta para consultar.
    */
-  pagamento: "parcial" | "recebido" | null
+  pagamento: "parcial" | "recebido" | "indisponivel" | null
 }
 
 /**
@@ -45,7 +45,10 @@ export async function trackOrder(code: string): Promise<TrackedOrder | null> {
   }
 }
 
-/** Se a leitura falhar, segue sem: a tela pede a entrada, como antes do livro. */
+/**
+ * Se a leitura falhar, "indisponivel": a tela não pede a entrada (pode já haver
+ * pagamento parcial ou aplicação de valor; item 39c-2b).
+ */
 async function pagamentoRegistrado(codigo: string): Promise<TrackedOrder["pagamento"]> {
   try {
     const { data, error } = await createAdminClient().rpc("entrada_recebida", { p_codigos: [codigo] })
@@ -55,6 +58,6 @@ async function pagamentoRegistrado(codigo: string): Promise<TrackedOrder["pagame
     return Number(r.falta_entrada) > 0 ? "parcial" : "recebido"
   } catch (e) {
     console.error("entrada_recebida (acompanhamento):", e instanceof Error ? e.message : "erro")
-    return null
+    return "indisponivel"
   }
 }

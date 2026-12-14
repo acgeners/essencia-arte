@@ -21,6 +21,7 @@ import type { SituacaoDoPrazo } from "@/lib/pedidos/prazo"
 import { lerDecisao, resumoDaDevolucao, tipoDeDevolucao, type MaterialReservado } from "@/lib/pedidos/devolucao"
 import type { OrderStatus } from "@/lib/constants"
 import { cn } from "@/lib/utils"
+import { formatBRL } from "@/lib/format"
 
 const statusConfig: Record<OrderStatus, { icon: React.ElementType; color: string; label: string }> = {
   pending_payment:   { icon: Clock,        color: "text-warning",     label: "Aguardar pagamento" },
@@ -44,6 +45,8 @@ interface Props {
   prazo?: { situacao: SituacaoDoPrazo; cancelavelDesde: string } | null
   /** Materiais reservados pelo pedido (item 39c-1); null se o pedido é antigo, sem registro da reserva. */
   materiais: MaterialReservado[] | null
+  /** Livro financeiro (item 39c-2a): o líquido recebido e a situação, para o aviso no cancelamento. */
+  financeiro?: { liquido: number; situacao: string } | null
 }
 
 export function StatusActions({
@@ -55,6 +58,7 @@ export function StatusActions({
   orderCode,
   prazo = null,
   materiais,
+  financeiro = null,
 }: Props) {
   const router = useRouter()
   const [isUpdating, setIsUpdating] = useState(false)
@@ -188,6 +192,21 @@ export function StatusActions({
         <div data-testid="confirmar-cancelamento" data-tipo={tipo} className="rounded-[var(--radius-lg)] border border-destructive/30 bg-destructive/5 p-4">
           <p className="text-sm font-medium text-foreground">Cancelar o pedido {orderCode}?</p>
           <p className="mt-1 text-xs text-muted-foreground">Não dá para desfazer.</p>
+
+          {/* Dinheiro (item 39c-2a): o cancelamento não mexe no livro financeiro. */}
+          {financeiro && financeiro.liquido > 0 && (
+            <p data-testid="aviso-financeiro" className="mt-2 text-xs text-foreground">
+              Há <span className="font-semibold">{formatBRL(financeiro.liquido)}</span> recebidos registrados neste pedido. Depois de
+              cancelar, ele aparece em &ldquo;A devolver&rdquo; pelo valor integral; registre o reembolso em Pagamentos quando fizer.
+            </p>
+          )}
+          {financeiro && financeiro.liquido <= 0 && currentStatus !== "pending_payment" &&
+            (financeiro.situacao === "confirmado_sem_lancamento" || financeiro.situacao === "anterior_ao_registro") && (
+            <p data-testid="aviso-financeiro" className="mt-2 text-xs text-foreground">
+              Nenhum recebimento registrado neste pedido. Se houve pagamento, registre-o em Pagamentos para que o valor a devolver
+              apareça.
+            </p>
+          )}
 
           {/* Materiais (item 39c-1): o que volta ao estoque fica registrado no pedido. */}
           {tipo === "sem_registro" && (

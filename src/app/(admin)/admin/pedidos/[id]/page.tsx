@@ -17,6 +17,10 @@ import type { Devolucao } from "@/lib/pedidos/devolucao"
 import { StatusActions } from "./status-actions"
 import { PixDoPedido } from "./pix-do-pedido"
 import { PrazoDoPedido } from "./prazo-do-pedido"
+import { PagamentosDoPedido } from "./pagamentos-do-pedido"
+import { getLivroDoPedido } from "@/server/queries/pagamentos"
+import { diaEmSaoPaulo } from "@/lib/pagamentos/livro"
+import { conferirConfiguracaoPix, gerarPix } from "@/lib/pix"
 import { agoraDoServidor } from "@/server/agora"
 import { cancelavelDesde, situacaoDoPrazo } from "@/lib/pedidos/prazo"
 import { formatZipCode } from "@/lib/address"
@@ -38,6 +42,24 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
 
   // Botões de status: a matriz do banco (item 37), a mesma que o banco confere.
   const nextStatuses = await getNextStatuses(order.status)
+
+  // Livro financeiro (item 39c-2a): situação calculada pelo banco e lançamentos.
+  const livro = await getLivroDoPedido(order.id)
+  const sitFin = livro.situacao
+  // Entrada parcial: o lembrete leva o que falta e um PIX só desse valor, para o
+  // cliente não pagar a entrada inteira de novo.
+  let complemento: { recebido: number; falta: number; pix: string | null } | null = null
+  if (order.status === "pending_payment" && sitFin?.situacao === "entrada_parcial" && sitFin.valor_pendente) {
+    const faltaCentavos = Math.round(Number(sitFin.valor_pendente) * 100)
+    const cfg = conferirConfiguracaoPix()
+    let pix: string | null = null
+    try {
+      pix = cfg.ok && order.pix_txid ? gerarPix(cfg.config, faltaCentavos, order.pix_txid) : null
+    } catch {
+      pix = null
+    }
+    complemento = { recebido: Number(sitFin.liquido), falta: faltaCentavos / 100, pix }
+  }
 
   // Prazo de pagamento (item 39a), com o horário do servidor.
   const agora = agoraDoServidor()
@@ -214,7 +236,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
 
         {/* Coluna Lateral - Cliente, Ações, Histórico */}
         <div className="space-y-6">
-          {criadoEm && <PrazoDoPedido order={{ ...order, created_at: criadoEm }} agora={agora} />}
+          {criadoEm && <PrazoDoPedido order={{ ...order, created_at: criadoEm }} agora={agora} complemento={complemento} />}
 
           {/* Card Ações Rápidas (Mudar Status) */}
           <div className="rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
@@ -233,11 +255,19 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                 orderCode={order.code}
                 prazo={prazo}
                 materiais={materiais}
+                financeiro={sitFin ? { liquido: Number(sitFin.liquido), situacao: sitFin.situacao } : null}
               />
             </div>
           </div>
 
           {devolucao && <DevolucaoDoPedido devolucao={devolucao} nomes={nomesDosMateriais} />}
+
+          <PagamentosDoPedido
+            pedido={{ id: order.id, codigo: order.code, txid: order.pix_txid ?? null }}
+            situacao={sitFin}
+            movimentos={livro.movimentos}
+            hoje={diaEmSaoPaulo(agora)}
+          />
 
           {/* Card Pagamento: o PIX gravado no pedido (item 38) */}
           <div className="rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">

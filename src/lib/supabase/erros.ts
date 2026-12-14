@@ -14,7 +14,7 @@
  *     conexões): a transação foi desfeita ou nem começou; nada foi gravado.
  */
 
-export type ErroBanco = { code?: unknown; message?: string; details?: string; hint?: string }
+export type ErroBanco = { code?: unknown; message?: string | null; details?: string | null; hint?: string | null }
 
 export function podeTerGravado(e: ErroBanco): boolean {
   const code = typeof e.code === "string" ? e.code : ""

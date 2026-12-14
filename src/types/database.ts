@@ -350,6 +350,7 @@ export type Database = {
           customer_notes: string | null
           customer_phone: string
           deposit: number
+          devolucao_estoque: Json | null
           estoque_reservado: Json | null
           id: string
           pix_copia_e_cola: string | null
@@ -379,6 +380,7 @@ export type Database = {
           customer_notes?: string | null
           customer_phone: string
           deposit: number
+          devolucao_estoque?: Json | null
           estoque_reservado?: Json | null
           id?: string
           pix_copia_e_cola?: string | null
@@ -407,6 +409,7 @@ export type Database = {
           customer_notes?: string | null
           customer_phone?: string
           deposit?: number
+          devolucao_estoque?: Json | null
           estoque_reservado?: Json | null
           id?: string
           pix_copia_e_cola?: string | null
@@ -518,6 +521,10 @@ export type Database = {
       cancel_order_restore_stock: {
         Args: { p_order_id: string }
         Returns: undefined
+      }
+      cancelar_pedido: {
+        Args: { p_devolver?: Json; p_pedido: string; p_status_esperado: string }
+        Returns: Json
       }
       compra_existente: {
         Args: {

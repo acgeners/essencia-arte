@@ -8,6 +8,13 @@
 // public e gatilhos do projeto em esquemas gerenciados (ex.: auth.users), a
 // publicação do realtime e o histórico de migrations.
 //
+// Desde o item 39c-2a: o estado de cada gatilho de public (uma guarda desligada
+// passaria despercebida) e, em "registros_imutaveis", checksums do conteúdo do
+// livro financeiro e dos registros de reserva e de devolução. Esses checksums
+// são DADOS: a restauração só da estrutura não os compara. As tabelas e colunas
+// são lidas por SQL dinâmico (query_to_xml), para a consulta funcionar também em
+// bancos anteriores a elas (NULL).
+//
 // Compare com igualCanonico (a ordem das chaves não importa). A restauração
 // compara só as chaves gravadas na origem: backups anteriores a uma chave nova
 // continuam comparáveis.
@@ -41,6 +48,17 @@ SELECT json_build_object(
      FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
      JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_namespace pn ON pn.oid = p.pronamespace
      WHERE NOT t.tgisinternal AND (n.nspname = 'public' OR pn.nspname = 'public')),
+  'gatilhos_ativos', (SELECT coalesce(json_object_agg(c.oid::regclass::text || '.' || t.tgname, t.tgenabled ORDER BY c.oid::regclass::text, t.tgname), '{}')
+     FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE NOT t.tgisinternal AND n.nspname = 'public'),
+  'registros_imutaveis', json_build_object(
+    'movimentos_do_pedido', CASE WHEN to_regclass('public.movimentos_do_pedido') IS NOT NULL THEN
+      (xpath('/row/h/text()', query_to_xml('SELECT md5(coalesce(string_agg(m::text, ''|'' ORDER BY m.id), '''')) AS h FROM public.movimentos_do_pedido m', false, true, '')))[1]::text END,
+    'devolucao_estoque', CASE WHEN EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.orders'::regclass AND attname = 'devolucao_estoque' AND NOT attisdropped) THEN
+      (xpath('/row/h/text()', query_to_xml('SELECT md5(coalesce(string_agg(o.id || ''='' || o.devolucao_estoque::text, ''|'' ORDER BY o.id) FILTER (WHERE o.devolucao_estoque IS NOT NULL), '''')) AS h FROM public.orders o', false, true, '')))[1]::text END,
+    'estoque_reservado', CASE WHEN EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.orders'::regclass AND attname = 'estoque_reservado' AND NOT attisdropped) THEN
+      (xpath('/row/h/text()', query_to_xml('SELECT md5(coalesce(string_agg(o.id || ''='' || o.estoque_reservado::text, ''|'' ORDER BY o.id) FILTER (WHERE o.estoque_reservado IS NOT NULL), '''')) AS h FROM public.orders o', false, true, '')))[1]::text END
+  ),
   'realtime', (SELECT coalesce(json_agg(schemaname || '.' || tablename ORDER BY schemaname, tablename), '[]')
      FROM pg_publication_tables WHERE pubname = 'supabase_realtime'),
   'migrations', (SELECT coalesce(json_agg(version ORDER BY version), '[]') FROM supabase_migrations.schema_migrations)

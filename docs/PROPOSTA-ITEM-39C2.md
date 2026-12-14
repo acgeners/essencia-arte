@@ -1,6 +1,6 @@
 # Proposta detalhada: etapa 39c-2 (registro de pagamentos e reembolsos)
 
-**Status:** 2026-12-14. **39c-2a e 39c-2b implementadas localmente** (§13 e §14), migrations NÃO aplicadas, nada publicado. Publicação conjunta recomendada e preparada (§14.7). Substitui a §3 de [`PROPOSTA-ITEM-39C.md`](PROPOSTA-ITEM-39C.md). Onde a implementação reviu esta proposta, valem as §13 e §14.
+**Status:** 2026-12-14. **39c-2a e 39c-2b em produção desde 2026-12-14** (§15.6): migrations aplicadas juntas às 21:01:53 UTC; PR #50 mesclado no #49 e o #49 na `main` (`0daaf19`), deploy às 21:04:10 UTC. Implementação nas §13 e §14; revisão final na §15. Substitui a §3 de [`PROPOSTA-ITEM-39C.md`](PROPOSTA-ITEM-39C.md). Onde a implementação reviu esta proposta, valem as §13 e §14.
 **Base:** `main` em `1a26e91`, com os itens 37, 38, 39a, 39b e 39c-1 em produção.
 **Cobre:** OPS-10 (reembolso), o pagamento recebido depois do cancelamento (proposta do item 39, §3.2) e a conciliação manual com o extrato.
 
@@ -580,3 +580,46 @@ Ressalvas dos revisores antes da publicação conjunta. As quatro foram verifica
 | `20261217000000_fluxos_financeiros.sql` (2b) | `865a317e8c3361022a39d5532d7e5d68` |
 
 O procedimento é o da §14.7. A conferência pós-aplicação inclui a tabela `confirmacoes_do_pedido` (RLS, permissões, guardas ativas, vazia).
+
+### 15.6 Publicação conjunta (2026-12-14)
+
+Autorizada na etapa "Revisão final e publicação conjunta da 39c-2", depois das ressalvas resolvidas e dos testes. Nenhuma divergência material; nenhuma condição de interrupção ocorreu. Horários em UTC.
+
+1. **Leitura (transação somente leitura):**
+   - 24 migrations, a última `20261215000000` (39c-1), nenhuma da 39c-2;
+   - `orders_status_guard` `d909cee3…`, `cancelar_pedido` `6947ef66…` e `create_order_from_cart` `2f72de44…`, como esperado;
+   - nomes novos livres;
+   - 14 pedidos, todos cancelados;
+   - a linha de base igual à de depois da 39c-1 (a produção não mudou desde então).
+2. **Backup completo** `completo-producao-2026-12-14-20-57-58-cb20`: 45 tabelas, 416 linhas e 19 arquivos do Storage conferidos; restauração da estrutura 18/18. **Linha de base** `linha-de-base-2026-12-14-21-00-56`.
+3. **Ensaio local** com o script definitivo (as duas migrations do commit `7046cd4`, com md5 dos arquivos conferidos, e os dois registros no histórico, numa transação, com trava):
+   - o banco local foi levado ao estado da produção pelas reversões da 2b e da 2a;
+   - o script aplicou em 47 ms;
+   - a segunda execução foi recusada pela trava.
+4. **Aplicação em produção às 21:01:53** (HTTP 201, 806 ms): 26 migrations; livro e confirmações vazios.
+5. **Conferência:** tudo igual ao ensaio:
+   - funções (md5, permissões, `SECURITY DEFINER`, configurações);
+   - tabelas e visão (RLS, permissões), colunas, restrições, índices, políticas;
+   - gatilhos, todos ativos;
+   - registros do histórico com o md5 dos arquivos;
+   - quem executa e quem lê: só `authenticated` (com a verificação de admin dentro); `entrada_recebida` só pelo servidor; visitante nada.
+
+   **Linha de base:** só objetos novos e o gatilho de status trocado; nenhum dado existente mudou.
+6. **Merge:**
+   - PR #50 na branch da 2a (`316142a`, árvore idêntica à revisada), sem apagar branches;
+   - prévia da Vercel OK;
+   - PR #49 na `main` num commit só (`0daaf19`);
+   - **deploy de produção às 21:04:10**.
+7. **Fumaça sem escrita:**
+   - rotas: início e acompanhamento 200; páginas do painel redirecionam para o login;
+   - no banco, numa transação somente leitura:
+     - `confirmar_pagamento` sem admin dá 42501;
+     - com admin, `confirmar_pagamento` e `confirmar_entrega` param na trava (25006);
+     - `resumo_financeiro`, `conciliacao` e `pendencias_financeiras` devolvem zeros e listas vazias; os 14 pedidos aparecem como "anteriores ao registro";
+   - pela API pública, como visitante: as funções novas, o livro, as confirmações e a situação são recusados (42501, com as funções já visíveis); o acompanhamento funciona.
+8. **Linha de base depois do deploy** (`linha-de-base-2026-12-14-21-04-59`): nada mudou em relação à de depois da migration.
+
+**A Ana confere no painel publicado** (só leitura, sem criar pedidos): o cartão Pagamentos de um pedido cancelado, a página Pagamentos e o Financeiro. O primeiro pagamento real passa pelo painel de confirmação (OPS-5).
+
+**Reversão:** possível enquanto não houver lançamento nem confirmação: primeiro a da 2b, depois a da 2a, só com autorização. Depois do primeiro uso, a recuperação é por correção progressiva (§15.2).
+

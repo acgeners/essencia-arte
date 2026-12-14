@@ -1,6 +1,6 @@
 # Proposta definitiva: etapa 39c (cancelamento, materiais, pagamentos e reembolsos)
 
-**Status:** proposta, 2026-12-14. **39c-1 em produção desde 2026-12-14** (§7; migration aplicada às 17:42:24 UTC, PR #47 em `1a26e91`). A decisão 1 da §5 foi aprovada pela Ana. A 39c-2 não foi implementada: a proposta detalhada está em [`PROPOSTA-ITEM-39C2.md`](PROPOSTA-ITEM-39C2.md), que substitui a §3 abaixo; depende das decisões comerciais e da orientação jurídica.
+**Status:** proposta, 2026-12-14. **39c-1 em produção desde 2026-12-14** (§7; migration aplicada às 17:42:24 UTC, PR #47 em `1a26e91`). A decisão 1 da §5 foi aprovada pela Ana. **39c-2 em produção desde 2026-12-14** (registro de pagamentos, reembolsos e confirmações): a proposta detalhada, a implementação e a publicação estão em [`PROPOSTA-ITEM-39C2.md`](PROPOSTA-ITEM-39C2.md), que substitui a §3 abaixo; as regras de reembolso dependem da orientação jurídica (OPS-13).
 **Base:** `main` em `e02fdf7`, com os itens 37, 38, 39a e 39b em produção. **Cobre:** COE-29 (devolução de material já usado), OPS-10 (cancelamento, estoque e reembolso) e o pagamento recebido depois do cancelamento (proposta do item 39, §3.2).
 
 Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendação, **[L]** questão legal a confirmar com orientação jurídica (esta proposta não é parecer jurídico).

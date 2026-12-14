@@ -406,6 +406,7 @@ A 2a fica no PR funcional, sem publicação. A 2b é construída por cima, na me
 - [I] **Sem armazenamento no navegador** (modo privado), a chave do envio vive só enquanto a página estiver aberta. Restam o aviso de lançamento igual e o identificador da transação.
 - [F] **A sacola só atualiza o aviso de pagamento parcial ao recarregar a página.** No mesmo acesso em que a compra foi feita, ela mantém o PIX recebido na criação. O aviso aparece na próxima visita.
 - [F] **A sacola com pagamento parcial foi testada pelo servidor (unitários), não no navegador;** o acompanhamento e o lembrete foram testados no navegador.
+- [F] **Prévias da Vercel usam o banco de produção, que ainda não tem o livro.** Numa prévia deste PR, o cartão "Pagamentos" avisa que não conseguiu ler e o resto da página do pedido funciona (testado tirando a leitura no banco local); a página "Pagamentos" falha. Não usar a prévia para operar pedidos.
 - [F] **A lista de anulados da conciliação é lida por id.** Num período com muitos lançamentos (centenas), a consulta deve ser paginada; não é o caso hoje.
 - [L] **Pendências jurídicas (OPS-13):** retenção, desconto, prazo e forma do reembolso, política no site, atualização monetária, guarda de comprovantes e dados.
 

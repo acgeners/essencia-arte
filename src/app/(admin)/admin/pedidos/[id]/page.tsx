@@ -44,8 +44,14 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
   const nextStatuses = await getNextStatuses(order.status)
 
   // Livro financeiro (item 39c-2a): situação calculada pelo banco e lançamentos.
-  const livro = await getLivroDoPedido(order.id)
-  const sitFin = livro.situacao
+  // Se não der para ler (banco sem o livro, falha), o resto da página continua.
+  let livro: Awaited<ReturnType<typeof getLivroDoPedido>> | null = null
+  try {
+    livro = await getLivroDoPedido(order.id)
+  } catch (e: unknown) {
+    console.error("Leitura do livro financeiro:", e instanceof Error ? e.message : "erro")
+  }
+  const sitFin = livro?.situacao ?? null
   // Entrada parcial: o lembrete leva o que falta e um PIX só desse valor, para o
   // cliente não pagar a entrada inteira de novo.
   let complemento: { recebido: number; falta: number; pix: string | null } | null = null
@@ -262,12 +268,18 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
 
           {devolucao && <DevolucaoDoPedido devolucao={devolucao} nomes={nomesDosMateriais} />}
 
-          <PagamentosDoPedido
-            pedido={{ id: order.id, codigo: order.code, txid: order.pix_txid ?? null }}
-            situacao={sitFin}
-            movimentos={livro.movimentos}
-            hoje={diaEmSaoPaulo(agora)}
-          />
+          {livro ? (
+            <PagamentosDoPedido
+              pedido={{ id: order.id, codigo: order.code, txid: order.pix_txid ?? null }}
+              situacao={sitFin}
+              movimentos={livro.movimentos}
+              hoje={diaEmSaoPaulo(agora)}
+            />
+          ) : (
+            <section data-testid="pagamentos-do-pedido" data-situacao="" className="rounded-[var(--radius-xl)] border border-border bg-card p-5 text-sm text-muted-foreground shadow-soft">
+              Não foi possível ler os pagamentos deste pedido agora. Recarregue a página em instantes.
+            </section>
+          )}
 
           {/* Card Pagamento: o PIX gravado no pedido (item 38) */}
           <div className="rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">

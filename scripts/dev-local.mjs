@@ -31,6 +31,11 @@ const env = {
   PIX_KEY_TYPE: process.env.PIX_KEY_TYPE ?? "",
   PIX_MERCHANT_NAME: process.env.PIX_MERCHANT_NAME ?? "Essencia e Arte",
   PIX_MERCHANT_CITY: process.env.PIX_MERCHANT_CITY ?? "PAULINIA",
+  // Origem da compra (item 39b): segredo fictício e um cabeçalho de teste, que os
+  // testes no navegador definem para simular conexões diferentes. Para testar sem
+  // configuração: ORIGEM_HMAC_SEGREDO= pnpm dev:local
+  ORIGEM_HMAC_SEGREDO: process.env.ORIGEM_HMAC_SEGREDO ?? "segredo-de-teste-local-com-mais-de-32-caracteres",
+  ORIGEM_CABECALHO: process.env.ORIGEM_CABECALHO ?? "x-origem-teste",
 }
 console.log(`App em http://localhost:3200, com o banco local (${status.API_URL}).`)
 const next = spawn("npx", ["next", "dev", "-p", "3200"], { env, stdio: "inherit" })

@@ -1,5 +1,6 @@
 "use server"
 
+import { headers } from "next/headers"
 import { getFullCatalog } from "@/server/queries/catalog"
 import { calculateOrderTotals, calculatePrice } from "@/lib/pricing/calculate"
 import { createClient } from "@/lib/supabase/server"
@@ -10,6 +11,7 @@ import { MAX_ITEMS_PER_ORDER, deliveryProblem, isCorreiosDelivery, shippingFee, 
 import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
 import { nomePersonalizado } from "@/lib/personalizacao"
 import { prazoDePagamento } from "@/lib/pedidos/prazo"
+import { origemDaRequisicao } from "@/lib/checkout/origem"
 import {
   gerarCodigoPedido,
   linhaHash,
@@ -84,6 +86,11 @@ const INCERTO_DEPOIS_DE_RECUSA =
 const TEMPORARIO = "Não foi possível registrar o pedido agora. Nada foi gravado: tente de novo em instantes."
 const PAGAMENTO_INDISPONIVEL =
   "O pagamento pelo site está indisponível no momento. Nada foi gravado: fale com a gente no WhatsApp para fazer o pedido."
+// Limites contra abuso (item 39b), mensagens aprovadas em 2026-12-13.
+const LIMITE_TELEFONE =
+  "Você já tem 3 pedidos aguardando pagamento. Pague a entrada de um deles ou fale com a gente no WhatsApp."
+const LIMITE_ORIGEM =
+  "Recebemos muitos pedidos desta conexão em pouco tempo. Tente de novo mais tarde ou fale com a gente no WhatsApp."
 const JA_COMPRADO =
   "Estas peças já estavam num pedido registrado. Mostramos esse pedido; alterações feitas depois não foram aplicadas. Se precisar mudar algo, fale com a loja."
 
@@ -307,6 +314,10 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
       }
     }
 
+    // Origem da conexão para os limites (item 39b): HMAC do IP, ou o motivo de não
+    // haver. O IP em claro não sai de origemDaRequisicao; nem ele nem o HMAC vão para log.
+    const origem = origemDaRequisicao(await headers())
+
     // Quem compra logado tem o pedido ligado à conta (SEC-8); sem login, acompanha pelo código.
     const supabase = await createClient()
     const {
@@ -339,6 +350,7 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         extras: peca.extras.map((id) => ({ id, price: catalog.extras.find((e) => e.id === id)?.price ?? 0 })),
       })),
       p_conteudo_hash: conteudoHash,
+      p_origem: origem.hash ? { situacao: origem.situacao, hash: origem.hash } : { situacao: origem.situacao },
     }
 
     // 5. Banco, com o PIX montado com o código. Cada tentativa leva um código novo (e o PIX dele): se a mesma
@@ -409,6 +421,13 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         )
       }
       if (code === "EA003") continue // código já usado: outro código, outro PIX
+      if (code === "EA005" || code === "EA006") {
+        // Limite contra abuso (item 39b): nada foi gravado. O contador (sem dados
+        // pessoais) é gravado à parte, porque a recusa desfez a transação.
+        const tipo = code === "EA005" ? "telefone" : "origem"
+        await Promise.resolve(admin.rpc("registrar_recusa_limite", { p_tipo: tipo })).catch(() => undefined)
+        return recusaDepois("limite", code === "EA005" ? LIMITE_TELEFONE : LIMITE_ORIGEM)
+      }
       if (code === "22023" && erro.hint === "adicional_repetido") {
         // Mesmo conteúdo em todas as tentativas: a anterior também foi recusada.
         return recusa("dados", "Uma peça da sacola tem um adicional repetido. Remova-a e monte de novo.")

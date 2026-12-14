@@ -117,3 +117,9 @@ BEGIN
                 c, pg_temp.br_code(replace(c, '-', ''), p_entrada), replace(c, '-', ''));
 END
 $f$;
+
+-- Telefone aleatório para pedidos de apoio: o limite de 3 pedidos aguardando
+-- pagamento por telefone (item 39b) tem testes próprios (limites.sql).
+CREATE FUNCTION pg_temp.telefone_teste() RETURNS text LANGUAGE sql AS $f$
+  SELECT '119' || lpad(floor(random() * 100000000)::bigint::text, 8, '0')
+$f$;

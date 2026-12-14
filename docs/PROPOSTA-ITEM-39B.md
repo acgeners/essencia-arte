@@ -1,6 +1,6 @@
 # Proposta definitiva: etapa 39b (proteção contra criação abusiva de pedidos, SEC-11)
 
-**Status:** proposta, 2026-12-13. **Nada implementado.** A implementação, a migration e a implantação exigem aprovação própria.
+**Status:** aprovada em 2026-12-13, com os complementos da revisão. **Implementada e testada no ambiente local (PR funcional, não publicado; §10).** A migration, a configuração de produção e a publicação exigem autorização própria.
 **Base:** `main` em `3e36ed7` (39a em produção). Incorpora as ressalvas da revisão (`docs/PROPOSTA-ITEM-39.md`, §10.2) e a orientação de não depender só da Vercel (OPS-11).
 **Substitui** a §3.3 da proposta do item 39.
 
@@ -204,3 +204,76 @@ Fica na mesma transação. A assinatura não muda: `CREATE OR REPLACE`, como no 
 - **A3 (ataque distribuído) não é impedido**, só encarecido e visível; a revisão manual da 39a segue como defesa final.
 - **Um limite mal calibrado barra cliente legítimo.** Mitigado pela mensagem com o WhatsApp, pela contagem de não pagos (e não de pedidos criados) e pelos números ajustáveis numa migration pequena.
 - **A conferência do cabeçalho de origem da Vercel na prática** fica para a prévia. Fora da Vercel, a configuração da nova hospedagem precisa definir o cabeçalho, senão a proteção por origem fica inativa, com aviso.
+
+---
+
+## 10. Implementação (2026-12-14, local, não publicada)
+
+### 10.1 O que mudou em relação à proposta, e por quê
+
+| Proposta | Implementado | Motivo |
+|---|---|---|
+| Origem por cabeçalho da chamada ao banco | **Parâmetro da função** (`p_origem`) | Um cabeçalho pode acabar nos logs de requisição do Supabase; o corpo da chamada, não. Custa trocar a assinatura (DROP + CREATE), como no item 38, coberto pelo teste de compatibilidade |
+| Segredo derivado da chave de serviço | **Segredo próprio, `ORIGEM_HMAC_SEGREDO`** (≥ 32 caracteres) | Preferência da revisão: não depende das chaves do Supabase. Custo: uma variável a mais em cada hospedagem. Trocar o segredo zera a contagem por origem por até 72 h (fica mais permissivo, nunca bloqueia) |
+| Mesma normalização do telefone no servidor e no banco | **Só no banco** (`telefone_normalizado`) | O servidor não conta telefones; uma fonte só evita divergência. Vetores testados em `limites.sql` |
+| Aviso de "sem origem" pelos pedidos recentes | **Três estados distintos** | Configuração ausente, conferida no servidor e mostrada mesmo sem pedidos; falha na identificação, por pedidos recentes sem IP; e normal. Mais a saúde da limpeza: rotina ausente ou desligada, última execução com erro, atraso maior que 2 h, dado com mais de 72 h |
+| Retenção de 72 h | **72 h, até cerca de 73 h na prática** | A limpeza roda de hora em hora (minuto 7). Se ela falhar, ou com o projeto pausado, o dado fica até a próxima execução bem-sucedida, e o painel avisa. **Fora dos backups:** nenhuma cópia guarda esses dados, então a restauração não os traz de volta |
+
+### 10.2 O que foi feito
+
+- **Migration `20261214000000_limites_de_compra.sql`:**
+  - `telefone_normalizado`, com índice dos pedidos aguardando pagamento por telefone;
+  - `compras_por_origem` e `recusas_por_limite`, sem acesso pela API (nem pela service role);
+  - `registrar_recusa_limite` (service role), `limpar_dados_de_origem` (só o dono do banco) e `estado_protecao_compras` (só admin, só contagens);
+  - `create_order_from_cart` com `p_origem`: travas por telefone e origem, busca da compra existente e só então os limites; recusas EA005 e EA006, cujas mensagens não trazem telefone nem origem;
+  - pg_cron e a rotina `essencia-limpeza-origem`.
+- **Reversão** (`supabase/rollbacks/20261214000000_limites_de_compra_down.sql`): devolve a função do fechamento idêntica (md5), apaga rotina, extensão, tabelas e funções, e o registro do histórico.
+- **Servidor:** `src/lib/checkout/origem.ts` decide de onde vem o IP conforme a hospedagem e calcula o HMAC; nem o IP nem o HMAC vão para log. As recusas EA005 e EA006 mostram as mensagens aprovadas e registram o contador à parte.
+- **Painel:** aviso na lista de pedidos (`protecao-compras.tsx`).
+- **Diagnóstico** (`/api/origem`):
+  - mostra a quem chama de qual cabeçalho veio o IP e qual IP o servidor usaria, sem HMAC nem segredo;
+  - fica desligado em produção, a menos que `ORIGEM_DIAGNOSTICO=1`.
+- **Backup e restauração:**
+  - as tabelas efêmeras ficam fora dos dados;
+  - a rotina é recriada pelo `gerenciados.sql`;
+  - a restauração confere a rotina e a ausência dos dados efêmeros.
+- **Ambiente local:** `pnpm dev:local` usa um segredo fictício e o cabeçalho `x-origem-teste`, que os testes usam para simular conexões.
+
+### 10.3 Testes (ambiente local)
+
+| Comando | Resultado |
+|---|---|
+| `pnpm test` | 176/176 (13 novos da origem; servidor com origem, recusas, contador e logs sem IP nem HMAC) |
+| `pnpm test:db` | 190/190 (`limites.sql`: 25 novas) |
+| `pnpm test:concorrencia` | 6/6, 6/6 e 6/6 (`limites.mjs`, novo). Mutação conferida: com a busca antes das travas, a repetição simultânea esbarra no limite e o teste falha |
+| `pnpm test:compat` | 6/6 (39b, novo: reversão idêntica; migration aplicada com o app atual chamando a API, 42 chamadas e nenhuma falha) e 15/15 (itens 38 e fechamento) |
+| `pnpm test:limites` (novo) | 8/8, e 2/2 com `--sem-configuracao` |
+| `pnpm test:checkout`, `test:revisao`, `test:painel` | 20/20, 11/11, 7/7 |
+| Backup e restauração locais | backup com 1 rotina recriada e sem dados efêmeros; restauração 18/18 |
+| `tsc`, `next build`, lint | OK, OK, os mesmos 9 apontamentos (HIG-8) |
+
+Logs do servidor local nas execuções: nenhuma ocorrência do IP de teste nem de HMAC.
+
+### 10.4 Pendente nesta etapa
+
+- **A falsificação do cabeçalho na Vercel não foi validada na prática.** As prévias exigem login na Vercel, que eu não tenho.
+  - Proposta: na implantação, depois do deploy e antes de contar com o limite por origem, chamar `/api/origem` com um `X-Forwarded-For` falso. Isso exige ativar o diagnóstico por um momento (`ORIGEM_DIAGNOSTICO=1`) e é só leitura.
+  - Até essa conferência, a proteção por origem fica ativa, mas sem a garantia confirmada na prática. O limite por telefone não depende disso.
+- **Política de privacidade:** o site não tem uma. Texto sugerido para quando houver:
+  > "Para evitar pedidos abusivos, registramos uma versão pseudonimizada do endereço da conexão usada em cada pedido. Esse registro não fica junto dos dados do pedido, não entra nas cópias de segurança e é apagado automaticamente, normalmente em até 3 dias. Se a rotina de exclusão falhar, a loja é avisada e o registro é apagado assim que ela voltar a funcionar."
+
+### 10.5 Implantação recomendada (quando autorizada)
+
+1. **Leitura:**
+   - função com md5 `065332bd…` e 22 migrations;
+   - pg_cron disponível;
+   - nenhum pedido em andamento que dependa do fluxo antigo.
+2. **Configuração na Vercel** (exige autorização): `ORIGEM_HMAC_SEGREDO`, com 32 caracteres aleatórios ou mais, nos ambientes Production e Preview. Sem ela, o app novo funciona com a proteção por origem desligada e o painel avisa.
+3. **Backup e linha de base.**
+4. **Migration com trava**, ensaiada antes no banco local com o mesmo texto. O app atual (39a) continua funcionando: sem `p_origem`, vale só o limite por telefone.
+5. **Conferência:** md5 igual ao local, permissões, rotina agendada e o estado da proteção.
+6. **Merge e deploy.** Teste de fumaça sem escrita: chamar a função numa transação somente leitura, com e sem origem.
+7. **Validação da origem na Vercel:** `/api/origem` com o diagnóstico ligado por um momento; um `X-Forwarded-For` falso não pode prevalecer. Em seguida, desligar o diagnóstico.
+8. **Na primeira hora:** conferir que a rotina rodou (o painel mostra se a limpeza está atrasada ou falhou).
+
+Sem pedido de teste novo, salvo justificativa. As travas e os limites foram exercitados no banco local, com corridas reais e pela API.

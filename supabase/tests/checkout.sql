@@ -66,7 +66,7 @@ CREATE FUNCTION pg_temp.sql_compra(
 RETURNS text LANGUAGE sql AS $f$
   SELECT format(
     'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, %s, 0, %s, %s, %s, NULL, NULL, %L::jsonb, %L, %L, %L, %L)',
-    'Teste checkout', '11999999999', p_cliente, p_entrada * 2, p_entrada * 2, p_entrada, p_entrada,
+    'Teste checkout', pg_temp.telefone_teste(), p_cliente, p_entrada * 2, p_entrada * 2, p_entrada, p_entrada,
     (SELECT jsonb_agg(jsonb_build_object(
        'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
        'price', p_entrada * 2 / cardinality(p_linhas),
@@ -316,8 +316,8 @@ BEGIN
       jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10, 'linha_hash', %L)))$$, pg_temp.linha('x'))) || '|' ||
     pg_temp.executa('servidor', NULL, $$SELECT public.create_order_from_cart('X', '11999999999', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
       jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10)), p_code => 'PED-AAAAAAA9')$$));
-  PERFORM pg_temp.registra('banco', 'a função continua só da service role, com a mesma assinatura (CREATE OR REPLACE)',
-    '17|{postgres=X/postgres,service_role=X/postgres}',
+  PERFORM pg_temp.registra('banco', 'a função continua só da service role (18 parâmetros desde a origem da compra, item 39b)',
+    '18|{postgres=X/postgres,service_role=X/postgres}',
     (SELECT pronargs || '|' || proacl::text FROM pg_proc WHERE proname = 'create_order_from_cart' AND pronamespace = 'public'::regnamespace));
 END
 $t$;

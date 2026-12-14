@@ -33,13 +33,13 @@ DECLARE
 BEGIN
   -- Tudo como literal: o texto roda também como visitante e cliente (que recebem 42501).
   RETURN format($q$SELECT create_order_from_cart(
-    p_customer_name => %L, p_customer_phone => '11999999999', p_customer_email => NULL,
+    p_customer_name => %L, p_customer_phone => %L, p_customer_email => NULL,
     p_customer_notes => NULL, p_customer_id => NULL, p_subtotal => 20, p_shipping_cost => 12.90,
     p_total => 32.90, p_deposit => 16.45, p_balance => 16.45, p_shipping_id => NULL,
     p_shipping_address => '{"zip_code":"13140735","street":" Rua Teste ","number":"12","complement":"","district":"Centro","city":"Paulinia","state":"SP"}'::jsonb,
     p_items => %L::jsonb,
     p_conteudo_hash => %L, p_code => %L, p_pix_copia_e_cola => %L, p_pix_txid => %L)::text$q$,
-    p_nome,
+    p_nome, pg_temp.telefone_teste(),
     pg_temp.com_linhas(jsonb_build_array(
       jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 10, 'extras', v_extras),
       jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name OFFSET 1 LIMIT 1), 'price', 10, 'extras', v_extras))),

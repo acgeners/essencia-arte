@@ -31,7 +31,13 @@ const banco = vi.hoisted(() => ({
   falharBusca: false,
   falharLeitura: false,
   catalogo: null as unknown,
+  /** Cabeçalhos da requisição (item 39b: origem da conexão). */
+  cabecalhos: new Headers(),
+  /** Recusas por limite registradas pelo servidor (contador sem dados pessoais). */
+  recusas: [] as string[],
 }))
+
+vi.mock("next/headers", () => ({ headers: async () => banco.cabecalhos }))
 
 vi.mock("@/server/queries/catalog", () => ({ getFullCatalog: vi.fn(async () => banco.catalogo) }))
 vi.mock("@/lib/supabase/server", () => ({
@@ -84,7 +90,11 @@ const cliente = { name: "Cliente Teste", phone: "(11) 98765-4321", email: "clien
 /** O que a função do banco faz, em miniatura: grava, ou devolve o pedido que já tem as linhas. */
 function bancoFalso() {
   let n = 0
-  banco.rpc.mockImplementation(async (_f: string, p: Record<string, unknown>) => {
+  banco.rpc.mockImplementation(async (f: string, p: Record<string, unknown>) => {
+    if (f === "registrar_recusa_limite") {
+      banco.recusas.push(p.p_tipo as string)
+      return { data: null, error: null }
+    }
     const itens = p.p_items as { linha_hash: string; price: number }[]
     const existente = itens.map((i) => banco.linhas.get(i.linha_hash)).find(Boolean)
     if (existente) {
@@ -128,7 +138,12 @@ beforeEach(() => {
   banco.falharBusca = false
   banco.falharLeitura = false
   banco.catalogo = catalogo
+  banco.cabecalhos = new Headers({ "x-forwarded-for": "203.0.113.7" })
+  banco.recusas = []
   bancoFalso()
+  vi.stubEnv("VERCEL", "1")
+  vi.stubEnv("ORIGEM_HMAC_SEGREDO", "segredo-de-teste-com-mais-de-32-caracteres")
+  vi.stubEnv("ORIGEM_CABECALHO", "")
   vi.stubEnv("PIX_KEY", "+5519999999999")
   vi.stubEnv("PIX_KEY_TYPE", "")
   vi.stubEnv("PIX_MERCHANT_NAME", "Essencia e Arte")
@@ -139,7 +154,8 @@ afterEach(() => {
   vi.unstubAllEnvs()
   // Nenhum log com a linha da sacola, o PIX ou dados pessoais.
   const logado = JSON.stringify(erros.mock.calls)
-  for (const proibido of [L1, L2, "Cliente Teste", "98765", "000201", "br.gov.bcb.pix"]) expect(logado).not.toContain(proibido)
+  for (const proibido of [L1, L2, "Cliente Teste", "98765", "000201", "br.gov.bcb.pix", "203.0.113"]) expect(logado).not.toContain(proibido)
+  expect(logado).not.toMatch(/[0-9a-f]{64}/) // nem HMAC de origem, nem resumos
   erros.mockRestore()
 })
 
@@ -570,5 +586,63 @@ describe("item 39a: prazo de pagamento informado ao cliente", () => {
       banco.pedidos.get([...banco.pedidos.keys()][0]!)!.status = status
       expect(await consultarCompra([L1])).toMatchObject({ estado: "encontrado", pedido: { status, pagarAte: null } })
     }
+  })
+})
+
+describe("item 39b: origem da conexão e limites contra abuso", () => {
+  const chamadas2 = () => banco.rpc.mock.calls.filter((c) => c[0] === "create_order_from_cart").map((c) => c[1] as Record<string, unknown>)
+
+  it("manda ao banco a origem pseudonimizada (HMAC), nunca o IP", async () => {
+    await finalizarCompra(compra())
+    const p = chamadas2()[0]!
+    expect(p.p_origem).toEqual({ situacao: "ok", hash: expect.stringMatching(/^[0-9a-f]{64}$/) })
+    expect(JSON.stringify(p)).not.toContain("203.0.113")
+  })
+
+  it("sem IP no cabeçalho: sem_ip; sem segredo: sem_configuracao (a compra segue)", async () => {
+    banco.cabecalhos = new Headers()
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "criado" })
+    expect(chamadas2()[0]!.p_origem).toEqual({ situacao: "sem_ip" })
+    vi.stubEnv("ORIGEM_HMAC_SEGREDO", "")
+    banco.cabecalhos = new Headers({ "x-forwarded-for": "203.0.113.7" })
+    expect(await finalizarCompra(compra({ itens: [{ linha: L2, peca: peca() }] }))).toMatchObject({ estado: "criado" })
+    expect(chamadas2()[1]!.p_origem).toEqual({ situacao: "sem_configuracao" })
+  })
+
+  it.each([
+    ["EA005", "telefone", "Você já tem 3 pedidos aguardando pagamento"],
+    ["EA006", "origem", "Recebemos muitos pedidos desta conexão"],
+  ])("recusa %s: mensagem aprovada, nada gravado, contador '%s' registrado à parte", async (code, tipo, trecho) => {
+    banco.rpc.mockImplementation(async (f: string, p: Record<string, unknown>) => {
+      if (f === "registrar_recusa_limite") {
+        banco.recusas.push(p.p_tipo as string)
+        return { data: null, error: null }
+      }
+      return { data: null, error: { code, message: "Limite", hint: tipo === "telefone" ? "limite_telefone" : "limite_origem" } }
+    })
+    const r = await finalizarCompra(compra())
+    expect(r).toMatchObject({ estado: "recusado", motivo: "limite" })
+    expect(JSON.stringify(r)).toContain(trecho)
+    expect(banco.recusas).toEqual([tipo])
+    expect(banco.pedidos.size).toBe(0)
+  })
+
+  it("limite depois de uma tentativa sem resposta: incerto (a anterior pode ter gravado)", async () => {
+    let n = 0
+    banco.rpc.mockImplementation(async (f: string) => {
+      if (f === "registrar_recusa_limite") return { data: null, error: null }
+      return ++n === 1
+        ? { data: null, error: { message: "TypeError: fetch failed", code: "" } }
+        : { data: null, error: { code: "EA005", message: "Limite", hint: "limite_telefone" } }
+    })
+    expect((await finalizarCompra(compra())).estado).toBe("incerto")
+  })
+
+  it("falha ao registrar o contador não muda a resposta ao cliente", async () => {
+    banco.rpc.mockImplementation(async (f: string) => {
+      if (f === "registrar_recusa_limite") throw new Error("fora do ar")
+      return { data: null, error: { code: "EA006", message: "Limite", hint: "limite_origem" } }
+    })
+    expect(await finalizarCompra(compra())).toMatchObject({ estado: "recusado", motivo: "limite" })
   })
 })

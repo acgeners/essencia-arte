@@ -149,6 +149,15 @@ try {
   }).then((r) => r.json())
   confere("visitante não executa create_order_from_cart (42501)", pedido?.code === "42501", JSON.stringify(pedido))
 
+  // Item 39b: a rotina de limpeza volta agendada, e os dados de origem e de
+  // recusas (fora do backup de propósito) não voltam. Só para backups com a 39b.
+  if (readFileSync(join(pasta, "schema.sql"), "utf8").includes("compras_por_origem")) {
+    const rotina = q("SELECT count(*) FROM cron.job WHERE jobname = 'essencia-limpeza-origem' AND schedule = '7 * * * *' AND active")
+    confere("rotina de limpeza dos dados de origem agendada de novo (item 39b)", rotina === "1", `rotinas: ${rotina}`)
+    const efemeros = q("SELECT (SELECT count(*) FROM public.compras_por_origem) || '|' || (SELECT count(*) FROM public.recusas_por_limite)")
+    confere("dados de origem e recusas não voltam com o backup (item 39b)", efemeros === "0|0", efemeros)
+  }
+
 } catch (err) {
   if (!resultados.some((r) => !r.ok)) confere("execução", false, err.message)
 } finally {

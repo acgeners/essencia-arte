@@ -63,7 +63,7 @@ const ID = "00000000-0000-4000-8000-0000000000aa"
 
 beforeEach(() => {
   banco.admin = true
-  banco.respostaUpdate = { data: [{ status: "payment_confirmed" }], error: null }
+  banco.respostaUpdate = { data: [{ status: "in_production" }], error: null }
   banco.updateLanca = false
   banco.statusAtual = null
   banco.erroLeitura = null
@@ -75,7 +75,7 @@ beforeEach(() => {
 describe("updateOrderStatus", () => {
   it("quem não é admin não chega ao banco", async () => {
     banco.admin = false
-    expect(await updateOrderStatus(ID, "pending_payment", "payment_confirmed")).toMatchObject({ success: false })
+    expect(await updateOrderStatus(ID, "payment_confirmed", "in_production")).toMatchObject({ success: false })
     expect(banco.chamadas).toEqual([])
   })
 
@@ -86,13 +86,21 @@ describe("updateOrderStatus", () => {
   })
 
   it("muda só se o pedido ainda estiver no status que a tela mostrava; o resto fica com o banco", async () => {
-    expect(await updateOrderStatus(ID, "pending_payment", "payment_confirmed")).toEqual({ success: true })
+    expect(await updateOrderStatus(ID, "payment_confirmed", "in_production")).toEqual({ success: true })
     expect(banco.chamadas).toEqual([
-      ["update", "orders", { status: "payment_confirmed" }], // sem updated_at: o gatilho cuida
+      ["update", "orders", { status: "in_production" }], // sem updated_at: o gatilho cuida
       ["eq", "id", ID],
-      ["eq", "status", "pending_payment"],
+      ["eq", "status", "payment_confirmed"],
       ["select", "status"],
     ])
+  })
+
+  it("pago e entregue não passam por aqui (item 39c-2b: só pelo livro): recusados antes do banco", async () => {
+    for (const [de, para] of [["pending_payment", "payment_confirmed"], ["shipped", "delivered"]] as const) {
+      const res = await updateOrderStatus(ID, de, para)
+      expect(res.success === false && res.error).toContain("botão do pedido")
+    }
+    expect(banco.chamadas).toEqual([])
   })
 
   it("cancelar não passa por aqui (item 39c-1): recusado antes do banco", async () => {
@@ -107,7 +115,7 @@ describe("updateOrderStatus", () => {
   it("status mudou depois que a página abriu: nada muda e a mensagem diz o status atual", async () => {
     banco.respostaUpdate = { data: [], error: null }
     banco.statusAtual = { status: "cancelled" }
-    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
     expect(res).toMatchObject({ success: false, conflict: true, currentStatus: "cancelled" })
     expect(res.success === false && res.error).toContain('já está como "Cancelado"')
     expect(res.success === false && res.error).toContain("não alterou nada")
@@ -116,7 +124,7 @@ describe("updateOrderStatus", () => {
   it("pedido inexistente", async () => {
     banco.respostaUpdate = { data: [], error: null }
     banco.statusAtual = null
-    expect(await updateOrderStatus(ID, "pending_payment", "payment_confirmed")).toEqual({ success: false, error: "Pedido não encontrado." })
+    expect(await updateOrderStatus(ID, "payment_confirmed", "in_production")).toEqual({ success: false, error: "Pedido não encontrado." })
   })
 
   it("transição recusada pelo banco (23514): mensagem com os dois status", async () => {
@@ -129,7 +137,7 @@ describe("updateOrderStatus", () => {
 
   it("outro erro do banco (com código): recusa confirmada, sem detalhes internos", async () => {
     banco.respostaUpdate = { data: null, error: { code: "57014", message: "canceling statement due to timeout" } }
-    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
     expect(res).toMatchObject({ success: false })
     expect(res.success === false && res.error).toContain("não alterou nada")
     expect(res.success === false && res.error).not.toContain("timeout")
@@ -137,7 +145,7 @@ describe("updateOrderStatus", () => {
 
   it("erro do PostgREST (PGRST...): também é recusa confirmada", async () => {
     banco.respostaUpdate = { data: null, error: { code: "PGRST301", message: "JWT expired" } }
-    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
     expect(res.success === false && res.error).toContain("não alterou nada")
   })
 })
@@ -152,20 +160,20 @@ describe("updateOrderStatus: resultado incerto (a resposta se perdeu)", () => {
 
   it("o status já é o pedido: informa o que se vê, sem afirmar que foi esta ação", async () => {
     banco.respostaUpdate = semResposta
-    banco.statusAtual = { status: "payment_confirmed" }
-    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
-    expect(res).toMatchObject({ success: false, uncertain: true, currentStatus: "payment_confirmed" })
+    banco.statusAtual = { status: "in_production" }
+    const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
+    expect(res).toMatchObject({ success: false, uncertain: true, currentStatus: "in_production" })
     if (!res.success) {
       naoAfirma(res.error)
-      expect(res.error).toContain('está como "Pagamento confirmado"')
+      expect(res.error).toContain('está como "Em produção"')
     }
   })
 
   it("o status ainda é o antigo: também incerto (a gravação pode estar em andamento)", async () => {
     banco.respostaUpdate = semResposta
-    banco.statusAtual = { status: "pending_payment" }
-    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
-    expect(res).toMatchObject({ success: false, uncertain: true, currentStatus: "pending_payment" })
+    banco.statusAtual = { status: "payment_confirmed" }
+    const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
+    expect(res).toMatchObject({ success: false, uncertain: true, currentStatus: "payment_confirmed" })
     if (!res.success) naoAfirma(res.error)
   })
 
@@ -180,7 +188,7 @@ describe("updateOrderStatus: resultado incerto (a resposta se perdeu)", () => {
   it("nem a releitura funciona: não afirma nada, pede para conferir", async () => {
     banco.respostaUpdate = semResposta
     banco.erroLeitura = { code: "", message: "fetch failed" }
-    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
     expect(res).toMatchObject({ success: false, uncertain: true })
     if (!res.success) naoAfirma(res.error)
   })
@@ -188,7 +196,7 @@ describe("updateOrderStatus: resultado incerto (a resposta se perdeu)", () => {
   it("nenhuma linha atualizada mas a releitura falha: esta ação não alterou nada (garantido), sem dizer o status", async () => {
     banco.respostaUpdate = { data: [], error: null }
     banco.erroLeitura = { code: "", message: "fetch failed" }
-    const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+    const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
     expect(res).toMatchObject({ success: false, conflict: true })
     expect(res.success === false && res.uncertain).toBeFalsy()
     expect(res.success === false && res.error).toContain("não alterou nada")
@@ -290,9 +298,9 @@ describe("erro com código não garante sempre que nada foi gravado (regra do it
   it("updateOrderStatus: conexão perdida no meio é incerto, nunca 'não alterou nada'", async () => {
     for (const code of incertos) {
       banco.respostaUpdate = { data: null, error: { code, message: "x" } }
-      banco.statusAtual = { status: "payment_confirmed" }
-      const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
-      expect(res, code).toMatchObject({ success: false, uncertain: true, currentStatus: "payment_confirmed" })
+      banco.statusAtual = { status: "in_production" }
+      const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
+      expect(res, code).toMatchObject({ success: false, uncertain: true, currentStatus: "in_production" })
       expect(res.success === false && res.error, code).not.toContain("não alterou nada")
     }
   })
@@ -300,7 +308,7 @@ describe("erro com código não garante sempre que nada foi gravado (regra do it
   it("updateOrderStatus: as recusas que desfazem a transação continuam 'não alterou nada'", async () => {
     for (const code of recusas) {
       banco.respostaUpdate = { data: null, error: { code, message: "x" } }
-      const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+      const res = await updateOrderStatus(ID, "payment_confirmed", "in_production")
       expect(res.success === false && res.error, code).toContain("não alterou nada")
       expect(res.success === false && res.uncertain, code).toBeFalsy()
     }

@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 const APP = "http://localhost:3200"
 const SEM_CONFIGURACAO = process.argv.includes("--sem-configuracao")
@@ -230,7 +230,8 @@ try {
   confere("o roteiro chegou ao fim", false, `etapa "${etapa}": ${String(e.message ?? e).split("\n")[0]}`)
 } finally {
   await browser.close()
-  sql(`DELETE FROM order_item_extras WHERE order_item_id IN (SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.customer_name = '${NOME}');
+  sql(`${sqlApagaLancamentos(`customer_name = '${NOME}'`)}
+       DELETE FROM order_item_extras WHERE order_item_id IN (SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.customer_name = '${NOME}');
        DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE customer_name = '${NOME}');
        DELETE FROM orders WHERE customer_name = '${NOME}';
        DELETE FROM public.recusas_por_limite;

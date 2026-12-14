@@ -7,11 +7,15 @@ import {
   CONFIRMAVEIS,
   MEIOS_RECEBIMENTO,
   MEIOS_SAIDA,
+  ROTULO_MEIO_CONSENTIMENTO,
   mensagemDoMotivo,
   type Meio,
+  type MeioConsentimento,
   type MotivoSaida,
   type Movimento,
 } from "@/lib/pagamentos/livro"
+
+const MEIOS_CONSENTIMENTO = Object.keys(ROTULO_MEIO_CONSENTIMENTO) as MeioConsentimento[]
 
 /**
  * Lançamentos do livro financeiro (item 39c-2a). As regras ficam no banco; aqui
@@ -185,5 +189,269 @@ function revalidar(pedido: string) {
     revalidatePath("/admin/pagamentos")
   } catch (error: unknown) {
     console.error("Erro ao revalidar as páginas de pagamentos:", error)
+  }
+}
+
+/* ===== Item 39c-2b: confirmações pelo livro e aplicação entre pedidos ===== */
+
+/** O recebimento que a administradora informa na confirmação (nunca presumido). */
+export type RecebimentoInformado = {
+  valorCentavos: number
+  data: string
+  meio: Meio
+  idTransacao: string | null
+  observacao: string | null
+}
+
+/**
+ * Resultado de confirmar pagamento ou entrega:
+ *   - success: confirmado (ou já estava, com esta chave: `repetido`);
+ *   - conflict: o pedido mudou depois que a tela abriu; nada foi feito;
+ *   - confirmavel: lançamento igual a outro; reenviar com a confirmação e a mesma chave;
+ *   - uncertain: a resposta se perdeu; `currentStatus` diz como o pedido está agora;
+ *   - outros: recusado; nada foi gravado (nem o recebimento informado).
+ */
+export type ResultadoConfirmacao =
+  | { success: true; status: string; repetido: boolean; saldo: number }
+  | {
+      success: false
+      error: string
+      motivo?: string
+      detalhe?: string
+      confirmavel?: boolean
+      uncertain?: boolean
+      conflict?: boolean
+      currentStatus?: string
+    }
+
+function recebimentoJson(r: RecebimentoInformado | null) {
+  if (!r) return null
+  return {
+    valor: reais(r.valorCentavos),
+    data: r.data,
+    meio: r.meio,
+    id_transacao: texto(r.idTransacao, 64),
+    observacao: texto(r.observacao, 500),
+  }
+}
+
+function recebimentoInvalido(r: RecebimentoInformado | null): string | null {
+  if (!r) return null
+  if (!Number.isSafeInteger(r.valorCentavos) || r.valorCentavos <= 0 || r.valorCentavos > 9_999_999_999) return mensagemDoMotivo("valor_invalido")
+  if (typeof r.data !== "string" || !DATA.test(r.data)) return mensagemDoMotivo("data_invalida")
+  if (!MEIOS_RECEBIMENTO.includes(r.meio)) return mensagemDoMotivo("meio_invalido")
+  return null
+}
+
+export async function confirmarPagamento(e: {
+  pedido: string
+  statusEsperado: string
+  recebimento: RecebimentoInformado | null
+  chave: string
+  confirmoRepetido?: boolean
+}): Promise<ResultadoConfirmacao> {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+  if (!UUID.test(e.pedido) || !UUID.test(e.chave)) return { success: false, error: "Pedido ou envio inválido. Recarregue a página." }
+  const invalido = recebimentoInvalido(e.recebimento)
+  if (invalido) return { success: false, error: invalido }
+  return confirmar(admin, e.pedido, e.chave, !!e.recebimento, "payment_confirmed", () =>
+    admin.supabase.rpc("confirmar_pagamento", {
+      p_pedido: e.pedido,
+      p_status_esperado: e.statusEsperado,
+      p_recebimento: recebimentoJson(e.recebimento) ?? undefined,
+      p_chave: e.chave,
+      p_confirmo_repetido: e.confirmoRepetido === true,
+    })
+  )
+}
+
+export async function confirmarEntrega(e: {
+  pedido: string
+  statusEsperado: string
+  recebimento: RecebimentoInformado | null
+  chave: string
+  confirmoSaldo?: boolean
+  confirmoRepetido?: boolean
+}): Promise<ResultadoConfirmacao> {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+  if (!UUID.test(e.pedido) || !UUID.test(e.chave)) return { success: false, error: "Pedido ou envio inválido. Recarregue a página." }
+  const invalido = recebimentoInvalido(e.recebimento)
+  if (invalido) return { success: false, error: invalido }
+  return confirmar(admin, e.pedido, e.chave, !!e.recebimento, "delivered", () =>
+    admin.supabase.rpc("confirmar_entrega", {
+      p_pedido: e.pedido,
+      p_status_esperado: e.statusEsperado,
+      p_recebimento: recebimentoJson(e.recebimento) ?? undefined,
+      p_chave: e.chave,
+      p_confirmo_saldo: e.confirmoSaldo === true,
+      p_confirmo_repetido: e.confirmoRepetido === true,
+    })
+  )
+}
+
+async function confirmar(
+  admin: Admin,
+  pedido: string,
+  chave: string,
+  comRecebimento: boolean,
+  destino: string,
+  chamada: () => PromiseLike<Resposta>
+): Promise<ResultadoConfirmacao> {
+  let resposta: Resposta
+  try {
+    resposta = await chamada()
+  } catch (error: unknown) {
+    console.error("Exceção ao confirmar pelo livro:", error instanceof Error ? error.message : "erro")
+    return resolverConfirmacao(admin, pedido, chave, comRecebimento, destino)
+  }
+  const { data, error } = resposta
+  if (error) {
+    if (podeTerGravado(error)) {
+      console.error("Erro sem garantia de que nada foi gravado ao confirmar:", error.code, error.message)
+      return resolverConfirmacao(admin, pedido, chave, comRecebimento, destino)
+    }
+    if (error.code === "42501") return NAO_AUTORIZADO
+    if (error.code === "P0002") return { success: false, error: "Pedido não encontrado." }
+    if (error.code === "EA007") {
+      const atual = error.details ?? ""
+      return {
+        success: false,
+        conflict: true,
+        currentStatus: atual,
+        error: "Este pedido mudou depois que a página foi aberta. Nada foi confirmado nem gravado; confira o pedido antes de agir.",
+      }
+    }
+    if (error.code === "55P03") return { success: false, error: "O pedido está ocupado por outra operação. Nada foi gravado; tente de novo em instantes." }
+    if (error.code === "22023") {
+      const motivo = error.hint ?? undefined
+      return {
+        success: false,
+        motivo,
+        detalhe: error.details ?? undefined,
+        confirmavel: motivo === "lancamento_igual",
+        error: mensagemDoMotivo(motivo, error.details),
+      }
+    }
+    console.error("Recusa do banco ao confirmar:", error.code, error.message)
+    return { success: false, error: "O banco recusou a confirmação; nada foi gravado. Tente de novo." }
+  }
+  revalidarPedido(pedido)
+  const r = (data ?? {}) as { status?: string; repetido?: boolean; saldo?: number }
+  return { success: true, status: r.status ?? destino, repetido: r.repetido === true, saldo: Number(r.saldo ?? 0) }
+}
+
+/**
+ * A resposta se perdeu. Com recebimento informado, ele e o status são gravados
+ * juntos: achar o recebimento pela chave prova que confirmou. Sem recebimento,
+ * não há o que provar: incerto, dizendo como o pedido está agora.
+ */
+async function resolverConfirmacao(admin: Admin, pedido: string, chave: string, comRecebimento: boolean, destino: string): Promise<ResultadoConfirmacao> {
+  revalidarPedido(pedido)
+  let atual: string | undefined
+  try {
+    const { data } = await admin.supabase.from("orders").select("status").eq("id", pedido).maybeSingle()
+    atual = data?.status ?? undefined
+    if (comRecebimento) {
+      const m = await admin.supabase.from("movimentos_do_pedido").select("id").eq("chave", chave).maybeSingle()
+      if (!m.error && m.data && atual === destino) return { success: true, status: destino, repetido: true, saldo: 0 }
+    }
+  } catch {
+    // segue para incerto
+  }
+  return {
+    success: false,
+    uncertain: true,
+    currentStatus: atual,
+    error: `Não foi possível confirmar se a mudança foi feita (falha de comunicação).${atual ? ` Neste momento o pedido está como "${atual}".` : ""} Recarregue e confira antes de agir de novo; o mesmo envio nunca é registrado duas vezes.`,
+  }
+}
+
+function revalidarPedido(pedido: string) {
+  try {
+    revalidatePath("/admin/pedidos")
+    revalidatePath(`/admin/pedidos/${pedido}`)
+    revalidatePath("/admin/pagamentos")
+    revalidatePath("/admin/financeiro")
+  } catch (error: unknown) {
+    console.error("Erro ao revalidar as páginas:", error)
+  }
+}
+
+export type ConsentimentoInformado = { meio: MeioConsentimento; data: string; descricao: string; clienteConcordou: boolean }
+
+/**
+ * Aplica um valor disponível de um pedido em outro (39c-2b), com o
+ * consentimento do cliente registrado e a confirmação da administradora. Os
+ * dois lados são gravados juntos; reenviar com a mesma chave não duplica.
+ */
+export async function aplicarValor(e: {
+  origem: string
+  destino: string
+  valorCentavos: number
+  consentimento: ConsentimentoInformado
+  chave: string
+  confirmoTitularesDiferentes?: boolean
+}): Promise<ResultadoLancamento> {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+  if (!UUID.test(e.origem) || !UUID.test(e.destino) || !UUID.test(e.chave)) return { success: false, error: "Pedido ou envio inválido. Recarregue a página." }
+  if (e.origem === e.destino) return { success: false, error: mensagemDoMotivo("mesmo_pedido") }
+  if (!Number.isSafeInteger(e.valorCentavos) || e.valorCentavos <= 0) return { success: false, error: mensagemDoMotivo("valor_invalido") }
+  const c = e.consentimento
+  if (!c || c.clienteConcordou !== true || !MEIOS_CONSENTIMENTO.includes(c.meio) || !DATA.test(c.data) || (c.descricao ?? "").trim().length < 10) {
+    return { success: false, error: mensagemDoMotivo("consentimento_obrigatorio") }
+  }
+  const r = await lancar(admin, e.origem, e.chave, () =>
+    admin.supabase.rpc("aplicar_valor", {
+      p_origem: e.origem,
+      p_destino: e.destino,
+      p_valor: reais(e.valorCentavos),
+      p_consentimento: { meio: c.meio, data: c.data, descricao: c.descricao.trim().slice(0, 500), cliente_concordou: true },
+      p_chave: e.chave,
+      p_confirmo_titulares_diferentes: e.confirmoTitularesDiferentes === true,
+    })
+  )
+  revalidarPedido(e.destino)
+  if (r.success) {
+    const par = r.movimento as unknown as { saida?: Movimento; repetido?: boolean }
+    return { success: true, movimento: par.saida ?? r.movimento, repetido: par.repetido === true || r.repetido }
+  }
+  return r
+}
+
+export type PedidoParaAplicacao = {
+  id: string
+  codigo: string
+  status: string
+  cliente: string
+  telefone: string | null
+  total: number
+  falta: number
+}
+
+/** O pedido de destino de uma aplicação, pelo código, para a administradora conferir antes de aplicar. */
+export async function buscarPedidoParaAplicacao(codigo: string): Promise<{ ok: true; pedido: PedidoParaAplicacao } | { ok: false; error: string }> {
+  const admin = await requireAdmin()
+  if (!admin) return { ok: false, error: NAO_AUTORIZADO.error }
+  const cod = (codigo ?? "").trim().toUpperCase()
+  if (!/^PED-[A-Z0-9]{8}$/.test(cod)) return { ok: false, error: "Informe o código do pedido de destino (PED-XXXXXXXX)." }
+  const { data, error } = await admin.supabase.from("orders").select("id, code, status, customer_name, customer_phone, total").eq("code", cod).maybeSingle()
+  if (error) return { ok: false, error: "Não foi possível buscar o pedido agora." }
+  if (!data) return { ok: false, error: "Pedido não encontrado." }
+  const sit = await admin.supabase.from("situacao_financeira").select("liquido").eq("order_id", data.id).maybeSingle()
+  const liquido = Number(sit.data?.liquido ?? 0)
+  return {
+    ok: true,
+    pedido: {
+      id: data.id,
+      codigo: data.code,
+      status: data.status,
+      cliente: data.customer_name,
+      telefone: data.customer_phone,
+      total: Number(data.total),
+      falta: Math.max(Math.round((Number(data.total) - liquido) * 100) / 100, 0),
+    },
   }
 }

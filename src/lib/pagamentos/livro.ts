@@ -1,5 +1,7 @@
+import { formatBRL } from "@/lib/format"
+
 /**
- * Livro financeiro do pedido (item 39c-2a): regras da tela. Quem decide e grava
+ * Livro financeiro do pedido (itens 39c-2a e 39c-2b): regras da tela. Quem decide e grava
  * é o banco (registrar_recebimento, registrar_saida, anular_movimento e a visão
  * situacao_financeira, migration 20261216000000); aqui ficam os rótulos, a
  * leitura dos campos do formulário e o resumo da conciliação.
@@ -10,7 +12,8 @@
  * de orientação jurídica).
  */
 
-export type TipoMovimento = "recebimento" | "saida" | "anulacao"
+/** Recebimento e saída: dinheiro externo. Aplicação: transferência interna entre pedidos (39c-2b). */
+export type TipoMovimento = "recebimento" | "saida" | "aplicacao_saida" | "aplicacao_entrada" | "anulacao"
 export type MotivoSaida = "reembolso" | "estorno_banco"
 export type Meio = "pix" | "devolucao_pix" | "dinheiro" | "cartao_debito" | "cartao_credito" | "transferencia" | "outro"
 
@@ -45,6 +48,26 @@ export type Movimento = {
   anula_id: string | null
   observacao: string | null
   registrado_em: string
+  /** Aplicação (39c-2b): liga os dois lados; o outro pedido; como o cliente concordou. */
+  par_id?: string | null
+  pedido_relacionado?: string | null
+  consentimento?: Consentimento | null
+}
+
+export type MeioConsentimento = "whatsapp" | "telefone" | "presencial" | "email" | "outro"
+export const ROTULO_MEIO_CONSENTIMENTO: Record<MeioConsentimento, string> = {
+  whatsapp: "WhatsApp",
+  telefone: "Telefone",
+  presencial: "Pessoalmente",
+  email: "E-mail",
+  outro: "Outro",
+}
+export type Consentimento = {
+  meio: MeioConsentimento
+  data: string
+  descricao: string
+  cliente_concordou: boolean
+  titulares_diferentes_confirmado?: boolean
 }
 
 export type Situacao =
@@ -75,6 +98,9 @@ export type SituacaoFinanceira = {
   recebido: number
   saidas: number
   liquido: number
+  /** Transferências internas (39c-2b): não são dinheiro externo. */
+  aplicado_entrada: number
+  aplicado_saida: number
   lancamentos: number
   anulacoes: number
   anterior_ao_livro: boolean
@@ -87,14 +113,14 @@ export const ROTULO_SITUACAO: Record<Situacao, { titulo: string; valor?: string;
   inconsistente: { titulo: "Inconsistente: saídas maiores que os recebimentos", valor: "a recuperar", pendencia: true },
   anterior_ao_registro: { titulo: "Anterior ao registro financeiro: pode haver valores não registrados", pendencia: false },
   a_devolver: { titulo: "Cancelado com valor recebido: a devolver", valor: "a devolver", pendencia: true },
-  devolvido: { titulo: "Cancelado: recebido e devolvido", pendencia: false },
+  devolvido: { titulo: "Cancelado: nada a devolver (devolvido ou aplicado em outro pedido)", pendencia: false },
   sem_lancamento: { titulo: "Nenhum lançamento registrado", pendencia: false },
   excedente: { titulo: "Pago a mais", valor: "excedente", pendencia: true },
   aguardando_entrada: { titulo: "Aguardando a entrada", valor: "entrada", pendencia: false },
   entrada_parcial: { titulo: "Entrada parcial", valor: "faltam", pendencia: true },
   entrada_recebida: { titulo: "Entrada recebida: falta confirmar o pedido", pendencia: true },
   entregue_sem_lancamento: { titulo: "Entregue sem lançamento: registre o que foi recebido", pendencia: true },
-  restante_nao_registrado: { titulo: "Entregue com restante não registrado", valor: "restante", pendencia: true },
+  restante_nao_registrado: { titulo: "Entregue com saldo a receber", valor: "saldo", pendencia: true },
   quitado: { titulo: "Quitado", pendencia: false },
   confirmado_sem_lancamento: { titulo: "Pago sem lançamento: registre o recebimento", pendencia: true },
   restante_a_receber: { titulo: "Entrada recebida; restante a receber", valor: "restante", pendencia: false },
@@ -116,7 +142,7 @@ export const MENSAGEM_DO_MOTIVO = {
   id_transacao_formato:
     "Identificador do PIX fora do formato: são 32 caracteres (uma letra, 20 números e 11 letras ou números), como aparece no comprovante.",
   transacao_ja_registrada: "Esta transação do banco já está registrada",
-  lancamento_igual: "Já existe um lançamento igual (mesmo valor e data) neste pedido, sem identificador da transação.",
+  lancamento_igual: "Já existe um lançamento igual (mesmo valor, data e meio) neste pedido, sem identificador da transação.",
   saida_maior_que_liquido: "Esta saída passa do que foi recebido no pedido.",
   anulacao_inconsistente: "Depois desta anulação, as saídas passam dos recebimentos do pedido.",
   devolucao_sem_original: "Escolha o recebimento por PIX que está sendo devolvido.",
@@ -125,7 +151,18 @@ export const MENSAGEM_DO_MOTIVO = {
   motivo_obrigatorio: "Informe o motivo da anulação (pelo menos 5 caracteres).",
   ja_anulado: "Este lançamento já foi anulado.",
   anulacao_nao_anulavel: "Uma anulação não se anula: registre o lançamento de novo.",
-  anular_devolucoes_antes: "Há devolução apontando este recebimento: anule a devolução antes.",
+  anular_devolucoes_antes: "Há devolução apontando este lançamento: anule a devolução antes.",
+  // Item 39c-2b
+  entrada_insuficiente: "O registrado não cobre a entrada: o pedido não foi confirmado e nada foi gravado.",
+  restante_pendente: "Falta registrar o restante, ou declarar que ficou saldo a receber. Nada foi gravado.",
+  transicao_invalida: "Este pedido não está no status certo para esta confirmação.",
+  recebimento_malformado: "Recebimento malformado. Confira os campos.",
+  consentimento_obrigatorio: "Registre como o cliente concordou (meio, data e descrição de pelo menos 10 caracteres) e confirme.",
+  mesmo_pedido: "Escolha outro pedido: a aplicação precisa de dois pedidos diferentes.",
+  valor_acima_do_disponivel: "Valor maior que o disponível no pedido de origem",
+  valor_acima_do_devido_destino: "Valor maior que o que falta no pedido de destino",
+  destino_cancelado: "O pedido de destino está cancelado.",
+  titulares_diferentes: "Os pedidos têm titulares diferentes",
 } as const
 
 export type MotivoRecusa = keyof typeof MENSAGEM_DO_MOTIVO
@@ -141,7 +178,13 @@ export function mensagemDoMotivo(motivo: string | null | undefined, detalhe?: st
   if (motivo && Object.hasOwn(MENSAGEM_DO_MOTIVO, motivo)) {
     const base = MENSAGEM_DO_MOTIVO[motivo as MotivoRecusa]
     if (motivo === "transacao_ja_registrada" && detalhe) return `${base} (pedido ${detalhe}).`
-    if (motivo === "transacao_ja_registrada") return `${base}.`
+    if ((motivo === "valor_acima_do_disponivel" || motivo === "valor_acima_do_devido_destino") && detalhe) {
+      return `${base} (até ${formatBRL(Number(detalhe))}).`
+    }
+    if (motivo === "titulares_diferentes" && detalhe) return `${base} (destino: ${detalhe}): confirme que o dono do valor autorizou.`
+    if (motivo === "entrada_insuficiente" && detalhe) return `${base} Faltam ${formatBRL(Number(detalhe))}.`
+    if (motivo === "restante_pendente" && detalhe) return `${base} Faltam ${formatBRL(Number(detalhe))}.`
+    if (motivo === "transacao_ja_registrada" || motivo === "valor_acima_do_disponivel" || motivo === "valor_acima_do_devido_destino" || motivo === "titulares_diferentes") return `${base}.`
     return base
   }
   return "O banco recusou o lançamento."
@@ -220,21 +263,16 @@ export function anulados(movimentos: Movimento[]): Set<string> {
 }
 
 /**
- * Recebimentos por PIX que ainda podem ser devolvidos (decisão: preferir a
- * devolução pelo PIX original), com quanto resta de cada um, em centavos.
+ * Um PIX que ainda pode ser devolvido neste pedido (função pix_devolviveis do
+ * banco): os dele e os do pedido de onde um valor foi aplicado nele (39c-2b),
+ * com quanto resta de cada um. Decisão: preferir a devolução pelo PIX original.
  */
-export function pixDevolviveis(movimentos: Movimento[]): { movimento: Movimento; restaCentavos: number }[] {
-  const fora = anulados(movimentos)
-  const devolvidoPorPix = new Map<string, number>()
-  for (const m of movimentos) {
-    if (m.tipo === "saida" && m.devolve_id && !fora.has(m.id)) {
-      devolvidoPorPix.set(m.devolve_id, (devolvidoPorPix.get(m.devolve_id) ?? 0) + Math.round(Number(m.valor) * 100))
-    }
-  }
-  return movimentos
-    .filter((m) => m.tipo === "recebimento" && m.meio === "pix" && !fora.has(m.id))
-    .map((m) => ({ movimento: m, restaCentavos: Math.round(Number(m.valor) * 100) - (devolvidoPorPix.get(m.id) ?? 0) }))
-    .filter((x) => x.restaCentavos > 0)
+export type PixDevolvivel = { id: string; pedido: string; proprio: boolean; data: string; valor: number; id_transacao: string | null; resta: number }
+
+/** O que está disponível para aplicar em outro pedido: num cancelado, todo o líquido; num ativo, só o excedente. */
+export function disponivelParaAplicar(s: Pick<SituacaoFinanceira, "status" | "liquido" | "total">): number {
+  const d = Number(s.liquido) - (s.status === "cancelled" ? 0 : Number(s.total))
+  return d > 0 ? Math.round(d * 100) / 100 : 0
 }
 
 export type LinhaConciliacao = Movimento & { codigo: string; anulado: boolean }

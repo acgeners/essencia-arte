@@ -18,7 +18,7 @@ import { existsSync } from "node:fs"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { brCode, hash } from "../helpers/compra-sql.mjs"
+import { brCode, hash, liberaConfirmacoes, sqlApagaLancamentos } from "../helpers/compra-sql.mjs"
 
 const APP = "http://localhost:3200"
 const PIX_INVALIDO = process.argv.includes("--pix-invalido")
@@ -226,7 +226,7 @@ try {
 
     // 5. Status mudado no painel: pago e cancelado, sem QR ----------------------
     etapa = "status mudado"
-    sql(`UPDATE orders SET status = 'payment_confirmed' WHERE code = '${ped1.code}'`)
+    sql(`${liberaConfirmacoes(sql(`SELECT id FROM orders WHERE code = '${ped1.code}'`))} UPDATE orders SET status = 'payment_confirmed' WHERE code = '${ped1.code}'`)
     await p1.reload()
     await abrirSacola(p1)
     await p1.getByRole("button", { name: "Ver pagamento" }).click()
@@ -590,7 +590,8 @@ try {
 } catch (e) {
   confere("o roteiro chegou ao fim", false, `etapa "${etapa}": ${String(e.message ?? e).split("\n")[0]}`)
 } finally {
-  sql(`DELETE FROM order_item_extras WHERE order_item_id IN (SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.customer_name LIKE 'E2E % ${RODADA}');
+  sql(`${sqlApagaLancamentos(`customer_name LIKE 'E2E % ${RODADA}'`)}
+       DELETE FROM order_item_extras WHERE order_item_id IN (SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.customer_name LIKE 'E2E % ${RODADA}');
        DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE customer_name LIKE 'E2E % ${RODADA}');
        DELETE FROM orders WHERE customer_name LIKE 'E2E % ${RODADA}';
        UPDATE inventory SET quantity = ${ESTOQUE_INICIAL} WHERE option_id = '${EXTRA}';`)

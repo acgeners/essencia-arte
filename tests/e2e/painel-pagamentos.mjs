@@ -123,7 +123,7 @@ try {
   // 3. Lançamento igual: confirmação; anulação com motivo ------------------------------
   etapa = "lançamento igual e anulação"
   await card.getByRole("button", { name: "Registrar recebimento" }).click()
-  await preencher({ valor: "3", meio: "dinheiro" })
+  await preencher({ valor: "3", meio: "pix" })  // mesmo valor, data e meio, sem identificador
   await form.getByRole("button", { name: "Registrar", exact: true }).click()
   await aba.getByTestId("confirmar-lancamento").waitFor()
   const antesConfirmar = efetivos("recebimento")
@@ -137,7 +137,7 @@ try {
   await aba.getByRole("button", { name: "Confirmar anulação" }).click()
   const sitAnulado = await esperarSituacao("entrada_parcial")
   const anulado = await card.locator('[data-testid="lancamento"][data-anulado="sim"]').count()
-  confere("recebimento igual (valor e data): pede confirmação; confirmado, entra; anulado com motivo, sai das contas e continua visível",
+  confere("recebimento igual (valor, data e meio): pede confirmação; confirmado, entra; anulado com motivo, sai das contas e continua visível",
     antesConfirmar === "1" && depoisConfirmar === "2" && sitAnulado === "entrada_parcial" && anulado === 1 && (await card.getByText("Anulado: lançado em dobro").count()) === 1,
     `${antesConfirmar} → ${depoisConfirmar} | ${sitAnulado} | anulados ${anulado}`)
 
@@ -181,8 +181,13 @@ try {
   await esperarSituacao("a_devolver")
   await card.getByRole("button", { name: "Registrar reembolso ou estorno" }).click()
   await form.locator('input[name="motivo"][value="reembolso"]').check()
-  // 3,00 no mesmo dia da devolução de 3,00 (igual) e além do que resta (2,00): duas confirmações, uma de cada fato.
-  await preencher({ valor: "3", meio: "pix" })
+  await preencher({ valor: "2", meio: "pix" })
+  await form.getByRole("button", { name: "Registrar", exact: true }).click()
+  await esperarSituacao("devolvido")
+  await card.getByRole("button", { name: "Registrar reembolso ou estorno" }).click()
+  await form.locator('input[name="motivo"][value="reembolso"]').check()
+  // 2,00 por PIX de novo no mesmo dia (igual) e além do recebido (nada resta): duas confirmações, uma de cada fato.
+  await preencher({ valor: "2", meio: "pix" })
   await form.getByRole("button", { name: "Registrar", exact: true }).click()
   await aba.getByTestId("confirmar-lancamento").getByText("Já existe um lançamento igual").waitFor()
   await aba.getByRole("button", { name: "Registrar mesmo assim" }).click()
@@ -191,8 +196,8 @@ try {
   await aba.getByRole("button", { name: "Registrar mesmo assim" }).click()
   const sitInconsistente = await esperarSituacao("inconsistente")
   confere("cancelar com dinheiro: aviso; \"a devolver\" 5,00 (integral); devolução pelo PIX original; saída igual e a mais: duas confirmações, depois inconsistente",
-    /R\$\s5,00/.test(aviso) && sitCancelado === "a_devolver" && /R\$\s5,00/.test(valorDevolver) && antesDaSegunda === "1" &&
-      sitInconsistente === "inconsistente" && efetivos("saida") === "2",
+    /R\$\s5,00/.test(aviso) && sitCancelado === "a_devolver" && /R\$\s5,00/.test(valorDevolver) && antesDaSegunda === "2" &&
+      sitInconsistente === "inconsistente" && efetivos("saida") === "3",
     `${aviso.slice(0, 50)} | ${sitCancelado} ${valorDevolver.slice(-20)} | antes da 2ª: ${antesDaSegunda} | ${sitInconsistente} | saídas ${efetivos("saida")}`)
 
   // 6. Pendências e conciliação ----------------------------------------------------------
@@ -202,8 +207,8 @@ try {
   const naLista = await pend.getByText(CODIGO).count()
   const entradas = await aba.locator('[data-total="entradas"]').innerText()
   const saidas = await aba.locator('[data-total="saidas"]').innerText()
-  confere("pendências: o pedido em \"inconsistente\"; conciliação de hoje: entradas 5,00 (o anulado fora) e saídas 6,00",
-    naLista === 1 && /5,00/.test(entradas) && /6,00/.test(saidas), `${naLista} | ${entradas} | ${saidas}`)
+  confere("pendências: o pedido em \"inconsistente\"; conciliação de hoje: entradas 5,00 (o anulado fora) e saídas 7,00",
+    naLista === 1 && /5,00/.test(entradas) && /7,00/.test(saidas), `${naLista} | ${entradas} | ${saidas}`)
 
   confere("sem erros de página no navegador", erros.length === 0, erros.join(" | "))
 } catch (e) {

@@ -1,47 +1,53 @@
 import Link from "next/link"
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Clock } from "lucide-react"
-import { StatusBadge } from "@/components/ui/status-badge"
-import { getStatsOrders } from "@/server/queries/admin-stats"
-import { currentSituation, periodRange, periodSummary, type StatsOrder } from "@/lib/admin-stats"
-import { formatBRL, formatDateTime } from "@/lib/format"
+import { ArrowDownRight, ArrowUpRight, Repeat, Scale } from "lucide-react"
+import { formatBRL } from "@/lib/format"
+import { agoraDoServidor } from "@/server/agora"
+import { getResumoFinanceiro } from "@/server/queries/pagamentos"
+import { ROTULO_MEIO, ROTULO_SITUACAO, diaEmSaoPaulo, type Meio, type Situacao } from "@/lib/pagamentos/livro"
 
 export const metadata = {
   title: "Financeiro | Admin",
 }
 
-export default async function AdminFinancePage() {
-  // Valores reais dos pedidos (Fase 3B / UI-3). Antes, os números eram
-  // fabricados. O pagamento é por PIX estático, confirmado à mão no pedido:
-  // não há transações para conciliar, só pedidos com entrada e restante.
-  const orders = await getStatsOrders()
-  const situation = currentSituation(orders)
-  const month = periodRange("mes")
-  const monthSummary = periodSummary(
-    orders.filter((o) => {
-      const t = new Date(o.createdAt).getTime()
-      return t >= month.start.getTime() && t < month.end.getTime()
-    })
-  )
+const DATA = /^\d{4}-\d{2}-\d{2}$/
+const dataBr = (d: string) => d.split("-").reverse().join("/")
 
-  const stats = [
-    {
-      label: "Entradas a confirmar",
-      value: formatBRL(situation.awaitingPayment.deposit),
-      hint: `${situation.awaitingPayment.count} ${situation.awaitingPayment.count === 1 ? "pedido aguardando" : "pedidos aguardando"} o PIX`,
-      icon: Clock,
-    },
-    {
-      label: "A receber na entrega",
-      value: formatBRL(situation.toCollect.balance),
-      hint: `Restante de ${situation.toCollect.count} ${situation.toCollect.count === 1 ? "pedido pago" : "pedidos pagos"}, ainda não entregues`,
-      icon: ArrowDownRight,
-    },
-    {
-      label: "Entradas recebidas no mês",
-      value: formatBRL(monthSummary.depositsReceived),
-      hint: `${monthSummary.paidOrders} ${monthSummary.paidOrders === 1 ? "pedido pago" : "pedidos pagos"} feitos neste mês`,
-      icon: ArrowUpRight,
-    },
+/**
+ * Financeiro pelo livro (item 39c-2b), agregado no banco (sem truncar):
+ *   - caixa do período: só dinheiro externo (recebimentos e saídas), pela data no banco;
+ *   - transferências internas (aplicações entre pedidos): à parte, não são dinheiro novo;
+ *   - posição agora: o que falta receber, a devolver, excedentes, inconsistências e sem registro;
+ *   - valor dos pedidos: NÃO é caixa. Lucro não é calculado: o sistema não conhece os custos.
+ */
+export default async function AdminFinancePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const params = await searchParams
+  const hoje = diaEmSaoPaulo(agoraDoServidor())
+  const ate = params.ate && DATA.test(params.ate) ? params.ate : hoje
+  const de = params.de && DATA.test(params.de) ? params.de : `${hoje.slice(0, 8)}01`
+  const r = await getResumoFinanceiro(de, ate)
+  const caixa = r.caixa
+  const saidas = Number(caixa.reembolsos) + Number(caixa.estornos)
+  const pos = (s: Situacao) => r.posicao[s] ?? { pedidos: 0, valor: 0 }
+
+  const linhasPosicao: { s: Situacao; rotulo: string; mostraValor: boolean }[] = [
+    { s: "aguardando_entrada", rotulo: "Entradas aguardadas (pedidos aguardando pagamento)", mostraValor: true },
+    { s: "entrada_parcial", rotulo: "Entradas parciais: falta receber", mostraValor: true },
+    { s: "entrada_recebida", rotulo: "Entradas recebidas, aguardando confirmar o pedido", mostraValor: false },
+    { s: "restante_a_receber", rotulo: "Restante a receber (pedidos em andamento)", mostraValor: true },
+    { s: "restante_nao_registrado", rotulo: "Entregues com saldo a receber", mostraValor: true },
+    { s: "a_devolver", rotulo: "A devolver (cancelados com valor recebido)", mostraValor: true },
+    { s: "excedente", rotulo: "Pago a mais (excedente)", mostraValor: true },
+    { s: "inconsistente", rotulo: "Inconsistentes: a recuperar", mostraValor: true },
+    { s: "confirmado_sem_lancamento", rotulo: ROTULO_SITUACAO.confirmado_sem_lancamento.titulo, mostraValor: false },
+    { s: "entregue_sem_lancamento", rotulo: ROTULO_SITUACAO.entregue_sem_lancamento.titulo, mostraValor: false },
+    { s: "anterior_ao_registro", rotulo: "Anteriores ao registro financeiro (sem conclusão)", mostraValor: false },
+  ]
+
+  const cartoes = [
+    { label: "Recebido no período", value: formatBRL(Number(caixa.recebido)), hint: `${caixa.lancamentos} ${Number(caixa.lancamentos) === 1 ? "lançamento externo" : "lançamentos externos"}`, icon: ArrowDownRight },
+    { label: "Reembolsos e estornos", value: formatBRL(saidas), hint: `${formatBRL(Number(caixa.reembolsos))} reembolsos · ${formatBRL(Number(caixa.estornos))} estornos`, icon: ArrowUpRight },
+    { label: "Saldo de caixa do período", value: formatBRL(Number(caixa.recebido) - saidas), hint: "Recebido menos saídas, pela data no banco", icon: Scale },
+    { label: "Aplicado entre pedidos", value: formatBRL(Number(r.interno.aplicado)), hint: `${r.interno.aplicacoes} ${Number(r.interno.aplicacoes) === 1 ? "aplicação" : "aplicações"} · interno, não é dinheiro novo`, icon: Repeat },
   ]
 
   return (
@@ -49,89 +55,84 @@ export default async function AdminFinancePage() {
       <div>
         <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Financeiro</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Entradas (50%, por PIX) e restantes a receber, a partir dos pedidos. A entrada conta como recebida quando o pagamento é confirmado no pedido.
+          Pelo livro financeiro: o caixa é o que foi registrado como recebido ou devolvido; o valor dos pedidos aparece à parte e não é
+          dinheiro recebido. Lucro não é calculado (o sistema não conhece os custos).
         </p>
+        <form className="mt-3 flex flex-wrap items-end gap-3 text-sm" method="get">
+          <label className="space-y-1">
+            <span className="block text-xs text-muted-foreground">De</span>
+            <input type="date" name="de" defaultValue={de} max={hoje} className="rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5" />
+          </label>
+          <label className="space-y-1">
+            <span className="block text-xs text-muted-foreground">Até</span>
+            <input type="date" name="ate" defaultValue={ate} max={hoje} className="rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5" />
+          </label>
+          <button type="submit" className="rounded-[var(--radius-md)] border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">
+            Ver período
+          </button>
+          <span className="text-xs text-muted-foreground">{dataBr(de)} a {dataBr(ate)}</span>
+        </form>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {stats.map((stat) => (
-          <div key={stat.label} className="rounded-[var(--radius-lg)] border border-border bg-card p-5 shadow-soft">
+      <section data-testid="caixa" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {cartoes.map((c) => (
+          <div key={c.label} className="rounded-[var(--radius-lg)] border border-border bg-card p-5 shadow-soft">
             <div className="flex items-center gap-2">
-              <stat.icon className="h-4 w-4 text-primary" />
-              <p className="text-sm font-medium text-muted-foreground">{stat.label}</p>
+              <c.icon className="h-4 w-4 text-primary" />
+              <p className="text-sm font-medium text-muted-foreground">{c.label}</p>
             </div>
-            <p className="mt-2 text-2xl font-bold text-foreground">{stat.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{stat.hint}</p>
+            <p className="mt-2 text-2xl font-bold text-foreground" data-cartao={c.label}>{c.value}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{c.hint}</p>
           </div>
         ))}
-      </div>
+      </section>
 
-      <OrdersTable
-        title="Aguardando o PIX da entrada"
-        empty="Nenhum pedido aguardando pagamento."
-        orders={situation.awaitingOrders}
-        amountLabel="Entrada"
-        amount={(o) => o.deposit}
-      />
+      {Object.keys(caixa.por_meio).length > 0 && (
+        <section className="rounded-[var(--radius-xl)] border border-border bg-card p-4 shadow-soft sm:px-6">
+          <h2 className="font-display text-lg font-semibold text-foreground">Caixa por meio</h2>
+          <table className="mt-2 w-full text-sm">
+            <thead className="text-left text-xs text-muted-foreground">
+              <tr><th className="py-1">Meio</th><th>Entradas</th><th>Saídas</th></tr>
+            </thead>
+            <tbody>
+              {Object.entries(caixa.por_meio).map(([meio, v]) => (
+                <tr key={meio} className="border-t border-border">
+                  <td className="py-1">{ROTULO_MEIO[meio as Meio] ?? meio}</td>
+                  <td>{formatBRL(Number(v.entradas))}</td>
+                  <td>{formatBRL(Number(v.saidas))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
-      <OrdersTable
-        title="Restante a receber na entrega"
-        empty="Nenhum restante a receber."
-        orders={situation.toCollectOrders}
-        amountLabel="Restante"
-        amount={(o) => o.balance}
-      />
-    </div>
-  )
-}
-
-function OrdersTable({
-  title,
-  empty,
-  orders,
-  amountLabel,
-  amount,
-}: {
-  title: string
-  empty: string
-  orders: StatsOrder[]
-  amountLabel: string
-  amount: (o: StatsOrder) => number
-}) {
-  return (
-    <section className="min-w-0 overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
-      <h2 className="border-b border-border p-4 font-display text-lg font-semibold text-foreground sm:px-6">
-        {title}
-      </h2>
-      {orders.length === 0 ? (
-        <p className="px-6 py-10 text-center text-sm text-muted-foreground">{empty}</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {orders.map((o) => (
-            <li key={o.id}>
-              <Link
-                href={`/admin/pedidos/${o.id}`}
-                className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40 sm:px-6"
-              >
-                <div className="min-w-0">
-                  <p className="font-mono text-sm font-semibold text-foreground">{o.code}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {o.customerName} · {formatDateTime(o.createdAt)}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <StatusBadge status={o.status} size="sm" className="hidden sm:inline-flex" />
-                  <div className="text-right">
-                    <p className="text-[10px] uppercase text-muted-foreground">{amountLabel}</p>
-                    <p className="text-sm font-semibold text-foreground">{formatBRL(amount(o))}</p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                </div>
-              </Link>
+      <section data-testid="posicao" className="rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
+        <h2 className="border-b border-border p-4 font-display text-lg font-semibold text-foreground sm:px-6">Posição agora</h2>
+        <ul className="divide-y divide-border text-sm">
+          {linhasPosicao.map(({ s, rotulo, mostraValor }) => (
+            <li key={s} data-situacao={s} className="flex items-center justify-between gap-3 px-4 py-2 sm:px-6">
+              <span className="text-foreground">{rotulo}</span>
+              <span className="text-right">
+                {mostraValor && <span className="font-semibold text-foreground">{formatBRL(Number(pos(s).valor))} · </span>}
+                <span className="text-muted-foreground">{pos(s).pedidos} {pos(s).pedidos === 1 ? "pedido" : "pedidos"}</span>
+              </span>
             </li>
           ))}
         </ul>
-      )}
-    </section>
+        <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-6">
+          A lista de cada situação está em <Link href="/admin/pagamentos" className="text-primary hover:underline">Pagamentos</Link>.
+        </p>
+      </section>
+
+      <section data-testid="valor-pedidos" className="rounded-[var(--radius-xl)] border border-border bg-card p-4 shadow-soft sm:px-6">
+        <h2 className="font-display text-lg font-semibold text-foreground">Valor dos pedidos (não é caixa)</h2>
+        <p className="mt-1 text-xs text-muted-foreground">O total dos pedidos, recebido ou não. Serve para acompanhar vendas, não o dinheiro em conta.</p>
+        <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <p>Em andamento: <span className="font-semibold">{formatBRL(Number(r.pedidos.em_andamento.valor))}</span> ({r.pedidos.em_andamento.pedidos} pedidos)</p>
+          <p>Entregues: <span className="font-semibold">{formatBRL(Number(r.pedidos.entregues.valor))}</span> ({r.pedidos.entregues.pedidos} pedidos)</p>
+        </div>
+      </section>
+    </div>
   )
 }

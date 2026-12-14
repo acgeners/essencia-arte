@@ -20,7 +20,7 @@ import { existsSync } from "node:fs"
 import { randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { adicionaisXY, apagarPedidos, estoque, sqlCompra, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { adicionaisXY, apagarPedidos, estoque, liberaConfirmacoes, sqlCompra, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "devolucao-e2e@teste.invalid"
@@ -51,7 +51,7 @@ const Z = randomUUID() // material temporário, removido do catálogo depois do 
 const apoio = (extras) => sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, extras)}`).split("\n").pop()
 function leva(id, ate) {
   const ordem = ["payment_confirmed", "in_production", "ready"]
-  for (const s of ordem.slice(0, ordem.indexOf(ate) + 1)) sql(`UPDATE orders SET status = '${s}' WHERE id = '${id}'`)
+  for (const s of ordem.slice(0, ordem.indexOf(ate) + 1)) sql(`${liberaConfirmacoes(id)} UPDATE orders SET status = '${s}' WHERE id = '${id}'`)
   return id
 }
 const statusNoBanco = (id) => sql(`SELECT status FROM orders WHERE id = '${id}'`)

@@ -14,7 +14,7 @@ import { existsSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "painel-e2e@teste.invalid"
@@ -70,9 +70,14 @@ try {
 
   confere("aguardando pagamento: botões = os da matriz do banco", JSON.stringify(await botoes(aba1)) === JSON.stringify(["Confirmar pagamento", "Cancelar pedido"]), JSON.stringify(await botoes(aba1)))
 
-  // 1. Confirmar pagamento
+  // 1. Confirmar pagamento (item 39c-2b: com o recebimento registrado no livro)
   await aba1.getByRole("button", { name: "Confirmar pagamento" }).click()
-  await aba1.getByText("Status atualizado para: Pagamento confirmado").waitFor()
+  const conf = aba1.getByTestId("confirmacao-financeira")
+  await conf.locator('input[name="valor"]').fill("5")
+  await conf.locator('input[name="data"]').fill(sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date"))
+  await conf.locator('select[name="meio"]').selectOption("pix")
+  await conf.getByRole("button", { name: "Registrar e confirmar" }).click()
+  await aba1.getByText("Pagamento confirmado.").waitFor()
   await aba1.getByRole("button", { name: "Iniciar produção" }).waitFor()
   confere("confirmar pagamento: banco e botões atualizados", statusNoBanco() === "payment_confirmed" && (await aba1.getByText("Notificar cliente").isVisible()), statusNoBanco())
 
@@ -122,7 +127,8 @@ try {
   confere("roteiro do navegador", false, e.message.split("\n")[0])
 } finally {
   await browser.close()
-  sql(`DELETE FROM order_item_extras WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = '${pedido}');
+  sql(`${sqlApagaLancamentos(`id = '${pedido}'`)}
+       DELETE FROM order_item_extras WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id = '${pedido}');
        DELETE FROM order_items WHERE order_id = '${pedido}';
        DELETE FROM orders WHERE id = '${pedido}';
        UPDATE inventory SET quantity = ${estoqueAntes} WHERE option_id = '${extra}';

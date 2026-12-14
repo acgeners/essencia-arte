@@ -95,6 +95,11 @@ function bancoFalso() {
       banco.recusas.push(p.p_tipo as string)
       return { data: null, error: null }
     }
+    // Livro financeiro (item 39c-2a): só leitura; como o banco, uma linha por
+    // código consultado, sem nenhum pagamento registrado.
+    if (f === "entrada_recebida") {
+      return { data: (p.p_codigos as string[]).map((codigo) => ({ codigo, recebido: 0, falta_entrada: 1 })), error: null }
+    }
     const itens = p.p_items as { linha_hash: string; price: number }[]
     const existente = itens.map((i) => banco.linhas.get(i.linha_hash)).find(Boolean)
     if (existente) {
@@ -167,7 +172,9 @@ type Chamada = Record<string, unknown> & {
   p_conteudo_hash: string
   p_items: ItemEnviado[]
 }
-const chamadas = () => banco.rpc.mock.calls.map((c) => c[1] as Chamada)
+const chamadas = () => banco.rpc.mock.calls.filter((c) => c[0] === "create_order_from_cart").map((c) => c[1] as Chamada)
+/** Quantas vezes a função que GRAVA o pedido foi chamada (as leituras do livro financeiro não contam). */
+const gravacoes = () => banco.rpc.mock.calls.filter((c) => c[0] === "create_order_from_cart").length
 
 describe("finalizarCompra: criação", () => {
   it("sacola com 2 peças e PAC: valores do catálogo, um frete, PIX da entrada com o txid do código", async () => {
@@ -219,7 +226,7 @@ describe("finalizarCompra: idempotência (COE-19)", () => {
     const b = await finalizarCompra(compra())
     expect(a.estado === "criado" && b.estado === "criado" && a.pedido.codigo === b.pedido.codigo).toBe(true)
     expect(b.estado === "criado" && b.repeticao).toBe(true)
-    expect(banco.rpc).toHaveBeenCalledTimes(1)
+    expect(gravacoes()).toBe(1)
   })
 
   it("a busca vem antes de recalcular: a repetição acha o pedido mesmo com o preço já mudado", async () => {
@@ -227,7 +234,7 @@ describe("finalizarCompra: idempotência (COE-19)", () => {
     banco.catalogo = { ...catalogo, products: catalogo.products.map((p) => ({ ...p, basePrice: p.basePrice + 5 })) }
     const r = await finalizarCompra(compra())
     expect(r).toMatchObject({ estado: "criado", repeticao: true, pedido: { valores: { total: 1200 } } })
-    expect(banco.rpc).toHaveBeenCalledTimes(1)
+    expect(gravacoes()).toBe(1)
   })
 
   it("mesmas linhas com outros dados: mostra o pedido existente e avisa que as mudanças não valeram", async () => {
@@ -235,7 +242,7 @@ describe("finalizarCompra: idempotência (COE-19)", () => {
     const r = await finalizarCompra(compra({ cliente: { ...cliente, notes: "mudei de ideia" } }))
     expect(r.estado).toBe("ja_comprado")
     expect(r.estado === "ja_comprado" && r.mensagem).toContain("alterações feitas depois não foram aplicadas")
-    expect(banco.rpc).toHaveBeenCalledTimes(1)
+    expect(gravacoes()).toBe(1)
   })
 
   it("o conteúdo não depende da ordem das peças, dos adicionais nem de espaços nas pontas", async () => {
@@ -561,7 +568,40 @@ describe("revisão final do item 38: compras sobrepostas (2.5)", () => {
       compra({ itens: [{ linha: L1, peca: peca() }, { linha: L2, peca: peca() }] }, { subtotal: 2400, frete: 0, total: 2400, entrada: 1200 })
     )
     expect(r).toMatchObject({ estado: "ja_comprado", pedido: { codigo: "PED-BBBBBBB3" }, outros: [{ codigo: "PED-AAAAAAA2" }] })
-    expect(banco.rpc).not.toHaveBeenCalled()
+    expect(gravacoes()).toBe(0)
+    // O livro financeiro é consultado só para o pedido que aguarda pagamento.
+    const leituras = banco.rpc.mock.calls.filter((x) => x[0] === "entrada_recebida").map((x) => (x[1] as { p_codigos: string[] }).p_codigos)
+    expect(leituras.every((cods) => cods.length === 1 && cods[0] === "PED-BBBBBBB3")).toBe(true)
+  })
+
+  it("pagamento já registrado no livro (39c-2a): sem o PIX da entrada inteira, com o que falta", async () => {
+    pedidoCom("00000000-0000-4000-8000-0000000000d4", "PED-DDDDDDD5", "pending_payment", [L1])
+    const impl = banco.rpc.getMockImplementation()!
+    banco.rpc.mockImplementation(async (f: string, p: Record<string, unknown>) =>
+      f === "entrada_recebida" ? { data: [{ codigo: "PED-DDDDDDD5", recebido: 2, falta_entrada: 10 }], error: null } : impl(f, p)
+    )
+    const c = await consultarCompra([L1])
+    expect(c).toMatchObject({ estado: "encontrado", pedido: { pix: null, pagamentoRegistrado: { recebido: 200, falta: 1000 } } })
+  })
+
+  it("pedido fora da resposta do livro (consulta incompleta): não verificado, sem o PIX; nunca \"sem pagamento\"", async () => {
+    pedidoCom("00000000-0000-4000-8000-0000000000f6", "PED-FFFFFFF7", "pending_payment", [L1])
+    Object.assign(banco.pedidos.get("00000000-0000-4000-8000-0000000000f6")!, { pix_copia_e_cola: "000201teste", pix_txid: "PEDFFFFFFF7" })
+    const impl = banco.rpc.getMockImplementation()!
+    banco.rpc.mockImplementation(async (f: string, p: Record<string, unknown>) => (f === "entrada_recebida" ? { data: [], error: null } : impl(f, p)))
+    const c = await consultarCompra([L1])
+    expect(c).toMatchObject({ estado: "encontrado", pedido: { pix: null, pagamentoIndisponivel: true } })
+  })
+
+  it("leitura do livro falhou: sem o PIX da entrada inteira (pode já haver pagamento); pede verificar de novo; não quebra a consulta", async () => {
+    pedidoCom("00000000-0000-4000-8000-0000000000e5", "PED-EEEEEEE6", "pending_payment", [L1])
+    Object.assign(banco.pedidos.get("00000000-0000-4000-8000-0000000000e5")!, { pix_copia_e_cola: "000201teste", pix_txid: "PEDEEEEEEE6" })
+    const impl = banco.rpc.getMockImplementation()!
+    banco.rpc.mockImplementation(async (f: string, p: Record<string, unknown>) =>
+      f === "entrada_recebida" ? { data: null, error: { code: "PGRST202", message: "função não existe" } } : impl(f, p)
+    )
+    const c = await consultarCompra([L1])
+    expect(c).toMatchObject({ estado: "encontrado", pedido: { pix: null, pagamentoIndisponivel: true, pagamentoRegistrado: null } })
   })
 
   it("pedido com peças de outra compra: valores do pedido inteiro, com o total de peças para a tela dizer", async () => {

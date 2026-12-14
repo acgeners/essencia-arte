@@ -19,8 +19,10 @@ import { buildWhatsAppUrl, customerWhatsAppUrl } from "@/lib/whatsapp"
 import { mensagemCancelamentoNaoPago } from "@/lib/pedidos/mensagens"
 import type { SituacaoDoPrazo } from "@/lib/pedidos/prazo"
 import { lerDecisao, resumoDaDevolucao, tipoDeDevolucao, type MaterialReservado } from "@/lib/pedidos/devolucao"
+import { ConfirmacaoFinanceira } from "./confirmacao-financeira"
 import type { OrderStatus } from "@/lib/constants"
 import { cn } from "@/lib/utils"
+import { formatBRL } from "@/lib/format"
 
 const statusConfig: Record<OrderStatus, { icon: React.ElementType; color: string; label: string }> = {
   pending_payment:   { icon: Clock,        color: "text-warning",     label: "Aguardar pagamento" },
@@ -44,6 +46,15 @@ interface Props {
   prazo?: { situacao: SituacaoDoPrazo; cancelavelDesde: string } | null
   /** Materiais reservados pelo pedido (item 39c-1); null se o pedido é antigo, sem registro da reserva. */
   materiais: MaterialReservado[] | null
+  /**
+   * Livro financeiro (itens 39c-2a e 39c-2b): o líquido, a situação, a entrada e o
+   * total (aviso no cancelamento; confirmação de pagamento e de entrega).
+   * null: não deu para ler o livro.
+   */
+  financeiro?: { liquido: number; situacao: string; entrada: number; total: number } | null
+  /** txid do PIX do pedido (para não confundir com o identificador da transação) e o dia em São Paulo. */
+  pixTxid?: string | null
+  hoje?: string
 }
 
 export function StatusActions({
@@ -55,12 +66,17 @@ export function StatusActions({
   orderCode,
   prazo = null,
   materiais,
+  financeiro = null,
+  pixTxid = null,
+  hoje = "",
 }: Props) {
   const router = useRouter()
   const [isUpdating, setIsUpdating] = useState(false)
   const [pendingWhatsApp, setPendingWhatsApp] = useState<string | null>(null)
   // UI-7: cancelar devolve o estoque e não tem volta; pede confirmação.
   const [confirmingCancel, setConfirmingCancel] = useState(false)
+  // Item 39c-2b: pagamento e entrega se confirmam pelo livro, com o recebimento.
+  const [confirmando, setConfirmando] = useState<"pagamento" | "entrega" | null>(null)
   // Item 39c-1: quanto de cada material volta ao estoque. Começa vazio: o vazio
   // não é 0, e o botão só libera com tudo informado.
   const [valores, setValores] = useState<Record<string, string>>({})
@@ -168,9 +184,19 @@ export function StatusActions({
               <button
                 key={status}
                 disabled={isUpdating}
-                onClick={() =>
-                  status === "cancelled" ? abrirCancelamento() : handleStatusUpdate(status)
-                }
+                onClick={() => {
+                  if (status === "cancelled") return abrirCancelamento()
+                  if (status === "payment_confirmed" || status === "delivered") {
+                    if (!financeiro) {
+                      toast.error("Não foi possível ler os pagamentos deste pedido agora. Recarregue a página.")
+                      return
+                    }
+                    setConfirmingCancel(false)
+                    setPendingWhatsApp(null)
+                    return setConfirmando(status === "payment_confirmed" ? "pagamento" : "entrega")
+                  }
+                  handleStatusUpdate(status)
+                }}
                 className={cn(
                   "flex w-full items-center gap-3 rounded-[var(--radius-md)] border border-border px-4 py-3 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50",
                   status === "cancelled" && "hover:border-destructive/40 hover:bg-destructive/5"
@@ -184,10 +210,41 @@ export function StatusActions({
         )}
       </div>
 
+      {confirmando && financeiro && (
+        <ConfirmacaoFinanceira
+          tipo={confirmando}
+          pedido={{ id: orderId, codigo: orderCode, txid: pixTxid, status: currentStatus }}
+          financeiro={{ liquido: financeiro.liquido, entrada: financeiro.entrada, total: financeiro.total }}
+          hoje={hoje}
+          onFechar={() => setConfirmando(null)}
+          onConcluido={(novo) => {
+            setConfirmando(null)
+            if (novo === "payment_confirmed" || novo === "delivered") {
+              setPendingWhatsApp(buildWhatsAppUrl(customerPhone, novo, customerName, orderCode))
+            }
+          }}
+        />
+      )}
+
       {confirmingCancel && (
         <div data-testid="confirmar-cancelamento" data-tipo={tipo} className="rounded-[var(--radius-lg)] border border-destructive/30 bg-destructive/5 p-4">
           <p className="text-sm font-medium text-foreground">Cancelar o pedido {orderCode}?</p>
           <p className="mt-1 text-xs text-muted-foreground">Não dá para desfazer.</p>
+
+          {/* Dinheiro (item 39c-2a): o cancelamento não mexe no livro financeiro. */}
+          {financeiro && financeiro.liquido > 0 && (
+            <p data-testid="aviso-financeiro" className="mt-2 text-xs text-foreground">
+              Há <span className="font-semibold">{formatBRL(financeiro.liquido)}</span> recebidos registrados neste pedido. Depois de
+              cancelar, ele aparece em &ldquo;A devolver&rdquo; pelo valor integral; registre o reembolso em Pagamentos quando fizer.
+            </p>
+          )}
+          {financeiro && financeiro.liquido <= 0 && currentStatus !== "pending_payment" &&
+            (financeiro.situacao === "confirmado_sem_lancamento" || financeiro.situacao === "anterior_ao_registro") && (
+            <p data-testid="aviso-financeiro" className="mt-2 text-xs text-foreground">
+              Nenhum recebimento registrado neste pedido. Se houve pagamento, registre-o em Pagamentos para que o valor a devolver
+              apareça.
+            </p>
+          )}
 
           {/* Materiais (item 39c-1): o que volta ao estoque fica registrado no pedido. */}
           {tipo === "sem_registro" && (

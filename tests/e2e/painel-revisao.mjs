@@ -14,7 +14,7 @@ import { existsSync } from "node:fs"
 import { randomBytes } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { liberaConfirmacoes, sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 const APP = "http://localhost:3200"
 const RODADA = randomBytes(3).toString("hex")
@@ -56,7 +56,7 @@ const A = novo(10)
 const B = novo(50)
 const C = novo(80)
 const D = novo(100)
-sql(`UPDATE orders SET status = 'payment_confirmed' WHERE id = '${D.id}'`)
+sql(`${liberaConfirmacoes(D.id)} UPDATE orders SET status = 'payment_confirmed' WHERE id = '${D.id}'`)
 const ids = [A, B, C, D].map((p) => `'${p.id}'`).join(",")
 
 /** O que o banco diz agora (referência para comparar com as telas, mesmo com outros pedidos locais). */
@@ -204,7 +204,8 @@ try {
   confere("o roteiro chegou ao fim", false, `etapa "${etapa}": ${String(e.message ?? e).split("\n")[0]}`)
 } finally {
   await browser.close()
-  sql(`DELETE FROM order_item_extras WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id IN (${ids}));
+  sql(`${sqlApagaLancamentos(`id IN (${ids})`)}
+       DELETE FROM order_item_extras WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id IN (${ids}));
        DELETE FROM order_items WHERE order_id IN (${ids});
        DELETE FROM orders WHERE id IN (${ids});
        UPDATE inventory SET quantity = ${estoqueAntes} WHERE option_id = '${X}';

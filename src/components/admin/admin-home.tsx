@@ -78,6 +78,8 @@ export interface AdminHomeProps {
   revisao: { aRevisar: number; podeCancelar: number }
   monthSales: { sales: number; paidOrders: number }
   revenue: { date: string; value: number }[]
+  /** Livro financeiro (39c-2b): o que falta receber. null: não deu para ler. */
+  livro?: { entradasAReceber: number; restanteAReceber: number } | null
   recentOrders: RecentOrder[]
   byCategory: Slice[]
   byShipping: Slice[]
@@ -88,6 +90,7 @@ export function AdminHome({
   revisao,
   monthSales,
   revenue,
+  livro = null,
   recentOrders,
   byCategory,
   byShipping,
@@ -123,7 +126,7 @@ export function AdminHome({
     {
       label: "Aguardando pagamento",
       value: String(situation.awaitingPayment.count),
-      hint: `${formatBRL(situation.awaitingPayment.deposit)} em entradas a confirmar · ${revisao.aRevisar} a revisar`,
+      hint: `${livro ? `${formatBRL(livro.entradasAReceber)} de entradas a receber · ` : ""}${revisao.aRevisar} a revisar`,
       href: "/admin/pedidos?status=pending_payment",
       icon: Clock,
     },
@@ -144,7 +147,7 @@ export function AdminHome({
     {
       label: "Vendas no mês",
       value: formatBRL(monthSales.sales),
-      hint: `${monthSales.paidOrders} ${monthSales.paidOrders === 1 ? "pedido pago" : "pedidos pagos"} · ${formatBRL(situation.toCollect.balance)} a receber na entrega`,
+      hint: `${monthSales.paidOrders} ${monthSales.paidOrders === 1 ? "pedido pago" : "pedidos pagos"} (valor dos pedidos, não é caixa)${livro ? ` · ${formatBRL(livro.restanteAReceber)} de restante a receber` : ""}`,
       href: "/admin/financeiro",
       icon: Wallet,
     },

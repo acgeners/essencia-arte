@@ -26,8 +26,9 @@ import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sessao, sql } from "../../scripts/banco-local.mjs"
 import {
-  adicionaisXY, apagarPedidos, brCode, codigo, esperandoTrava, esperar, estoque, hash, sleep, sqlPedidoDeApoio, telefoneAleatorio,
+  adicionaisXY, apagarPedidos, brCode, codigo, esperandoTrava, esperar, estoque, hash, liberaConfirmacoes, sleep, sqlPedidoDeApoio, telefoneAleatorio,
 } from "../helpers/compra-sql.mjs"
+import { desfazer2b, reaplicar2b } from "../helpers/camada-2b.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -109,7 +110,7 @@ function pedidoEm(status) {
   const id = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [X])}`).split("\n").pop()
   const caminho = { pending_payment: [], in_production: ["payment_confirmed", "in_production"] }[status]
   for (const s of caminho) {
-    sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+    sql(`${liberaConfirmacoes(id)} SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
          UPDATE public.orders SET status = '${s}' WHERE id = '${id}';`)
   }
   return id
@@ -144,6 +145,9 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES
        ('${ADMIN}', 'admin-compat-devolucao@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}'),
        ('${CLIENTE}', 'cliente-compat-devolucao@teste.invalid', 'authenticated', 'authenticated', '{}')
      ON CONFLICT (id) DO NOTHING`)
+
+// A 39c-2b vem por cima: desfeita aqui, reaplicada no fim (tests/helpers/camada-2b.mjs).
+const tinha2b = desfazer2b()
 
 try {
   // 1. Estado do branch, pela API ------------------------------------------------
@@ -275,10 +279,13 @@ try {
       depois.status === 200 && depois.corpo?.modo === "decisao" && estoque(X) - antes === 1,
     `HTTP ${depois.status} ${depois.corpo?.code ?? depois.corpo?.modo} | ${gatilho()}`)
 } finally {
+  reaplicar2b(tinha2b)
   apagarPedidos(NOME)
   sql(`UPDATE public.inventory SET quantity = ${estoqueInicial} WHERE option_id = '${X}';
        DELETE FROM auth.users WHERE id IN ('${ADMIN}', '${CLIENTE}');`)
-  if (naHistoria() !== "1" || gatilho().split("|")[0] !== md5Do39c1) {
+  // Com a 2b reaplicada, o gatilho é o da 2b; sem ela, o da 39c-1.
+  const da2b = sql("SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '20261217000000'") === "1"
+  if (naHistoria() !== "1" || (tinha2b ? !da2b : gatilho().split("|")[0] !== md5Do39c1)) {
     console.error("\nATENÇÃO: o banco local não está no estado do branch. Rode `pnpm db:reset`.")
   }
 }

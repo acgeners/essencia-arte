@@ -97,6 +97,8 @@ try {
   // 4. Estrutura = origem
   const depois = JSON.parse(q(SQL_IMPRESSAO))
   for (const k of Object.keys(manifesto.impressao)) {
+    // Conteúdo dos registros imutáveis (item 39c-2a): só quando os dados foram restaurados.
+    if (k === "registros_imutaveis" && soEstrutura) continue
     const a = JSON.stringify(manifesto.impressao[k])
     const b = JSON.stringify(depois[k])
     const dif = []

@@ -9,7 +9,12 @@ import { formatBRL, formatDateTime } from "@/lib/format"
 
 const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] || nome.trim()
 
-/** Lembrete de pagamento (manual e opcional), antes ou depois do prazo. */
+/**
+ * Lembrete de pagamento (manual e opcional), antes ou depois do prazo. Com
+ * entrada parcial registrada no livro (item 39c-2a), diz quanto já foi recebido
+ * e quanto falta, e o PIX é só do valor que falta: o cliente não é orientado a
+ * pagar a entrada inteira de novo.
+ */
 export function mensagemLembrete(p: {
   nome: string
   codigo: string
@@ -17,8 +22,21 @@ export function mensagemLembrete(p: {
   pagarAte: Date
   vencido: boolean
   pix: string | null
+  complemento?: { recebido: number; falta: number; pix: string | null } | null
 }): string {
   const prazo = `${p.vencido ? "O prazo combinado era" : "O prazo para pagar é"} até ${formatDateTime(p.pagarAte)}.`
+  if (p.complemento) {
+    const c = p.complemento
+    const comoCompletar = c.pix
+      ? `Para completar, este é o PIX copia e cola só do valor que falta (${formatBRL(c.falta)}):\n\n${c.pix}`
+      : `Para completar, me avise que envio o PIX do valor que falta (${formatBRL(c.falta)}).`
+    return (
+      `Olá, ${primeiroNome(p.nome)}! Aqui é da Essência & Arte. Recebemos *${formatBRL(c.recebido)}* da entrada do seu pedido ` +
+      `*${p.codigo}*; faltam *${formatBRL(c.falta)}* para completar a entrada de ${formatBRL(p.entrada)}. ${prazo}\n\n` +
+      `Não é preciso pagar a entrada inteira de novo. ${comoCompletar}\n\n` +
+      `Se você já completou, pode me mandar o comprovante por aqui? Qualquer dúvida, é só responder. ❤️`
+    )
+  }
   const comoPagar = p.pix
     ? `Se ainda não pagou, este é o PIX copia e cola do pedido:\n\n${p.pix}`
     : "Se ainda não pagou, me avise que envio o PIX do pedido."

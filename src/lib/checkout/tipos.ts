@@ -61,6 +61,14 @@ export interface PedidoDaCompra {
   pecas: number
   /** Só com o pedido aguardando pagamento: até quando pagar a entrada (ISO, calculado no servidor; item 39a). */
   pagarAte: string | null
+  /**
+   * Só com o pedido aguardando pagamento e algum pagamento já registrado no livro
+   * financeiro (item 39c-2a), em centavos. Nesse caso o PIX da entrada inteira não
+   * vem: a tela diz quanto falta. Ausente em pedidos guardados antes do livro.
+   */
+  pagamentoRegistrado?: { recebido: number; falta: number } | null
+  /** Só com o pedido aguardando pagamento: a leitura do livro falhou (sem o PIX; verificar de novo). */
+  pagamentoIndisponivel?: boolean
 }
 
 /** "limite": pedidos demais aguardando pagamento por telefone ou por origem (item 39b). */

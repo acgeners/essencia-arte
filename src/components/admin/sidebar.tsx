@@ -14,6 +14,7 @@ import {
   Warehouse,
   Users,
   DollarSign,
+  Wallet,
   BarChart3,
   Settings,
   Plug,
@@ -46,6 +47,7 @@ const sidebarSections = [
     label: "Gestão",
     items: [
       { label: "Financeiro", href: "/admin/financeiro", icon: DollarSign },
+      { label: "Pagamentos", href: "/admin/pagamentos", icon: Wallet },
       { label: "Relatórios", href: "/admin/relatorios", icon: BarChart3 },
       { label: "Integrações", href: "/admin/integracoes", icon: Plug },
       { label: "Configurações", href: "/admin/configuracoes", icon: Settings },

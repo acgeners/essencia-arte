@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils"
 export function PrazoDoPedido({
   order,
   agora,
+  complemento = null,
 }: {
   order: {
     code: string
@@ -33,6 +34,8 @@ export function PrazoDoPedido({
     pix_txid: string | null
   }
   agora: Date
+  /** Entrada parcial registrada no livro (item 39c-2a): quanto foi recebido, quanto falta e o PIX só do que falta. */
+  complemento?: { recebido: number; falta: number; pix: string | null } | null
 }) {
   const situacao = situacaoDoPrazo(order.created_at, agora)
   const pagarAte = prazoDePagamento(order.created_at)
@@ -49,6 +52,7 @@ export function PrazoDoPedido({
           pagarAte,
           vencido: situacao !== "no_prazo",
           pix: order.pix_copia_e_cola,
+          complemento,
         })
       )
     : null
@@ -80,6 +84,12 @@ export function PrazoDoPedido({
       </div>
 
       <div className="space-y-4 p-5 text-sm">
+        {complemento && (
+          <p data-testid="entrada-parcial" className="rounded-[var(--radius-md)] bg-warning/10 px-3 py-2 text-xs text-foreground">
+            Entrada parcial: recebidos {formatBRL(complemento.recebido)}, faltam{" "}
+            <span className="font-semibold">{formatBRL(complemento.falta)}</span>. O lembrete pede só o que falta.
+          </p>
+        )}
         <dl className="space-y-2">
           <div className="flex justify-between gap-3">
             <dt className="text-muted-foreground">Pagar até ({PRAZO_PAGAMENTO_HORAS} h)</dt>
@@ -106,8 +116,8 @@ export function PrazoDoPedido({
               <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
                 {order.pix_txid && (
                   <li>
-                    pelo identificador <span className="font-mono text-foreground">{order.pix_txid}</span>, se o banco
-                    mostrar; ou
+                    pelo código do pedido no PIX (txid) <span className="font-mono text-foreground">{order.pix_txid}</span>,
+                    se o banco mostrar; ou
                   </li>
                 )}
                 <li>
@@ -120,8 +130,9 @@ export function PrazoDoPedido({
               </span>
             </li>
             <li>
-              Encontrou: use <span className="font-semibold">Confirmar pagamento</span>. Pagamento feito dentro do prazo é
-              honrado, mesmo conferido depois.
+              Encontrou: registre o recebimento em <span className="font-semibold">Pagamentos</span> (valor, data e o
+              identificador da transação do comprovante) e use <span className="font-semibold">Confirmar pagamento</span>.
+              Pagamento feito dentro do prazo é honrado, mesmo conferido depois.
             </li>
             <li>
               Não encontrou: mande o lembrete, se quiser (é opcional).{" "}

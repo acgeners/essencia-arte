@@ -1,6 +1,6 @@
 # Proposta detalhada: etapa 39c-2 (registro de pagamentos e reembolsos)
 
-**Status:** proposta, 2026-12-14. **Nada implementado.** Substitui a §3 de [`PROPOSTA-ITEM-39C.md`](PROPOSTA-ITEM-39C.md).
+**Status:** 2026-12-14. **39c-2a e 39c-2b implementadas localmente** (§13 e §14), migrations NÃO aplicadas, nada publicado. Publicação conjunta recomendada e preparada (§14.7). Substitui a §3 de [`PROPOSTA-ITEM-39C.md`](PROPOSTA-ITEM-39C.md). Onde a implementação reviu esta proposta, valem as §13 e §14.
 **Base:** `main` em `1a26e91`, com os itens 37, 38, 39a, 39b e 39c-1 em produção.
 **Cobre:** OPS-10 (reembolso), o pagamento recebido depois do cancelamento (proposta do item 39, §3.2) e a conciliação manual com o extrato.
 
@@ -86,7 +86,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 | `valor` | `numeric(10,2)`, **maior que zero**, o mesmo tipo dos valores de `orders` |
 | `data_no_banco` | Quando aconteceu no extrato; obrigatória em recebimento e saída |
 | `meio` | `pix`, `dinheiro`, `cartao`, `outro` (lista a confirmar, decisão D6) |
-| `id_no_extrato` | Identificador da transação (no PIX, o identificador fim a fim que aparece no comprovante e, em geral, no extrato). Opcional; **único em todo o livro** quando informado |
+| `id_no_extrato` | Identificador da transação (no PIX, o identificador fim a fim que aparece no comprovante e, em geral, no extrato). Opcional; **único entre os lançamentos não anulados** quando informado (revisto na §13: pode ser usado de novo depois de anulado) |
 | `anula_id` | Na anulação: o lançamento anulado. Único: cada lançamento é anulado no máximo uma vez. Anulação não se anula |
 | `par_id` | Na aplicação: liga a saída de um pedido à entrada do outro |
 | `motivo_texto` | Obrigatório na anulação; opcional nos demais. Orientação de não escrever dados pessoais |
@@ -135,9 +135,9 @@ Os erros trazem SQLSTATE e um motivo legível pelo painel (como os 22023 da 39c-
 | Função | O que faz | Recusa quando |
 |---|---|---|
 | `registrar_recebimento(pedido, valor, data, meio, id_extrato, observacao, chave, confirmo_repetido)` | Lança um recebimento. Vale para pedido cancelado (pagamento depois do cancelamento) | Valor ≤ 0; data no futuro; `id_extrato` já usado; **lançamento igual** (mesmo pedido, tipo, valor e data, sem identificador) sem `confirmo_repetido` |
-| `registrar_saida(pedido, motivo, valor, data, meio, id_extrato, observacao, chave)` | Reembolso ou estorno pelo banco | **Reembolso maior que o líquido do pedido** (não se devolve mais do que entrou). O estorno pelo banco não é recusado: o banco já o fez, e o pedido fica "inconsistente", para ser resolvido |
+| `registrar_saida(pedido, motivo, valor, data, meio, id_extrato, observacao, chave)` | Reembolso ou estorno pelo banco | ~~Reembolso maior que o líquido~~ **Revisto na §13:** é um fato; registrado com confirmação explícita, e o pedido fica "inconsistente". Recusa só o impossível (ex.: devolver de um PIX mais do que ele valia) |
 | `aplicar_valor(origem, destino, valor, chave)` | Dois lançamentos ligados por `par_id`, na mesma transação. Trava os dois pedidos em ordem de id (sem travamento mútuo) | Destino cancelado ou entregue; valor maior que o disponível na origem (em pedido cancelado, todo o líquido; em pedido ativo, só o excedente) |
-| `anular_movimento(movimento, motivo, chave)` | Lança a anulação. A de uma aplicação anula os dois lados juntos | Já anulado; é uma anulação; motivo vazio; **deixaria as saídas maiores que as entradas** (anular um recebimento já reembolsado exige anular o reembolso antes) |
+| `anular_movimento(movimento, motivo, chave)` | Lança a anulação. A de uma aplicação anula os dois lados juntos | Já anulado; é uma anulação; motivo vazio; recebimento com devolução apontando para ele (anular a devolução antes). **Revisto na §13:** deixar as saídas maiores que as entradas pede confirmação, não recusa |
 | `confirmar_pagamento(pedido, status_esperado, valor, data, meio, id_extrato, chave)` (39c-2b) | Na mesma transação, lança o recebimento e muda o status para pago | Status diferente do esperado (EA007, como na 39c-1); a regra de entrada parcial da decisão D2 |
 
 **Duplicidade, em três camadas [R]:**
@@ -204,7 +204,7 @@ Os erros trazem SQLSTATE e um motivo legível pelo painel (como os 22023 da 39c-
 
 ## 8. Dados existentes, compatibilidade e reversão
 
-- **Pedidos existentes:** nenhum lançamento é criado por presunção. Os 14 de produção são de teste e estão cancelados: ficam "nada a devolver".
+- **Pedidos existentes:** nenhum lançamento é criado por presunção. Os 14 de produção são de teste e estão cancelados. **Revisto na §13:** ficam "anteriores ao registro", sem conclusão sobre o dinheiro (um deles teve pagamento confirmado).
 - **Painel publicado durante a implantação:**
   - a 39c-2a é aditiva (tabela e funções novas); o painel anterior continua funcionando;
   - na 39c-2b, se a confirmação passar a exigir valor (D1), o padrão é o da 39c-1: [R] o banco **não** bloqueia a confirmação sem valor na primeira versão. O painel novo só oferece a confirmação com valor, e o painel anterior continua confirmando sem valor durante a janela. Bloquear no banco fica para depois, se a Ana quiser.
@@ -243,7 +243,7 @@ T2. `numeric(10,2)` e valor maior que zero; o sinal vem do tipo.
 T3. Os tipos da §3.1, com anulação separada de estorno.
 T4. Duplicidade em três camadas (§4).
 T5. Trava por pedido; aplicações travam os dois pedidos em ordem de id.
-T6. Invariante: as saídas não passam das entradas, salvo o estorno pelo banco, que fica visível como inconsistência.
+T6. ~~Invariante: as saídas não passam das entradas~~ **Revisto na §13:** fatos são registrados mesmo quando deixam o pedido inconsistente, com confirmação explícita; operações internas (aplicação, 39c-2b) continuam recusadas além do disponível.
 T7. Situação calculada, nunca gravada.
 T8. Status e dinheiro separados; nenhum status novo.
 T9. Pedidos existentes sem lançamento presumido.
@@ -315,3 +315,268 @@ T14. Sem dados pessoais do pagador no livro.
 - Livro visível ao cliente.
 - Nota fiscal.
 - Retenção ou desconto no reembolso (§10.3).
+
+---
+
+## 13. Implementação da 39c-2a (2026-12-14, local, não publicada)
+
+**Branch:** `item39c2a-livro`, **PR #49** (não mesclado). **Migration:** `supabase/migrations/20261216000000_livro_financeiro.sql` (NÃO aplicada em produção). **Reversão:** `supabase/rollbacks/20261216000000_livro_financeiro_down.sql`.
+
+### 13.1 Decisões da Ana (2026-12-14)
+
+| Decisão | Onde entra |
+|---|---|
+| Exigir valor e data do recebimento na confirmação do pagamento | 39c-2b (fluxo de confirmação) |
+| Aguardar o complemento da entrada antes de confirmar | 39c-2b; na 2a, a situação "entrada parcial" e o lembrete com só o que falta |
+| Cliente escolhe entre reembolso e aplicação do excedente em pedido novo | 2a: reembolso; 2b: aplicação |
+| Pagamento depois do cancelamento: reembolso integral ou aplicação em pedido novo, com a concordância do cliente e estoque | 2a: registro e "a devolver"; 2b: aplicação |
+| Preferir a devolução pelo PIX original | 2a: meio "devolução do PIX original", apontando o recebimento devolvido |
+| Registrar obrigatoriamente o restante, inclusive na entrega | 2a: registro manual; 2b: obrigatório ao "Confirmar entrega" |
+| Registrar os meios efetivamente usados | 2a: PIX, dinheiro, cartão de débito e de crédito, transferência, outro (com descrição) |
+| Sem expiração de créditos nesta etapa | 2b (aplicação) |
+| Só a administração registra | 2a |
+
+Nenhuma retenção, desconto de material ou regra de reembolso que dependa de orientação jurídica foi implementada (OPS-13).
+
+### 13.2 Complementos técnicos: avaliação e tratamento
+
+| Complemento | Avaliação | Tratamento |
+|---|---|---|
+| Confirmação sem duplicar recebimentos já registrados | **[F]** É da 39c-2b (o fluxo de confirmação). A 2a já entrega a peça de que ele precisa: a situação calculada pelo banco | **[R] 2b:** `confirmar_pagamento` usa o que já foi registrado. Com o líquido ≥ entrada, confirma sem lançamento novo. Com menos, lança só a diferença (com a chave do envio) ou recusa até o complemento (decisão: aguardar). Nunca lança a entrada inteira por presunção |
+| Reutilizar o identificador bancário de um lançamento anulado, sem duplicidade efetiva | **[F]** A proposta tinha unicidade em todo o livro; impediria a correção legítima (lançado no pedido errado, anulado, lançado de novo no certo) | Unicidade **entre os não anulados**, garantida na função com trava por identificador: o registro e a anulação do mesmo identificador nunca correm juntos. Um índice único não serve: não enxerga anulações sem tornar o lançamento mutável |
+| TXID do pedido × identificador da transação | **[F]** O txid é o mesmo em todo pagamento do pedido (o PIX é estático); o identificador fim a fim é de UM pagamento | Campos e rótulos separados; o banco e a tela recusam o código ou o txid do pedido no lugar do identificador. Formato do PIX conferido (32 caracteres: uma letra, 20 números, 11 letras ou números). **[I]** Conferir com um comprovante real do banco da loja |
+| Chave de idempotência diante de falha e recarga | **[F]** Uma chave nova a cada tentativa duplicaria o lançamento quando a resposta se perde depois de gravar | A chave nasce quando o formulário abre e fica no navegador com o rascunho, até o resultado ser certo. Resposta perdida: a ação procura o lançamento pela chave (achou = gravado). Recarga: o aviso e o rascunho voltam com a mesma chave. Sem armazenamento no navegador, o aviso de lançamento igual e o identificador continuam como defesa |
+| Pagamento parcial sem orientar a pagar a entrada inteira de novo | **[F]** O site mostrava o PIX da entrada inteira até a confirmação, e o lembrete da 39a mandava a entrada inteira | Lembrete: o recebido, o que falta e um PIX só do que falta. Sacola: sem o PIX da entrada inteira, com o que falta. Acompanhamento público: aviso neutro, sem valores (basta o código para consultar). Leitura pelo servidor, por uma função que só ele executa; se falhar, as telas ficam como antes do livro |
+| Registro fiel de fatos, inclusive reembolsos indevidos e inconsistências | **[F]** A proposta recusava reembolso maior que o líquido: o livro divergiria do banco num caso real | Fatos (recebimento, saída, anulação) são registrados com confirmação explícita quando deixam o pedido inconsistente. A situação "inconsistente" mostra o valor a recuperar. Recusado só o impossível ou malformado. Operações internas da 2b (aplicação) continuam limitadas ao disponível |
+| Aplicações entre pedidos: consentimento, associação e atomicidade | **[F]** É da 39c-2b | **[R] 2b:** a aplicação registra como o consentimento foi dado (meio e data, obrigatórios) e confere que os dois pedidos são do mesmo cliente (telefone normalizado; outro cliente só com justificativa). Os dois lados entram numa transação, travando os pedidos em ordem de id |
+| Externas × internas, sem dupla contagem | **[F]** Uma aplicação não passa pelo banco | Conciliação e Financeiro contam só recebimentos e saídas (externos). A aplicação (2b) é interna: muda o líquido dos dois pedidos, nunca os totais da conciliação. A conciliação da 2a já filtra por tipo |
+| Pedidos antigos sem informação financeira | **[F]** A proposta presumia "nada a devolver" | "Anterior ao registro financeiro" para todo pedido criado antes do livro e sem lançamento, em qualquer status, sem conclusão. Com lançamento, a situação é calculada e marcada. Pedido do livro, cancelado sem lançamento: "nenhum lançamento registrado", nunca "nada a devolver" |
+| Registros preservados em reversões e restaurações | **[F]** A reversão da 39c-1 aceitava confirmação; a restauração não conferia o conteúdo dos registros nem se as guardas continuavam ativas | Reversão: recusa com qualquer lançamento, **sem confirmação que libere**, travando a tabela antes de conferir (testado com um lançamento em andamento). Restauração: a impressão digital passou a comparar os checksums do livro e dos registros de reserva e de devolução, e o estado ativo de cada gatilho; ensaiada com registros reais (21/21) |
+
+### 13.3 O que foi feito
+
+- **Banco (uma migration, aditiva):**
+  - `movimentos_do_pedido` (só acréscimos: guarda contra UPDATE, DELETE, TRUNCATE e INSERT direto, para todos os papéis, inclusive o dono);
+  - `livro_financeiro` (o início do livro);
+  - `registrar_recebimento`, `registrar_saida`, `anular_movimento` (só administração; trava o pedido e, quando há identificador, a transação);
+  - a visão `situacao_financeira` (só administração);
+  - `entrada_recebida` (só o servidor, para as telas do cliente).
+  - Pedido com lançamento não pode ser apagado.
+- **Painel:**
+  - cartão "Pagamentos" no pedido (situação, lançamentos, anulados riscados com o motivo, formulários sem valores pré-preenchidos, confirmação explícita dos fatos, rascunho com a chave);
+  - página "Pagamentos" (pendências por situação e conciliação por período, com totais por dia e por meio, anulados à parte e o roteiro de conferência);
+  - aviso no diálogo de cancelamento ("há R$ X recebidos…");
+  - lembrete da 39a com entrada parcial;
+  - roteiro de conferência que pede o registro do recebimento.
+- **Cliente:** sacola e acompanhamento não pedem a entrada inteira depois de um pagamento parcial.
+- **Ferramentas:**
+  - a regra de erros do item 38 aceita `null` nos campos de texto (como o supabase-js devolve);
+  - a impressão digital do backup passou a conferir o conteúdo dos registros e as guardas ativas;
+  - a limpeza dos testes apaga os lançamentos dos pedidos de teste antes (só no banco local, com as guardas desligadas na sessão).
+
+### 13.4 Testes (ambiente local)
+
+| Suíte | Resultado | Novo |
+|---|---|---|
+| `pnpm test:db` | 250/250 | `financeiro.sql` (38) |
+| `pnpm test` | 242/242 | regras da tela, rascunho, lembrete (18); ações (10); sacola com pagamento registrado e com falha na leitura (2) |
+| `pnpm test:concorrencia` | 31/31 | `financeiro.mjs` (5): mesma chave em duas abas; mesma transação em dois pedidos; anular × registrar de novo; dois reembolsos que juntos passam do recebido; cancelar × registrar |
+| `pnpm test:compat` | 42/42 | `postgrest-financeiro.mjs` (9): o app publicado intacto; permissões pela API; reversão recusada, inclusive durante um lançamento; reversão limpa; migration com tráfego |
+| `pnpm test:pagamentos` (novo, navegador) | 8/8 | Formulário vazio e txid barrado; entrada parcial no painel, no lembrete e no acompanhamento; lançamento igual e anulação; resposta perdida depois de gravar, recarga e reenvio sem duplicar; cancelamento com dinheiro, devolução pelo PIX original e duas confirmações seguidas; pendências e conciliação |
+| `pnpm test:backup-registros` (novo) | 6/6 | Restauração com lançamentos, anulação e devolução: conteúdo e guardas iguais (21/21) |
+| `test:painel`, `test:devolucao`, `test:revisao`, `test:checkout`, `test:limites` | 7, 8, 11, 20, 11 | — |
+| `tsc`, `next build` | OK | — |
+| Lint | 9 (os mesmos do HIG-8) | — |
+
+### 13.5 Publicação: recomendação
+
+**[R] Integrar e publicar a 39c-2a junto com a 39c-2b,** num só deploy, com as duas migrations aplicadas em sequência. A 2a sozinha deixaria informações contraditórias:
+- todo pedido confirmado depois dela apareceria como "pago sem lançamento", porque "Confirmar pagamento" ainda não registra o recebimento;
+- o Financeiro continuaria somando pelo status, e a página Pagamentos pelo livro: dois números para a mesma coisa;
+- "Confirmar entrega" não exigiria o restante.
+
+A 2a fica no PR funcional, sem publicação. A 2b é construída por cima, na mesma branch ou numa empilhada, e as duas passam juntas pela revisão final e pela implantação com trava.
+
+**Alternativa (não recomendada):** publicar a 2a antes, com a página Pagamentos e o cartão escondidos do menu até a 2b. Isso só adia a contradição e acrescenta um estado a mais para testar.
+
+### 13.6 Riscos residuais
+
+- [I] **O livro é manual:** depende de a administradora lançar; a conciliação periódica é a defesa contra esquecimento e erro de digitação.
+- [I] **Formato do identificador do PIX:** conferido pela estrutura do padrão (32 caracteres). Se o banco da loja mostrar outro formato, o campo é opcional; conferir com um comprovante real.
+- [I] **Sem armazenamento no navegador** (modo privado), a chave do envio vive só enquanto a página estiver aberta. Restam o aviso de lançamento igual e o identificador da transação.
+- [F] **A sacola só atualiza o aviso de pagamento parcial ao recarregar a página.** No mesmo acesso em que a compra foi feita, ela mantém o PIX recebido na criação. O aviso aparece na próxima visita.
+- [F] **A sacola com pagamento parcial foi testada pelo servidor (unitários), não no navegador;** o acompanhamento e o lembrete foram testados no navegador.
+- [F] **Prévias da Vercel usam o banco de produção, que ainda não tem o livro.** Numa prévia deste PR, o cartão "Pagamentos" avisa que não conseguiu ler e o resto da página do pedido funciona (testado tirando a leitura no banco local); a página "Pagamentos" falha. Não usar a prévia para operar pedidos.
+- [F] **A lista de anulados da conciliação é lida por id.** Num período com muitos lançamentos (centenas), a consulta deve ser paginada; não é o caso hoje.
+- [L] **Pendências jurídicas (OPS-13):** retenção, desconto, prazo e forma do reembolso, política no site, atualização monetária, guarda de comprovantes e dados.
+
+### 13.7 Próximos passos recomendados
+
+1. Revisão do PR funcional da 2a.
+2. Autorização da 39c-2b com o desenho da §13.2:
+   - confirmação de pagamento com valor e data, usando o já registrado e aguardando o complemento;
+   - restante obrigatório ao "Confirmar entrega";
+   - aplicação entre pedidos com consentimento, associação e atomicidade;
+   - Financeiro pelo livro, só com movimentos externos;
+   - registro opcional da conciliação.
+3. Implantação conjunta da 2a e da 2b, com o procedimento da 39c-1 (leitura, backup e linha de base, ensaio, trava, conferência, merge, fumaça sem escrita, verificação pela Ana).
+4. Em paralelo: OPS-11 (hospedagem comercial), OPS-12 (política de privacidade) e OPS-13 (orientação jurídica).
+
+---
+
+## 14. Implementação da 39c-2b (2026-12-14, local, não publicada)
+
+**Branch:** `item39c2b-fluxos`, **PR #50**, empilhado sobre a da 2a (`item39c2a-livro`, PR #49). **Migration:** `supabase/migrations/20261217000000_fluxos_financeiros.sql` (NÃO aplicada). **Reversão:** `supabase/rollbacks/20261217000000_fluxos_financeiros_down.sql`.
+
+A migration e a reversão são geradas a partir dos textos exatos das migrations anteriores: o gatilho de status da 39c-1 e as funções da 2a. Assim a reversão devolve o que havia, conferido por md5.
+
+### 14.1 Ajustes na 39c-2a
+
+| Ajuste | Por quê | Teste |
+|---|---|---|
+| Confirmação explícita só com `TRUE` | **[F] Confirmado:** com `NOT p_confirmo AND ...`, um parâmetro `NULL` (null pela API) tornava a condição nula e pulava a confirmação. O lançamento igual, a saída maior que o recebido e a anulação inconsistente eram registrados sem confirmação | `financeiro.sql`: os testes com NULL falhavam antes |
+| "Lançamento igual" passa a considerar o meio | 5,00 em PIX e 5,00 em dinheiro no mesmo dia são fatos distintos. Pedir confirmação nesse caso era falso alarme | `fluxos.sql` (entrega com o restante em dinheiro) |
+
+### 14.2 Complementos técnicos: avaliação e tratamento
+
+| Complemento | Tratamento |
+|---|---|
+| Usar os recebimentos já registrados, sem duplicar | `confirmar_pagamento` soma o já registrado. Com a entrada coberta, confirma sem lançamento novo. Com recebimento informado, lança só ele, com a chave do envio (o mesmo envio de novo devolve o mesmo resultado) |
+| Não confirmar com o líquido insuficiente | Recusa (`entrada_insuficiente`, com o que falta), e **nada fica gravado**, nem o recebimento informado. A tela oferece "Registrar só o recebimento": o pedido continua aguardando o complemento |
+| Não presumir que a diferença foi paga | Nada vem preenchido. O que falta aparece como informação, nunca como valor proposto |
+| Entrega: considerar o registrado e exigir o recebimento ocorrido, sem lançamento fictício | `confirmar_entrega`: com o restante registrado, ou com a declaração explícita de que ficou saldo a receber. Sem nenhum dos dois, recusa (`restante_pendente`). Com o saldo declarado, a situação fica "Entregue com saldo a receber" |
+| Atomicidade entre lançamento e status | Na mesma função e transação. O gatilho de status só aceita "pago" e "entregue" sinalizados por elas, presos ao pedido |
+| Encerrar os caminhos legados | **[R] Encerrados no banco.** O UPDATE direto (painel publicado, API, servidor, SQL comum) não confirma pagamento nem entrega (23514, `confirmar_pelo_livro`). No app, `updateOrderStatus` recusa esses destinos. **Implantação segura:** na janela entre a migration e o deploy, o painel publicado recebe a recusa e nada muda. Hoje não há pedido ativo em produção |
+| Falha na leitura do livro não volta a mostrar o PIX integral | Sacola: sem PIX, com "Não foi possível verificar o pagamento agora", prazo escondido e "Verificar de novo". Acompanhamento: aviso neutro, sem pedir a entrada |
+| Atualizar a tela ao voltar do app do banco | A sacola consulta de novo o pedido que aguarda pagamento quando a página volta a ficar visível, no máximo uma vez a cada 15 s. Pagamento parcial, aplicação ou confirmação aparecem sem recarregar |
+| Sem cobrança integral com a entrada coberta, inclusive por aplicação | O líquido inclui as aplicações recebidas. Entrada coberta: "Recebemos o pagamento da entrada", sem PIX nem prazo |
+| Testar no navegador | `pnpm test:fluxos`, com 7 verificações: sacola com PIX → parcial percebido ao voltar à página → coberta por aplicação → livro indisponível → verificação de novo |
+| Privacidade do acompanhamento | Só mensagens neutras, sem valores: basta o código do pedido para consultar |
+| Consentimento registrado e confirmação administrativa | `aplicar_valor` exige `cliente_concordou: true`, meio, data (não futura) e descrição (≥ 10 caracteres). A administradora confirma. Tudo fica gravado nos dois lados |
+| Telefone não é prova de identidade | O consentimento vale sempre, mesmo com nome e telefone iguais. Qualquer diferença (nome, telefone normalizado, cliente cadastrado) exige confirmar que o dono do valor autorizou (`titulares_diferentes`) |
+| Nem no próprio pedido, nem acima do disponível | `mesmo_pedido`; disponível = líquido de um cancelado ou só o excedente de um ativo (`valor_acima_do_disponivel`); e não passar do que falta no destino (`valor_acima_do_devido_destino`). São operações internas, por isso são recusadas, e não registradas com confirmação |
+| Atomicidade, idempotência e correção dos dois lados | Os dois lados numa transação, ligados por `par_id`, travando os pedidos em ordem de id. A mesma chave devolve o mesmo par. Anular qualquer lado anula os dois |
+| Aplicação × anulação × estorno × devolução do PIX original | **[F] Lacuna do meu desenho, corrigida.** O dinheiro aplicado estava no destino, e o PIX original na origem. Agora a devolução do PIX original pode apontar o PIX do pedido de origem (uma aplicação, não anulada), com o teto somando as devoluções em qualquer pedido. A aplicação usada para isso não pode ser anulada antes da devolução. O estorno pelo banco na origem depois da aplicação deixa a origem "inconsistente", o que é visível e verdadeiro |
+| Interno não conta como recebimento externo | A situação separa recebido e saídas (externos) de aplicado de/em outro pedido (internos). A conciliação e o caixa do Financeiro contam só os externos; as aplicações aparecem à parte |
+| Relatórios sem truncamento | **[F] Confirmado:** a API devolve no máximo 1000 linhas, e `getStatsOrders` lia os pedidos sem paginar. Agora pagina. Conciliação, pendências e resumo vêm de funções do banco que devolvem um valor só. Teste com 1005 lançamentos: a leitura direta para em 1000; a conciliação e o resumo trazem todos |
+| Booleanos NULL | §14.1; as funções novas também exigem `TRUE` (`IS NOT TRUE`) |
+| Resultados incertos e chaves | As três ações novas guardam a chave no rascunho. Com a resposta perdida: na confirmação com recebimento, achá-lo pela chave (com o status já mudado) prova a confirmação; sem recebimento, o resultado é incerto, com o status lido; na aplicação, a busca é pela chave do lado de saída |
+| Recebido, reembolsado, transferido e devido | Financeiro e cartão do pedido mostram cada um separado; a posição lista o que falta receber, o que falta devolver, excedentes e inconsistências |
+| Caixa × faturamento × lucro | Financeiro: "caixa" (externo, pela data no banco), "aplicado entre pedidos" (interno) e "valor dos pedidos (não é caixa)". Lucro não é calculado: o sistema não conhece os custos. No início do painel, "Vendas no mês" ganhou "(valor dos pedidos, não é caixa)", e o que falta receber vem do livro |
+
+### 14.3 O que foi feito
+
+- **Banco:**
+  - colunas `par_id`, `pedido_relacionado` e `consentimento` no livro, com os tipos de aplicação;
+  - funções: `confirmar_pagamento`, `confirmar_entrega`, `aplicar_valor`, `pix_devolviveis`, `resumo_financeiro`, `conciliacao` e `pendencias_financeiras`;
+  - versões novas de `liquido_do_pedido`, `registrar_saida` (devolução do PIX pela aplicação), `anular_movimento` (dos dois lados) e da visão (internos separados);
+  - gatilho de status com as duas confirmações pelo livro.
+- **Painel:**
+  - painel de confirmação de pagamento e de entrega;
+  - aplicação em outro pedido, com busca do destino, consentimento e titulares;
+  - aplicações no cartão do pedido, com links e consentimento;
+  - Financeiro reescrito sobre o livro;
+  - início do painel e Pagamentos lendo agregados do banco.
+- **Cliente:** falha da leitura sem PIX; nova verificação ao voltar à página; acompanhamento neutro.
+
+### 14.4 Testes (ambiente local)
+
+| Suíte | Resultado | Novo |
+|---|---|---|
+| `pnpm test:db` | 288/288 | `fluxos.sql` (34); `financeiro.sql` com NULL (40); auxiliares antigos com o atalho de teste para as confirmações (`pg_temp.libera_confirmacoes`), com a matriz conferindo que o UPDATE direto é recusado |
+| `pnpm test` | 252/252 | ações da 2b (9); disponível para aplicar; `updateOrderStatus` recusa pago e entregue; sacola com falha de leitura sem PIX |
+| `pnpm test:concorrencia` | 36/36 | `fluxos.mjs` (5): confirmar × cancelar; mesma confirmação em duas abas; duas aplicações acima do disponível; aplicar × anular pelos lados opostos; anular o mesmo par pelos dois lados (sem 40P01) |
+| `pnpm test:compat` | 50/50 | `postgrest-fluxos.mjs` (8): painel publicado recusado sem mudar nada; API e permissões; truncamento; reversão recusada com aplicação, inclusive em andamento; reversão limpa com md5 da 39c-1 e da 2a; migration com tráfego. Os testes da 39c-1 e da 2a desfazem e reaplicam a 2b em volta deles |
+| `pnpm test:fluxos` (novo, navegador) | 7/7 | §14.2 |
+| `pnpm test:backup-registros` | 6/6 | Com aplicação entre pedidos (21/21 na restauração) |
+| Navegador: pagamentos, painel, devolução, revisão, checkout, limites | 8, 7, 8, 11, 20, 11 | Painel: confirmar pagamento pelo painel de recebimento |
+| `tsc`, `next build` | OK | — |
+| Lint | 9 (os mesmos do HIG-8) | — |
+
+### 14.5 Riscos residuais
+
+- [I] **O livro e o consentimento são declarações da administradora.** O sistema garante a forma, os limites e a trilha, não a verdade do que foi digitado. A conciliação com o extrato é a defesa.
+- [F] **Janela da implantação:** entre a migration e o deploy, o painel publicado não confirma pagamento nem entrega (recusa segura) e não cancela em produção ou pronto (39c-1). Hoje nenhum pedido ativo.
+- [F] **Sinalização de transação:** uma sessão SQL direta no banco (dono, servidor com SQL) pode sinalizar a confirmação, como na 39c-1. Pela API, não. É o mesmo limite de confiança dos itens anteriores.
+- [F] **Devolução do PIX original pela aplicação:** um passo só. Numa cadeia de duas aplicações, a devolução se registra como transferência, com observação.
+- [I] **Paginação das estatísticas:** pedidos criados durante a leitura podem deslocar páginas (uma linha repetida ou pulada). Afeta só os gráficos do início e dos Relatórios; os totais financeiros vêm agregados do banco.
+- [F] **Sacola:** a nova verificação acontece ao voltar à página (com intervalo mínimo de 15 s), não em tempo real.
+- [F] **Prévias da Vercel** usam o banco de produção, sem o livro: confirmar pagamento numa prévia falha (a função não existe), sem gravar. Não operar pedidos em prévias.
+- [L] **OPS-13:** retenção, desconto, prazo e forma do reembolso dependem de orientação jurídica; nada disso foi implementado.
+
+### 14.6 Publicação: o que muda para a Ana
+
+- "Confirmar pagamento" e "Confirmar entrega" passam a pedir o recebimento (valor, data no banco, meio) ou, na entrega, a declaração de saldo.
+- O Financeiro mostra o caixa pelo livro: o que não foi lançado não aparece.
+- Pedidos antigos (os 14 de teste) ficam "anteriores ao registro".
+
+### 14.7 Procedimento de publicação conjunta (2a + 2b), quando autorizado
+
+1. **Leitura (só leitura):** 24 migrations, a última `20261215000000`; `orders_status_guard` `d909cee3…` (39c-1); nenhum objeto do livro; pedidos por status (de preferência nenhum ativo; com algum aguardando pagamento, ele passa a exigir o registro do recebimento para confirmar).
+2. **Backup completo** (com a restauração da estrutura conferida, inclusive gatilhos ativos) e **linha de base**.
+3. **Ensaio local a partir do estado da produção:** desfazer 2b e 2a no banco local e aplicar o **script único** (2a + 2b, com os dois registros no histórico, numa transação) com a trava; conferir md5; a segunda aplicação é recusada.
+4. **Produção:** o mesmo script, num POST à Management API. **As duas migrations entram juntas ou nenhuma**, sem estado intermediário. Trava:
+   - 24 migrations e a última da 39c-1;
+   - o gatilho da 39c-1;
+   - nomes livres;
+   - `lock_timeout` curto.
+5. **Conferência:**
+   - md5 iguais aos do ensaio; permissões; gatilhos ativos; restrições; 26 migrations; livro vazio; início do livro gravado;
+   - linha de base: só objetos novos; nenhum dado alterado (a 2a e a 2b não mexem em `orders`).
+6. **Merge:** primeiro o PR da 2b na branch da 2a, sem apagar branches; depois o #49 na `main`, num commit só. Deploy.
+7. **Fumaça sem escrita:**
+   - rotas;
+   - numa transação somente leitura: `confirmar_pagamento` sem admin dá 42501 e, com admin, para na trava; `resumo_financeiro` e `conciliacao` como admin devolvem zeros;
+   - a API enxerga as funções e recusa visitante;
+   - linha de base igual depois do deploy.
+8. **Verificação pela Ana** no painel publicado: Pagamentos, Financeiro e o primeiro pagamento real pelo painel de confirmação.
+
+## 15. Revisão final da 39c-2 (2026-12-14)
+
+Ressalvas dos revisores antes da publicação conjunta. As quatro foram verificadas no código e nos testes; três eram lacunas reais (confirmadas por teste ou por leitura do código) e foram corrigidas na branch da 2b (PR #50). A quarta é uma regra de negócio mantida com registro auditável.
+
+### 15.1 Ressalvas: avaliação e tratamento
+
+| Ressalva | Avaliação | Tratamento | Teste |
+|---|---|---|---|
+| **1. Devoluções simultâneas do mesmo PIX original** | **[F] Confirmada por teste antes da correção.** Devoluções simultâneas do mesmo PIX de 5,00 na origem (4,00) e no destino da aplicação (3,00) passavam: 7,00 devolvidos. E anular o PIX na origem enquanto o destino registrava uma devolução dele deixava uma devolução apontando um PIX anulado. Causa: as travas eram por pedido (origem e destino são pedidos diferentes) e por identificador da transação (a devolução não tem um) | Trava consultiva por PIX original (`essencia:pix-original:<id>`): em `registrar_saida`, quando a saída devolve um PIX; em `anular_movimento`, ao anular um PIX recebido ou uma devolução. Nas duas, ela vem antes da trava do identificador da transação: a mesma ordem, sem 40P01 | `fluxos.mjs`, corridas 6 e 7 (falhavam antes): a segunda espera e é recusada (`devolucao_acima_do_original`; `anular_devolucoes_antes`) |
+| **2. Idempotência das confirmações** | **[F] Confirmada.** No app, `resolverConfirmacao` tomava "o recebimento com a chave existe e o status mudou" como prova de que aquela solicitação confirmou. Um recebimento registrado à parte com a mesma chave, ou uma mudança de status feita por outra pessoa, resultavam em sucesso indevido. No banco, a repetição também era reconhecida pelo recebimento da chave | **Registro das confirmações** (`confirmacoes_do_pedido`), só de acréscimos e com chave única. Guarda o pedido, a operação (pagamento ou entrega), o status anterior, o recebimento informado, o líquido no momento, o saldo declarado, a justificativa, quem registrou e quando. As duas funções exigem a chave (`chave_obrigatoria`). Uma repetição só é reconhecida quando a confirmação daquela chave é do mesmo pedido, da mesma operação e tem o mesmo recebimento (e, na entrega, a mesma justificativa). Qualquer outra correspondência resulta em `chave_reutilizada`. No app, a resposta perdida é resolvida pelo registro: sem ele, o resultado fica **incerto**, com o status lido, nunca como sucesso | `fluxos.sql` §1b: um recebimento registrado à parte com a chave não confirma (EA007 com o status atual); a chave com outro recebimento ou em outro pedido é recusada; UPDATE, DELETE e INSERT direto no registro são recusados (42501). Testes unitários de `resolverConfirmacao` (outra operação e outro pedido resultam em incerto) |
+| **3. Cobranças desatualizadas** | **[F] Três lacunas, confirmadas na leitura do código.** (a) `entrada_recebida` cortava a lista em 20 códigos sem avisar, e o app tratava o pedido ausente da resposta como "sem pagamento", ou seja, mostrava o PIX da entrada inteira. (b) Na sacola, uma verificação que falhava mantinha na tela o PIX obtido antes. (c) A situação guardada no aparelho (pagamento registrado, prazo) aparecia antes da verificação desta visita | (a) A função devolve nenhuma linha para mais de 50 códigos, em vez de cortar. No app, um pedido aguardando pagamento que falta na resposta fica como **não verificado**, sem PIX: vale para a sacola, para a confirmação da compra e para o acompanhamento. (b) Quando a verificação falha, o PIX e o prazo saem da tela, e aparece "Verificar de novo". (c) Enquanto verifica, a tela mostra só "Verificando o pedido..." | `financeiro.sql` (51 códigos: nenhuma linha). Testes unitários de `consultarCompra` e de `trackOrder` (pedido fora da resposta). `test:fluxos`: a situação guardada não aparece antes da verificação; com a verificação falhando ao voltar à página, o PIX sai e "Verificar de novo" o traz de volta |
+| **4. Entrega com saldo pendente** | Mantida como **exceção**, para registrar uma entrega que de fato aconteceu sem quitação. Não autoriza venda a prazo | `confirmar_entrega` exige a confirmação explícita (`TRUE`) e uma justificativa com pelo menos 10 caracteres (`declaracao_obrigatoria`). As duas ficam no registro da confirmação, com o saldo, quem registrou e quando, e aparecem no cartão Pagamentos do pedido. O saldo continua "a receber" nas pendências e na situação ("Entregue com saldo a receber"). A tela avisa: "Exceção: registra uma entrega já realizada sem quitação. Não é venda a prazo; o saldo continua como pendência a receber". Não há prazo, parcela nem crédito | `fluxos.sql` (sem justificativa, a entrega é recusada; a declaração fica registrada); `postgrest-fluxos.mjs`; `test:fluxos` (sem justificativa não confirma; com ela, a declaração é registrada e aparece no cartão) |
+
+### 15.2 Consequências e outras mudanças
+
+- **[F] A reversão da 2b passa a recusar também quando há confirmação registrada.** Apagar o registro perderia a trilha das confirmações, inclusive das declarações de saldo. Na prática, nada muda muito: a reversão da 2a já recusava com o primeiro lançamento, e quase toda confirmação de pagamento tem um. Depois do primeiro uso real, a recuperação é por correção progressiva, como antes.
+- A impressão digital do banco (backup completo, restauração e linha de base) inclui o checksum do registro das confirmações. O teste de backup cria uma confirmação de pagamento e uma entrega com saldo declarado: 21/21 na restauração.
+- Mudanças na migration da 2a feitas na branch da 2b (PR #50): `entrada_recebida` sem o corte em 20.
+- O helper de limpeza dos testes apaga as confirmações antes do livro, e só quando as tabelas existem (os testes de compatibilidade desfazem migrations).
+
+### 15.3 Testes (ambiente local, depois da revisão)
+
+| Suíte | Resultado (antes → depois) |
+|---|---|
+| `pnpm test` | 252 → **256/256** (novo `acompanhar.test.ts`; `consultarCompra` com pedido fora da resposta; `resolverConfirmacao` pelo registro; justificativa da entrega) |
+| `pnpm test:db` | 288 → **295/295** |
+| `pnpm test:concorrencia` | 36 → **38/38** (`fluxos.mjs` 7/7) |
+| `pnpm test:compat` | 50 → **51/51** (`postgrest-fluxos.mjs` 9/9: entrega só com a justificativa; reversão recusada com uma confirmação) |
+| `pnpm test:fluxos` | 7 → **9/9** |
+| Navegador: pagamentos, painel, devolução, revisão, checkout, limites | 8, 7, 8, 11, 20, 11 (sem mudança) |
+| `pnpm test:backup-registros` | **6/6**, com 2 confirmações (restauração 21/21) |
+| `tsc`, `next build` | OK |
+| Lint | 9 (os mesmos do HIG-8) |
+
+### 15.4 Riscos residuais acrescentados
+
+- [F] **A 2b não se reverte depois da primeira confirmação** (§15.2).
+- [I] **A justificativa é uma declaração da administradora.** O sistema garante que ela exista e fique registrada com autoria e data, não que seja verdadeira.
+- [F] **Na sacola, durante uma nova verificação, o PIX some por um instante** ("Verificando o pedido..."). É uma escolha conservadora: nada de cobrança sem a situação verificada.
+- [I] **Mais de 50 pedidos numa consulta** ficam todos "não verificados". Uma compra da sacola tem poucos pedidos.
+
+### 15.5 Arquivos para a publicação
+
+| Migration | md5 do arquivo |
+|---|---|
+| `20261216000000_livro_financeiro.sql` (2a) | `a319cbf15d45d134c379cb90e916e78b` |
+| `20261217000000_fluxos_financeiros.sql` (2b) | `865a317e8c3361022a39d5532d7e5d68` |
+
+O procedimento é o da §14.7. A conferência pós-aplicação inclui a tabela `confirmacoes_do_pedido` (RLS, permissões, guardas ativas, vazia).

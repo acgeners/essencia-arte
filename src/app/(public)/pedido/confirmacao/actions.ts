@@ -133,6 +133,11 @@ type LinhaPedido = {
   pix_copia_e_cola: string | null
   pix_txid: string | null
   order_items: { linha_hash: string | null; price: number | null }[] | null
+  /** Livro financeiro (item 39c-2a), só para pedido aguardando pagamento: o líquido recebido e o que falta da entrada. */
+  recebido?: number | null
+  falta_entrada?: number | null
+  /** A leitura do livro falhou: não dá para saber se já há pagamento (39c-2b). */
+  pagamento_indisponivel?: boolean
 }
 
 /**
@@ -144,6 +149,15 @@ type LinhaPedido = {
 function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
   const precoPorHash = new Map((p.order_items ?? []).map((i) => [i.linha_hash, centavos(Number(i.price ?? 0))]))
   const status = (Object.hasOwn(ORDER_STATUS, p.status) ? p.status : "pending_payment") as OrderStatus
+  // Já há pagamento registrado (item 39c-2a): não mostrar o PIX da entrada inteira,
+  // para o cliente não pagar de novo; a tela diz quanto falta.
+  const pagamentoRegistrado =
+    status === "pending_payment" && Number(p.recebido ?? 0) > 0
+      ? { recebido: centavos(Number(p.recebido)), falta: centavos(Number(p.falta_entrada ?? 0)) }
+      : null
+  // Sem saber se já há pagamento, o PIX da entrada inteira não aparece (39c-2b):
+  // a tela pede para verificar de novo.
+  const pagamentoIndisponivel = status === "pending_payment" && p.pagamento_indisponivel === true
   return {
     codigo: p.code,
     status,
@@ -155,9 +169,11 @@ function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
       saldo: centavos(Number(p.balance ?? 0)),
     },
     pix:
-      status === "pending_payment" && p.pix_copia_e_cola && p.pix_txid
+      status === "pending_payment" && !pagamentoRegistrado && !pagamentoIndisponivel && p.pix_copia_e_cola && p.pix_txid
         ? { copiaECola: p.pix_copia_e_cola, txid: p.pix_txid }
         : null,
+    pagamentoRegistrado,
+    pagamentoIndisponivel,
     linhas: linhas
       .filter((l) => precoPorHash.has(linhaHash(l)))
       .map((l) => ({ linha: l, precoCentavos: precoPorHash.get(linhaHash(l)) ?? 0 })),
@@ -184,8 +200,33 @@ async function pedidosComAsLinhas(admin: Admin, linhas: string[]): Promise<Linha
   if (ids.length === 0) return []
   const { data, error } = await admin.from("orders").select(COLUNAS_PEDIDO).in("id", ids).order("created_at")
   if (error || !data || data.length !== ids.length) throw new Error(`leitura dos pedidos: ${error?.code ?? "incompleta"}`)
-  const pedidos = data as unknown as LinhaPedido[]
+  const pedidos = await comPagamentos(admin, data as unknown as LinhaPedido[])
   return [...pedidos.filter((p) => p.status === "pending_payment"), ...pedidos.filter((p) => p.status !== "pending_payment")]
+}
+
+/**
+ * Anexa o que o livro financeiro (itens 39c-2a e 39c-2b) já registrou nos
+ * pedidos que aguardam pagamento. Se a leitura falhar, os pedidos vão marcados
+ * como "pagamento indisponível": a tela não mostra o PIX da entrada inteira
+ * (pode já haver pagamento parcial ou aplicação) e pede para verificar de novo.
+ */
+async function comPagamentos(admin: Admin, pedidos: LinhaPedido[]): Promise<LinhaPedido[]> {
+  const codigos = pedidos.filter((p) => p.status === "pending_payment").map((p) => p.code)
+  if (codigos.length === 0) return pedidos
+  try {
+    const { data, error } = await admin.rpc("entrada_recebida", { p_codigos: codigos })
+    if (error) throw new Error(error.code)
+    const porCodigo = new Map((data ?? []).map((r) => [r.codigo, r]))
+    return pedidos.map((p) => {
+      if (p.status !== "pending_payment") return p
+      const r = porCodigo.get(p.code)
+      // Fora da resposta: não verificado (nunca "sem pagamento").
+      return r ? { ...p, recebido: Number(r.recebido), falta_entrada: Number(r.falta_entrada) } : { ...p, pagamento_indisponivel: true }
+    })
+  } catch (e) {
+    console.error("entrada_recebida:", e instanceof Error ? e.message : "erro")
+    return pedidos.map((p) => (p.status === "pending_payment" ? { ...p, pagamento_indisponivel: true } : p))
+  }
 }
 
 /** Mesma compra (exatamente as mesmas linhas e o mesmo conteúdo) que a do pedido? */

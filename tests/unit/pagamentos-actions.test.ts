@@ -9,6 +9,7 @@ const banco = vi.hoisted(() => ({
   lanca: false,
   pelaChave: null as unknown,
   statusDoPedido: null as unknown,
+  confirmacao: null as unknown,
   chamadas: [] as unknown[][],
 }))
 
@@ -32,7 +33,11 @@ vi.mock("@/server/auth", () => ({
                   banco.chamadas.push(["le", tabela, coluna, valor])
                   return q
                 },
-                maybeSingle: () => Promise.resolve({ data: tabela === "orders" ? banco.statusDoPedido : banco.pelaChave, error: null }),
+                maybeSingle: () =>
+                  Promise.resolve({
+                    data: tabela === "orders" ? banco.statusDoPedido : tabela === "confirmacoes_do_pedido" ? banco.confirmacao : banco.pelaChave,
+                    error: null,
+                  }),
               }
               return q
             },
@@ -57,6 +62,7 @@ beforeEach(() => {
   banco.lanca = false
   banco.pelaChave = null
   banco.statusDoPedido = null
+  banco.confirmacao = null
   banco.chamadas = []
 })
 
@@ -171,20 +177,27 @@ describe("confirmarPagamento e confirmarEntrega (39c-2b)", () => {
     banco.resposta = { data: null, error: { code: "EA007", message: "x", details: "cancelled" } }
     expect(await confirmarPagamento({ pedido: P, statusEsperado: "pending_payment", recebimento: rec, chave: K })).toMatchObject({ conflict: true, currentStatus: "cancelled" })
   })
-  it("resposta perdida: com recebimento, achá-lo pela chave (e o status mudado) prova a confirmação; sem recebimento, incerto com o status lido", async () => {
+  it("resposta perdida: só a confirmação desta chave, deste pedido e desta operação prova; um recebimento com a chave não prova", async () => {
     banco.lanca = true
     banco.statusDoPedido = { status: "payment_confirmed" }
-    banco.pelaChave = { id: M }
-    expect(await confirmarPagamento({ pedido: P, statusEsperado: "pending_payment", recebimento: rec, chave: K })).toMatchObject({ success: true, repetido: true })
-    banco.pelaChave = null
-    expect(await confirmarPagamento({ pedido: P, statusEsperado: "pending_payment", recebimento: rec, chave: K })).toMatchObject({ uncertain: true, currentStatus: "payment_confirmed" })
-    banco.pelaChave = { id: M }
+    banco.pelaChave = { id: M } // recebimento com a chave (pode ter sido registrado à parte)
+    expect(await confirmarPagamento({ pedido: P, statusEsperado: "pending_payment", recebimento: rec, chave: K })).toMatchObject({
+      success: false, uncertain: true, currentStatus: "payment_confirmed",
+    })
+    banco.confirmacao = { order_id: P, tipo: "pagamento", status_anterior: "pending_payment", saldo_declarado: null }
+    expect(await confirmarPagamento({ pedido: P, statusEsperado: "pending_payment", recebimento: null, chave: K })).toMatchObject({ success: true, repetido: true })
+    expect(banco.chamadas.some((c) => c[0] === "le" && c[1] === "confirmacoes_do_pedido" && c[3] === K)).toBe(true)
+    banco.confirmacao = { order_id: P, tipo: "entrega", status_anterior: "shipped", saldo_declarado: null } // outra operação
+    expect(await confirmarPagamento({ pedido: P, statusEsperado: "pending_payment", recebimento: null, chave: K })).toMatchObject({ uncertain: true })
+    banco.confirmacao = { order_id: "00000000-0000-4000-8000-0000000000ff", tipo: "pagamento", status_anterior: "pending_payment", saldo_declarado: null } // outro pedido
     expect(await confirmarPagamento({ pedido: P, statusEsperado: "pending_payment", recebimento: null, chave: K })).toMatchObject({ uncertain: true })
   })
-  it("entrega: declaração de saldo mandada só quando marcada", async () => {
+  it("entrega com saldo: exige a justificativa (antes do banco) e a manda junto", async () => {
+    expect(await confirmarEntrega({ pedido: P, statusEsperado: "shipped", recebimento: null, chave: K, confirmoSaldo: true, declaracao: "curta" })).toMatchObject({ success: false })
+    expect(banco.chamadas).toEqual([])
     banco.resposta = { data: { status: "delivered", saldo: 5 }, error: null }
-    expect(await confirmarEntrega({ pedido: P, statusEsperado: "shipped", recebimento: null, chave: K, confirmoSaldo: true })).toMatchObject({ success: true, saldo: 5 })
-    expect(banco.chamadas[0]).toMatchObject(["rpc", "confirmar_entrega", { p_confirmo_saldo: true, p_confirmo_repetido: false }])
+    expect(await confirmarEntrega({ pedido: P, statusEsperado: "shipped", recebimento: null, chave: K, confirmoSaldo: true, declaracao: "cliente pagará o restante na semana que vem" })).toMatchObject({ success: true, saldo: 5 })
+    expect(banco.chamadas[0]).toMatchObject(["rpc", "confirmar_entrega", { p_confirmo_saldo: true, p_confirmo_repetido: false, p_declaracao: "cliente pagará o restante na semana que vem" }])
   })
 })
 

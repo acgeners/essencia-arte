@@ -54,7 +54,9 @@ async function pagamentoRegistrado(codigo: string): Promise<TrackedOrder["pagame
     const { data, error } = await createAdminClient().rpc("entrada_recebida", { p_codigos: [codigo] })
     if (error) throw new Error(error.code)
     const r = data?.[0]
-    if (!r || Number(r.recebido) <= 0) return null
+    // Fora da resposta: não verificado (nunca "sem pagamento").
+    if (!r) return "indisponivel"
+    if (Number(r.recebido) <= 0) return null
     return Number(r.falta_entrada) > 0 ? "parcial" : "recebido"
   } catch (e) {
     console.error("entrada_recebida (acompanhamento):", e instanceof Error ? e.message : "erro")

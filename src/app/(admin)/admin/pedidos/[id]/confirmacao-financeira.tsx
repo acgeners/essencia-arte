@@ -45,6 +45,7 @@ export function ConfirmacaoFinanceira({
   const [chave] = useState(() => inicial?.chave ?? novaChave())
   const [campos, setCampos] = useState<CamposLancamento>({ ...VAZIO, ...(inicial?.campos ?? {}) })
   const [declaroSaldo, setDeclaroSaldo] = useState(inicial?.campos.declaroSaldo === "sim")
+  const [declaracao, setDeclaracao] = useState(inicial?.campos.declaracao ?? "")
   const [erros, setErros] = useState<Partial<Record<keyof CamposLancamento, string>>>({})
   const [erro, setErro] = useState<string | null>(null)
   const [confirmarIgual, setConfirmarIgual] = useState<string | null>(null)
@@ -84,7 +85,7 @@ export function ConfirmacaoFinanceira({
       return
     }
     if (!r || r.uncertain) {
-      guardarRascunho({ chave, pedido: pedido.id, tipo: rascunhoTipo, campos: { ...campos, declaroSaldo: declaroSaldo ? "sim" : "" }, estado: "incerto" })
+      guardarRascunho({ chave, pedido: pedido.id, tipo: rascunhoTipo, campos: { ...campos, declaroSaldo: declaroSaldo ? "sim" : "", declaracao }, estado: "incerto" })
       toast.error(r?.error ?? "Não foi possível confirmar (falha de conexão). Recarregue e confira; reenviar usa o mesmo envio.", { duration: 10000 })
       router.refresh()
       return
@@ -111,8 +112,13 @@ export function ConfirmacaoFinanceira({
       setErro("Esse valor não completa a entrada. Registre-o só como recebimento (o pedido continua aguardando o complemento).")
       return
     }
-    if (tipo === "entrega" && !coberto && (!rec || rec.valorCentavos < faltaCentavos) && !declaroSaldo) {
+    const comSaldo = tipo === "entrega" && !coberto && (!rec || rec.valorCentavos < faltaCentavos)
+    if (comSaldo && !declaroSaldo) {
       setErro("Registre o restante recebido ou declare que ficou saldo a receber.")
+      return
+    }
+    if (comSaldo && declaracao.trim().length < 10) {
+      setErro("Justifique a entrega sem quitação (pelo menos 10 caracteres): fica registrada com a confirmação.")
       return
     }
     setErro(null)
@@ -122,7 +128,15 @@ export function ConfirmacaoFinanceira({
       r =
         tipo === "pagamento"
           ? await confirmarPagamento({ pedido: pedido.id, statusEsperado: pedido.status, recebimento: rec, chave, confirmoRepetido: confirmoIgual })
-          : await confirmarEntrega({ pedido: pedido.id, statusEsperado: pedido.status, recebimento: rec, chave, confirmoSaldo: declaroSaldo, confirmoRepetido: confirmoIgual })
+          : await confirmarEntrega({
+              pedido: pedido.id,
+              statusEsperado: pedido.status,
+              recebimento: rec,
+              chave,
+              confirmoSaldo: comSaldo && declaroSaldo,
+              declaracao: comSaldo && declaroSaldo ? declaracao : null,
+              confirmoRepetido: confirmoIgual,
+            })
     } catch {
       r = null
     } finally {
@@ -224,6 +238,26 @@ export function ConfirmacaoFinanceira({
           />
           <span>O restante não foi pago na entrega: o pedido fica como entregue com saldo a receber (nenhum lançamento é criado).</span>
         </label>
+      )}
+      {tipo === "entrega" && !coberto && declaroSaldo && (
+        <div className="mt-2 space-y-1 text-xs" data-testid="declaracao-saldo">
+          <p className="text-warning">
+            Exceção: registra uma entrega já realizada sem quitação. Não é venda a prazo; o saldo continua como pendência a receber.
+          </p>
+          <label className="block space-y-1">
+            <span>Justificativa (obrigatória; fica registrada com a confirmação)</span>
+            <textarea
+              name="declaracao"
+              rows={2}
+              value={declaracao}
+              onChange={(e) => {
+                setDeclaracao(e.target.value)
+                guardarRascunho({ chave, pedido: pedido.id, tipo: rascunhoTipo, campos: { ...campos, declaroSaldo: "sim", declaracao: e.target.value }, estado: lerRascunho(pedido.id, rascunhoTipo)?.estado ?? "editando" })
+              }}
+              className={cn(entrada, "w-full")}
+            />
+          </label>
+        </div>
       )}
       {tipo === "pagamento" && naoCompleta && (
         <p className="mt-2 text-xs text-warning" data-testid="nao-completa">

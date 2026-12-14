@@ -19,6 +19,7 @@ import {
   type CamposLancamento,
   type Meio,
   type MotivoSaida,
+  type Confirmacao,
   type Movimento,
   type PixDevolvivel,
   type SituacaoFinanceira,
@@ -55,6 +56,7 @@ export function PagamentosDoPedido({
   movimentos,
   codigos = {},
   devolviveis = [],
+  confirmacoes = [],
   hoje,
 }: {
   pedido: { id: string; codigo: string; txid: string | null; cliente?: string; telefone?: string | null }
@@ -64,6 +66,8 @@ export function PagamentosDoPedido({
   codigos?: Record<string, string>
   /** PIX que ainda podem ser devolvidos (os deste pedido e os da origem de uma aplicação), lidos do banco. */
   devolviveis?: PixDevolvivel[]
+  /** Confirmações de pagamento e de entrega registradas (39c-2b). */
+  confirmacoes?: Confirmacao[]
   hoje: string
 }) {
   const router = useRouter()
@@ -259,6 +263,24 @@ export function PagamentosDoPedido({
               </p>
             )}
           </div>
+        )}
+
+        {confirmacoes.length > 0 && (
+          <ul data-testid="confirmacoes" className="space-y-1 rounded-[var(--radius-md)] bg-muted/40 p-2 text-xs">
+            {confirmacoes.map((c) => (
+              <li key={c.id} data-tipo={c.tipo} data-saldo={c.saldo_declarado ? "sim" : "nao"}>
+                <span className="font-medium text-foreground">
+                  {c.tipo === "pagamento" ? "Pagamento confirmado" : "Entrega confirmada"} em {dataBr(c.registrado_em.slice(0, 10))}
+                </span>{" "}
+                <span className="text-muted-foreground">(registrado no livro: {reais(c.liquido)})</span>
+                {c.saldo_declarado !== null && (
+                  <span className="block text-warning">
+                    Entregue com saldo de {reais(c.saldo_declarado)} a receber (exceção, não venda a prazo): {c.declaracao}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
 
         {incertos !== "" && (

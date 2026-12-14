@@ -3,11 +3,16 @@
 //   painel:
 //   - confirmar pagamento: o recebimento que não completa a entrada não confirma
 //     (registra-se só ele); com o complemento, confirma sem duplicar o já lançado;
-//   - confirmar entrega: sem o restante nem a declaração, não confirma; com o
-//     saldo declarado, entregue com saldo a receber, sem lançamento fictício;
+//   - confirmar entrega: sem o restante nem a declaração, não confirma; marcada
+//     a declaração, exige a justificativa; com ela, entregue com saldo a
+//     receber, sem lançamento fictício, e a declaração registrada e visível;
 //   - aplicação entre pedidos: consentimento, titulares diferentes, os dois lados;
 //     o destino coberto confirma sem recebimento novo;
 //   cliente (sacola e acompanhamento):
+//   - situação guardada no aparelho (pagamento registrado, prazo) não aparece
+//     antes da verificação desta visita;
+//   - a verificação ao voltar à página falhando: o PIX já mostrado sai da tela;
+//     "verificar de novo" o traz de volta;
 //   - pagamento parcial percebido ao voltar à página (sem recarregar): sem o PIX
 //     da entrada inteira;
 //   - entrada coberta por aplicação: sem PIX, "recebemos o pagamento";
@@ -117,10 +122,20 @@ try {
   const semRestante = statusDe(P)
   await dialogo.locator('input[name="declaroSaldo"]').check()
   await dialogo.getByRole("button", { name: "Confirmar entrega" }).click()
+  await dialogo.getByText("Justifique a entrega sem quitação").waitFor()
+  const semJustificativa = statusDe(P)
+  const JUSTIFICATIVA = "entregue na retirada; cliente pagará o restante na sexta"
+  await dialogo.locator('textarea[name="declaracao"]').fill(JUSTIFICATIVA)
+  await dialogo.getByRole("button", { name: "Confirmar entrega" }).click()
   await aba.getByText("Entrega confirmada.").waitFor()
-  confere("confirmar entrega: sem o restante nem a declaração, não confirma; com o saldo declarado, entregue com saldo a receber, sem lançamento novo",
-    semRestante === "shipped" && (await esperarStatus(P, "delivered")) === "delivered" && situacao(P) === "restante_nao_registrado" && nMov(P) === "2",
-    `${semRestante} | ${statusDe(P)} | ${situacao(P)} | ${nMov(P)}`)
+  const entregue = await esperarStatus(P, "delivered")
+  const registro = sql(`SELECT tipo || '|' || saldo_declarado || '|' || declaracao || '|' || (registrado_por = '${criado.id}') FROM confirmacoes_do_pedido WHERE order_id = '${P}' AND tipo = 'entrega'`)
+  await aba.reload()
+  const lista = await aba.getByTestId("confirmacoes").innerText()
+  confere("confirmar entrega: sem o restante nem a declaração, não confirma; sem justificativa, também não; com ela, entregue com saldo a receber, sem lançamento novo, declaração registrada e visível",
+    semRestante === "shipped" && semJustificativa === "shipped" && entregue === "delivered" && situacao(P) === "restante_nao_registrado" && nMov(P) === "2" &&
+      registro === `entrega|5.00|${JUSTIFICATIVA}|true` && /Pagamento confirmado/.test(lista) && /Entrega confirmada/.test(lista) && lista.includes(JUSTIFICATIVA),
+    `${semRestante} | ${semJustificativa} | ${statusDe(P)} | ${situacao(P)} | ${nMov(P)} | ${registro} | ${lista.replace(/\s+/g, " ").slice(0, 160)}`)
 
   // 3. Aplicação entre pedidos ----------------------------------------------------------
   etapa = "aplicação"
@@ -167,24 +182,60 @@ try {
   const pc = await cliente.newPage()
   pc.on("pageerror", (e) => erros.push(e.message))
   pc.setDefaultTimeout(30000)
+  // As consultas da sacola são ações do servidor (POST com o cabeçalho Next-Action):
+  // aqui elas podem ser seguradas (para ver a tela antes da resposta) ou derrubadas.
+  let modo = "normal"
+  let soltar = () => {}
+  await pc.route(`${APP}/**`, async (rota) => {
+    if (rota.request().method() !== "POST" || !rota.request().headers()["next-action"]) return rota.continue()
+    if (modo === "falhar") return rota.abort("failed")
+    if (modo === "segurar") await new Promise((r) => (soltar = r))
+    return rota.continue()
+  })
   await pc.goto(APP + "/")
+  // Situação guardada no aparelho numa visita anterior, já desatualizada: dizia
+  // que havia pagamento registrado e um prazo.
   await pc.evaluate(([linha, codigo]) => {
     const agora = Date.now()
     localStorage.setItem("essencia-arte-compras", JSON.stringify({ versao: 1, compras: [{
       id: crypto.randomUUID(), linhas: [linha], estado: "criado", criadaEm: agora, ultimoEnvioEm: agora, incertoDesde: null, envio: null,
       resumo: { itens: [{ linha, nome: "Peça" }], entrega: "Retirada" },
       pedido: { codigo, status: "pending_payment", valores: { subtotal: 500, frete: 0, total: 500, entrada: 250, saldo: 250 },
-        linhas: [{ linha, precoCentavos: 500 }], pecas: 1, pagarAte: null },
+        linhas: [{ linha, precoCentavos: 500 }], pecas: 1, pagarAte: new Date(agora + 86400000).toISOString(),
+        pagamentoRegistrado: { recebido: 250, falta: 0 }, pagamentoIndisponivel: false },
       consultadoEm: null, aviso: null }] }))
   }, [L, codC])
+  modo = "segurar"
   await pc.reload()
   const abrirPagamento = async () => {
     await pc.locator('button[title="Minha Sacola"]').first().click()
     await pc.getByRole("button", { name: "Ver pagamento" }).click()
   }
   await abrirPagamento()
+  await pc.getByText("Verificando o pedido...").waitFor()
+  const antesDaVerificacao = [
+    await pc.getByTestId("pagamento-registrado").count(),
+    await pc.getByTestId("prazo-pagamento").count(),
+    await pc.getByTestId("pix-copia-e-cola").count(),
+  ].join("")
+  modo = "normal"
+  soltar()
   await pc.getByTestId("pix-copia-e-cola").waitFor()
   const pixInicial = await pc.getByTestId("pix-copia-e-cola").count()
+  confere("sacola: a situação guardada no aparelho (pagamento registrado, prazo) não aparece antes da verificação; verificada, mostra o PIX da entrada",
+    antesDaVerificacao === "000" && pixInicial === 1 && (await pc.getByTestId("pagamento-registrado").count()) === 0, `antes: ${antesDaVerificacao}`)
+
+  etapa = "sacola: verificação falhando ao voltar à página"
+  modo = "falhar"
+  await pc.evaluate(() => document.dispatchEvent(new Event("visibilitychange")))
+  await pc.getByText("Não foi possível verificar o pedido agora").waitFor()
+  const pixNaFalha = (await pc.getByTestId("pix-copia-e-cola").count()) + (await pc.getByTestId("prazo-pagamento").count())
+  modo = "normal"
+  await pc.getByRole("button", { name: "Verificar de novo" }).click()
+  await pc.getByTestId("pix-copia-e-cola").waitFor()
+  confere("sacola: a verificação ao voltar à página falha: o PIX já mostrado e o prazo saem da tela; \"verificar de novo\" os traz de volta",
+    pixNaFalha === 0, `PIX ou prazo na falha: ${pixNaFalha}`)
+  await pc.waitForTimeout(15500) // no máximo uma verificação ao voltar à página a cada 15 s
 
   etapa = "sacola: parcial ao voltar à página"
   lancar(C, 1)

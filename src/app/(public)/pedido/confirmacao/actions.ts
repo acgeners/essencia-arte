@@ -218,8 +218,10 @@ async function comPagamentos(admin: Admin, pedidos: LinhaPedido[]): Promise<Linh
     if (error) throw new Error(error.code)
     const porCodigo = new Map((data ?? []).map((r) => [r.codigo, r]))
     return pedidos.map((p) => {
+      if (p.status !== "pending_payment") return p
       const r = porCodigo.get(p.code)
-      return r ? { ...p, recebido: Number(r.recebido), falta_entrada: Number(r.falta_entrada) } : p
+      // Fora da resposta: não verificado (nunca "sem pagamento").
+      return r ? { ...p, recebido: Number(r.recebido), falta_entrada: Number(r.falta_entrada) } : { ...p, pagamento_indisponivel: true }
     })
   } catch (e) {
     console.error("entrada_recebida:", e instanceof Error ? e.message : "erro")

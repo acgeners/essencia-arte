@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
 import {
   SITUACOES_PENDENTES,
+  type Confirmacao,
   type LinhaConciliacao,
   type Movimento,
   type PixDevolvivel,
@@ -24,20 +25,24 @@ export type LivroDoPedido = {
   /** Códigos dos pedidos ligados por aplicação (para mostrar e linkar). */
   codigos: Record<string, string>
   devolviveis: PixDevolvivel[]
+  /** Confirmações de pagamento e de entrega (com a declaração de saldo, se houver). */
+  confirmacoes: Confirmacao[]
 }
 
 /** Situação, lançamentos (os anulados também, para a auditoria) e PIX devolvíveis de um pedido. */
 export async function getLivroDoPedido(orderId: string): Promise<LivroDoPedido> {
-  if (!UUID.test(orderId)) return { situacao: null, movimentos: [], codigos: {}, devolviveis: [] }
+  if (!UUID.test(orderId)) return { situacao: null, movimentos: [], codigos: {}, devolviveis: [], confirmacoes: [] }
   const supabase = await createClient()
-  const [sit, movs, dev] = await Promise.all([
+  const [sit, movs, dev, conf] = await Promise.all([
     supabase.from("situacao_financeira").select("*").eq("order_id", orderId).maybeSingle(),
     supabase.from("movimentos_do_pedido").select("*").eq("order_id", orderId).order("registrado_em", { ascending: true }),
     supabase.rpc("pix_devolviveis", { p_pedido: orderId }),
+    supabase.from("confirmacoes_do_pedido").select("*").eq("order_id", orderId).order("registrado_em", { ascending: true }),
   ])
   if (sit.error) throw sit.error
   if (movs.error) throw movs.error
   if (dev.error) throw dev.error
+  if (conf.error) throw conf.error
   const movimentos = (movs.data ?? []) as unknown as Movimento[]
   const relacionados = [...new Set(movimentos.map((m) => m.pedido_relacionado).filter((x): x is string => !!x))]
   let codigos: Record<string, string> = {}
@@ -51,6 +56,7 @@ export async function getLivroDoPedido(orderId: string): Promise<LivroDoPedido> 
     movimentos,
     codigos,
     devolviveis: (dev.data ?? []) as unknown as PixDevolvivel[],
+    confirmacoes: (conf.data ?? []) as unknown as Confirmacao[],
   }
 }
 

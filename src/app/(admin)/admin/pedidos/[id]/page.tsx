@@ -281,6 +281,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
               movimentos={livro.movimentos}
               codigos={livro.codigos}
               devolviveis={livro.devolviveis}
+              confirmacoes={livro.confirmacoes}
               hoje={diaEmSaoPaulo(agora)}
             />
           ) : (

@@ -226,6 +226,13 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       }
       setConsulta((m) => ({ ...m, [c.id]: undefined }))
     } else {
+      // A verificação falhou: o PIX obtido antes sai da tela (pode estar
+      // desatualizado; item 39c-2b). Volta depois de uma verificação certa.
+      setPix((m) => {
+        const resto = { ...m }
+        delete resto[c.id]
+        return resto
+      })
       setConsulta((m) => ({ ...m, [c.id]: "erro" }))
     }
   }
@@ -1173,14 +1180,26 @@ function PaymentView({
               </div>
               <span className="text-lg font-bold text-primary">{reais(pedido.valores.entrada)}</span>
             </div>
-            {pedido.pagarAte && !pedido.pagamentoIndisponivel && (pedido.pagamentoRegistrado?.falta ?? 1) > 0 && (
+            {/* Só com a situação verificada nesta visita (a guardada no aparelho pode estar desatualizada). */}
+            {pedido.pagarAte && temPix && consulta !== "carregando" && !pedido.pagamentoIndisponivel && (pedido.pagamentoRegistrado?.falta ?? 1) > 0 && (
               <p data-testid="prazo-pagamento" className="text-xs text-foreground">
                 {pedido.pagamentoRegistrado ? "Complete a entrada até" : "Pague a entrada até"}{" "}
                 <span className="font-semibold">{formatDateTime(pedido.pagarAte)}</span>. Se precisar de mais tempo, fale com a gente.
               </p>
             )}
 
-            {pedido.pagamentoIndisponivel ? (
+            {consulta === "carregando" || (!temPix && consulta === undefined) ? (
+              <p className="text-xs text-muted-foreground">Verificando o pedido...</p>
+            ) : consulta === "erro" && !temPix ? (
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  Não foi possível verificar o pedido agora. O QR aparece depois da verificação.
+                </p>
+                <button type="button" onClick={onVerificar} className="text-xs font-semibold text-primary hover:underline">
+                  Verificar de novo
+                </button>
+              </div>
+            ) : pedido.pagamentoIndisponivel ? (
               // Livro financeiro (39c-2b): sem saber se já há pagamento, nada de PIX da entrada inteira.
               <div data-testid="pagamento-indisponivel" className="space-y-2">
                 <p className="text-xs text-foreground">
@@ -1205,17 +1224,6 @@ function PaymentView({
                   <>Recebemos o pagamento da entrada. A confirmação do pedido aparece aqui em breve.</>
                 )}
               </p>
-            ) : consulta === "carregando" || (!temPix && consulta === undefined) ? (
-              <p className="text-xs text-muted-foreground">Verificando o pedido...</p>
-            ) : consulta === "erro" && !temPix ? (
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">
-                  Não foi possível verificar o pedido agora. O QR aparece depois da verificação.
-                </p>
-                <button type="button" onClick={onVerificar} className="text-xs font-semibold text-primary hover:underline">
-                  Verificar de novo
-                </button>
-              </div>
             ) : pix ? (
               <div className="space-y-3">
                 <div className="flex justify-center">

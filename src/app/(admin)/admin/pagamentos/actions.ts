@@ -255,7 +255,7 @@ export async function confirmarPagamento(e: {
   if (!UUID.test(e.pedido) || !UUID.test(e.chave)) return { success: false, error: "Pedido ou envio inválido. Recarregue a página." }
   const invalido = recebimentoInvalido(e.recebimento)
   if (invalido) return { success: false, error: invalido }
-  return confirmar(admin, e.pedido, e.chave, !!e.recebimento, "payment_confirmed", () =>
+  return confirmar(admin, e.pedido, e.chave, "pagamento", "payment_confirmed", () =>
     admin.supabase.rpc("confirmar_pagamento", {
       p_pedido: e.pedido,
       p_status_esperado: e.statusEsperado,
@@ -272,6 +272,8 @@ export async function confirmarEntrega(e: {
   recebimento: RecebimentoInformado | null
   chave: string
   confirmoSaldo?: boolean
+  /** Entrega sem quitação (exceção): por que foi feita assim. Obrigatória com o saldo declarado. */
+  declaracao?: string | null
   confirmoRepetido?: boolean
 }): Promise<ResultadoConfirmacao> {
   const admin = await requireAdmin()
@@ -279,7 +281,9 @@ export async function confirmarEntrega(e: {
   if (!UUID.test(e.pedido) || !UUID.test(e.chave)) return { success: false, error: "Pedido ou envio inválido. Recarregue a página." }
   const invalido = recebimentoInvalido(e.recebimento)
   if (invalido) return { success: false, error: invalido }
-  return confirmar(admin, e.pedido, e.chave, !!e.recebimento, "delivered", () =>
+  const declaracao = texto(e.declaracao, 500)
+  if (e.confirmoSaldo === true && (declaracao?.length ?? 0) < 10) return { success: false, error: mensagemDoMotivo("declaracao_obrigatoria") }
+  return confirmar(admin, e.pedido, e.chave, "entrega", "delivered", () =>
     admin.supabase.rpc("confirmar_entrega", {
       p_pedido: e.pedido,
       p_status_esperado: e.statusEsperado,
@@ -287,6 +291,7 @@ export async function confirmarEntrega(e: {
       p_chave: e.chave,
       p_confirmo_saldo: e.confirmoSaldo === true,
       p_confirmo_repetido: e.confirmoRepetido === true,
+      p_declaracao: e.confirmoSaldo === true ? declaracao ?? undefined : undefined,
     })
   )
 }
@@ -295,7 +300,7 @@ async function confirmar(
   admin: Admin,
   pedido: string,
   chave: string,
-  comRecebimento: boolean,
+  tipo: "pagamento" | "entrega",
   destino: string,
   chamada: () => PromiseLike<Resposta>
 ): Promise<ResultadoConfirmacao> {
@@ -304,13 +309,13 @@ async function confirmar(
     resposta = await chamada()
   } catch (error: unknown) {
     console.error("Exceção ao confirmar pelo livro:", error instanceof Error ? error.message : "erro")
-    return resolverConfirmacao(admin, pedido, chave, comRecebimento, destino)
+    return resolverConfirmacao(admin, pedido, chave, tipo)
   }
   const { data, error } = resposta
   if (error) {
     if (podeTerGravado(error)) {
       console.error("Erro sem garantia de que nada foi gravado ao confirmar:", error.code, error.message)
-      return resolverConfirmacao(admin, pedido, chave, comRecebimento, destino)
+      return resolverConfirmacao(admin, pedido, chave, tipo)
     }
     if (error.code === "42501") return NAO_AUTORIZADO
     if (error.code === "P0002") return { success: false, error: "Pedido não encontrado." }
@@ -343,19 +348,20 @@ async function confirmar(
 }
 
 /**
- * A resposta se perdeu. Com recebimento informado, ele e o status são gravados
- * juntos: achar o recebimento pela chave prova que confirmou. Sem recebimento,
- * não há o que provar: incerto, dizendo como o pedido está agora.
+ * A resposta se perdeu. A confirmação desta chave, deste pedido e desta
+ * operação, gravada na mesma transação da mudança de status, prova que esta
+ * solicitação confirmou. Um recebimento com a chave não prova (pode ter sido
+ * registrado à parte); sem a confirmação: incerto, dizendo como o pedido está.
  */
-async function resolverConfirmacao(admin: Admin, pedido: string, chave: string, comRecebimento: boolean, destino: string): Promise<ResultadoConfirmacao> {
+async function resolverConfirmacao(admin: Admin, pedido: string, chave: string, tipo: "pagamento" | "entrega"): Promise<ResultadoConfirmacao> {
   revalidarPedido(pedido)
   let atual: string | undefined
   try {
     const { data } = await admin.supabase.from("orders").select("status").eq("id", pedido).maybeSingle()
     atual = data?.status ?? undefined
-    if (comRecebimento) {
-      const m = await admin.supabase.from("movimentos_do_pedido").select("id").eq("chave", chave).maybeSingle()
-      if (!m.error && m.data && atual === destino) return { success: true, status: destino, repetido: true, saldo: 0 }
+    const c = await admin.supabase.from("confirmacoes_do_pedido").select("order_id, tipo, status_anterior, saldo_declarado").eq("chave", chave).maybeSingle()
+    if (!c.error && c.data && c.data.order_id === pedido && c.data.tipo === tipo) {
+      return { success: true, status: tipo === "pagamento" ? "payment_confirmed" : "delivered", repetido: true, saldo: Number(c.data.saldo_declarado ?? 0) }
     }
   } catch {
     // segue para incerto

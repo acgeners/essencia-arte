@@ -54,6 +54,18 @@ export type Movimento = {
   consentimento?: Consentimento | null
 }
 
+/** A confirmação de pagamento ou de entrega, como o registro de confirmações a guarda (39c-2b). */
+export type Confirmacao = {
+  id: string
+  tipo: "pagamento" | "entrega"
+  status_anterior: string
+  recebimento_id: string | null
+  liquido: number
+  saldo_declarado: number | null
+  declaracao: string | null
+  registrado_em: string
+}
+
 export type MeioConsentimento = "whatsapp" | "telefone" | "presencial" | "email" | "outro"
 export const ROTULO_MEIO_CONSENTIMENTO: Record<MeioConsentimento, string> = {
   whatsapp: "WhatsApp",
@@ -163,6 +175,7 @@ export const MENSAGEM_DO_MOTIVO = {
   valor_acima_do_devido_destino: "Valor maior que o que falta no pedido de destino",
   destino_cancelado: "O pedido de destino está cancelado.",
   titulares_diferentes: "Os pedidos têm titulares diferentes",
+  declaracao_obrigatoria: "Justifique a entrega sem quitação (pelo menos 10 caracteres): fica registrada com a confirmação.",
 } as const
 
 export type MotivoRecusa = keyof typeof MENSAGEM_DO_MOTIVO

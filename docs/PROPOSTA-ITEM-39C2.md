@@ -530,3 +530,53 @@ A migration e a reversão são geradas a partir dos textos exatos das migrations
    - a API enxerga as funções e recusa visitante;
    - linha de base igual depois do deploy.
 8. **Verificação pela Ana** no painel publicado: Pagamentos, Financeiro e o primeiro pagamento real pelo painel de confirmação.
+
+## 15. Revisão final da 39c-2 (2026-12-14)
+
+Ressalvas dos revisores antes da publicação conjunta. As quatro foram verificadas no código e nos testes; três eram lacunas reais (confirmadas por teste ou por leitura do código) e foram corrigidas na branch da 2b (PR #50). A quarta é uma regra de negócio mantida com registro auditável.
+
+### 15.1 Ressalvas: avaliação e tratamento
+
+| Ressalva | Avaliação | Tratamento | Teste |
+|---|---|---|---|
+| **1. Devoluções simultâneas do mesmo PIX original** | **[F] Confirmada por teste antes da correção.** Devoluções simultâneas do mesmo PIX de 5,00 na origem (4,00) e no destino da aplicação (3,00) passavam: 7,00 devolvidos. E anular o PIX na origem enquanto o destino registrava uma devolução dele deixava uma devolução apontando um PIX anulado. Causa: as travas eram por pedido (origem e destino são pedidos diferentes) e por identificador da transação (a devolução não tem um) | Trava consultiva por PIX original (`essencia:pix-original:<id>`): em `registrar_saida`, quando a saída devolve um PIX; em `anular_movimento`, ao anular um PIX recebido ou uma devolução. Nas duas, ela vem antes da trava do identificador da transação: a mesma ordem, sem 40P01 | `fluxos.mjs`, corridas 6 e 7 (falhavam antes): a segunda espera e é recusada (`devolucao_acima_do_original`; `anular_devolucoes_antes`) |
+| **2. Idempotência das confirmações** | **[F] Confirmada.** No app, `resolverConfirmacao` tomava "o recebimento com a chave existe e o status mudou" como prova de que aquela solicitação confirmou. Um recebimento registrado à parte com a mesma chave, ou uma mudança de status feita por outra pessoa, resultavam em sucesso indevido. No banco, a repetição também era reconhecida pelo recebimento da chave | **Registro das confirmações** (`confirmacoes_do_pedido`), só de acréscimos e com chave única. Guarda o pedido, a operação (pagamento ou entrega), o status anterior, o recebimento informado, o líquido no momento, o saldo declarado, a justificativa, quem registrou e quando. As duas funções exigem a chave (`chave_obrigatoria`). Uma repetição só é reconhecida quando a confirmação daquela chave é do mesmo pedido, da mesma operação e tem o mesmo recebimento (e, na entrega, a mesma justificativa). Qualquer outra correspondência resulta em `chave_reutilizada`. No app, a resposta perdida é resolvida pelo registro: sem ele, o resultado fica **incerto**, com o status lido, nunca como sucesso | `fluxos.sql` §1b: um recebimento registrado à parte com a chave não confirma (EA007 com o status atual); a chave com outro recebimento ou em outro pedido é recusada; UPDATE, DELETE e INSERT direto no registro são recusados (42501). Testes unitários de `resolverConfirmacao` (outra operação e outro pedido resultam em incerto) |
+| **3. Cobranças desatualizadas** | **[F] Três lacunas, confirmadas na leitura do código.** (a) `entrada_recebida` cortava a lista em 20 códigos sem avisar, e o app tratava o pedido ausente da resposta como "sem pagamento", ou seja, mostrava o PIX da entrada inteira. (b) Na sacola, uma verificação que falhava mantinha na tela o PIX obtido antes. (c) A situação guardada no aparelho (pagamento registrado, prazo) aparecia antes da verificação desta visita | (a) A função devolve nenhuma linha para mais de 50 códigos, em vez de cortar. No app, um pedido aguardando pagamento que falta na resposta fica como **não verificado**, sem PIX: vale para a sacola, para a confirmação da compra e para o acompanhamento. (b) Quando a verificação falha, o PIX e o prazo saem da tela, e aparece "Verificar de novo". (c) Enquanto verifica, a tela mostra só "Verificando o pedido..." | `financeiro.sql` (51 códigos: nenhuma linha). Testes unitários de `consultarCompra` e de `trackOrder` (pedido fora da resposta). `test:fluxos`: a situação guardada não aparece antes da verificação; com a verificação falhando ao voltar à página, o PIX sai e "Verificar de novo" o traz de volta |
+| **4. Entrega com saldo pendente** | Mantida como **exceção**, para registrar uma entrega que de fato aconteceu sem quitação. Não autoriza venda a prazo | `confirmar_entrega` exige a confirmação explícita (`TRUE`) e uma justificativa com pelo menos 10 caracteres (`declaracao_obrigatoria`). As duas ficam no registro da confirmação, com o saldo, quem registrou e quando, e aparecem no cartão Pagamentos do pedido. O saldo continua "a receber" nas pendências e na situação ("Entregue com saldo a receber"). A tela avisa: "Exceção: registra uma entrega já realizada sem quitação. Não é venda a prazo; o saldo continua como pendência a receber". Não há prazo, parcela nem crédito | `fluxos.sql` (sem justificativa, a entrega é recusada; a declaração fica registrada); `postgrest-fluxos.mjs`; `test:fluxos` (sem justificativa não confirma; com ela, a declaração é registrada e aparece no cartão) |
+
+### 15.2 Consequências e outras mudanças
+
+- **[F] A reversão da 2b passa a recusar também quando há confirmação registrada.** Apagar o registro perderia a trilha das confirmações, inclusive das declarações de saldo. Na prática, nada muda muito: a reversão da 2a já recusava com o primeiro lançamento, e quase toda confirmação de pagamento tem um. Depois do primeiro uso real, a recuperação é por correção progressiva, como antes.
+- A impressão digital do banco (backup completo, restauração e linha de base) inclui o checksum do registro das confirmações. O teste de backup cria uma confirmação de pagamento e uma entrega com saldo declarado: 21/21 na restauração.
+- Mudanças na migration da 2a feitas na branch da 2b (PR #50): `entrada_recebida` sem o corte em 20.
+- O helper de limpeza dos testes apaga as confirmações antes do livro, e só quando as tabelas existem (os testes de compatibilidade desfazem migrations).
+
+### 15.3 Testes (ambiente local, depois da revisão)
+
+| Suíte | Resultado (antes → depois) |
+|---|---|
+| `pnpm test` | 252 → **256/256** (novo `acompanhar.test.ts`; `consultarCompra` com pedido fora da resposta; `resolverConfirmacao` pelo registro; justificativa da entrega) |
+| `pnpm test:db` | 288 → **295/295** |
+| `pnpm test:concorrencia` | 36 → **38/38** (`fluxos.mjs` 7/7) |
+| `pnpm test:compat` | 50 → **51/51** (`postgrest-fluxos.mjs` 9/9: entrega só com a justificativa; reversão recusada com uma confirmação) |
+| `pnpm test:fluxos` | 7 → **9/9** |
+| Navegador: pagamentos, painel, devolução, revisão, checkout, limites | 8, 7, 8, 11, 20, 11 (sem mudança) |
+| `pnpm test:backup-registros` | **6/6**, com 2 confirmações (restauração 21/21) |
+| `tsc`, `next build` | OK |
+| Lint | 9 (os mesmos do HIG-8) |
+
+### 15.4 Riscos residuais acrescentados
+
+- [F] **A 2b não se reverte depois da primeira confirmação** (§15.2).
+- [I] **A justificativa é uma declaração da administradora.** O sistema garante que ela exista e fique registrada com autoria e data, não que seja verdadeira.
+- [F] **Na sacola, durante uma nova verificação, o PIX some por um instante** ("Verificando o pedido..."). É uma escolha conservadora: nada de cobrança sem a situação verificada.
+- [I] **Mais de 50 pedidos numa consulta** ficam todos "não verificados". Uma compra da sacola tem poucos pedidos.
+
+### 15.5 Arquivos para a publicação
+
+| Migration | md5 do arquivo |
+|---|---|
+| `20261216000000_livro_financeiro.sql` (2a) | `a319cbf15d45d134c379cb90e916e78b` |
+| `20261217000000_fluxos_financeiros.sql` (2b) | `865a317e8c3361022a39d5532d7e5d68` |
+
+O procedimento é o da §14.7. A conferência pós-aplicação inclui a tabela `confirmacoes_do_pedido` (RLS, permissões, guardas ativas, vazia).

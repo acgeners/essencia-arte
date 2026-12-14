@@ -11,7 +11,7 @@ import {
   lerValor,
   mensagemDoMotivo,
   pareceTxid,
-  pixDevolviveis,
+  disponivelParaAplicar,
   resumoDaConciliacao,
   MEIOS_RECEBIMENTO,
   MEIOS_SAIDA,
@@ -108,18 +108,12 @@ const mov = (m: Partial<Movimento> & Pick<Movimento, "id" | "tipo">): Movimento 
   anula_id: null, observacao: null, registrado_em: "2026-12-14T12:00:00Z", ...m,
 })
 
-describe("pixDevolviveis (preferir a devolução pelo PIX original)", () => {
-  it("o que resta de cada PIX; anulados e devolvidos por inteiro saem", () => {
-    const movs = [
-      mov({ id: "a", tipo: "recebimento", meio: "pix", valor: 10 }),
-      mov({ id: "b", tipo: "recebimento", meio: "pix", valor: 5 }),
-      mov({ id: "c", tipo: "recebimento", meio: "dinheiro", valor: 7 }),
-      mov({ id: "d", tipo: "saida", motivo: "reembolso", meio: "devolucao_pix", devolve_id: "a", valor: 4 }),
-      mov({ id: "e", tipo: "saida", motivo: "reembolso", meio: "devolucao_pix", devolve_id: "b", valor: 5 }),
-      mov({ id: "f", tipo: "saida", motivo: "reembolso", meio: "devolucao_pix", devolve_id: "a", valor: 6 }),
-      mov({ id: "g", tipo: "anulacao", anula_id: "f", observacao: "digitado errado" }),
-    ]
-    expect(pixDevolviveis(movs).map((x) => [x.movimento.id, x.restaCentavos])).toEqual([["a", 600]])
+describe("disponível para aplicar em outro pedido (39c-2b)", () => {
+  it("cancelado: todo o líquido; ativo: só o excedente; nada negativo", () => {
+    expect(disponivelParaAplicar({ status: "cancelled", liquido: 5, total: 10 })).toBe(5)
+    expect(disponivelParaAplicar({ status: "pending_payment", liquido: 12, total: 10 })).toBe(2)
+    expect(disponivelParaAplicar({ status: "delivered", liquido: 10, total: 10 })).toBe(0)
+    expect(disponivelParaAplicar({ status: "cancelled", liquido: -1, total: 10 })).toBe(0)
   })
 })
 

@@ -261,7 +261,13 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                 orderCode={order.code}
                 prazo={prazo}
                 materiais={materiais}
-                financeiro={sitFin ? { liquido: Number(sitFin.liquido), situacao: sitFin.situacao } : null}
+                financeiro={
+                  sitFin
+                    ? { liquido: Number(sitFin.liquido), situacao: sitFin.situacao, entrada: Number(sitFin.deposit), total: Number(sitFin.total) }
+                    : null
+                }
+                pixTxid={order.pix_txid ?? null}
+                hoje={diaEmSaoPaulo(agora)}
               />
             </div>
           </div>
@@ -270,9 +276,12 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
 
           {livro ? (
             <PagamentosDoPedido
-              pedido={{ id: order.id, codigo: order.code, txid: order.pix_txid ?? null }}
+              pedido={{ id: order.id, codigo: order.code, txid: order.pix_txid ?? null, cliente: order.customer_name, telefone: order.customer_phone ?? null }}
               situacao={sitFin}
               movimentos={livro.movimentos}
+              codigos={livro.codigos}
+              devolviveis={livro.devolviveis}
+              confirmacoes={livro.confirmacoes}
               hoje={diaEmSaoPaulo(agora)}
             />
           ) : (

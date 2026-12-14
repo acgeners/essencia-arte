@@ -21,6 +21,7 @@ import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sessao, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, brCode, codigo, esperandoTrava, esperar, hash, sleep, sqlPedidoDeApoio, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { desfazer2b, reaplicar2b } from "../helpers/camada-2b.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -111,6 +112,9 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES
        ('${ADMIN}', 'admin-compat-livro@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}'),
        ('${CLIENTE}', 'cliente-compat-livro@teste.invalid', 'authenticated', 'authenticated', '{}')
      ON CONFLICT (id) DO NOTHING`)
+
+// A 39c-2b vem por cima: desfeita aqui, reaplicada no fim (tests/helpers/camada-2b.mjs).
+const tinha2b = desfazer2b()
 
 try {
   // 1. Estado do branch -------------------------------------------------------------
@@ -228,6 +232,7 @@ try {
     funcoes() === funcoesBranch && naHistoria() === "1" && depois.status === 200 && !!depois.corpo?.id,
     `HTTP ${depois.status} ${depois.corpo?.code ?? ""} | funções ${funcoes() === funcoesBranch ? "iguais" : "DIFERENTES"}`)
 } finally {
+  reaplicar2b(tinha2b)
   apagarPedidos(NOME)
   sql(`DELETE FROM auth.users WHERE id IN ('${ADMIN}', '${CLIENTE}')`)
   if (naHistoria() !== "1") console.error("\nATENÇÃO: o banco local não está no estado do branch. Rode `pnpm db:reset`.")

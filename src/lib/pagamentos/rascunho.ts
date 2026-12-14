@@ -12,7 +12,7 @@
  * identificador da transação continuam como defesa no banco.
  */
 
-export type TipoRascunho = "recebimento" | "saida" | `anulacao:${string}`
+export type TipoRascunho = "recebimento" | "saida" | "aplicacao" | "confirmar_pagamento" | "confirmar_entrega" | `anulacao:${string}`
 
 export type Rascunho = {
   chave: string

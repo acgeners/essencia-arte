@@ -15,7 +15,7 @@
 --   - duplicidade: a chave do envio devolve o lançamento já gravado; o
 --     identificador da transação no banco vale uma vez só entre os lançamentos
 --     não anulados (pode voltar a ser usado depois de anulado); um lançamento
---     igual sem identificador pede confirmação;
+--     igual (valor, data e meio) sem identificador pede confirmação;
 --   - situacao_financeira: valores calculados, nunca gravados. Pedido criado
 --     antes do livro fica "anterior ao registro", sem presumir nada;
 --   - pedido cancelado com dinheiro recebido fica "a devolver" pelo valor
@@ -279,9 +279,9 @@ BEGIN
   -- Só TRUE confirma: NULL (null pela API) não pode pular a confirmação.
   IF p_confirmo_repetido IS NOT TRUE AND EXISTS (
     SELECT 1 FROM public.movimentos_do_pedido m
-     WHERE m.order_id = p_pedido AND m.tipo = 'recebimento' AND m.valor = p_valor AND m.data_no_banco = p_data
+     WHERE m.order_id = p_pedido AND m.tipo = 'recebimento' AND m.valor = p_valor AND m.data_no_banco = p_data AND m.meio = p_meio
        AND (m.id_transacao IS NULL OR v_id IS NULL) AND public.movimento_efetivo(m.id)) THEN
-    RAISE EXCEPTION 'Já existe um recebimento igual (valor e data) neste pedido' USING ERRCODE = '22023', HINT = 'lancamento_igual';
+    RAISE EXCEPTION 'Já existe um recebimento igual (valor, data e meio) neste pedido' USING ERRCODE = '22023', HINT = 'lancamento_igual';
   END IF;
 
   PERFORM set_config('essencia.lancando', 'on', true);
@@ -361,9 +361,9 @@ BEGIN
   -- Só TRUE confirma: NULL (null pela API) não pode pular a confirmação.
   IF p_confirmo_repetido IS NOT TRUE AND EXISTS (
     SELECT 1 FROM public.movimentos_do_pedido m
-     WHERE m.order_id = p_pedido AND m.tipo = 'saida' AND m.valor = p_valor AND m.data_no_banco = p_data
+     WHERE m.order_id = p_pedido AND m.tipo = 'saida' AND m.valor = p_valor AND m.data_no_banco = p_data AND m.meio = p_meio
        AND (m.id_transacao IS NULL OR v_id IS NULL) AND public.movimento_efetivo(m.id)) THEN
-    RAISE EXCEPTION 'Já existe uma saída igual (valor e data) neste pedido' USING ERRCODE = '22023', HINT = 'lancamento_igual';
+    RAISE EXCEPTION 'Já existe uma saída igual (valor, data e meio) neste pedido' USING ERRCODE = '22023', HINT = 'lancamento_igual';
   END IF;
 
   -- Um fato não é recusado por deixar o pedido inconsistente: registra-se com
@@ -541,7 +541,9 @@ AS $$
   SELECT o.code, l.liquido, greatest(o.deposit - greatest(l.liquido, 0), 0)
     FROM public.orders o
    CROSS JOIN LATERAL (SELECT public.liquido_do_pedido(o.id) AS liquido) l
-   WHERE o.code = ANY (p_codigos[1:20])
+   -- Até 50 códigos; mais que isso, nenhuma linha. Quem chama trata um código
+   -- ausente da resposta como "não verificado" (sem PIX), nunca como "sem pagamento".
+   WHERE o.code = ANY (p_codigos) AND cardinality(p_codigos) <= 50
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.entrada_recebida(text[]) FROM PUBLIC, anon, authenticated;

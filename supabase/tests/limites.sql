@@ -116,7 +116,9 @@ BEGIN
   UPDATE public.orders SET status = 'cancelled' WHERE id = ids[1]::uuid;
   r := pg_temp.pedido('21999990001');
   PERFORM pg_temp.registra('servidor', 'telefone: pedido cancelado não conta; um novo passa', 'true', (r NOT LIKE 'erro%')::text);
+  PERFORM pg_temp.libera_confirmacoes(ids[2]::uuid);  -- atalho de teste (39c-2b)
   UPDATE public.orders SET status = 'payment_confirmed' WHERE id = ids[2]::uuid;
+  PERFORM pg_temp.fecha_confirmacoes();
   r := pg_temp.pedido('21999990001');
   PERFORM pg_temp.registra('servidor', 'telefone: pedido pago não conta; um novo passa; o seguinte é recusado',
     'true|erro EA005', (r NOT LIKE 'erro%')::text || '|' || pg_temp.pedido('21999990001'));

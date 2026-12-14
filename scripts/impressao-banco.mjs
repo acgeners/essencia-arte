@@ -54,6 +54,8 @@ SELECT json_build_object(
   'registros_imutaveis', json_build_object(
     'movimentos_do_pedido', CASE WHEN to_regclass('public.movimentos_do_pedido') IS NOT NULL THEN
       (xpath('/row/h/text()', query_to_xml('SELECT md5(coalesce(string_agg(m::text, ''|'' ORDER BY m.id), '''')) AS h FROM public.movimentos_do_pedido m', false, true, '')))[1]::text END,
+    'confirmacoes_do_pedido', CASE WHEN to_regclass('public.confirmacoes_do_pedido') IS NOT NULL THEN
+      (xpath('/row/h/text()', query_to_xml('SELECT md5(coalesce(string_agg(c::text, ''|'' ORDER BY c.id), '''')) AS h FROM public.confirmacoes_do_pedido c', false, true, '')))[1]::text END,
     'devolucao_estoque', CASE WHEN EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.orders'::regclass AND attname = 'devolucao_estoque' AND NOT attisdropped) THEN
       (xpath('/row/h/text()', query_to_xml('SELECT md5(coalesce(string_agg(o.id || ''='' || o.devolucao_estoque::text, ''|'' ORDER BY o.id) FILTER (WHERE o.devolucao_estoque IS NOT NULL), '''')) AS h FROM public.orders o', false, true, '')))[1]::text END,
     'estoque_reservado', CASE WHEN EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.orders'::regclass AND attname = 'estoque_reservado' AND NOT attisdropped) THEN

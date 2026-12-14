@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Backup e restauração preservam os registros imutáveis (itens 39c-1 e 39c-2a),
+// Backup e restauração preservam os registros imutáveis (itens 39c-1, 39c-2a e 39c-2b),
 // no Supabase LOCAL: cria pedidos de teste com lançamentos no livro financeiro
 // (recebimento, devolução do PIX, saída, anulação) e com o registro da
 // devolução de materiais; faz o backup completo local; restaura num Supabase
@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { adicionaisXY, apagarPedidos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { adicionaisXY, apagarPedidos, liberaConfirmacoes, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
 const NOME = "Teste backup registros"
@@ -48,9 +48,22 @@ try {
   sql(`${COMO_ADMIN} SELECT public.cancelar_pedido('${p2}', 'pending_payment', NULL);`)
   rec(p2, 5, null)
   sql(`${COMO_ADMIN} SELECT public.registrar_saida('${p2}', 'reembolso', 5, '${HOJE}', 'pix', NULL, NULL, NULL, '${randomUUID()}', false, false);`)
+  // Pedido 3 e 4 (39c-2b): aplicação de valor do 3 (cancelado) para o 4, com consentimento.
+  const p3 = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop()
+  const p4 = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop()
+  rec(p3, 5, null)
+  sql(`${COMO_ADMIN} SELECT public.cancelar_pedido('${p3}', 'pending_payment', NULL);`)
+  sql(`${COMO_ADMIN} SELECT public.aplicar_valor('${p3}', '${p4}', 3, jsonb_build_object('meio', 'whatsapp', 'data', '${HOJE}', 'descricao', 'cliente pediu para usar no pedido novo', 'cliente_concordou', true), '${randomUUID()}', true);`)
+  // Pedido 5 (39c-2b): pagamento confirmado com o recebimento; entrega com saldo declarado e justificada.
+  const p5 = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop()
+  sql(`${COMO_ADMIN} SELECT public.confirmar_pagamento('${p5}', 'pending_payment', jsonb_build_object('valor', 5, 'data', '${HOJE}', 'meio', 'dinheiro'), '${randomUUID()}', false);`)
+  sql(`${liberaConfirmacoes(p5)} UPDATE public.orders SET status = 'in_production' WHERE id = '${p5}'; UPDATE public.orders SET status = 'ready' WHERE id = '${p5}'; UPDATE public.orders SET status = 'shipped' WHERE id = '${p5}';`)
+  sql(`${COMO_ADMIN} SELECT public.confirmar_entrega('${p5}', 'shipped', NULL, '${randomUUID()}', true, false, 'cliente recebeu e pagará o restante depois');`)
   const n = sql(`SELECT count(*) FROM public.movimentos_do_pedido m JOIN public.orders o ON o.id = m.order_id WHERE o.customer_name = '${NOME}'`)
+  const nc = sql(`SELECT count(*) FROM public.confirmacoes_do_pedido c JOIN public.orders o ON o.id = c.order_id WHERE o.customer_name = '${NOME}'`)
   const dev = sql(`SELECT count(*) FROM public.orders WHERE customer_name = '${NOME}' AND devolucao_estoque IS NOT NULL`)
-  confere("registros criados: 6 lançamentos (com devolução do PIX e anulação) e 1 registro de devolução de materiais", n === "6" && dev === "1", `${n} lançamentos, ${dev} devolução`)
+  confere("registros criados: 10 lançamentos (com devolução do PIX, anulação e uma aplicação entre pedidos), 2 confirmações (uma entrega com saldo declarado) e 2 registros de devolução de materiais",
+    n === "10" && nc === "2" && dev === "2", `${n} lançamentos, ${nc} confirmações, ${dev} devoluções`)
 
   const backup = execFileSync("node", ["scripts/backup-completo.mjs", "--local"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
   const pasta = backup.match(/(\/\S+\/completo-local-[^\s]+)/)?.[1]

@@ -52,6 +52,11 @@ export async function updateOrderStatus(
   if (toStatus === "cancelled") {
     return { success: false, error: "Para cancelar, use o botão Cancelar pedido. Nada foi alterado." }
   }
+  // Pagamento e entrega se confirmam pelo livro financeiro (item 39c-2b), com o
+  // recebimento registrado; o banco também recusa o UPDATE direto.
+  if (toStatus === "payment_confirmed" || toStatus === "delivered") {
+    return { success: false, error: "Para confirmar pagamento ou entrega, use o botão do pedido (registra o recebimento). Nada foi alterado." }
+  }
 
   let resposta
   try {

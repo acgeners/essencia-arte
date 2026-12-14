@@ -12,13 +12,16 @@ import {
   ROTULO_MEIO,
   ROTULO_MOTIVO_SAIDA,
   ROTULO_SITUACAO,
+  ROTULO_MEIO_CONSENTIMENTO,
   anulados,
   lerLancamento,
-  pixDevolviveis,
+  disponivelParaAplicar,
   type CamposLancamento,
   type Meio,
   type MotivoSaida,
+  type Confirmacao,
   type Movimento,
+  type PixDevolvivel,
   type SituacaoFinanceira,
 } from "@/lib/pagamentos/livro"
 import {
@@ -31,6 +34,8 @@ import {
   type TipoRascunho,
 } from "@/lib/pagamentos/rascunho"
 import { anularMovimento, registrarRecebimento, registrarSaida, type ResultadoLancamento } from "../../pagamentos/actions"
+import { AplicacaoDeValor } from "./aplicacao-de-valor"
+import Link from "next/link"
 
 type Formulario = "recebimento" | "saida"
 type Campos = CamposLancamento & { motivo: string; devolve: string }
@@ -49,11 +54,20 @@ export function PagamentosDoPedido({
   pedido,
   situacao,
   movimentos,
+  codigos = {},
+  devolviveis = [],
+  confirmacoes = [],
   hoje,
 }: {
-  pedido: { id: string; codigo: string; txid: string | null }
+  pedido: { id: string; codigo: string; txid: string | null; cliente?: string; telefone?: string | null }
   situacao: SituacaoFinanceira | null
   movimentos: Movimento[]
+  /** Códigos dos pedidos ligados por aplicação (39c-2b). */
+  codigos?: Record<string, string>
+  /** PIX que ainda podem ser devolvidos (os deste pedido e os da origem de uma aplicação), lidos do banco. */
+  devolviveis?: PixDevolvivel[]
+  /** Confirmações de pagamento e de entrega registradas (39c-2b). */
+  confirmacoes?: Confirmacao[]
   hoje: string
 }) {
   const router = useRouter()
@@ -74,7 +88,8 @@ export function PagamentosDoPedido({
     [movimentos]
   )
   const lancamentos = movimentos.filter((m) => m.tipo !== "anulacao")
-  const devolviveis = useMemo(() => pixDevolviveis(movimentos), [movimentos])
+  const [aplicando, setAplicando] = useState(false)
+  const disponivel = situacao ? disponivelParaAplicar(situacao) : 0
 
   // Envio sem resposta (agora ou numa visita anterior): o rascunho guardado no
   // navegador diz. Lido como fonte externa: no servidor, nenhum.
@@ -237,7 +252,10 @@ export function PagamentosDoPedido({
               )}
             </p>
             <p className="text-xs text-muted-foreground">
-              Recebido {reais(situacao.recebido)} · saídas {reais(situacao.saidas)} · líquido {reais(situacao.liquido)}
+              Recebido {reais(situacao.recebido)} · saídas {reais(situacao.saidas)}
+              {Number(situacao.aplicado_entrada) > 0 && <> · aplicado de outro pedido {reais(situacao.aplicado_entrada)}</>}
+              {Number(situacao.aplicado_saida) > 0 && <> · aplicado em outro pedido {reais(situacao.aplicado_saida)}</>} · líquido{" "}
+              {reais(situacao.liquido)}
             </p>
             {situacao.anterior_ao_livro && (
               <p className="text-xs text-muted-foreground">
@@ -245,6 +263,24 @@ export function PagamentosDoPedido({
               </p>
             )}
           </div>
+        )}
+
+        {confirmacoes.length > 0 && (
+          <ul data-testid="confirmacoes" className="space-y-1 rounded-[var(--radius-md)] bg-muted/40 p-2 text-xs">
+            {confirmacoes.map((c) => (
+              <li key={c.id} data-tipo={c.tipo} data-saldo={c.saldo_declarado ? "sim" : "nao"}>
+                <span className="font-medium text-foreground">
+                  {c.tipo === "pagamento" ? "Pagamento confirmado" : "Entrega confirmada"} em {dataBr(c.registrado_em.slice(0, 10))}
+                </span>{" "}
+                <span className="text-muted-foreground">(registrado no livro: {reais(c.liquido)})</span>
+                {c.saldo_declarado !== null && (
+                  <span className="block text-warning">
+                    Entregue com saldo de {reais(c.saldo_declarado)} a receber (exceção, não venda a prazo): {c.declaracao}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
 
         {incertos !== "" && (
@@ -265,15 +301,40 @@ export function PagamentosDoPedido({
                 <li key={m.id} data-testid="lancamento" data-tipo={m.tipo} data-anulado={anulado ? "sim" : "nao"} className="py-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className={cn("min-w-0", anulado && "line-through opacity-60")}>
-                      <p className="text-foreground">
-                        {dataBr(m.data_no_banco)} · {m.tipo === "recebimento" ? "Recebimento" : ROTULO_MOTIVO_SAIDA[m.motivo ?? "reembolso"]}
-                        {m.meio && ` · ${ROTULO_MEIO[m.meio]}`}
-                      </p>
+                      {m.tipo === "aplicacao_entrada" || m.tipo === "aplicacao_saida" ? (
+                        <>
+                          <p className="text-foreground">
+                            {dataBr(m.registrado_em.slice(0, 10))} · {m.tipo === "aplicacao_entrada" ? "Aplicado do pedido " : "Aplicado no pedido "}
+                            {m.pedido_relacionado ? (
+                              <Link href={`/admin/pedidos/${m.pedido_relacionado}`} className="font-mono text-primary hover:underline">
+                                {codigos[m.pedido_relacionado] ?? "outro pedido"}
+                              </Link>
+                            ) : null}{" "}
+                            <span className="text-xs text-muted-foreground">(interno, não é dinheiro novo)</span>
+                          </p>
+                          {m.consentimento && (
+                            <p className="text-xs text-muted-foreground">
+                              Consentimento: {ROTULO_MEIO_CONSENTIMENTO[m.consentimento.meio] ?? m.consentimento.meio}, {dataBr(m.consentimento.data)}: {m.consentimento.descricao}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <p className="text-foreground">
+                          {dataBr(m.data_no_banco)} · {m.tipo === "recebimento" ? "Recebimento" : ROTULO_MOTIVO_SAIDA[m.motivo ?? "reembolso"]}
+                          {m.meio && ` · ${ROTULO_MEIO[m.meio]}`}
+                        </p>
+                      )}
                       {m.id_transacao && <p className="truncate font-mono text-[11px] text-muted-foreground">{m.id_transacao}</p>}
                       {m.observacao && <p className="text-xs text-muted-foreground">{m.observacao}</p>}
                     </div>
-                    <span className={cn("shrink-0 font-semibold", m.tipo === "recebimento" ? "text-success" : "text-destructive", anulado && "line-through opacity-60")}>
-                      {m.tipo === "recebimento" ? "+" : "−"} {reais(m.valor)}
+                    <span
+                      className={cn(
+                        "shrink-0 font-semibold",
+                        m.tipo === "recebimento" || m.tipo === "aplicacao_entrada" ? "text-success" : "text-destructive",
+                        anulado && "line-through opacity-60"
+                      )}
+                    >
+                      {m.tipo === "recebimento" || m.tipo === "aplicacao_entrada" ? "+" : "−"} {reais(m.valor)}
                     </span>
                   </div>
                   {anulado && anulacao && (
@@ -286,6 +347,9 @@ export function PagamentosDoPedido({
                   )}
                   {anulando?.id === m.id && (
                     <div data-testid="form-anulacao" className="mt-2 space-y-2 rounded-[var(--radius-md)] border border-border p-3">
+                      {m.par_id && (
+                        <p className="text-xs text-warning">A anulação de uma aplicação desfaz os dois lados (este pedido e o outro).</p>
+                      )}
                       <label className="block text-xs text-foreground">
                         Motivo da anulação (o lançamento continua visível, riscado)
                         <input
@@ -329,7 +393,14 @@ export function PagamentosDoPedido({
           </ul>
         )}
 
-        {!aberto ? (
+        {aplicando ? (
+          <AplicacaoDeValor
+            origem={{ id: pedido.id, codigo: pedido.codigo, cliente: pedido.cliente ?? "", telefone: pedido.telefone ?? null }}
+            disponivel={disponivel}
+            hoje={hoje}
+            onFechar={() => setAplicando(false)}
+          />
+        ) : !aberto ? (
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => abrir("recebimento")} className="rounded-[var(--radius-md)] border border-border px-3 py-2 text-xs font-medium hover:bg-muted">
               Registrar recebimento
@@ -337,6 +408,11 @@ export function PagamentosDoPedido({
             <button type="button" onClick={() => abrir("saida")} className="rounded-[var(--radius-md)] border border-border px-3 py-2 text-xs font-medium hover:bg-muted">
               Registrar reembolso ou estorno
             </button>
+            {disponivel > 0 && (
+              <button type="button" onClick={() => setAplicando(true)} className="rounded-[var(--radius-md)] border border-border px-3 py-2 text-xs font-medium hover:bg-muted">
+                Aplicar em outro pedido
+              </button>
+            )}
           </div>
         ) : (
           <form
@@ -391,9 +467,10 @@ export function PagamentosDoPedido({
                 <span>PIX original que está sendo devolvido</span>
                 <select name="devolve" value={campos.devolve} onChange={(e) => mudar("devolve", e.target.value)} className={cn(entrada, "w-full")}>
                   <option value="">Escolha</option>
-                  {devolviveis.map(({ movimento, restaCentavos }) => (
-                    <option key={movimento.id} value={movimento.id}>
-                      {dataBr(movimento.data_no_banco)} · {reais(movimento.valor)} (pode devolver até {formatBRL(restaCentavos / 100)})
+                  {devolviveis.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {dataBr(d.data)} · {reais(d.valor)}
+                      {d.proprio ? "" : ` · do pedido ${d.pedido}`} (pode devolver até {reais(d.resta)})
                     </option>
                   ))}
                 </select>

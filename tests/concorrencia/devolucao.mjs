@@ -20,6 +20,7 @@ import {
   esperandoTrava,
   esperar,
   estoque,
+  liberaConfirmacoes,
   resultado,
   sleep,
   sqlCompra,
@@ -77,7 +78,7 @@ const cenarios = [
 function pedidoEm(status) {
   const id = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [X, Y])}`).split("\n").pop()
   const caminho = { in_production: ["payment_confirmed", "in_production"], ready: ["payment_confirmed", "in_production", "ready"] }[status]
-  for (const s of caminho) sql(`${COMO_ADMIN} UPDATE public.orders SET status = '${s}' WHERE id = '${id}';`)
+  for (const s of caminho) sql(`${liberaConfirmacoes(id)} ${COMO_ADMIN} UPDATE public.orders SET status = '${s}' WHERE id = '${id}';`)
   return id
 }
 

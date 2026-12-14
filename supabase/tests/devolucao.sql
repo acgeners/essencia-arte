@@ -77,11 +77,14 @@ BEGIN
     UPDATE public.orders SET status = 'cancelled' WHERE id = p_id;
     RETURN;
   END IF;
-  -- Avança passo a passo a partir do status atual.
+  -- Avança passo a passo a partir do status atual (atalho de teste para as
+  -- confirmações pelo livro: ver pg_temp.libera_confirmacoes).
+  PERFORM pg_temp.libera_confirmacoes(p_id);
   FOR i IN array_position(caminho, (SELECT status FROM public.orders WHERE id = p_id)) + 1
          .. array_position(caminho, p_status) LOOP
     UPDATE public.orders SET status = caminho[i] WHERE id = p_id;
   END LOOP;
+  PERFORM pg_temp.fecha_confirmacoes();
 END
 $f$;
 

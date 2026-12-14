@@ -67,6 +67,8 @@ export interface PedidoDaCompra {
    * vem: a tela diz quanto falta. Ausente em pedidos guardados antes do livro.
    */
   pagamentoRegistrado?: { recebido: number; falta: number } | null
+  /** Só com o pedido aguardando pagamento: a leitura do livro falhou (sem o PIX; verificar de novo). */
+  pagamentoIndisponivel?: boolean
 }
 
 /** "limite": pedidos demais aguardando pagamento por telefone ou por origem (item 39b). */

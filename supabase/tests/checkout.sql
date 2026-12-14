@@ -277,7 +277,9 @@ BEGIN
     pg_temp.executa('admin', adm, format($$INSERT INTO public.order_items (order_id, product_id, price, linha_hash)
       VALUES (%L, (SELECT id FROM public.products LIMIT 1), 1, %L)$$, p, pg_temp.linha('nova'))));
   qa := pg_temp.estoque(a);
-  r := pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'payment_confirmed' WHERE id = %L AND status = 'pending_payment'$$, p));
+  -- Item 39c-2b: confirmar é pela função do livro, com o recebimento informado.
+  r := pg_temp.executa('admin', adm, format($$SELECT public.confirmar_pagamento(%L, 'pending_payment',
+         jsonb_build_object('valor', 5, 'data', (now() AT TIME ZONE 'America/Sao_Paulo')::date, 'meio', 'pix'), gen_random_uuid())$$, p));
   r := r || '|' || pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L AND status = 'payment_confirmed'$$, p));
   PERFORM pg_temp.registra('admin', 'pedido com PIX: confirmar e cancelar continuam funcionando; o cancelamento devolve a reserva',
     '1|1|cancelled|' || (qa + 1),

@@ -18,7 +18,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 | Requisito de origem | Situação antes | Entrega | Em produção |
 |---|---|---|---|
 | **EF-5**: PIX abandonado segura o estoque | Pedidos aguardando pagamento ficavam sem sinalização | **39a:** prazo de 48 h para pagar e cancelamento elegível depois de 72 h, numa fonte só (`src/lib/pedidos/prazo.ts`). Pedidos "a revisar" e "pode cancelar" na lista, no início do painel e no estoque. Roteiro de conferência e lembrete pelo WhatsApp. Cliente vê a data-limite. **Sem cancelamento automático** (decisão de 2026-12-10) | 2026-12-13, PR #43 (`3e36ed7`) |
-| **SEC-11**: criação de pedidos pública e sem limite | Qualquer pessoa reservava estoque à vontade | **39b:** limites atômicos no banco: 3 pedidos aguardando pagamento por telefone; por origem pseudonimizada, 5 aguardando em 72 h e 10 por hora. Uma repetição da mesma compra nunca esbarra no limite. Dados de origem com retenção (pg_cron), aviso no painel e BotID Basic. Desafio contra robôs (ALTCHA) adiado | 2026-12-14, PR #45 (`e02fdf7`) |
+| **SEC-11**: criação de pedidos pública e sem limite | Qualquer pessoa reservava estoque à vontade | **39b:** limites atômicos no banco: 3 pedidos aguardando pagamento por telefone; por origem pseudonimizada, 5 aguardando em 72 h e 10 por hora. Uma repetição da mesma compra nunca esbarra no limite. Dados de origem com retenção (pg_cron); no painel, aviso de proteção por origem inativa e contador de recusas. **Sem desafio contra robôs:** o BotID ficou fora por depender da Vercel (OPS-11), e o ALTCHA está preparado, com gatilhos de ativação ([proposta 39b](PROPOSTA-ITEM-39B.md) §5) | 2026-12-14, PR #45 (`e02fdf7`) |
 | **COE-29 / OPS-10 (1) e (2)**: cancelar em produção ou pronto devolvia material já usado | Todo cancelamento devolvia todo o reservado | **39c-1:** antes da produção, a devolução é integral e automática. Em produção ou pronto, a administradora decide quanto de cada material volta. Cancelamento, devolução e registro acontecem numa transação, com o registro imutável | 2026-12-14, PR #47 (`1a26e91`) |
 | **OPS-10 (4)**: o reembolso não era registrado; pagamento depois do cancelamento (proposta 39, §3.2) | Só o status "pago", sem valores | **39c-2:** livro financeiro só de acréscimos (recebimentos, saídas, anulações e aplicações entre pedidos). Confirmar pagamento e entrega exige o recebimento registrado, com o registro da confirmação. A entrega com saldo é uma exceção justificada. Há devolução pelo PIX original. Financeiro, Pagamentos, pendências e conciliação são calculados pelo livro. O cliente não recebe cobrança sem verificação | 2026-12-14, PRs #49 e #50 (`0daaf19`) |
 
@@ -65,7 +65,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 ## 2. Princípios da validação
 
 1. **O que já tem teste automatizado não precisa ser refeito à mão.** A validação em produção cobre o que só existe lá:
-   - configuração (PIX, WhatsApp, segredo da origem, BotID);
+   - configuração (PIX, WhatsApp, segredo da origem);
    - o app do banco lendo o QR e o pagamento real;
    - aparelhos reais;
    - a Vercel e as rotinas agendadas;
@@ -75,7 +75,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
    - backup completo e linha de base;
    - autorização específica.
 3. **Os registros financeiros de teste são permanentes.** O livro e as confirmações só aceitam acréscimos. Um pagamento de teste em produção fica no livro e no Financeiro para sempre; dá para anular ou reembolsar, mas não para apagar. Todo lançamento de teste leva "TESTE" na observação. Os pedidos de teste nunca são excluídos.
-4. **Nenhum dado pessoal real em documentos, prints versionados ou no Git.** Como evidência, vale o código do pedido, os valores e o identificador da transação, sem nome nem CPF.
+4. **Nenhum dado pessoal real em documentos, prints versionados ou no Git.** Como evidência, valem o código do pedido e os valores. **Identificadores bancários** (E2E, chave PIX, agência e conta, nome do recebedor ou do pagador) aparecem só mascarados, com no máximo os 4 últimos caracteres; o identificador completo fica só no livro e no extrato. Sem nome, CPF, telefone, e-mail ou endereço.
 5. **Defeitos encontrados são registrados e propostos, não corrigidos durante a validação** (sem implementações nem refatorações sem alinhamento).
 6. **Quem faz o quê:**
    - a Ana executa o que exige o login de admin, aparelho ou conta bancária;
@@ -117,7 +117,7 @@ Ambientes:
 | **VF-01** | **Compra completa com pagamento real** (retirada), cobrindo o pagamento parcial e a robustez do checkout | PC | 1. No celular, montar um produto de baixo valor com um adicional, pôr na sacola e finalizar. 2. Recarregar a página com a tela de pagamento aberta e fechar e reabrir a sacola. 3. Pagar **parte da entrada** por PIX no app do banco (conferir o nome do recebedor, o valor e a identificação). 4. No painel, registrar o recebimento como está no extrato (valor, data no banco, meio, identificador E2E). 5. No celular, voltar à página: aparece "faltam R$ x", sem PIX da entrada inteira; o lembrete do painel cobra só o que falta. 6. Pagar o restante da entrada e confirmar o pagamento pelo painel de confirmação, com o recebimento. 7. Levar por produção, pronto e enviado, e confirmar a entrega registrando o pagamento do restante do total. 8. Conferir Financeiro, Pagamentos e o acompanhamento | Um pedido só, mesmo com recarga e reabertura. Preço e entrada iguais aos da tela. O PIX lido no banco tem o valor e o txid do pedido. Cada lançamento é igual ao extrato, centavo por centavo. "Faltam" está certo, e nenhuma tela pede a entrada inteira depois do pagamento parcial. A confirmação só passa com a entrada coberta. A situação final é "quitado". O caixa do Financeiro soma o mesmo que o extrato no período; a conciliação lista os lançamentos com o identificador. O estoque foi baixado uma vez. Nenhum erro na tela. As mensagens do WhatsApp estão prontas e corretas, sem envio automático |
 | **VF-02** | **Cancelamento com reembolso pelo PIX original**, em produção (decisão de materiais) | PC | 1. Segundo pedido de baixo valor, entrada paga por PIX e confirmada. 2. Levar a "em produção". 3. Cancelar informando quanto de cada material volta. 4. Conferir que a situação está "a devolver" pelo integral. 5. Devolver o valor pelo app do banco (devolução do PIX recebido). 6. Registrar o reembolso apontando o PIX original | Material devolvido exatamente como decidido, com o registro imutável. "A devolver" pelo integral, sem retenção (OPS-13). O reembolso não passa do recebido. A situação final é "devolvido". O Financeiro mostra o reembolso no caixa. A conciliação bate com o extrato (entrada e devolução) |
 | **VF-03** | **Configuração e rotinas de produção** | PL | Validação da configuração do PIX (o servidor recusa e alerta "PIX com problema"); número do WhatsApp; `node scripts/diagnostico-origem.mjs` (segredo da origem igual ao da Vercel); execuções do pg_cron (`cron.job_run_details`); ping diário (OPS-7, no painel da Vercel, pela Ana); Security e Performance Advisors | Tudo conforme o registrado; nenhuma execução agendada falhando; nenhum alerta novo de segurança além dos intencionais (SEC-12) |
-| **VF-04** | **Requisitos de lançamento** (não são testes: são condições) | — | OPS-11 (hospedagem comercial), OPS-12 (política de privacidade), OPS-13 (orientação jurídica sobre cancelamento e reembolso, e informação ao cliente) | Resolvidos ou com decisão registrada da Ana. Depois da mudança de hospedagem: repetir VF-03, a fumaça e uma versão curta do VF-01 |
+| **VF-04** | **Requisitos de lançamento** (não são testes: são condições) | — | OPS-11 (hospedagem comercial), OPS-12 (política de privacidade), OPS-13 (orientação jurídica sobre cancelamento e reembolso, e informação ao cliente) | **Resolvidos de fato, com evidência; uma decisão registrada não basta.** OPS-11: o projeto num plano que permita uso comercial, ou migrado, conferido no painel ou na fatura. OPS-12: a política publicada no site e acessível no checkout. OPS-13: a orientação jurídica recebida e refletida nas regras e nas informações ao cliente. Depois da mudança de hospedagem: repetir VF-03, a fumaça e uma versão curta do VF-01 |
 
 ### 4.2 P1
 
@@ -156,7 +156,7 @@ Valem para todo cenário:
 - **Mensagens:** sucesso, recusa e incerteza são distinguíveis, e nenhuma afirma um sucesso que não houve.
 - **Cliente:** nenhuma cobrança sem a situação verificada, e nenhum dado de outro pedido visível.
 - **Evidência:**
-  - código do pedido, valores e identificador da transação, sem dados pessoais;
+  - código do pedido e valores; identificadores bancários só mascarados (§2, item 4); sem dados pessoais;
   - conferência no banco (somente leitura) antes e depois;
   - linha de base sem mudança fora do esperado.
 

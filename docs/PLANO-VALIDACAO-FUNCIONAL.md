@@ -1,0 +1,200 @@
+# Item 39: resultado consolidado e plano de validação funcional da loja
+
+**Status:** 2026-12-14. Este documento é uma **proposta para alinhamento**: nada aqui foi executado em produção além do que está registrado na §1. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
+**Base:** `main` em `0daaf19`, com os itens 35 a 39 em produção e 26 migrations aplicadas.
+**Fontes:**
+- requisitos e decisões: [`DIAGNOSTICO-E-PLANO.md`](../DIAGNOSTICO-E-PLANO.md) §0 a §2 e §11, e as propostas dos itens [38](PROPOSTA-ITEM-38.md), [39](PROPOSTA-ITEM-39.md), [39b](PROPOSTA-ITEM-39B.md), [39c](PROPOSTA-ITEM-39C.md) e [39c-2](PROPOSTA-ITEM-39C2.md);
+- pendências: as tabelas COE, EF, SEC, OPS e HIG do diagnóstico;
+- funcionalidades: as rotas em `src/app` e as suítes de teste do [README](../README.md).
+
+Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendação, **[L]** questão jurídica (precisa de orientação profissional).
+
+---
+
+## 1. Resultado consolidado do item 39 (pedidos vencidos, abuso, cancelamento e reembolso)
+
+### 1.1 O que o item resolveu
+
+| Requisito de origem | Situação antes | Entrega | Em produção |
+|---|---|---|---|
+| **EF-5**: PIX abandonado segura o estoque | Pedidos aguardando pagamento ficavam sem sinalização | **39a:** prazo de 48 h para pagar e cancelamento elegível depois de 72 h, numa fonte só (`src/lib/pedidos/prazo.ts`). Pedidos "a revisar" e "pode cancelar" na lista, no início do painel e no estoque. Roteiro de conferência e lembrete pelo WhatsApp. Cliente vê a data-limite. **Sem cancelamento automático** (decisão de 2026-12-10) | 2026-12-13, PR #43 (`3e36ed7`) |
+| **SEC-11**: criação de pedidos pública e sem limite | Qualquer pessoa reservava estoque à vontade | **39b:** limites atômicos no banco: 3 pedidos aguardando pagamento por telefone; por origem pseudonimizada, 5 aguardando em 72 h e 10 por hora. Uma repetição da mesma compra nunca esbarra no limite. Dados de origem com retenção (pg_cron); no painel, aviso de proteção por origem inativa e contador de recusas. **Sem desafio contra robôs:** o BotID ficou fora por depender da Vercel (OPS-11), e o ALTCHA está preparado, com gatilhos de ativação ([proposta 39b](PROPOSTA-ITEM-39B.md) §5) | 2026-12-14, PR #45 (`e02fdf7`) |
+| **COE-29 / OPS-10 (1) e (2)**: cancelar em produção ou pronto devolvia material já usado | Todo cancelamento devolvia todo o reservado | **39c-1:** antes da produção, a devolução é integral e automática. Em produção ou pronto, a administradora decide quanto de cada material volta. Cancelamento, devolução e registro acontecem numa transação, com o registro imutável | 2026-12-14, PR #47 (`1a26e91`) |
+| **OPS-10 (4)**: o reembolso não era registrado; pagamento depois do cancelamento (proposta 39, §3.2) | Só o status "pago", sem valores | **39c-2:** livro financeiro só de acréscimos (recebimentos, saídas, anulações e aplicações entre pedidos). Confirmar pagamento e entrega exige o recebimento registrado, com o registro da confirmação. A entrega com saldo é uma exceção justificada. Há devolução pelo PIX original. Financeiro, Pagamentos, pendências e conciliação são calculados pelo livro. O cliente não recebe cobrança sem verificação | 2026-12-14, PRs #49 e #50 (`0daaf19`) |
+
+### 1.2 Estado verificado em produção (2026-12-14) [F]
+
+- 26 migrations.
+- Gatilho de status: pago e entregue só pelas funções de confirmação.
+- Livro vazio, com o início gravado em 2026-12-14.
+- 14 pedidos, todos cancelados e "anteriores ao registro". Dois deles são os pedidos de teste PED-M3L64Y8R e PED-ZLQBKMT7, que não serão excluídos.
+- Rotina de limpeza da origem (pg_cron) ativa.
+- Linha de base sem mudança entre a migration e o deploy.
+
+### 1.3 Testes automatizados (todos locais, sem escrita em produção) [F]
+
+| Suíte | Resultado |
+|---|---|
+| Unitários (`pnpm test`) | 256/256 |
+| Banco (`pnpm test:db`) | 295/295 |
+| Corridas entre sessões (`pnpm test:concorrencia`) | 38/38 |
+| Compatibilidade e reversões pela API (`pnpm test:compat`) | 51/51 |
+| Navegador (fluxos, pagamentos, painel, devolução, revisão, checkout, limites) | 74/74 (9, 8, 7, 8, 11, 20, 11) |
+| Backup e restauração dos registros (`pnpm test:backup-registros`) | 6/6 (restauração 21/21) |
+| `tsc` e `next build` | OK |
+| Lint | 9 problemas antigos (HIG-8) |
+
+### 1.4 O que o item 39 não cobre (continua registrado)
+
+- **OPS-13 [L]:**
+  - retenção, desconto, prazo e forma do reembolso dependem de orientação jurídica;
+  - até lá, nenhuma retenção: um cancelado com valor recebido fica "a devolver" pelo integral.
+- **OPS-11 e OPS-12:** hospedagem comercial e política de privacidade. São requisitos de lançamento.
+- **HIG-18:** as reversões dos itens 37 e 38 conferem os registros sem travar `orders`.
+- **Riscos residuais aceitos:**
+  - o livro e o consentimento são declarações da administradora; a defesa é a conciliação com o extrato;
+  - a 2b não se reverte depois da primeira confirmação;
+  - a sacola verifica de novo ao voltar à página, não em tempo real;
+  - as prévias da Vercel usam o banco de produção: não operar pedidos nelas;
+  - ALTCHA adiado;
+  - COE-27 e COE-28 (limites do registro no aparelho).
+- **Validação funcional em produção:** o ciclo com pagamento real (OPS-5) e o primeiro uso do livro ainda não aconteceram. É o objeto deste plano.
+
+---
+
+## 2. Princípios da validação
+
+1. **O que já tem teste automatizado não precisa ser refeito à mão.** A validação em produção cobre o que só existe lá:
+   - configuração (PIX, WhatsApp, segredo da origem);
+   - o app do banco lendo o QR e o pagamento real;
+   - aparelhos reais;
+   - a Vercel e as rotinas agendadas;
+   - a operação feita pela Ana.
+2. **Antes de cada fase com escrita em produção:**
+   - todas as suítes verdes;
+   - backup completo e linha de base;
+   - autorização específica.
+3. **Os registros financeiros de teste são permanentes.** O livro e as confirmações só aceitam acréscimos. Um pagamento de teste em produção fica no livro e no Financeiro para sempre; dá para anular ou reembolsar, mas não para apagar. Todo lançamento de teste leva "TESTE" na observação. Os pedidos de teste nunca são excluídos.
+4. **Nenhum dado pessoal real em documentos, prints versionados ou no Git.** Como evidência, valem o código do pedido e os valores. **Identificadores bancários** (E2E, chave PIX, agência e conta, nome do recebedor ou do pagador) aparecem só mascarados, com no máximo os 4 últimos caracteres; o identificador completo fica só no livro e no extrato. Sem nome, CPF, telefone, e-mail ou endereço.
+5. **Defeitos encontrados são registrados e propostos, não corrigidos durante a validação** (sem implementações nem refatorações sem alinhamento).
+6. **Quem faz o quê:**
+   - a Ana executa o que exige o login de admin, aparelho ou conta bancária;
+   - eu faço as conferências somente leitura no banco e na API, a navegação sem escrita e o registro.
+
+---
+
+## 3. Inventário do que será validado
+
+| Área | Funcionalidades |
+|---|---|
+| **Vitrine** | Início, busca, página do produto, favoritos, 404, sitemap e robots |
+| **Compra** | Montagem guiada (produto, modelo, personalização, entrega, resumo); adicionais e preço calculado no servidor; sacola; retirada ou Correios com frete; checkout com identificação da compra pelas linhas da sacola (sem duplicar); PIX estático com txid; prazo de 48 h; limites contra abuso |
+| **Pós-compra (cliente)** | Tela de pagamento que volta depois de recarregar; pagamento parcial e "o que falta"; nova verificação ao voltar à página; acompanhamento pelo código, sem valores |
+| **Conta do cliente** | Cadastro e login (SEC-5: e-mail autoconfirmado), "Minha conta" (UI-11: sem mensagens; item 40) |
+| **Painel: pedidos** | Lista, filtros e "a revisar"; detalhe; mudança de status protegida contra tela desatualizada; mensagens prontas do WhatsApp (sem envio automático); lembrete; cancelamento com devolução de materiais |
+| **Painel: financeiro** | Registro de recebimentos e saídas; anulação; confirmação de pagamento e de entrega pelo livro; entrega com saldo justificada; aplicação entre pedidos com consentimento; devolução pelo PIX original; páginas Pagamentos (pendências e conciliação) e Financeiro (caixa, interno, posição) |
+| **Painel: catálogo e cadastros** | Produtos (com imagens no Storage), categorias, opções e adicionais por produto, estoque (com o reservado por pedidos aguardando pagamento), clientes, relatórios, configurações, integrações (informativa) |
+| **Operação** | Ping diário (plano gratuito, OPS-0 e OPS-7), rotina pg_cron da 39b, backup completo e restauração, linha de base |
+
+---
+
+## 4. Cenários de ponta a ponta
+
+Prioridades:
+- **P0:** necessário antes do primeiro pedido real ou do lançamento;
+- **P1:** antes de divulgar a loja;
+- **P2:** melhoria e acompanhamento.
+
+Ambientes:
+- **L:** local, já automatizado;
+- **PL:** produção, somente leitura;
+- **PC:** produção controlada, com escrita autorizada e a Ana.
+
+### 4.1 P0
+
+| ID | Cenário | Amb. | Passos (resumo) | Critérios de aceite |
+|---|---|---|---|---|
+| **VF-01** | **Compra completa com pagamento real** (retirada), cobrindo o pagamento parcial e a robustez do checkout | PC | 1. No celular, montar um produto de baixo valor com um adicional, pôr na sacola e finalizar. 2. Recarregar a página com a tela de pagamento aberta e fechar e reabrir a sacola. 3. Pagar **parte da entrada** por PIX no app do banco (conferir o nome do recebedor, o valor e a identificação). 4. No painel, registrar o recebimento como está no extrato (valor, data no banco, meio, identificador E2E). 5. No celular, voltar à página: aparece "faltam R$ x", sem PIX da entrada inteira; o lembrete do painel cobra só o que falta. 6. Pagar o restante da entrada e confirmar o pagamento pelo painel de confirmação, com o recebimento. 7. Levar por produção, pronto e enviado, e confirmar a entrega registrando o pagamento do restante do total. 8. Conferir Financeiro, Pagamentos e o acompanhamento | Um pedido só, mesmo com recarga e reabertura. Preço e entrada iguais aos da tela. O PIX lido no banco tem o valor e o txid do pedido. Cada lançamento é igual ao extrato, centavo por centavo. "Faltam" está certo, e nenhuma tela pede a entrada inteira depois do pagamento parcial. A confirmação só passa com a entrada coberta. A situação final é "quitado". O caixa do Financeiro soma o mesmo que o extrato no período; a conciliação lista os lançamentos com o identificador. O estoque foi baixado uma vez. Nenhum erro na tela. As mensagens do WhatsApp estão prontas e corretas, sem envio automático |
+| **VF-02** | **Cancelamento com reembolso pelo PIX original**, em produção (decisão de materiais) | PC | 1. Segundo pedido de baixo valor, entrada paga por PIX e confirmada. 2. Levar a "em produção". 3. Cancelar informando quanto de cada material volta. 4. Conferir que a situação está "a devolver" pelo integral. 5. Devolver o valor pelo app do banco (devolução do PIX recebido). 6. Registrar o reembolso apontando o PIX original | Material devolvido exatamente como decidido, com o registro imutável. "A devolver" pelo integral, sem retenção (OPS-13). O reembolso não passa do recebido. A situação final é "devolvido". O Financeiro mostra o reembolso no caixa. A conciliação bate com o extrato (entrada e devolução) |
+| **VF-03** | **Configuração e rotinas de produção** | PL | Validação da configuração do PIX (o servidor recusa e alerta "PIX com problema"); número do WhatsApp; `node scripts/diagnostico-origem.mjs` (segredo da origem igual ao da Vercel); execuções do pg_cron (`cron.job_run_details`); ping diário (OPS-7, no painel da Vercel, pela Ana); Security e Performance Advisors | Tudo conforme o registrado; nenhuma execução agendada falhando; nenhum alerta novo de segurança além dos intencionais (SEC-12) |
+| **VF-04** | **Requisitos de lançamento** (não são testes: são condições) | — | OPS-11 (hospedagem comercial), OPS-12 (política de privacidade), OPS-13 (orientação jurídica sobre cancelamento e reembolso, e informação ao cliente) | **Resolvidos de fato, com evidência; uma decisão registrada não basta.** OPS-11: o projeto num plano que permita uso comercial, ou migrado, conferido no painel ou na fatura. OPS-12: a política publicada no site e acessível no checkout. OPS-13: a orientação jurídica recebida e refletida nas regras e nas informações ao cliente. Depois da mudança de hospedagem: repetir VF-03, a fumaça e uma versão curta do VF-01 |
+
+### 4.2 P1
+
+| ID | Cenário | Amb. | Passos (resumo) | Critérios de aceite |
+|---|---|---|---|---|
+| **VF-05** | **Pedido vencido** (39a) e cancelamento antes da produção | PC | Um pedido de teste sem pagamento, de produto com estoque folgado, deixado por 72 h. Conferir a lista, o início do painel, o estoque reservado, o lembrete e o cartão de prazo; depois, cancelar | "A revisar" depois de 48 h e "pode cancelar" depois de 72 h. A data-limite do cliente é igual à do painel. O cancelamento devolve exatamente o reservado (39c-1, automático). A mensagem pronta pede para não usar mais o PIX |
+| **VF-06** | **Entrega pelos Correios** | PC ou L | Montar com endereço e frete (pode ser o VF-01 ou o VF-02, se a Ana preferir) | Frete no total e na entrada (50% do total, com o frete). Endereço completo no painel. Mensagem de "enviado" decidida (OPS-8: rastreio prometido sem campo) |
+| **VF-07** | **Catálogo pelo painel** | PC | Criar um produto "TESTE" inativo, com imagem, categoria e adicionais; ativá-lo por instantes, conferir na vitrine, desativar e excluir (sem pedidos). Ajustar o estoque de um material e voltar ao valor anterior | O preço e os adicionais da vitrine são os do cadastro. A imagem carrega (Storage). Inativo some da vitrine. O ajuste aparece no estoque e volta exatamente ao valor anterior |
+| **VF-08** | **Vitrine e navegação em aparelhos reais** | PL | Celular Android (Chrome) e iPhone (Safari), além do computador: início, busca, produto, favoritos, 404 e montagem até o resumo, **sem finalizar** | Sem erro; textos legíveis (LAY-4 registrado); imagens nítidas; o preço muda com os adicionais; favoritos persistem; o tempo de carregamento é aceitável |
+| **VF-09** | **Conta do cliente** | PC | Cadastro com uma conta de teste, login, "Minha conta", logout | Funciona como hoje; anotar o que confirmar o SEC-5 (autoconfirmação) e o UI-11 (mensagens), sem corrigir agora (item 40). A conta de teste é removida depois, com autorização |
+| **VF-10** | **Painel com duas abas e conexão ruim** | PC | Durante o VF-01 ou o VF-02: mudar o status numa aba com a outra desatualizada; repetir uma confirmação com a rede desligada no meio | Nada muda com a tela desatualizada (a mensagem diz o status atual). Com a resposta perdida, a tela fica "incerta" e a verificação seguinte resolve sem duplicar |
+| **VF-11** | **Relatórios e início do painel** | PL | Comparar os números do painel com consultas somente leitura no banco | Os números do início, dos Relatórios, do Financeiro e de Pagamentos batem com o banco |
+| **VF-12** | **Recuperação** | L | Backup completo e restauração da estrutura (já feitos em 2026-12-14); decidir o OPS-0 (plano Pro) antes de pedidos reais | Restauração 18/18; decisão do OPS-0 registrada |
+
+### 4.3 P2
+
+| ID | Cenário | Amb. | Observação |
+|---|---|---|---|
+| VF-13 | Aplicação de valor entre pedidos, em caso real | L (feito) e PC quando acontecer | Coberta pelos testes locais. Em produção, no primeiro caso real, seguindo o roteiro do painel: consentimento registrado, titulares conferidos |
+| VF-14 | Entrega com saldo pendente (exceção) | L (feito) e PC quando acontecer | Só para uma entrega de fato realizada sem quitação; a justificativa fica registrada; o saldo continua pendente. Não é venda a prazo |
+| VF-15 | Limites contra abuso em produção | L (feito) e PL | Não criar 4 pedidos de teste em produção: a origem já foi validada na Vercel (39b), e os limites estão cobertos por testes locais e corridas. Em produção, só a conferência somente leitura dos contadores e da rotina |
+| VF-16 | Desempenho, acessibilidade e SEO | PL | EF-1 (render dinâmico), LAY-4 e LAY-5, metadados e sitemap. Medir antes de propor |
+
+---
+
+## 5. Critérios gerais de aceite
+
+Valem para todo cenário:
+
+- **Integridade:**
+  - estoque = antes − baixas + devoluções registradas;
+  - cada pedido tem no máximo um registro de compra;
+  - a situação financeira de cada pedido é coerente com o livro;
+  - nenhuma confirmação sem recebimento suficiente, salvo a entrega com saldo justificada.
+- **Idempotência:** recarregar, clicar duas vezes, voltar ou reenviar nunca duplica pedido, lançamento ou confirmação.
+- **Mensagens:** sucesso, recusa e incerteza são distinguíveis, e nenhuma afirma um sucesso que não houve.
+- **Cliente:** nenhuma cobrança sem a situação verificada, e nenhum dado de outro pedido visível.
+- **Evidência:**
+  - código do pedido e valores; identificadores bancários só mascarados (§2, item 4); sem dados pessoais;
+  - conferência no banco (somente leitura) antes e depois;
+  - linha de base sem mudança fora do esperado.
+
+---
+
+## 6. Sequência proposta
+
+| Fase | Conteúdo | Escrita em produção | Depende de |
+|---|---|---|---|
+| 0 | VF-03, VF-08 (parte sem login), VF-11, VF-12: conferências somente leitura e navegação | Não | Autorização de leitura |
+| 1 | VF-01 (com VF-10), depois VF-02 | Sim: 2 pedidos e pagamentos reais de baixo valor, registros permanentes | D1, D2 |
+| 2 | VF-05, VF-06, VF-07, VF-09 | Sim: pedidos, cadastros e conta de teste | Fase 1 sem pendências materiais |
+| 3 | VF-04: depois da hospedagem comercial e da política de privacidade, repetir VF-03, a fumaça e o VF-01 curto | Sim: 1 pedido | OPS-11, OPS-12 |
+| 4 | P2, conforme os casos reais | Conforme o caso | — |
+
+[R] A Fase 1 pode começar antes do OPS-11: os fluxos de negócio não dependem da hospedagem, e repetir na Fase 3 só a parte que depende dela custa pouco. [L] Se a Ana preferir não fazer pagamentos reais antes da mudança de hospedagem (o plano Hobby da Vercel é para uso não comercial), as Fases 1 e 2 ficam para depois do OPS-11.
+
+---
+
+## 7. Decisões que dependem da Ana
+
+| # | Decisão | Opções | Recomendação |
+|---|---|---|---|
+| D1 | **Pagamentos reais de teste** | (a) Dois pedidos de baixo valor (VF-01 e VF-02), pagos por alguém de confiança, com reembolso no VF-02. (b) Só o VF-01. (c) Nenhum: esperar o primeiro pedido real | (a): o primeiro uso do livro, do reembolso e da conciliação com um caso controlado. O dinheiro vai para a conta da própria loja e, no VF-02, volta a quem pagou. Não há custo além de eventuais tarifas e do material, se a peça do VF-01 for produzida |
+| D2 | **Registros permanentes** | Os lançamentos e as confirmações de teste ficam no livro e no Financeiro de dezembro, marcados como "TESTE" | Aceitar: não há como apagar sem desfazer a garantia de só acréscimos |
+| D3 | **Ordem em relação ao OPS-11** | Validar agora e repetir só o que depende da hospedagem, ou esperar a mudança | Validar agora (§6), salvo a ressalva [L] |
+| D4 | **Ambiente de homologação separado** | Hoje: local, mais produção controlada. Um projeto Supabase separado custaria o plano Pro ou outra conta (o limite de projetos gratuitos já está em uso) | Não agora: o local cobre quase tudo, e a produção controlada cobre o resto |
+| D5 | **Decisões de produto que afetam a validação** | OPS-8 (rastreio prometido na mensagem de envio) e OPS-9 (embalagem para presente) | Decidir o OPS-8 antes do VF-06 |
+| D6 | **Aparelhos** | Quais celulares estão disponíveis (Android e iPhone) | Pelo menos um de cada, se possível |
+
+---
+
+## 8. Pendências mantidas
+
+- **Requisitos de lançamento:** OPS-11 (hospedagem comercial), OPS-12 (política de privacidade) e OPS-13 (orientação jurídica).
+- **Registradas:** HIG-18 (trava nas reversões dos itens 37 e 38).
+- **Operacionais e de produto:** OPS-0, OPS-7, OPS-8, OPS-9.
+- **Item 40** (UI-11 "Minha conta", SEC-12, OPS-8, HIG-8) e SEC-5.
+- **Melhorias registradas:** COE-27, COE-28, EF-1, EF-3, EF-4, EF-6, EF-7, LAY-4, LAY-5, HIG-9, HIG-10, HIG-14, HIG-15, HIG-16.
+
+Nada disso será implementado sem alinhamento.

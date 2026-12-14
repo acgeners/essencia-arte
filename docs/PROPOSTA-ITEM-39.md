@@ -1,6 +1,6 @@
 # Proposta técnica e operacional: item 39 (pedidos aguardando pagamento, abuso e cancelamentos)
 
-**Status:** aprovada com ajustes na revisão de 2026-12-13 (§10). **A 39a está em produção desde 2026-12-13** (PR #43, `3e36ed7`; §11). A proposta definitiva da 39b está em [`PROPOSTA-ITEM-39B.md`](PROPOSTA-ITEM-39B.md). A 39c depende das regras comerciais (§10.3).
+**Status:** aprovada com ajustes na revisão de 2026-12-13 (§10). **A 39a está em produção desde 2026-12-13** (PR #43, `3e36ed7`; §11). A proposta definitiva da 39b está em [`PROPOSTA-ITEM-39B.md`](PROPOSTA-ITEM-39B.md); ela substitui a §3.3 e deixou o BotID de fora (por depender da Vercel), com o ALTCHA preparado no lugar. A 39c depende das regras comerciais (§10.3).
 **Base:** `main` em `2330037`, com o item 38 encerrado em produção.
 **Cobre:** EF-5 (pedido não pago segura estoque), SEC-11 (criação de pedidos sem limite), OPS-10 (cancelamento, materiais e reembolso) e o pagamento feito depois do cancelamento.
 

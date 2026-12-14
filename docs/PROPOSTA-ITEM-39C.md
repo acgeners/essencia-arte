@@ -1,6 +1,6 @@
 # Proposta definitiva: etapa 39c (cancelamento, materiais, pagamentos e reembolsos)
 
-**Status:** proposta, 2026-12-14. **39c-1 em produção desde 2026-12-14** (§7; migration aplicada às 17:42:24 UTC, PR #47). A decisão 1 da §5 foi aprovada pela Ana. A 39c-2 não foi implementada: depende das decisões 2 a 5 e da orientação jurídica.
+**Status:** proposta, 2026-12-14. **39c-1 em produção desde 2026-12-14** (§7; migration aplicada às 17:42:24 UTC, PR #47 em `1a26e91`). A decisão 1 da §5 foi aprovada pela Ana. A 39c-2 não foi implementada: a proposta detalhada está em [`PROPOSTA-ITEM-39C2.md`](PROPOSTA-ITEM-39C2.md), que substitui a §3 abaixo; depende das decisões comerciais e da orientação jurídica.
 **Base:** `main` em `e02fdf7`, com os itens 37, 38, 39a e 39b em produção. **Cobre:** COE-29 (devolução de material já usado), OPS-10 (cancelamento, estoque e reembolso) e o pagamento recebido depois do cancelamento (proposta do item 39, §3.2).
 
 Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendação, **[L]** questão legal a confirmar com orientação jurídica (esta proposta não é parecer jurídico).
@@ -75,6 +75,8 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 ---
 
 ## 3. Registro de pagamentos e reembolsos (39c-2)
+
+> **Substituída** pela proposta detalhada em [`PROPOSTA-ITEM-39C2.md`](PROPOSTA-ITEM-39C2.md) (2026-12-14). Mantida aqui como histórico.
 
 ### 3.1 Desenho
 
@@ -264,3 +266,8 @@ As três ressalvas da revisão do PR #47 foram confirmadas, corrigidas e coberta
 | Migration | Arquivo do commit `0970ad0` (md5 `5108a381…`). Trava: histórico, funções do item 37 e da 39b, nomes livres, nenhum pedido em produção ou pronto, `lock_timeout` de 5 s. Um POST à Management API: **HTTP 201, 471 ms, às 17:42:24 UTC** |
 | Conferência | 24 migrations, registro igual ao arquivo. `orders_status_guard` `d909cee3…` e `cancelar_pedido` `6947ef66…`, iguais aos do ensaio. `cancelar_pedido`: só `authenticated` (anon e service role sem EXECUTE), `SECURITY DEFINER`, `search_path` vazio, `lock_timeout` 5 s. Os quatro gatilhos de `orders` ativos; as duas restrições validadas; nenhum registro de devolução; rotina da 39b ativa. `devolucao_estoque_valida` executável por todos (função pura, usada na restrição) |
 | Linha de base comparada | Esquema: só os objetos da 39c-1 (4 funções, 1 gatilho, coluna, restrições, histórico). Dados: contagens iguais; só o checksum de `orders` mudou, porque cada linha ganhou a coluna nova, vazia; estoque e demais tabelas iguais |
+| Merge e deploy | PR #47 mesclado (`1a26e91`) às 17:44 UTC; deploy de produção concluído (status da Vercel no commit) |
+| Fumaça, sem escrita | Rotas `/`, `/pedido/novo`, `/pedido/acompanhar`, `/busca`, `/login`: 200; `/admin` e `/admin/pedidos` levam ao login. Numa transação somente leitura: `cancelar_pedido` sem admin dá 42501; com a identidade de uma administradora, passa pela conferência de admin e para na trava do pedido (25006), sem gravar. A API pública enxerga a função e recusa visitante (401, 42501), então o painel publicado a encontra |
+| Linha de base depois do deploy | Igual à de logo depois da migration: nada mudou com a fumaça |
+
+**Pendente:** a verificação do painel publicado pela Ana (não tenho login de administrador em produção). Num pedido cancelado antes da 39c-1, não aparece o cartão "Devolução ao estoque"; o diálogo novo aparece no próximo cancelamento real.

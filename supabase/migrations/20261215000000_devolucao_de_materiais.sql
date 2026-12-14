@@ -107,7 +107,7 @@ DECLARE
   v_decisao jsonb;
   v_modo text;
   v_devolver jsonb;        -- quantidade a devolver por opção
-  v_nao_devolvidos jsonb;  -- opção removida do catálogo: sem estoque para onde voltar
+  v_escritas text[];       -- opções cujo estoque a escrita de fato alterou
 BEGIN
   -- Mesmo status: nada a fazer (confirmar ou cancelar de novo não tem efeito).
   IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
@@ -161,13 +161,6 @@ BEGIN
       v_devolver := OLD.estoque_reservado;
     END IF;
 
-    -- Opção removida do catálogo depois do pedido: não há estoque para onde
-    -- devolver. Fica registrada como não devolvida (o registro bate com o que
-    -- de fato aconteceu).
-    SELECT coalesce(jsonb_object_agg(r.key, r.value::int), '{}'::jsonb) INTO v_nao_devolvidos
-      FROM jsonb_each_text(v_devolver) r
-     WHERE r.value::int > 0 AND NOT EXISTS (SELECT 1 FROM public.options o WHERE o.id = r.key::uuid);
-
     -- Devolve, travando o estoque em ordem fixa (option_id), a mesma da criação
     -- e de outros cancelamentos. Linha de estoque apagada é recriada.
     PERFORM 1
@@ -176,23 +169,33 @@ BEGIN
       ORDER BY inv.option_id
       FOR UPDATE OF inv;
 
-    INSERT INTO public.inventory (option_id, quantity)
-    SELECT r.key::uuid, r.value::int
-      FROM jsonb_each_text(v_devolver) r
-      JOIN public.options o ON o.id = r.key::uuid
-     WHERE r.value::int > 0
-     ORDER BY r.key
-    ON CONFLICT (option_id) DO UPDATE
-       SET quantity = public.inventory.quantity + EXCLUDED.quantity,
-           updated_at = now();
+    -- O registro sai do resultado da própria escrita (RETURNING), e não de uma
+    -- leitura anterior: se a opção foi apagada do catálogo, mesmo no meio deste
+    -- cancelamento, a escrita não a encontra, e ela fica como não devolvida.
+    WITH escrita AS (
+      INSERT INTO public.inventory (option_id, quantity)
+      SELECT r.key::uuid, r.value::int
+        FROM jsonb_each_text(v_devolver) r
+        JOIN public.options o ON o.id = r.key::uuid
+       WHERE r.value::int > 0
+       ORDER BY r.key
+      ON CONFLICT (option_id) DO UPDATE
+         SET quantity = public.inventory.quantity + EXCLUDED.quantity,
+             updated_at = now()
+      RETURNING option_id
+    )
+    SELECT coalesce(array_agg(option_id::text), '{}') INTO v_escritas FROM escrita;
 
     NEW.devolucao_estoque := jsonb_build_object(
       'modo', v_modo,
-      -- O que voltou de fato: a decisão (inclusive os zeros), ou o reservado,
-      -- menos o que não tinha para onde voltar.
-      'materiais', (SELECT coalesce(jsonb_object_agg(r.key, CASE WHEN v_nao_devolvidos ? r.key THEN 0 ELSE r.value::int END), '{}'::jsonb)
+      -- O que voltou de fato: a quantidade de cada opção que a escrita alterou;
+      -- 0 para as demais (decisão de 0, ou sem estoque para onde voltar).
+      'materiais', (SELECT coalesce(jsonb_object_agg(r.key, CASE WHEN r.key = ANY (v_escritas) THEN r.value::int ELSE 0 END), '{}'::jsonb)
                       FROM jsonb_each_text(v_devolver) r),
-      'nao_devolvidos', v_nao_devolvidos,
+      -- O que deveria voltar e não voltou: a opção não existe mais no catálogo.
+      'nao_devolvidos', (SELECT coalesce(jsonb_object_agg(r.key, r.value::int), '{}'::jsonb)
+                           FROM jsonb_each_text(v_devolver) r
+                          WHERE r.value::int > 0 AND NOT (r.key = ANY (v_escritas))),
       'em', now());
 
     -- A decisão vale para um cancelamento só.

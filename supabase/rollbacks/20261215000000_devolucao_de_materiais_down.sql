@@ -16,6 +16,15 @@
 
 BEGIN;
 
+-- Trava orders ANTES de conferir: nenhum cancelamento grava registro entre a
+-- conferência e a exclusão da coluna. Um cancelamento em andamento termina
+-- antes (a trava espera por ele), e o registro dele entra na conferência. A
+-- trava seria pedida de qualquer forma ao apagar a coluna; aqui ela vem antes.
+-- Com orders ocupada por mais de 5 s, a reversão desiste (nada muda) em vez de
+-- segurar o site.
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.orders IN ACCESS EXCLUSIVE MODE;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM public.orders WHERE devolucao_estoque IS NOT NULL)

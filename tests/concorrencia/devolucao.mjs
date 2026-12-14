@@ -6,10 +6,13 @@
 // estoque volta uma vez só, e a decisão de uma tela desatualizada não vale.
 // No último cenário, o cancelamento com decisão disputa o mesmo material com
 // uma compra nova, travando o estoque na ordem oposta à dos itens (sem 40P01).
+// No último, uma opção é apagada do catálogo no meio do cancelamento: o
+// registro tem de bater com o que a escrita no estoque de fato fez.
 //
 // SÓ no Supabase local de testes (scripts/banco-local.mjs). Cria pedidos de
 // teste no banco local e desfaz tudo no fim. Uso: pnpm test:concorrencia
 
+import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import {
   adicionaisXY,
@@ -151,6 +154,39 @@ try {
     console.log(`${ok ? "ok    " : "FALHOU"} cancelar com decisão × compra nova com os mesmos materiais em ordem oposta: sem travamento mútuo`)
     console.log(
       `       travamento mútuo: ${travou ? "SIM" : "não"} | esperaram a trava: cancelamento ${cancelaEsperou ? "sim" : "NÃO"}, compra ${criaEsperou ? "sim" : "NÃO"} | cancelamento: ${rc} | compra: ${rr.slice(0, 40)} | estoque: X ${v.X}, Y ${v.Y}`
+    )
+  }
+
+  // Opção apagada do catálogo durante o cancelamento. A sessão D apaga a opção
+  // Z (e, junto, a linha de estoque dela) e segura a transação; o cancelamento
+  // já viu Z no catálogo e espera a linha de estoque de Z; D confirma. Nada
+  // volta para Z (não existe mais), e o registro tem de dizer isso: Z em
+  // "não devolvidos", e não "1 voltou".
+  {
+    total++
+    const Z = randomUUID()
+    sql(`INSERT INTO public.options (id, name, type, price, is_tangible, is_active) VALUES ('${Z}', 'Teste corrida removido', 'extra', 0, true, true);
+         INSERT INTO public.inventory (option_id, quantity) VALUES ('${Z}', 10);`)
+    const o = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [X, Z])}`).split("\n").pop()
+    const antesX = estoque(X)
+    const apaga = sessao("dv-apaga")
+    const cancela = sessao("dv-cancela-z")
+    apaga.enviar(`BEGIN; DELETE FROM public.order_item_extras WHERE extra_option_id = '${Z}'; DELETE FROM public.options WHERE id = '${Z}'; SELECT 'D:ok';`)
+    await esperar(() => /D:ok/.test(apaga.saida()))
+    cancela.enviar(`BEGIN; ${COMO_ADMIN} ${cancelar("R", o, "pending_payment", null)} COMMIT;`)
+    const esperou = await esperar(() => esperandoTrava("dv-cancela-z"))
+    apaga.enviar("COMMIT;")
+    for (const s of [apaga, cancela]) s.encerrar()
+    await Promise.all([apaga.fim, cancela.fim])
+    const rc = resultado(cancela)
+    const reg = JSON.parse(sql(`SELECT devolucao_estoque FROM public.orders WHERE id = '${o}'`))
+    const linhaZ = sql(`SELECT count(*) FROM public.inventory WHERE option_id = '${Z}'`)
+    const ok = esperou && rc === "R:integral" && estoque(X) - antesX === 1 && linhaZ === "0" &&
+      reg.materiais[X] === 1 && reg.materiais[Z] === 0 && reg.nao_devolvidos[Z] === 1 && !(X in reg.nao_devolvidos)
+    if (!ok) falhas++
+    console.log(`${ok ? "ok    " : "FALHOU"} opção apagada do catálogo durante o cancelamento: o registro diz o que de fato voltou`)
+    console.log(
+      `       cancelamento esperou a linha de estoque: ${esperou ? "sim" : "NÃO"} | ${rc} | X +${estoque(X) - antesX} | linha de Z: ${linhaZ} | materiais ${JSON.stringify(reg.materiais)} | não devolvidos ${JSON.stringify(reg.nao_devolvidos)}`
     )
   }
 } finally {

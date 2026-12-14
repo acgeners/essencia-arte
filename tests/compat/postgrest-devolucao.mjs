@@ -9,7 +9,8 @@
 //      repetir dá EA007 com o status atual; decisão ausente dá 22023 com o
 //      motivo; cliente, visitante e service role não executam; o registro não
 //      é escrito à mão;
-//   2. a reversão recusa se houver registro de devolução; com a confirmação,
+//   2. a reversão espera um cancelamento em andamento e, quando ele confirma,
+//      recusa (o registro dele não pode ser apagado); recusa se houver registro de devolução; com a confirmação,
 //      devolve o gatilho do item 37 idêntico (md5) e o painel publicado volta a
 //      cancelar em produção como antes (devolução integral);
 //   3. a migration é reaplicada numa transação enquanto o painel publicado cria
@@ -23,8 +24,10 @@
 import { createHmac, randomUUID } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { ambienteLimpo, confereBancoLocal, psqlArgs, sql } from "../../scripts/banco-local.mjs"
-import { adicionaisXY, apagarPedidos, brCode, codigo, estoque, hash, sleep, sqlPedidoDeApoio, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { ambienteLimpo, confereBancoLocal, psqlArgs, sessao, sql } from "../../scripts/banco-local.mjs"
+import {
+  adicionaisXY, apagarPedidos, brCode, codigo, esperandoTrava, esperar, estoque, hash, sleep, sqlPedidoDeApoio, telefoneAleatorio,
+} from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -111,7 +114,13 @@ function pedidoEm(status) {
   }
   return id
 }
-const registro = (id) => sql(`SELECT coalesce(devolucao_estoque ->> 'modo', 'nenhum') || '|' || status FROM public.orders WHERE id = '${id}'`)
+const registro = (id) => {
+  try {
+    return sql(`SELECT coalesce(devolucao_estoque ->> 'modo', 'nenhum') || '|' || status FROM public.orders WHERE id = '${id}'`)
+  } catch {
+    return "coluna apagada"
+  }
+}
 
 /** A chamada de criação do app publicado (17 parâmetros), uma compra nova a cada vez. */
 function compraDoApp() {
@@ -183,6 +192,28 @@ try {
     `${negados.map((n) => `${n.status} ${n.corpo?.code}`).join(" | ")} | reescrever: ${escrita.status} ${escrita.corpo?.code}`)
 
   // 2. Reversão --------------------------------------------------------------------
+  // 2a. Com um cancelamento em andamento (ainda não confirmado) e nenhum registro
+  // confirmado: a reversão tem de esperar o cancelamento e então recusar. Sem a
+  // trava, a conferência não vê o registro, e a coluna é apagada logo depois.
+  apagarPedidos(NOME)
+  const semRegistros = sql("SELECT count(*) FROM public.orders WHERE devolucao_estoque IS NOT NULL") === "0"
+  const w = pedidoEm("in_production")
+  const cancela = sessao("rv-cancela")
+  const reverte = sessao("rv-reversao")
+  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+    SELECT 'C:' || (public.cancelar_pedido('${w}', 'in_production', '${JSON.stringify({ [X]: 0 })}'::jsonb) ->> 'modo');`)
+  await esperar(() => /C:/.test(cancela.saida()))
+  reverte.enviar(REVERSAO)
+  const reversaoEsperou = await esperar(() => esperandoTrava("rv-reversao"))
+  cancela.enviar("COMMIT;")
+  cancela.encerrar()
+  reverte.encerrar()
+  await Promise.all([cancela.fim, reverte.fim])
+  confere("reversão durante um cancelamento em andamento: espera, vê o registro confirmado e recusa; nada muda",
+    semRegistros && reversaoEsperou && /prefira a correção progressiva/.test(reverte.saida()) &&
+      objetos39c1() === "1|3|1|2" && naHistoria() === "1" && registro(w) === "decisao|cancelled",
+    `sem registros antes: ${semRegistros} | reversão esperou: ${reversaoEsperou} | objetos ${objetos39c1()} | histórico ${naHistoria()} | ${registro(w)} | ${reverte.saida().split("\n").find((l) => /ERROR/.test(l))?.slice(0, 90) ?? "(sem erro)"}`)
+
   const recusada = psql(REVERSAO)
   confere("reversão sem confirmação, havendo registro de devolução: recusada, nada muda",
     !recusada.ok && /prefira a correção progressiva/.test(recusada.saida) && objetos39c1() === "1|3|1|2" && funcaoNova() === funcaoBranch && naHistoria() === "1",
@@ -194,8 +225,9 @@ try {
     revertida.ok && mg === md5Item37 && gatilho().split("|")[1] === gatilhoBranch.split("|")[1] && objetos39c1() === "0|0|0|0" && naHistoria() === "0",
     `md5 ${mg} (esperado ${md5Item37}) | objetos ${objetos39c1()}` + (revertida.ok ? "" : ` | ${revertida.saida.slice(0, 200)}`))
 
+  const q2 = pedidoEm("in_production") // o pedido q foi apagado no passo 2a
   antes = estoque(X)
-  r = await painelPublicado(q, "in_production", "cancelled")
+  r = await painelPublicado(q2, "in_production", "cancelled")
   confere("estado revertido: o painel publicado volta a cancelar em produção como no item 37 (devolve tudo)",
     r.status === 200 && r.corpo?.length === 1 && estoque(X) - antes === 1,
     `HTTP ${r.status} ${r.corpo?.code ?? ""} | estoque X +${estoque(X) - antes}`)

@@ -214,11 +214,11 @@ try {
   }
   // 7. Rota de diagnóstico: só com token assinado e no prazo; sem IP nem HMAC ---------
   etapa = "diagnóstico"
-  const token = (ate) => `ate=${ate}&assinatura=${createHmac("sha256", SEGREDO).update(`diagnostico-origem:${ate}`).digest("hex")}`
+  const token = (ate) => ({ "x-diagnostico-ate": String(ate), "x-diagnostico-assinatura": createHmac("sha256", SEGREDO).update(`diagnostico-origem:${ate}`).digest("hex") })
   const semToken = (await fetch(`${APP}/api/origem`)).status
-  const vencido = (await fetch(`${APP}/api/origem?${token(Date.now() - 1000)}`)).status
-  const longo = (await fetch(`${APP}/api/origem?${token(Date.now() + 40 * 60_000)}`)).status
-  const valido = await fetch(`${APP}/api/origem?${token(Date.now() + 5 * 60_000)}&esperado=198.51.100.9`, { headers: { "x-origem-teste": "198.51.100.9" } })
+  const vencido = (await fetch(`${APP}/api/origem`, { headers: token(Date.now() - 1000) })).status
+  const longo = (await fetch(`${APP}/api/origem`, { headers: token(Date.now() + 40 * 60_000) })).status
+  const valido = await fetch(`${APP}/api/origem`, { headers: { ...token(Date.now() + 5 * 60_000), "x-diagnostico-esperado": "198.51.100.9", "x-origem-teste": "198.51.100.9" } })
   const corpo = await valido.text()
   confere("diagnóstico: 404 sem token, com token vencido ou com prazo longo demais; com token válido, responde sem IP nem HMAC",
     semToken === 404 && vencido === 404 && longo === 404 && valido.status === (SEM_CONFIGURACAO ? 404 : 200) &&

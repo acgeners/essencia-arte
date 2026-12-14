@@ -8,22 +8,22 @@ import { agoraDoServidor } from "@/server/agora"
  *
  * Desligado por padrão em qualquer hospedagem: sem um token válido (assinado
  * com ORIGEM_HMAC_SEGREDO, prazo de até 30 minutos; ver origem.ts e
- * scripts/diagnostico-origem.mjs), responde 404. Não devolve IP, HMAC nem
- * segredo: só se o IP usado é o valor que o cliente informou em ?esperado=.
- * Sem log.
+ * scripts/diagnostico-origem.mjs), responde 404. O token e o valor de teste vão
+ * em cabeçalhos (x-diagnostico-ate, x-diagnostico-assinatura,
+ * x-diagnostico-esperado), e não na URL, que os logs de acesso registram. Não
+ * devolve IP, HMAC nem segredo: só se o IP usado é o valor informado. Sem log.
  */
 export const dynamic = "force-dynamic"
 
-export async function GET(req: Request) {
-  const url = new URL(req.url)
-  if (!diagnosticoAutorizado(url.searchParams.get("ate"), url.searchParams.get("assinatura"), agoraDoServidor().getTime())) {
+export async function GET() {
+  const h = await headers()
+  if (!diagnosticoAutorizado(h.get("x-diagnostico-ate"), h.get("x-diagnostico-assinatura"), agoraDoServidor().getTime())) {
     return new Response("Não encontrado", { status: 404, headers: { "Cache-Control": "no-store" } })
   }
-  const h = await headers()
   const cabecalho = cabecalhoDaOrigem() || null
   const bruto = cabecalho ? h.get(cabecalho) : null
   const ip = ipNormalizado(bruto)
-  const esperado = url.searchParams.get("esperado")
+  const esperado = h.get("x-diagnostico-esperado")
   return Response.json(
     {
       configurada: configuracaoDaOrigem().ok,

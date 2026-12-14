@@ -21,12 +21,16 @@ const segredo = process.env.ORIGEM_HMAC_SEGREDO ||
   execFileSync("security", ["find-generic-password", "-s", "essencia-arte-origem", "-a", "ORIGEM_HMAC_SEGREDO", "-w"], { encoding: "utf8" }).trim()
 const ate = Date.now() + minutos * 60_000
 const assinatura = createHmac("sha256", segredo).update(`diagnostico-origem:${ate}`).digest("hex")
+// O token vai em cabeçalhos, e não na URL (que os logs de acesso registram).
 const consultar = async (cabecalhos, esperado) => {
-  const u = new URL(`${site}/api/origem`)
-  u.searchParams.set("ate", String(ate))
-  u.searchParams.set("assinatura", assinatura)
-  if (esperado) u.searchParams.set("esperado", esperado)
-  const r = await fetch(u, { headers: cabecalhos })
+  const r = await fetch(`${site}/api/origem`, {
+    headers: {
+      ...cabecalhos,
+      "x-diagnostico-ate": String(ate),
+      "x-diagnostico-assinatura": assinatura,
+      ...(esperado ? { "x-diagnostico-esperado": esperado } : {}),
+    },
+  })
   return { status: r.status, corpo: r.ok ? await r.json() : null }
 }
 const semToken = await fetch(`${site}/api/origem`).then((r) => r.status)

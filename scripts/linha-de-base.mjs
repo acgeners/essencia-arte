@@ -16,7 +16,8 @@
 // repositório, junto dos backups.
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { resolve } from "node:path"
+import { arquivoNovo } from "./arquivo-novo.mjs"
 
 const env = carregarEnvLocal()
 const token = env.SUPABASE_ACCESS_TOKEN
@@ -102,8 +103,13 @@ for (const p of ["/", "/pedido/novo", "/pedido/acompanhar", "/busca?q=caneta", "
 
 const pasta = resolve("..", "backups")
 mkdirSync(pasta, { recursive: true, mode: 0o700 })
-const arquivo = join(pasta, `linha-de-base-${base.criado_em.slice(0, 16).replace(/[:T]/g, "-")}.json`)
-writeFileSync(arquivo, JSON.stringify(base, null, 2), { mode: 0o600 })
+// Nome com segundos, e nunca por cima de um arquivo existente nem da referência
+// da comparação (HIG-17: no mesmo minuto, a comparação sobrescrevia a referência
+// e comparava o arquivo com ele mesmo). "wx": recusa gravar se o arquivo existir.
+const referencia = comparar ? resolve(comparar) : null
+if (referencia) readFileSync(referencia, "utf8") // a referência tem de existir antes de gravar a nova
+const arquivo = arquivoNovo(pasta, "linha-de-base", base.criado_em, { referencia })
+writeFileSync(arquivo, JSON.stringify(base, null, 2), { mode: 0o600, flag: "wx" })
 chmodSync(arquivo, 0o600)
 console.log(`Linha de base gravada em ${arquivo}`)
 console.log(`  ${base.banco.versao.slice(0, 32)} | ${base.migrations.length} migrations | ${Object.keys(base.esquema.funcoes).length} funções | ${Object.keys(base.esquema.policies).length} policies | ${Object.keys(base.dados).length} tabelas | ${base.auth_storage.contas} contas | ${base.auth_storage.arquivos} arquivos no Storage`)

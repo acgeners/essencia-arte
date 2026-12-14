@@ -15,7 +15,7 @@
 
 import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { brCode, hash } from "../helpers/compra-sql.mjs"
@@ -50,6 +50,9 @@ const semNbsp = (t) => t.replace(/\u00a0/g, " ")
 
 const RODADA = randomBytes(3).toString("hex")
 const nomeCliente = (s) => `E2E ${s} ${RODADA}`
+// Um telefone por cliente de teste: o limite de 3 pedidos aguardando pagamento
+// por telefone (item 39b) tem teste próprio (test:limites).
+const telefoneDe = (nome) => "119" + String(parseInt(createHash("sha256").update(nome).digest("hex").slice(0, 8), 16) % 1e8).padStart(8, "0")
 const pedidos = (nome) => sql(`SELECT count(*) FROM orders WHERE customer_name = '${nome}'`)
 const pedidoDe = (nome) => {
   const [code, pix, txid, total, st] = um(`SELECT code || '|' || coalesce(pix_copia_e_cola, '') || '|' || coalesce(pix_txid, '') || '|' || total || '|' || status
@@ -132,7 +135,7 @@ async function irAoCheckout(p, nome) {
   await abrirSacola(p)
   await p.getByRole("button", { name: "Finalizar Pedido" }).click()
   await p.fill("#cart-name", nome)
-  await p.fill("#cart-phone", "11987654321")
+  await p.fill("#cart-phone", telefoneDe(nome))
 }
 const sacolaGravada = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("essencia-arte-cart") ?? "{}").state?.items?.map((i) => i.id) ?? [])
 const copiaECola = (p) => p.getByTestId("pix-copia-e-cola").innerText()
@@ -192,7 +195,7 @@ try {
     const texto = semNbsp(urlWhatsApp ? new URL(urlWhatsApp).searchParams.get("text") ?? "" : "")
     confere("WhatsApp: código, peças e valores do servidor; sem nome nem telefone",
       texto.includes(ped1.code) && texto.includes(NOME_PRODUTO) && texto.includes(`Total: ${reais(TOTAL)}`) &&
-        texto.includes(`Entrada: ${reais(Math.ceil(TOTAL * 50) / 100)}`) && !texto.includes(n1) && !texto.includes("98765"),
+        texto.includes(`Entrada: ${reais(Math.ceil(TOTAL * 50) / 100)}`) && !texto.includes(n1) && !texto.includes(telefoneDe(n1)),
       texto.replace(/\n/g, " / "))
 
     // 3. Fechar a gaveta, reabrir e recarregar: o pagamento volta ------------
@@ -423,12 +426,12 @@ try {
     const linha = itemDaSacola()
     const code = "PED-" + Array.from(randomBytes(8), (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("")
     const entrada = Math.ceil(TOTAL * 50) / 100
-    sql(`SET ROLE service_role; SELECT public.create_order_from_cart('${n7}', '11987654321', NULL, NULL, NULL, ${TOTAL}, 0, ${TOTAL}, ${entrada}, ${TOTAL - entrada}, '${RETIRADA}', NULL,
+    sql(`SET ROLE service_role; SELECT public.create_order_from_cart('${n7}', '${telefoneDe(n7)}', NULL, NULL, NULL, ${TOTAL}, 0, ${TOTAL}, ${entrada}, ${TOTAL - entrada}, '${RETIRADA}', NULL,
       '${JSON.stringify([{ product_id: PRODUTO, primary_color_id: COR, price: TOTAL, linha_hash: hash(`linha:${linha.id}`), extras: [{ id: EXTRA, price: PRECO_EXTRA }] }])}'::jsonb,
       '${hash("e2e")}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}')`)
     const registro = (id, linhas, ha) => ({
       id, linhas, estado: "enviando", criadaEm: Date.now() - ha, ultimoEnvioEm: Date.now() - ha, incertoDesde: null,
-      envio: { itens: linhas.map((l) => ({ linha: l, peca: peca() })), entrega, cliente: { name: n7, phone: "11987654321", email: "", notes: "" }, exibido: { subtotal: 0, frete: 0, total: 0, entrada: 0 } },
+      envio: { itens: linhas.map((l) => ({ linha: l, peca: peca() })), entrega, cliente: { name: n7, phone: telefoneDe(n7), email: "", notes: "" }, exibido: { subtotal: 0, frete: 0, total: 0, entrada: 0 } },
       resumo: { itens: linhas.map((l) => ({ linha: l, nome: NOME_PRODUTO })), entrega: "Retirada" }, pedido: null, consultadoEm: null, aviso: null,
     })
     // (b) não gravado, envio de 20 minutos atrás: passado o prazo, sai, com aviso.
@@ -457,7 +460,7 @@ try {
       `${compras7.join(", ")} | sacola com ${sacola7.length} | aviso: ${avisoDescarte || "nenhum"}`)
     const semDados = await p7.evaluate(() => localStorage.getItem("essencia-arte-compras"))
     confere("a compra resolvida não guarda mais nome nem telefone; a sem resposta ainda guarda (para repetir igual)",
-      (semDados.match(/11987654321/g) ?? []).length === 1)
+      (semDados.match(new RegExp(telefoneDe(n7), "g")) ?? []).length === 1)
     await ctx7.close()
 
     // 12. Recusa que chega depois de o pedido ser criado em outra aba (revisão 2.1)
@@ -561,7 +564,7 @@ try {
     const n11 = nomeCliente("dois-pedidos")
     const criarPedido = (linhaId) => {
       const cod = "PED-" + Array.from(randomBytes(8), (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("")
-      sql(`SET ROLE service_role; SELECT public.create_order_from_cart('${n11}', '11987654321', NULL, NULL, NULL, ${TOTAL}, 0, ${TOTAL}, ${entrada}, ${TOTAL - entrada}, '${RETIRADA}', NULL,
+      sql(`SET ROLE service_role; SELECT public.create_order_from_cart('${n11}', '${telefoneDe(n11)}', NULL, NULL, NULL, ${TOTAL}, 0, ${TOTAL}, ${entrada}, ${TOTAL - entrada}, '${RETIRADA}', NULL,
         '${JSON.stringify([{ product_id: PRODUTO, primary_color_id: COR, price: TOTAL, linha_hash: hash(`linha:${linhaId}`), extras: [{ id: EXTRA, price: PRECO_EXTRA }] }])}'::jsonb,
         '${hash("e2e-" + linhaId)}', '${cod}', '${brCode(cod.replace("-", ""), entrada)}', '${cod.replace("-", "")}')`)
       return cod

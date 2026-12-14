@@ -34,6 +34,9 @@ export function brCode(txid, valor) {
   return s + crc.toString(16).toUpperCase().padStart(4, "0")
 }
 
+/** Telefone aleatório (o limite de 3 pedidos aguardando pagamento por telefone, item 39b, tem testes próprios). */
+export const telefoneAleatorio = () => "119" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0")
+
 export const produto = () => sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
 
 /** Dois adicionais físicos com estoque, em ordem de id (X < Y). */
@@ -44,7 +47,8 @@ export const adicionaisXY = () =>
 export const estoque = (o) => Number(sql(`SELECT quantity FROM public.inventory WHERE option_id = '${o}'`))
 
 /** Compra pelo checkout novo: um item por linha, cada um com os adicionais (lista, ou lista por item). */
-export function sqlCompra({ nome, linhas, extras = [], conteudo = "c1", code = codigo() }) {
+/** `origem` (item 39b): o p_origem, ex.: { situacao: "ok", hash: "<64 hex>" }; sem ele, a chamada de 17 parâmetros. */
+export function sqlCompra({ nome, linhas, extras = [], conteudo = "c1", code = codigo(), telefone, origem }) {
   const p = produto()
   const itens = linhas.map((l, i) => ({
     product_id: p,
@@ -53,28 +57,28 @@ export function sqlCompra({ nome, linhas, extras = [], conteudo = "c1", code = c
     extras: (Array.isArray(extras[0]) ? extras[i] : extras).map((id) => ({ id, price: 0 })),
   }))
   const entrada = (5 * linhas.length) / 2
-  return `SELECT 'R:' || public.create_order_from_cart('${nome}', '11999999999', NULL, NULL, NULL,
+  return `SELECT 'R:' || public.create_order_from_cart('${nome}', '${telefone ?? telefoneAleatorio()}', NULL, NULL, NULL,
     ${5 * linhas.length}, 0, ${5 * linhas.length}, ${entrada}, ${entrada}, NULL, NULL, '${JSON.stringify(itens)}'::jsonb,
-    '${hash(conteudo)}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}');`
+    '${hash(conteudo)}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}'${origem ? `, '${JSON.stringify(origem)}'::jsonb` : ""});`
 }
 
 /**
  * Pedido de apoio pelo checkout novo (uma peça com os adicionais), para testes
  * que só precisam de um pedido: devolve o SQL que seleciona o id.
  */
-export function sqlPedidoDeApoio(nome, extras = [], preco = 10) {
+export function sqlPedidoDeApoio(nome, extras = [], preco = 10, { telefone, origem } = {}) {
   const code = codigo()
   const entrada = preco / 2
   const itens = [{ product_id: produto(), price: preco, linha_hash: hash(`linha:${randomUUID()}`), extras: extras.map((id) => ({ id, price: 0 })) }]
-  return `SELECT public.create_order_from_cart('${nome}', '11999999999', NULL, NULL, NULL, ${preco}, 0, ${preco}, ${entrada}, ${entrada}, NULL, NULL,
-    '${JSON.stringify(itens)}'::jsonb, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}')`
+  return `SELECT public.create_order_from_cart('${nome}', '${telefone ?? telefoneAleatorio()}', NULL, NULL, NULL, ${preco}, 0, ${preco}, ${entrada}, ${entrada}, NULL, NULL,
+    '${JSON.stringify(itens)}'::jsonb, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}'${origem ? `, '${JSON.stringify(origem)}'::jsonb` : ""})`
 }
 
 /** Compra pelo app publicado antes do item 38 (13 parâmetros, sem linhas nem PIX): recusada desde o fechamento (EA004). */
-export function sqlCompraAnterior(nome, extrasPorItem) {
+export function sqlCompraAnterior(nome, extrasPorItem, telefone) {
   const p = produto()
   const itens = extrasPorItem.map((ex) => ({ product_id: p, price: 5, extras: ex.map((id) => ({ id, price: 0 })) }))
-  return `SELECT 'R:' || public.create_order_from_cart('${nome}', '11999999999', NULL, NULL, NULL,
+  return `SELECT 'R:' || public.create_order_from_cart('${nome}', '${telefone ?? telefoneAleatorio()}', NULL, NULL, NULL,
     10, 0, 10, 5, 5, NULL, NULL, '${JSON.stringify(itens)}'::jsonb);`
 }
 

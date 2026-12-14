@@ -63,7 +63,8 @@ export interface PedidoDaCompra {
   pagarAte: string | null
 }
 
-export type MotivoRecusa = "dados" | "esgotado" | "pagamento_indisponivel" | "temporario"
+/** "limite": pedidos demais aguardando pagamento por telefone ou por origem (item 39b). */
+export type MotivoRecusa = "dados" | "esgotado" | "pagamento_indisponivel" | "temporario" | "limite"
 
 /**
  * Resultado de finalizarCompra. "recusado" e "valores_mudaram" são definitivos

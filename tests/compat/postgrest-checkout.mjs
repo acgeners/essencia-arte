@@ -18,6 +18,8 @@
 //   6. o fechamento é aplicado numa transação enquanto o app NOVO cria pedidos
 //      sem parar pela API: nenhuma chamada pode falhar; depois, a chamada de
 //      13 parâmetros volta a ser recusada.
+// A 39b (20261214000000) vem por cima de tudo: é desfeita no começo e reaplicada
+// no fim (o teste dela é tests/compat/postgrest-limites.mjs).
 // Termina com o banco local igual ao do branch (mesmas migrations).
 //
 // Uso: pnpm db:local; pnpm test:compat
@@ -38,6 +40,9 @@ const REVERSAO = readFileSync(`supabase/rollbacks/${VERSAO}_checkout_robusto_dow
 const VERSAO_F = "20261213000000"
 const FECHAMENTO = readFileSync(`supabase/migrations/${VERSAO_F}_fechar_caminho_anterior.sql`, "utf8")
 const REVERSAO_F = readFileSync(`supabase/rollbacks/${VERSAO_F}_fechar_caminho_anterior_down.sql`, "utf8")
+const VERSAO_39B = "20261214000000"
+const MIGRATION_39B = readFileSync(`supabase/migrations/${VERSAO_39B}_limites_de_compra.sql`, "utf8")
+const REVERSAO_39B = readFileSync(`supabase/rollbacks/${VERSAO_39B}_limites_de_compra_down.sql`, "utf8")
 const NOME = "Teste compat"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0c0ca"
 const [X, Y] = adicionaisXY()
@@ -126,6 +131,12 @@ const confere = (nome, ok, detalhe = "") => {
 }
 
 try {
+  // A 39b sai antes (volta ao estado do fechamento) e volta no fim.
+  const funcao39b = md5Funcao()
+  if (naHistoria(VERSAO_39B) === "1") {
+    const r = psql(REVERSAO_39B)
+    if (!r.ok) throw new Error(`reversão da 39b: ${r.saida.slice(0, 200)}`)
+  }
   const md5Fechado = md5Funcao()
 
   // 0. Caminho anterior fechado; reversão do fechamento -----------------------
@@ -280,13 +291,15 @@ try {
   confere("depois do fechamento: 13 parâmetros recusados (EA004), nada gravado; função igual à do branch, mesmas permissões",
     depoisF.corpo?.code === "EA004" && pedidosDoTeste() === n6 && md5Funcao() === md5Fechado && naHistoria(VERSAO_F) === "1",
     `HTTP ${depoisF.status} ${depoisF.corpo?.code} | ${md5Funcao()}`)
+  const de_novo = psql(`BEGIN;\n${MIGRATION_39B}\nINSERT INTO supabase_migrations.schema_migrations (version, name, statements) VALUES ('${VERSAO_39B}', 'limites_de_compra', ARRAY[${"$m$" + MIGRATION_39B + "$m$"}]);\nCOMMIT;\n`)
+  confere("a 39b reaplicada no fim: a função volta a ser a do branch", de_novo.ok && md5Funcao() === funcao39b, md5Funcao())
 } finally {
   apagarPedidos(NOME)
   sql(`UPDATE public.inventory SET quantity = ${estoqueInicial.X} WHERE option_id = '${X}';
        UPDATE public.inventory SET quantity = ${estoqueInicial.Y} WHERE option_id = '${Y}';
        DELETE FROM auth.users WHERE id = '${ADMIN}';`)
   // Se algo parou no meio, o banco local pode ter ficado no estado do item 37.
-  if (naHistoria() !== "1" || naHistoria(VERSAO_F) !== "1") console.error("\nATENÇÃO: o banco local não está no estado do branch. Rode `pnpm db:reset`.")
+  if (naHistoria() !== "1" || naHistoria(VERSAO_F) !== "1" || naHistoria(VERSAO_39B) !== "1") console.error("\nATENÇÃO: o banco local não está no estado do branch. Rode `pnpm db:reset`.")
 }
 
 const ok = resultados.filter(Boolean).length

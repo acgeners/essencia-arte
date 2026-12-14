@@ -126,7 +126,11 @@ async function principal() {
     ["schema.sql", []],
     // As duas exclusões são as da documentação da Supabase (tabelas internas de
     // vetores, que não podem ser restauradas pelo papel postgres).
-    ["data.sql", ["--data-only", "--use-copy", "-x", "storage.buckets_vectors", "-x", "storage.vector_indexes"]],
+    // Os dados de origem das compras e o contador de recusas (item 39b) ficam
+    // FORA do backup: são efêmeros (72 h e 7 dias) e não podem sobreviver à
+    // retenção numa cópia guardada; restaurados, os limites recomeçam do zero.
+    ["data.sql", ["--data-only", "--use-copy", "-x", "storage.buckets_vectors", "-x", "storage.vector_indexes",
+      "-x", "public.compras_por_origem", "-x", "public.recusas_por_limite"]],
     ["historico-schema.sql", ["--schema", "supabase_migrations"]],
     ["historico-dados.sql", ["--schema", "supabase_migrations", "--data-only", "--use-copy"]],
   ]
@@ -153,6 +157,12 @@ async function principal() {
   }
 
   // --- 2. o que o projeto criou em esquemas que o dump exclui ---------------
+  // A rotina agendada do pg_cron (item 39b): o dump cria a extensão, mas não os
+  // jobs (cron.job fica fora dos dados); são recriados com cron.schedule.
+  const temCron = psql("SELECT (to_regclass('cron.job') IS NOT NULL)::text") === "true"
+  const rotinas = temCron
+    ? psql(`SELECT coalesce(string_agg(format('SELECT cron.schedule(%L, %L, %L);', jobname, schedule, command), E'\\n' ORDER BY jobname), '') FROM cron.job`)
+    : ""
   const gerenciados = psql(`SET search_path = pg_catalog;
     SELECT coalesce(string_agg(stmt, E'\\n\\n' ORDER BY ordem, stmt), '') FROM (
       SELECT 1 AS ordem,
@@ -170,7 +180,8 @@ async function principal() {
     "gerenciados.sql",
     "-- O que o projeto criou em esquemas que o dump exclui (auth, realtime).\n" +
       "-- Aplicar depois de schema.sql e data.sql (ver README, \"Backup completo\").\n" +
-      (gerenciados ? gerenciados + "\n" : "-- (nada)\n")
+      (gerenciados ? gerenciados + "\n" : "-- (nada)\n") +
+      (rotinas ? "\n-- Rotinas agendadas (pg_cron)\n" + rotinas + "\n" : "")
   )
 
   // --- 3. permissões exatas dos papéis da API (tabelas, colunas, funções) ---
@@ -213,13 +224,16 @@ async function principal() {
   )
 
   // --- 4. contagens do banco, para conferir o data.sql ------------------------
-  const EXCLUIDOS = /^(information_schema|pg_.*|graphql|graphql_public|pgsodium|pgsodium_masks|pgtle|repack|tiger|tiger_data|timescaledb_.*|_timescaledb_.*|topology|vault|etl|extensions|pgbouncer|realtime|supabase_migrations|_analytics|_realtime|_supavisor)$/
+  const EXCLUIDOS = /^(information_schema|pg_.*|graphql|graphql_public|pgsodium|pgsodium_masks|pgtle|repack|tiger|tiger_data|timescaledb_.*|_timescaledb_.*|topology|vault|etl|extensions|pgbouncer|realtime|supabase_migrations|_analytics|_realtime|_supavisor|cron)$/
   const TABELAS_EXCLUIDAS = new Set([
     "auth.schema_migrations",
     "storage.migrations",
     "supabase_functions.migrations",
     "storage.buckets_vectors",
     "storage.vector_indexes",
+    // Efêmeras, fora do backup de propósito (item 39b).
+    "public.compras_por_origem",
+    "public.recusas_por_limite",
   ])
   const tabelas = psql("SELECT table_schema || '.' || table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE' ORDER BY 1")
     .split("\n")
@@ -297,7 +311,7 @@ async function principal() {
       UNION ALL
       SELECT 'gatilho ' || c.oid::regclass || '.' || t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
         JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_namespace pn ON pn.oid = p.pronamespace
-       WHERE NOT t.tgisinternal AND n.nspname <> 'public' AND pn.nspname NOT IN ('public', 'auth', 'storage', 'realtime', 'extensions', 'vault', 'supabase_functions')
+       WHERE NOT t.tgisinternal AND n.nspname <> 'public' AND pn.nspname NOT IN ('public', 'auth', 'storage', 'realtime', 'extensions', 'vault', 'supabase_functions', 'cron')
       UNION ALL
       SELECT 'publicação ' || pubname || ' com ' || schemaname || '.' || tablename FROM pg_publication_tables
        WHERE pubname = 'supabase_realtime' AND schemaname <> 'public'
@@ -336,7 +350,7 @@ async function principal() {
   gravar("MANIFESTO.json", JSON.stringify(manifesto, null, 2))
 
   console.log(`  ${Object.keys(contagens).length} tabelas, ${Object.values(contagens).reduce((a, b) => a + b, 0)} linhas conferidas contra o banco`)
-  console.log(`  objetos em public: ${noBanco.funcoes} funções, ${noBanco.gatilhos} gatilhos, ${noBanco.policies} policies; gerenciados.sql: ${(gerenciados.match(/CREATE TRIGGER|ALTER PUBLICATION/g) ?? []).length} item(ns)`)
+  console.log(`  objetos em public: ${noBanco.funcoes} funções, ${noBanco.gatilhos} gatilhos, ${noBanco.policies} policies; gerenciados.sql: ${(gerenciados.match(/CREATE TRIGGER|ALTER PUBLICATION/g) ?? []).length} item(ns) e ${(rotinas.match(/cron\.schedule/g) ?? []).length} rotina(s) agendada(s)`)
   if (integridade.length || cobertura.length) {
     console.error("\nVALIDAÇÃO FALHOU:\n  " + [...integridade, ...cobertura].join("\n  "))
     process.exit(1)

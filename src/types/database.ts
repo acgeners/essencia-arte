@@ -539,6 +539,7 @@ export type Database = {
           p_customer_phone: string
           p_deposit: number
           p_items: Json
+          p_origem?: Json
           p_pix_copia_e_cola?: string
           p_pix_txid?: string
           p_shipping_address: Json
@@ -549,12 +550,15 @@ export type Database = {
         }
         Returns: string
       }
+      estado_protecao_compras: { Args: Record<PropertyKey, never>; Returns: Json }
       estoque_reservado_valido: { Args: { r: Json }; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       pix_confere: {
         Args: { p_payload: string; p_txid: string; p_valor: number }
         Returns: boolean
       }
+      registrar_recusa_limite: { Args: { p_tipo: string }; Returns: undefined }
+      telefone_normalizado: { Args: { p: string }; Returns: string }
       track_order: {
         Args: { p_code: string }
         Returns: {

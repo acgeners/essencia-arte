@@ -49,7 +49,7 @@ DECLARE
   v_id uuid;
 BEGIN
   EXECUTE format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s)',
-    'Teste pedidos', '11999999999', p_cliente,
+    'Teste pedidos', pg_temp.telefone_teste(), p_cliente,
     pg_temp.com_linhas((SELECT jsonb_agg(jsonb_build_object(
        'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
        'primary_color_id', p_cor,

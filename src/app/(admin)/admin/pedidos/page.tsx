@@ -9,6 +9,7 @@ import { agoraDoServidor } from "@/server/agora"
 import { FILTRO_A_REVISAR, precisaRevisao, situacaoDoPrazo, tempoDecorrido, ROTULO_SITUACAO } from "@/lib/pedidos/prazo"
 import { cn } from "@/lib/utils"
 import { OrderFilters } from "./order-filters"
+import { ProtecaoCompras } from "./protecao-compras"
 
 export const metadata = {
   title: "Pedidos | Essência & Arte",
@@ -82,6 +83,8 @@ export default async function AdminOrdersPage({
           </div>
         </div>
       )}
+      {/* Proteção contra pedidos abusivos (item 39b) */}
+      <ProtecaoCompras />
       {pix.avisos.length > 0 && (
         <p className="rounded-[var(--radius-md)] bg-warning/10 px-4 py-2 text-xs text-foreground">
           PIX: {pix.avisos.join("; ")}.

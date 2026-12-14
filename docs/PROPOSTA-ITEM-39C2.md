@@ -426,7 +426,7 @@ A 2a fica no PR funcional, sem publicação. A 2b é construída por cima, na me
 
 ## 14. Implementação da 39c-2b (2026-12-14, local, não publicada)
 
-**Branch:** `item39c2b-fluxos`, empilhada sobre a da 2a (`item39c2a-livro`, PR #49). **Migration:** `supabase/migrations/20261217000000_fluxos_financeiros.sql` (NÃO aplicada). **Reversão:** `supabase/rollbacks/20261217000000_fluxos_financeiros_down.sql`.
+**Branch:** `item39c2b-fluxos`, **PR #50**, empilhado sobre a da 2a (`item39c2a-livro`, PR #49). **Migration:** `supabase/migrations/20261217000000_fluxos_financeiros.sql` (NÃO aplicada). **Reversão:** `supabase/rollbacks/20261217000000_fluxos_financeiros_down.sql`.
 
 A migration e a reversão são geradas a partir dos textos exatos das migrations anteriores: o gatilho de status da 39c-1 e as funções da 2a. Assim a reversão devolve o que havia, conferido por md5.
 

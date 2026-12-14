@@ -1,6 +1,6 @@
 # Item 39: resultado consolidado e plano de validação funcional da loja
 
-**Status:** 2026-12-14. Este documento é uma **proposta para alinhamento**: nada aqui foi executado em produção além do que está registrado na §1. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
+**Status:** 2026-12-14. Estratégia aprovada pelos revisores em 2026-12-14. **Fase 0 executada** (somente leitura; resultados na §9). Nada aqui foi executado em produção além do que está registrado nas §1 e §9. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
 **Base:** `main` em `0daaf19`, com os itens 35 a 39 em produção e 26 migrations aplicadas.
 **Fontes:**
 - requisitos e decisões: [`DIAGNOSTICO-E-PLANO.md`](../DIAGNOSTICO-E-PLANO.md) §0 a §2 e §11, e as propostas dos itens [38](PROPOSTA-ITEM-38.md), [39](PROPOSTA-ITEM-39.md), [39b](PROPOSTA-ITEM-39B.md), [39c](PROPOSTA-ITEM-39C.md) e [39c-2](PROPOSTA-ITEM-39C2.md);
@@ -125,7 +125,7 @@ Ambientes:
 |---|---|---|---|---|
 | **VF-05** | **Pedido vencido** (39a) e cancelamento antes da produção | PC | Um pedido de teste sem pagamento, de produto com estoque folgado, deixado por 72 h. Conferir a lista, o início do painel, o estoque reservado, o lembrete e o cartão de prazo; depois, cancelar | "A revisar" depois de 48 h e "pode cancelar" depois de 72 h. A data-limite do cliente é igual à do painel. O cancelamento devolve exatamente o reservado (39c-1, automático). A mensagem pronta pede para não usar mais o PIX |
 | **VF-06** | **Entrega pelos Correios** | PC ou L | Montar com endereço e frete (pode ser o VF-01 ou o VF-02, se a Ana preferir) | Frete no total e na entrada (50% do total, com o frete). Endereço completo no painel. Mensagem de "enviado" decidida (OPS-8: rastreio prometido sem campo) |
-| **VF-07** | **Catálogo pelo painel** | PC | Criar um produto "TESTE" inativo, com imagem, categoria e adicionais; ativá-lo por instantes, conferir na vitrine, desativar e excluir (sem pedidos). Ajustar o estoque de um material e voltar ao valor anterior | O preço e os adicionais da vitrine são os do cadastro. A imagem carrega (Storage). Inativo some da vitrine. O ajuste aparece no estoque e volta exatamente ao valor anterior |
+| **VF-07** | **Catálogo pelo painel** (**a revisar:** produtos não têm "inativo"; §9.4) | PC | Criar um produto "TESTE" inativo, com imagem, categoria e adicionais; ativá-lo por instantes, conferir na vitrine, desativar e excluir (sem pedidos). Ajustar o estoque de um material e voltar ao valor anterior | O preço e os adicionais da vitrine são os do cadastro. A imagem carrega (Storage). Inativo some da vitrine. O ajuste aparece no estoque e volta exatamente ao valor anterior |
 | **VF-08** | **Vitrine e navegação em aparelhos reais** | PL | Celular Android (Chrome) e iPhone (Safari), além do computador: início, busca, produto, favoritos, 404 e montagem até o resumo, **sem finalizar** | Sem erro; textos legíveis (LAY-4 registrado); imagens nítidas; o preço muda com os adicionais; favoritos persistem; o tempo de carregamento é aceitável |
 | **VF-09** | **Conta do cliente** | PC | Cadastro com uma conta de teste, login, "Minha conta", logout | Funciona como hoje; anotar o que confirmar o SEC-5 (autoconfirmação) e o UI-11 (mensagens), sem corrigir agora (item 40). A conta de teste é removida depois, com autorização |
 | **VF-10** | **Painel com duas abas e conexão ruim** | PC | Durante o VF-01 ou o VF-02: mudar o status numa aba com a outra desatualizada; repetir uma confirmação com a rede desligada no meio | Nada muda com a tela desatualizada (a mensagem diz o status atual). Com a resposta perdida, a tela fica "incerta" e a verificação seguinte resolve sem duplicar |
@@ -198,3 +198,82 @@ Valem para todo cenário:
 - **Melhorias registradas:** COE-27, COE-28, EF-1, EF-3, EF-4, EF-6, EF-7, LAY-4, LAY-5, HIG-9, HIG-10, HIG-14, HIG-15, HIG-16.
 
 Nada disso será implementado sem alinhamento.
+
+---
+
+## 9. Fase 0: resultados (2026-12-14, somente leitura)
+
+**Autorização:** merge do PR #51 (feito: `8974ac0`, deploy de produção às 23:27 UTC) e conferências não destrutivas, sem escrita em produção, sem pagamentos, pedidos, mudanças de configuração ou correções.
+
+**Nada foi gravado [F]:**
+- Linha de base antes (23:27:33 UTC) e depois (23:37:47): "Nada mudou". Ela também é igual à de depois do deploy da 39c-2 (21:04:59).
+- Consultas ao banco: em transação `READ ONLY`.
+- Navegação: com uma guarda que só deixava passar as ações do servidor de leitura.
+  - Foram chamadas só `trackOrder` e `getCheckoutCustomerData`; nenhuma foi bloqueada.
+  - "Confirmar e pagar" nunca foi clicado.
+  - Nenhuma escrita foi enviada ao Supabase.
+
+### 9.1 Resultado por cenário
+
+| Cenário | Resultado | Evidência | Critérios de aceite |
+|---|---|---|---|
+| **VF-03** Configuração e rotinas | **Atendido, com 2 conferências da Ana** (PIX atual e ping) e 1 achado novo (SEC-15) | **[F] PIX:** o último PIX gravado (PED-ZLQBKMT7, 2026-12-13) confere: formato, CRC, chave válida do tipo celular, QR estático, moeda, país, nome com 15 e cidade com 8 caracteres ASCII, valor igual à entrada e txid igual ao código. A configuração atual da Vercel não é legível daqui: sem login, o único sinal seria criar um pedido.<br>**[F] Origem:** `diagnostico-origem.mjs` OK. O segredo da Vercel confere com o do Chaveiro, e um `X-Forwarded-For` forjado não prevalece.<br>**[F] pg_cron:** 21 execuções de 21, todas com sucesso, de hora em hora desde 03:07 UTC, sem lacuna (maior duração: 72 ms). O painel lê "limpeza ativa".<br>**[I] Ping (OPS-7):** a consulta do `/api/keep-alive` rodou 29 vezes desde 2026-12-10. Isso é compatível com o agendamento, mas não o comprova: a contagem não tem horário, e a rota é pública.<br>**[F] WhatsApp:** o link do site tem o formato 55 + DDD + 9 dígitos.<br>**[F] Advisors de segurança:** 21 alertas, todos intencionais ou já registrados (SEC-12; detalhe na SEC-12 do diagnóstico).<br>**[F] Advisors de desempenho:** 36, nenhum crítico; os 7 novos são do livro vazio (EF-7).<br>**[F] Auth:** cadastro aberto, e-mail autoconfirmado (SEC-5), senha de 6 ou mais caracteres, sem verificação de senhas vazadas, sem captcha. **`site_url` é `http://localhost:3000`, e a lista de redirecionamento está vazia (SEC-15).**<br>**[F] Supabase:** plano **free** (OPS-0), projeto saudável, Postgres 17.12.0.002, região us-east-1; as funções da Vercel rodam em iad1, na mesma região | Nenhuma execução agendada falhando ✅. Nenhum alerta de segurança novo além dos intencionais ✅. Configuração "conforme o registrado": PIX gravado ✅; PIX atual e ping: **a Ana confere** |
+| **VF-08** Vitrine sem login (parte automática) | **Atendido no funcional**, com achados de conteúdo (COE-30) e de acessibilidade (LAY-7) | **[F] Ambiente:** Chromium com 3 perfis: computador 1366×768, iPhone 13 e Pixel 7 emulados (não são aparelhos reais).<br>**[F] Páginas:** início, busca, produto, favoritos, 404, acompanhar e minha conta, todas com o status esperado. Sem erro de JavaScript (só o 404 esperado na página 404), nenhuma imagem quebrada, todas com `alt`, sem rolagem lateral, deslocamento de layout 0.<br>**[F] Montagem:** categoria, modelo, cor e resumo, depois a sacola, depois "Finalizar Pedido" (formulário com 4 campos) **sem enviar**. Preço igual em todas as telas (R$ 12,00).<br>**[F] Favoritos:** persistem no aparelho.<br>**[F] Código inexistente:** "Pedido não encontrado".<br>**[F] Tempos (curl, sem limitar a rede):** HTML do início em 0,54 s (167 KB, render dinâmico, EF-1); demais páginas em 0,2 a 0,3 s.<br>**[F] Cabeçalhos:** HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` e `Permissions-Policy`; sem CSP (SEC-17).<br>**[F] Rotas:** `/admin` → `/login`; `/api/origem` → 404 sem token. `robots.txt` bloqueia `/admin/`, `/api/` e `/login`. O sitemap tem 3 URLs, sem as páginas de produto (LAY-7) | Sem erro ✅. Preço muda e confere ✅. Favoritos persistem ✅. Textos legíveis: **não**, com textos de 10 px (LAY-4) e alvos pequenos (LAY-7). Aparelhos reais: **a Ana confere** (D6) |
+| **VF-11** Início, relatórios e financeiro | **Números esperados calculados**; comparação no painel pela Ana | **[F] Banco (somente leitura, como admin):**<br>- aguardando pagamento: 0; a produzir: 0; prontos ou enviados: 0; a receber: R$ 0,00;<br>- pedidos do mês: 0 ativos e 9 cancelados; vendas: R$ 0,00;<br>- recentes: PED-ZLQBKMT7, PED-M3L64Y8R, PED-NUQ2AWGQ, PED-3L2CWMY4, PED-A6ZB98TA, PED-DUBLYMT5;<br>- Financeiro: caixa 0, 0 lançamentos, 0 aplicações;<br>- Pagamentos: 0 pendências; posição "anterior ao registro": 14 pedidos;<br>- proteção: ativa, 0 recusas em 24 h | Batem com o banco: **a Ana confere**. [R] Com tudo zerado, a comparação vale pouco; repetir o VF-11 depois da Fase 1, com lançamentos reais |
+| **VF-12** Recuperação | **Atendido sem repetir** | **[F] Backup:** backup completo `…20-57-58-cb20` e restauração da estrutura 18/18, em 2026-12-14. A linha de base não mudou desde então, então o backup reflete o estado atual.<br>**[F] Plano:** Supabase no plano free, sem restauração pelo painel | Restauração 18/18 ✅. Decisão do OPS-0 antes de pedidos reais: **pendente (Ana)** |
+| **VF-04** Requisitos de lançamento (conferência) | **Não atendido** (esperado: são condições abertas) | **OPS-11:**<br>- [F] o site roda na Vercel, no escopo `acgeners-projects`;<br>- [F] os Termos da Vercel, relidos em 2026-12-14, dizem: "You shall only use the Services under a Hobby plan for your personal or non-commercial use";<br>- [I] o nome do escopo é o padrão das contas pessoais: compatível com o Hobby, mas não prova o plano;<br>- o plano não é visível sem o painel.<br>**OPS-12:** [F] não há política de privacidade nem link para ela; o site exibe o selo "Dados protegidos".<br>**OPS-12 e OPS-13:** [F] o rodapé não identifica a loja: nome, CPF ou CNPJ, endereço e e-mail. [L] Decreto 7.962/2013, art. 2º | Resolvidos de fato: **não** (OPS-11, OPS-12 e OPS-13 abertos) |
+| **Permissões** (complemento da Fase 0) | **Atendido** | **[F] Tabelas:**<br>- RLS ligada nas 16 tabelas do `public`;<br>- nenhuma política de escrita para visitante;<br>- livro, movimentos e confirmações: sem acesso de visitante; leitura só para admin;<br>- `situacao_financeira` com `security_invoker`.<br>**[F] Funções executáveis por visitante:**<br>- `track_order` (intencional);<br>- `handle_new_user` (SEC-12);<br>- 4 validadoras imutáveis, que rodam com as permissões de quem chama (sem `SECURITY DEFINER`).<br>**[F] Storage:** bucket público só para as imagens dos produtos, sem políticas de escrita; o envio é pelo servidor depois de `requireAdmin`.<br>**[F] Contas:** 2 admins e 3 contas, todas confirmadas.<br>**[F] Histórico do Git (público, SEC-16):** a varredura de padrões de segredo (JWT, token da Supabase, chave do Asaas, URL do Postgres com senha) não achou nada.<br>**[I] Higiene (SEC-17):** os privilégios padrão do Supabase dão ao visitante `TRUNCATE` e afins em 11 tabelas antigas, mas nem a API nem o GraphQL executam `TRUNCATE` | Visitante sem acesso a dados de outros ✅ |
+
+### 9.2 Problemas encontrados
+
+Nenhum bloqueia a Fase 1. Impacto: o efeito, se acontecer. Prioridade: P0 (antes do primeiro pedido real), P1 (antes de divulgar), P2 (melhoria).
+
+| ID | Problema | Impacto | Prioridade | Encaminhamento |
+|---|---|---|---|---|
+| **COE-30** | **Vitrine com promessas sem base [F]:**<br>- o banner do início tem "Dia das Mães" fixo no código (em dezembro), "Promoção" nos chaveiros sem promoção, "Mais vendido" sem vendas e "Ver kits de presente" sem kits;<br>- "Nossa história" cita porta-alianças, que não estão no catálogo;<br>- os depoimentos ilustrativos (UI-8) citam porta-alianças e kits | Médio: credibilidade; [L] oferta e publicidade (CDC, arts. 30 e 37) | P1 | Decisão de conteúdo da Ana; a correção é simples depois de alinhada |
+| **SEC-15** | **Auth com `site_url` em `http://localhost:3000`** e lista de redirecionamento vazia [F] | Hoje baixo [I]: nenhum fluxo do site manda e-mail com link (autoconfirmação ligada, sem recuperação de senha). Alto se a confirmação de e-mail (SEC-5) ou a recuperação de senha forem ligadas: os links levariam a `localhost` | P1, e antes do SEC-5 | Ajuste de configuração no Supabase (sem código), com autorização |
+| **SEC-16** | **O repositório no GitHub é público [F].** Expõe a arquitetura, as análises de segurança, os procedimentos e os códigos dos pedidos de teste. Não há segredos nem dados pessoais no histórico (varredura acima) | Baixo a médio: a defesa está no banco, não no sigilo, mas o mapa facilita o ataque | P1 (decisão) | A Ana decide. Torná-lo privado não tem custo [I]; conferir o deploy da Vercel depois da mudança |
+| **LAY-7** | **Acessibilidade e SEO da vitrine [F]:**<br>- sem `h1` no início, na busca e na montagem;<br>- título com a marca duplicada ("Busca \| Essência & Arte \| Essência & Arte");<br>- pontos do carrossel com 6×6 px;<br>- botão de mostrar senha sem nome acessível;<br>- no celular, o botão do WhatsApp cobre parte do conteúdo e as setas do banner ficam sobre o texto;<br>- sitemap sem as páginas de produto | Baixo | P2 (VF-16) | Junto com LAY-4 e LAY-5 |
+| **SEC-17** | **Higiene de base [F]:**<br>- conexões diretas ao banco sem SSL obrigatório e sem restrição de rede (padrões do Supabase);<br>- privilégios padrão de visitante (inclusive `TRUNCATE`) em 11 tabelas antigas, sem efeito pela API [I];<br>- sem CSP | Baixo | P2 | Junto com a SEC-12 |
+| **UI-12** | **Sem recuperação de senha** para clientes (a conta é opcional; a compra não exige conta) [F] | Baixo | P2 | Item 40, com SEC-5 e SEC-15 |
+| — | **Plano: o VF-07 não funciona como escrito [F].** Produtos não têm "inativo" (só as opções têm `is_active`). Um produto de teste criado pelo painel aparece na vitrine na hora | — | Antes da Fase 2 | Revisar o VF-07 (§9.4) |
+
+### 9.3 Verificações que dependem só da Ana
+
+1. **Painel:**
+   - Pedidos sem o alerta "PIX com problema";
+   - cartão de proteção "ativa", com 0 recusas;
+   - início, Financeiro e Pagamentos com os números da §9.1 (VF-11).
+2. **Vercel:**
+   - o plano do projeto (OPS-11), em Settings → Billing;
+   - a execução diária do `/api/keep-alive` (OPS-7), em Settings → Cron Jobs ou nos Logs.
+3. **WhatsApp:** o número do botão do site é o da loja, e as mensagens chegam.
+4. **Aparelhos reais (D6):**
+   - iPhone (Safari) e Android (Chrome), da vitrine até o formulário, sem finalizar;
+   - anotar a legibilidade e se o botão do WhatsApp atrapalha.
+5. **Decisões:**
+   - D1 a D3;
+   - conteúdo da vitrine (COE-30);
+   - ajuste do Auth (SEC-15);
+   - visibilidade do repositório (SEC-16);
+   - OPS-0 antes de pedidos reais.
+
+### 9.4 Correção do VF-07
+
+A premissa "criar um produto inativo" é falsa. Há duas alternativas:
+- **(a) [R]** Validar o cadastro de produtos no ambiente local, onde ele já é coberto. Em produção, conferir só que as imagens dos produtos existentes carregam do Storage (feito na Fase 0).
+- **(b)** Criar o produto de teste em produção num horário sem movimento, com nome "TESTE" e excluí-lo em seguida. Ele fica visível a qualquer visitante enquanto existir.
+
+Criar um estado "inativo" para produtos seria uma implementação, que exige alinhamento.
+
+### 9.5 Recomendação para a próxima fase
+
+- **[R] Fase 1 tecnicamente liberada:** nada na Fase 0 bloqueia a compra, o pagamento, o registro no livro ou o reembolso.
+- **Antes dela:**
+  1. As conferências 1 a 3 da §9.3, porque com o PIX mal configurado a compra é recusada.
+  2. As decisões D1 a D3.
+  3. A decisão sobre o OPS-0 para pedidos de teste. [R] O plano free basta para dois pedidos de teste; o Pro antes de vender.
+  4. Backup completo e linha de base no dia.
+  5. Autorização específica.
+- **Antes de divulgar, independentes da Fase 1:** COE-30 e SEC-15.
+- **[L] Pagamentos de teste no plano Hobby:** se são uso comercial depende de orientação (OPS-11). A ressalva da §6 continua.

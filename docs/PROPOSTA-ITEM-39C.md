@@ -147,7 +147,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 
 **Decisão aprovada (Ana, 2026-12-14):** em pedidos em produção ou prontos, a administradora define explicitamente a quantidade reaproveitável de cada material, **sem valores pré-preenchidos**. Antes da produção, a devolução continua integral e automática.
 
-**Branch:** `item39c1-materiais`. **Migration:** `supabase/migrations/20261215000000_devolucao_de_materiais.sql`. **Reversão:** `supabase/rollbacks/20261215000000_devolucao_de_materiais_down.sql`.
+**Branch:** `item39c1-materiais`, **PR #47** (não mesclado). **Migration:** `supabase/migrations/20261215000000_devolucao_de_materiais.sql`. **Reversão:** `supabase/rollbacks/20261215000000_devolucao_de_materiais_down.sql`.
 
 ### 7.1 O que mudou em relação à §2, e por quê
 

@@ -1,6 +1,6 @@
 # Proposta técnica e operacional: item 39 (pedidos aguardando pagamento, abuso e cancelamentos)
 
-**Status:** aprovada com ajustes na revisão de 2026-12-13 (§10). **A 39a está implementada e testada no ambiente local (PR funcional, não publicado; §11).** A 39b e a 39c dependem das ressalvas da §10 e de nova aprovação.
+**Status:** aprovada com ajustes na revisão de 2026-12-13 (§10). **A 39a está em produção desde 2026-12-13** (PR #43, `3e36ed7`; §11). A proposta definitiva da 39b está em [`PROPOSTA-ITEM-39B.md`](PROPOSTA-ITEM-39B.md). A 39c depende das regras comerciais (§10.3).
 **Base:** `main` em `2330037`, com o item 38 encerrado em produção.
 **Cobre:** EF-5 (pedido não pago segura estoque), SEC-11 (criação de pedidos sem limite), OPS-10 (cancelamento, materiais e reembolso) e o pagamento feito depois do cancelamento.
 
@@ -90,6 +90,8 @@ Convenção: **[F]** fato verificado (código, banco, documentação oficial), *
 - **Por que não reabrir o pedido cancelado:** a matriz do item 37 não permite, o estoque já foi devolvido e pode ter sido vendido. Um pedido novo reserva de novo, de forma atômica e com a recusa por falta de estoque que já existe.
 
 ### 3.3 Etapa 39b: proteção contra criação abusiva (SEC-11)
+
+> **Substituída** pela proposta definitiva em [`PROPOSTA-ITEM-39B.md`](PROPOSTA-ITEM-39B.md): não depende da Vercel, tem retenção por tarefa no banco, conta pedidos não pagos por origem por causa do CGNAT e deixa o desafio contra robôs preparado, ativado por gatilho.
 
 **Objetivo proporcional:** encarecer o abuso automatizado, impedir que uma pessoa retenha muito estoque sem pagar e tornar visível o que passar. Não é "impossibilitar".
 
@@ -289,7 +291,7 @@ Nenhuma etapa tem custo.
 
 ---
 
-## 11. Implementação da 39a (2026-12-13, local, não publicada)
+## 11. Implementação da 39a (em produção desde 2026-12-13, PR #43)
 
 **Regras numa fonte só:** `src/lib/pedidos/prazo.ts`.
 - Constantes: `PRAZO_PAGAMENTO_HORAS = 48` e `CANCELAMENTO_ELEGIVEL_HORAS = 72`.
@@ -316,3 +318,13 @@ Nenhuma etapa tem custo.
 - `test:checkout` 20/20, com o prazo na tela de pagamento;
 - `test:painel` 7/7, `test:db` 165/165, corridas 6/6 e 6/6;
 - `tsc` e `next build` OK; lint com os 9 apontamentos do HIG-8.
+
+**Publicação (2026-12-13, autorizada):**
+- PR #43 mesclado (`3e36ed7`), deploy OK.
+- Verificação sem escrita no site publicado:
+  - rotas 200, `/admin` leva ao login;
+  - o acompanhamento do pedido de teste cancelado não mostra prazo;
+  - o checkout, com uma sacola injetada e sem confirmar, mostra "O prazo para pagar a entrada é de 48 horas";
+  - nenhum erro de JavaScript;
+  - banco igual (14 pedidos cancelados, 22 migrations, a mesma função).
+- O painel publicado não foi aberto por mim (sem login de administrador em produção). Com nenhum pedido em aberto, ele não mostra aviso de revisão, e o estoque mostra "Nenhum material reservado por pedido não pago".

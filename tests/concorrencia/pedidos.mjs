@@ -13,7 +13,7 @@
 // status atual).
 
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
-import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
 const ADMIN = "22222222-2222-4222-8222-2222c0c0c0c0"
@@ -30,6 +30,11 @@ const updateEsperado = (rot, id, de, para) =>
   `WITH u AS (UPDATE public.orders SET status = '${para}' WHERE id = '${id}' AND status = '${de}' RETURNING 1) SELECT '${rot}:' || count(*) FROM u;`
 const updateSemConferir = (rot, id, para) =>
   `WITH u AS (UPDATE public.orders SET status = '${para}' WHERE id = '${id}' RETURNING 1) SELECT '${rot}:' || count(*) FROM u;`
+// Item 39c-2b: "pago" só pelo livro. A confirmação real: o recebimento da entrada
+// (5, do pedido de apoio de 10) e o status, juntos.
+const confirmarPeloLivro = (rot, id) =>
+  `SELECT '${rot}:' || (public.confirmar_pagamento('${id}', 'pending_payment',
+     jsonb_build_object('valor', 5, 'data', (now() AT TIME ZONE 'America/Sao_Paulo')::date, 'meio', 'pix'), gen_random_uuid()) ->> 'status');`
 const funcaoCancelar = (rot, id) => `SELECT '${rot}:ok' FROM (SELECT public.cancel_order_restore_stock('${id}')) s;`
 
 const cenarios = [
@@ -52,8 +57,8 @@ const cenarios = [
     esperado: { status: "cancelled", estoque: 0, b: "B:0" },
   },
   {
-    nome: "confirmar pagamento × cancelar (app novo): o cancelamento não acontece",
-    a: (id) => updateEsperado("A", id, "pending_payment", "payment_confirmed"),
+    nome: "confirmar pagamento pelo livro × cancelar (app novo): o cancelamento não acontece",
+    a: (id) => confirmarPeloLivro("A", id),
     b: (id) => updateEsperado("B", id, "pending_payment", "cancelled"),
     esperado: { status: "payment_confirmed", estoque: -1, b: "B:0" },
   },
@@ -64,8 +69,8 @@ const cenarios = [
     esperado: { status: "cancelled", estoque: 0, b: "ERROR:  Transição de status não permitida: cancelled → payment_confirmed" },
   },
   {
-    nome: "confirmar × cancelar pela função (app no ar): pago → cancelado é permitido, estoque volta uma vez",
-    a: (id) => updateSemConferir("A", id, "payment_confirmed"),
+    nome: "confirmar pelo livro × cancelar pela função antiga: pago → cancelado é permitido, estoque volta uma vez",
+    a: (id) => confirmarPeloLivro("A", id),
     b: (id) => funcaoCancelar("B", id),
     esperado: { status: "cancelled", estoque: 0, b: "B:ok" },
   },
@@ -91,7 +96,7 @@ try {
     const a = sessao("conc-A")
     const b = sessao("conc-B")
     a.enviar(`BEGIN; ${COMO_ADMIN} ${c.a(id)}`)
-    await esperar(() => /A:/.test(a.saida()))
+    await esperar(() => /A:|ERROR/.test(a.saida()))
     b.enviar(`BEGIN; ${COMO_ADMIN} ${c.b(id)} COMMIT;`)
     const bEsperou = await esperar(
       () => sql(`SELECT count(*) FROM pg_stat_activity WHERE application_name = 'conc-B' AND wait_event_type = 'Lock'`) === "1"
@@ -113,7 +118,8 @@ try {
   // Desfaz: pedidos de teste apagados, estoque de volta ao valor inicial, admin fictício removido.
   if (pedidos.length) {
     const ids = pedidos.map((p) => `'${p}'`).join(",")
-    sql(`DELETE FROM public.order_item_extras WHERE order_item_id IN (SELECT id FROM public.order_items WHERE order_id IN (${ids}));
+    sql(`${sqlApagaLancamentos(`id IN (${ids})`)}
+         DELETE FROM public.order_item_extras WHERE order_item_id IN (SELECT id FROM public.order_items WHERE order_id IN (${ids}));
          DELETE FROM public.order_items WHERE order_id IN (${ids});
          DELETE FROM public.orders WHERE id IN (${ids});`)
   }

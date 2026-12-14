@@ -72,11 +72,14 @@ BEGIN
     UPDATE public.orders SET status = 'cancelled' WHERE id = p_id;
     RETURN;
   END IF;
-  -- Avança passo a passo a partir do status atual.
+  -- Avança passo a passo a partir do status atual (atalho de teste para as
+  -- confirmações pelo livro: ver pg_temp.libera_confirmacoes).
+  PERFORM pg_temp.libera_confirmacoes(p_id);
   FOR i IN array_position(caminho, (SELECT status FROM public.orders WHERE id = p_id)) + 1
          .. array_position(caminho, p_status) LOOP
     UPDATE public.orders SET status = caminho[i] WHERE id = p_id;
   END LOOP;
+  PERFORM pg_temp.fecha_confirmacoes();
 END
 $f$;
 
@@ -138,6 +141,14 @@ BEGIN
       IF para = 'cancelled' AND de IN ('in_production', 'ready') THEN
         r := pg_temp.executa('admin', adm, format('SELECT 1 FROM public.cancelar_pedido(%L, %L, %L::jsonb)',
                p, de, (SELECT estoque_reservado FROM public.orders WHERE id = p)));
+      ELSIF (de || '>' || para) IN ('pending_payment>payment_confirmed', 'shipped>delivered') THEN
+        -- Item 39c-2b: pagamento e entrega só pelo livro (fluxos.sql); o UPDATE
+        -- direto é recusado. Aqui, a transição em si, pelo atalho de teste.
+        r := pg_temp.executa('admin', adm, format('UPDATE public.orders SET status = %L WHERE id = %L', para, p));
+        IF r <> 'erro 23514' THEN erros_perm := erros_perm || de || '>' || para || '(UPDATE direto passou: ' || r || ') '; END IF;
+        PERFORM pg_temp.libera_confirmacoes(p);
+        r := pg_temp.executa('admin', adm, format('UPDATE public.orders SET status = %L WHERE id = %L', para, p));
+        PERFORM pg_temp.fecha_confirmacoes();
       ELSE
         r := pg_temp.executa('admin', adm, format('UPDATE public.orders SET status = %L WHERE id = %L', para, p));
       END IF;
@@ -214,7 +225,10 @@ BEGIN
       || '|' || pg_temp.status(p) || '|' || pg_temp.estoque(a));
 
   -- 9. Confirmação repetida não tem efeito -------------------------------
+  -- (O caminho real de "pago" é confirmar_pagamento, item 39c-2b, testado em
+  -- fluxos.sql; aqui, a semântica do item 37 com o atalho de teste.)
   p := pg_temp.novo_pedido();
+  PERFORM pg_temp.libera_confirmacoes(p);
   UPDATE public.orders SET updated_at = '2000-01-01' WHERE id = p;
   PERFORM pg_temp.registra('admin', 'confirmar (status esperado = aguardando)', '1',
     pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'payment_confirmed' WHERE id = %L AND status = 'pending_payment'$$, p)));
@@ -226,6 +240,7 @@ BEGIN
   -- Ação e leitura em comandos separados: numa expressão só, a subconsulta seria
   -- avaliada antes do UPDATE (InitPlan) e o teste não provaria nada.
   r := pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'payment_confirmed' WHERE id = %L$$, p));
+  PERFORM pg_temp.fecha_confirmacoes();
   PERFORM pg_temp.registra('admin', 'confirmar de novo sem status esperado: sem efeito (nem updated_at)', '1|2000-01-01',
     r || '|' || (SELECT updated_at::date FROM public.orders WHERE id = p)::text);
 
@@ -303,8 +318,10 @@ BEGIN
   PERFORM pg_temp.registra('servidor', 'pedido inserido direto não traz registro de baixa', 'erro 42501',
     pg_temp.executa('servidor', NULL, format($$INSERT INTO public.orders (code, customer_name, customer_phone, subtotal, total, deposit, balance, estoque_reservado)
       VALUES ('PED-TESTEX02', 'X', '11999999999', 1, 1, 1, 0, '{"%s": 5}')$$, a)));
+  PERFORM pg_temp.libera_confirmacoes(p);  -- atalho de teste (39c-2b)
   PERFORM pg_temp.registra('admin', 'mudar outras colunas e o status continua permitido', '1',
     pg_temp.executa('admin', adm, format($$UPDATE public.orders SET customer_notes = 'ok', status = 'payment_confirmed' WHERE id = %L$$, p)));
+  PERFORM pg_temp.fecha_confirmacoes();
   PERFORM pg_temp.registra('cliente', 'dono lê o registro do próprio pedido', '1',
     pg_temp.executa('cliente', cli, format('SELECT estoque_reservado FROM public.orders WHERE id = %L AND estoque_reservado IS NOT NULL', p)));
   PERFORM pg_temp.registra('visitante', 'não lê o registro', '0',
@@ -352,8 +369,10 @@ BEGIN
     pg_temp.executa('admin', adm, $$INSERT INTO public.order_status_transitions VALUES ('cancelled', 'pending_payment')$$));
   PERFORM pg_temp.registra('servidor', 'service role também obedece à matriz', 'erro 23514',
     pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET status = 'delivered' WHERE id = %L$$, p)));
-  PERFORM pg_temp.registra('servidor', 'service role faz transição permitida', '1',
-    pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET status = 'payment_confirmed' WHERE id = %L$$, p)));
+  PERFORM pg_temp.registra('servidor', 'service role faz transição permitida (aguardando → cancelado)', '1',
+    pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p)));
+  PERFORM pg_temp.registra('servidor', 'service role não confirma pagamento por UPDATE (39c-2b: só pelo livro)', 'erro 23514',
+    pg_temp.executa('servidor', NULL, format($$UPDATE public.orders SET status = 'payment_confirmed' WHERE id = %L$$, pg_temp.novo_pedido())));
   PERFORM pg_temp.registra('admin', 'função do gatilho não é chamável fora do gatilho', 'erro 42501',
     pg_temp.executa('admin', adm, 'SELECT public.orders_status_guard()'));
 END

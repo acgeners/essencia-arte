@@ -82,6 +82,15 @@ export function sqlCompraAnterior(nome, extrasPorItem, telefone) {
     10, 0, 10, 5, 5, NULL, NULL, '${JSON.stringify(itens)}'::jsonb);`
 }
 
+/**
+ * Atalho de TESTE (item 39c-2b): o gatilho de status só aceita "pago" e
+ * "entregue" vindos de confirmar_pagamento e confirmar_entrega. Para só levar um
+ * pedido adiante, a sessão sinaliza as duas confirmações para ESTE pedido. O
+ * caminho real tem testes próprios (supabase/tests/fluxos.sql e as corridas).
+ */
+export const liberaConfirmacoes = (id) =>
+  `SELECT set_config('essencia.pagamento_confirmado', '${id}', false), set_config('essencia.entrega_confirmada', '${id}', false);`
+
 export const resultado = (s) => s.saida().split("\n").find((l) => /^R:|ERROR/.test(l)) ?? "(nada)"
 
 /**
@@ -120,6 +129,16 @@ export async function criarECancelar({ nome, admin, X, Y, sqlCriacao, anterior =
 }
 
 /**
+ * SQL que apaga os lançamentos do livro financeiro dos pedidos que satisfazem o
+ * filtro (sobre public.orders), com as guardas desligadas na sessão. Só para a
+ * limpeza de testes no banco local: pedido com lançamento não se apaga.
+ */
+export const sqlApagaLancamentos = (filtro) =>
+  `SET session_replication_role = replica;
+   DELETE FROM public.movimentos_do_pedido WHERE order_id IN (SELECT id FROM public.orders WHERE ${filtro});
+   SET session_replication_role = origin;`
+
+/**
  * Apaga os pedidos de teste com este nome de cliente (só no banco local). Os
  * lançamentos do livro financeiro (item 39c-2a) só aceitam acréscimos, e pedido
  * com lançamento não se apaga: aqui, e só aqui, eles são apagados antes, com as
@@ -127,9 +146,7 @@ export async function criarECancelar({ nome, admin, X, Y, sqlCriacao, anterior =
  * restauração de um backup).
  */
 export function apagarPedidos(nome) {
-  sql(`SET session_replication_role = replica;
-       DELETE FROM public.movimentos_do_pedido WHERE order_id IN (SELECT id FROM public.orders WHERE customer_name = '${nome}');
-       SET session_replication_role = origin;
+  sql(`${sqlApagaLancamentos(`customer_name = '${nome}'`)}
        DELETE FROM public.order_item_extras WHERE order_item_id IN
          (SELECT i.id FROM public.order_items i JOIN public.orders o ON o.id = i.order_id WHERE o.customer_name = '${nome}');
        DELETE FROM public.order_items WHERE order_id IN (SELECT id FROM public.orders WHERE customer_name = '${nome}');

@@ -123,3 +123,20 @@ $f$;
 CREATE FUNCTION pg_temp.telefone_teste() RETURNS text LANGUAGE sql AS $f$
   SELECT '119' || lpad(floor(random() * 100000000)::bigint::text, 8, '0')
 $f$;
+
+-- Atalho de TESTE (item 39c-2b): o gatilho de status só aceita "pago" e
+-- "entregue" vindos de confirmar_pagamento e confirmar_entrega, que sinalizam a
+-- transação para o pedido. Os auxiliares que só precisam levar um pedido adiante
+-- usam este atalho; o caminho real tem testes próprios (fluxos.sql).
+CREATE FUNCTION pg_temp.libera_confirmacoes(p_id uuid) RETURNS void LANGUAGE plpgsql AS $f$
+BEGIN
+  PERFORM set_config('essencia.pagamento_confirmado', p_id::text, true);
+  PERFORM set_config('essencia.entrega_confirmada', p_id::text, true);
+END
+$f$;
+CREATE FUNCTION pg_temp.fecha_confirmacoes() RETURNS void LANGUAGE plpgsql AS $f$
+BEGIN
+  PERFORM set_config('essencia.pagamento_confirmado', '', true);
+  PERFORM set_config('essencia.entrega_confirmada', '', true);
+END
+$f$;

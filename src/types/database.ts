@@ -170,6 +170,7 @@ export type Database = {
         Row: {
           anula_id: string | null
           chave: string
+          consentimento: Json | null
           data_no_banco: string | null
           devolve_id: string | null
           id: string
@@ -178,6 +179,8 @@ export type Database = {
           motivo: string | null
           observacao: string | null
           order_id: string
+          par_id: string | null
+          pedido_relacionado: string | null
           registrado_em: string
           registrado_por: string
           tipo: string
@@ -186,6 +189,7 @@ export type Database = {
         Insert: {
           anula_id?: string | null
           chave: string
+          consentimento?: Json | null
           data_no_banco?: string | null
           devolve_id?: string | null
           id?: string
@@ -194,6 +198,8 @@ export type Database = {
           motivo?: string | null
           observacao?: string | null
           order_id: string
+          par_id?: string | null
+          pedido_relacionado?: string | null
           registrado_em?: string
           registrado_por: string
           tipo: string
@@ -202,6 +208,7 @@ export type Database = {
         Update: {
           anula_id?: string | null
           chave?: string
+          consentimento?: Json | null
           data_no_banco?: string | null
           devolve_id?: string | null
           id?: string
@@ -210,6 +217,8 @@ export type Database = {
           motivo?: string | null
           observacao?: string | null
           order_id?: string
+          par_id?: string | null
+          pedido_relacionado?: string | null
           registrado_em?: string
           registrado_por?: string
           tipo?: string
@@ -240,6 +249,20 @@ export type Database = {
           {
             foreignKeyName: "movimentos_do_pedido_order_id_fkey"
             columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "situacao_financeira"
+            referencedColumns: ["order_id"]
+          },
+          {
+            foreignKeyName: "movimentos_do_pedido_pedido_relacionado_fkey"
+            columns: ["pedido_relacionado"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimentos_do_pedido_pedido_relacionado_fkey"
+            columns: ["pedido_relacionado"]
             isOneToOne: false
             referencedRelation: "situacao_financeira"
             referencedColumns: ["order_id"]
@@ -614,6 +637,8 @@ export type Database = {
         Row: {
           anterior_ao_livro: boolean | null
           anulacoes: number | null
+          aplicado_entrada: number | null
+          aplicado_saida: number | null
           code: string | null
           created_at: string | null
           customer_name: string | null
@@ -641,6 +666,17 @@ export type Database = {
         }
         Returns: Json
       }
+      aplicar_valor: {
+        Args: {
+          p_chave?: string
+          p_confirmo_titulares_diferentes?: boolean
+          p_consentimento: Json
+          p_destino: string
+          p_origem: string
+          p_valor: number
+        }
+        Returns: Json
+      }
       cancel_order_restore_stock: {
         Args: { p_order_id: string }
         Returns: undefined
@@ -656,6 +692,28 @@ export type Database = {
           p_order_id: string
         }
         Returns: string
+      }
+      conciliacao: { Args: { p_ate: string; p_de: string }; Returns: Json }
+      confirmar_entrega: {
+        Args: {
+          p_chave?: string
+          p_confirmo_repetido?: boolean
+          p_confirmo_saldo?: boolean
+          p_pedido: string
+          p_recebimento?: Json
+          p_status_esperado: string
+        }
+        Returns: Json
+      }
+      confirmar_pagamento: {
+        Args: {
+          p_chave?: string
+          p_confirmo_repetido?: boolean
+          p_pedido: string
+          p_recebimento?: Json
+          p_status_esperado: string
+        }
+        Returns: Json
       }
       create_order_from_cart: {
         Args: {
@@ -695,6 +753,8 @@ export type Database = {
         Args: { p_payload: string; p_txid: string; p_valor: number }
         Returns: boolean
       }
+      pendencias_financeiras: { Args: { p_situacoes: string[] }; Returns: Json }
+      pix_devolviveis: { Args: { p_pedido: string }; Returns: Json }
       registrar_recebimento: {
         Args: {
           p_chave?: string
@@ -725,6 +785,10 @@ export type Database = {
         Returns: Json
       }
       registrar_recusa_limite: { Args: { p_tipo: string }; Returns: undefined }
+      resumo_financeiro: {
+        Args: { p_ate: string; p_de: string }
+        Returns: Json
+      }
       telefone_normalizado: { Args: { p: string }; Returns: string }
       track_order: {
         Args: { p_code: string }

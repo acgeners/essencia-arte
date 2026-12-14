@@ -1,6 +1,6 @@
 # Proposta definitiva: etapa 39c (cancelamento, materiais, pagamentos e reembolsos)
 
-**Status:** proposta, 2026-12-14. **39c-1 implementada localmente em 2026-12-14 (§7), migration NÃO aplicada em produção.** A decisão 1 da §5 foi aprovada pela Ana. A 39c-2 não foi implementada: depende das decisões 2 a 5 e da orientação jurídica.
+**Status:** proposta, 2026-12-14. **39c-1 em produção desde 2026-12-14** (§7; migration aplicada às 17:42:24 UTC, PR #47). A decisão 1 da §5 foi aprovada pela Ana. A 39c-2 não foi implementada: depende das decisões 2 a 5 e da orientação jurídica.
 **Base:** `main` em `e02fdf7`, com os itens 37, 38, 39a e 39b em produção. **Cobre:** COE-29 (devolução de material já usado), OPS-10 (cancelamento, estoque e reembolso) e o pagamento recebido depois do cancelamento (proposta do item 39, §3.2).
 
 Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendação, **[L]** questão legal a confirmar com orientação jurídica (esta proposta não é parecer jurídico).
@@ -143,11 +143,11 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 
 ---
 
-## 7. Implementação da 39c-1 (2026-12-14, local, não publicada)
+## 7. Implementação da 39c-1 (2026-12-14)
 
 **Decisão aprovada (Ana, 2026-12-14):** em pedidos em produção ou prontos, a administradora define explicitamente a quantidade reaproveitável de cada material, **sem valores pré-preenchidos**. Antes da produção, a devolução continua integral e automática.
 
-**Branch:** `item39c1-materiais`, **PR #47** (não mesclado). **Migration:** `supabase/migrations/20261215000000_devolucao_de_materiais.sql`. **Reversão:** `supabase/rollbacks/20261215000000_devolucao_de_materiais_down.sql`.
+**Branch:** `item39c1-materiais`, **PR #47**. Publicação: §7.9. **Migration:** `supabase/migrations/20261215000000_devolucao_de_materiais.sql`. **Reversão:** `supabase/rollbacks/20261215000000_devolucao_de_materiais_down.sql`.
 
 ### 7.1 O que mudou em relação à §2, e por quê
 
@@ -253,3 +253,14 @@ As três ressalvas da revisão do PR #47 foram confirmadas, corrigidas e coberta
 | 3. `recusaDoBanco` nas ações do painel | **[F] Confirmada.** Qualquer código do banco era tratado como "nada foi alterado", inclusive conexão perdida ou servidor parando (classe 08, `57P01`/`57P02`, classes 58 e XX, `PGRST001`), que podem ter acontecido no `COMMIT` | A regra do item 38 (`podeTerGravado`) foi para `src/lib/supabase/erros.ts` e vale para o checkout e para as duas ações do painel; nesses casos, o resultado é incerto e o status é relido | Unitários: cada código dos dois grupos, nas duas ações. Os novos testes falham com a versão anterior das ações |
 
 **Achado relacionado (HIG-18):** as reversões dos itens 37 e 38 conferem os registros sem trava, com a mesma lacuna. Não foram alteradas: estão fora do escopo e nenhuma reversão está prevista.
+
+### 7.9 Publicação (2026-12-14, autorizada)
+
+| Passo | Resultado |
+|---|---|
+| Leitura | Postgres 17.12; 23 migrations, a última `20261214000000`; `orders_status_guard` do item 37 (`19ec80b1…`, o que a reversão restaura); `create_order_from_cart` da 39b (`2f72de44…`); nomes novos livres; 14 pedidos, todos cancelados (12 sem registro da reserva); nenhum em produção ou pronto |
+| Backup e linha de base | `completo-producao-2026-12-14-17-38-05-930a`: 45 tabelas, 415 linhas, 19 arquivos do Storage; recuperação da estrutura 17/17 (com as restrições); pasta 700. Linha de base `linha-de-base-2026-12-14-17-41-13.json` |
+| Ensaio | No banco local, a partir do estado da produção (39c-1 desfeita), com o mesmo texto: aplicada em 40 ms; a segunda aplicação recusada pela trava; md5 iguais; registro no histórico igual ao arquivo |
+| Migration | Arquivo do commit `0970ad0` (md5 `5108a381…`). Trava: histórico, funções do item 37 e da 39b, nomes livres, nenhum pedido em produção ou pronto, `lock_timeout` de 5 s. Um POST à Management API: **HTTP 201, 471 ms, às 17:42:24 UTC** |
+| Conferência | 24 migrations, registro igual ao arquivo. `orders_status_guard` `d909cee3…` e `cancelar_pedido` `6947ef66…`, iguais aos do ensaio. `cancelar_pedido`: só `authenticated` (anon e service role sem EXECUTE), `SECURITY DEFINER`, `search_path` vazio, `lock_timeout` 5 s. Os quatro gatilhos de `orders` ativos; as duas restrições validadas; nenhum registro de devolução; rotina da 39b ativa. `devolucao_estoque_valida` executável por todos (função pura, usada na restrição) |
+| Linha de base comparada | Esquema: só os objetos da 39c-1 (4 funções, 1 gatilho, coluna, restrições, histórico). Dados: contagens iguais; só o checksum de `orders` mudou, porque cada linha ganhou a coluna nova, vazia; estoque e demais tabelas iguais |

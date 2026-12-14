@@ -320,7 +320,7 @@ T14. Sem dados pessoais do pagador no livro.
 
 ## 13. Implementação da 39c-2a (2026-12-14, local, não publicada)
 
-**Branch:** `item39c2a-livro`. **Migration:** `supabase/migrations/20261216000000_livro_financeiro.sql` (NÃO aplicada em produção). **Reversão:** `supabase/rollbacks/20261216000000_livro_financeiro_down.sql`.
+**Branch:** `item39c2a-livro`, **PR #49** (não mesclado). **Migration:** `supabase/migrations/20261216000000_livro_financeiro.sql` (NÃO aplicada em produção). **Reversão:** `supabase/rollbacks/20261216000000_livro_financeiro_down.sql`.
 
 ### 13.1 Decisões da Ana (2026-12-14)
 

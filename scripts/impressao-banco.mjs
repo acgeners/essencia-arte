@@ -3,11 +3,14 @@
 // scripts/backup-restaurar-local.mjs compara). Uma consulta só, que devolve JSON.
 //
 // Cobre: funções de public (definição e quem executa), tabelas de public (RLS e
-// permissões por papel da API, inclusive por coluna), policies, gatilhos de
+// permissões por papel da API, inclusive por coluna), restrições das tabelas
+// de public (CHECK, chaves e unicidade; desde o item 39c-1), policies, gatilhos de
 // public e gatilhos do projeto em esquemas gerenciados (ex.: auth.users), a
 // publicação do realtime e o histórico de migrations.
 //
-// Compare com igualCanonico (a ordem das chaves não importa).
+// Compare com igualCanonico (a ordem das chaves não importa). A restauração
+// compara só as chaves gravadas na origem: backups anteriores a uma chave nova
+// continuam comparáveis.
 
 const PAPEIS = "ARRAY['anon', 'authenticated', 'service_role']"
 const PRIV_TABELA = "ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']"
@@ -28,6 +31,9 @@ SELECT json_build_object(
                     WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped)
      ) ORDER BY c.relname)
      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r'),
+  'restricoes', (SELECT coalesce(json_object_agg(c.conrelid::regclass::text || '.' || c.conname, md5(pg_get_constraintdef(c.oid))
+       ORDER BY c.conrelid::regclass::text, c.conname), '{}')
+     FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public' AND c.conrelid <> 0),
   'policies', (SELECT json_object_agg(schemaname || '.' || tablename || '.' || policyname,
        md5(permissive || cmd || roles::text || coalesce(qual, '') || coalesce(with_check, '')) ORDER BY schemaname, tablename, policyname)
      FROM pg_policies WHERE schemaname = 'public'),

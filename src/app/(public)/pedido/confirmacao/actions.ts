@@ -3,6 +3,7 @@
 import { headers } from "next/headers"
 import { getFullCatalog } from "@/server/queries/catalog"
 import { calculateOrderTotals, calculatePrice } from "@/lib/pricing/calculate"
+import { podeTerGravado, type ErroBanco } from "@/lib/supabase/erros"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { conferirConfiguracaoPix, gerarPix } from "@/lib/pix"
@@ -216,25 +217,6 @@ function exibidoValido(v: unknown): v is ValoresExibidos {
   return !!o && [o.subtotal, o.frete, o.total, o.entrada].every((n) => Number.isSafeInteger(n) && n >= 0)
 }
 
-type ErroBanco = { code?: unknown; message?: string; details?: string; hint?: string }
-
-/**
- * A chamada pode ter gravado? Repetir é sempre seguro (a mesma compra nunca
- * vira dois pedidos); a dúvida só muda o que se diz ao cliente.
- *   - Sem código do banco (rede, tempo esgotado, gateway, resposta ilegível): pode.
- *   - Conexão perdida ou servidor parando no meio da requisição (classe 08,
- *     57P01/57P02, classes 58 e XX; PGRST001 e PGRSTX..): pode ter sido no COMMIT.
- *   - Os demais SQLSTATE (erro dentro da função, trava, tempo de comando) e
- *     PGRST (requisição recusada antes de executar, fila de conexões): a
- *     transação foi desfeita ou nem começou.
- */
-function podeTerGravado(e: ErroBanco): boolean {
-  const code = typeof e.code === "string" ? e.code : ""
-  if (code.startsWith("PGRST")) return code === "PGRST001" || code.startsWith("PGRSTX")
-  if (!/^[0-9A-Z]{5}$/.test(code)) return true
-  return /^(08|57P0[12]|58|XX)/.test(code)
-}
-
 /** Recusas passageiras do banco (nada gravado): repetir pode dar certo. */
 const TRANSITORIOS = new Set(["40P01", "40001", "55P03", "57014", "53300", "57P03", "PGRST000", "PGRST002", "PGRST003"])
 
@@ -432,6 +414,8 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         // Mesmo conteúdo em todas as tentativas: a anterior também foi recusada.
         return recusa("dados", "Uma peça da sacola tem um adicional repetido. Remova-a e monte de novo.")
       }
+      // Repetir é sempre seguro (a mesma compra nunca vira dois pedidos); a dúvida
+      // só muda o que se diz ao cliente.
       if (podeTerGravado(erro)) semResposta = true
       if (semResposta || TRANSITORIOS.has(code)) {
         if (tentativa < 4) await espera(150 * tentativa)

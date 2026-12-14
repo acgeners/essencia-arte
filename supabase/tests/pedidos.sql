@@ -132,7 +132,15 @@ BEGIN
       CONTINUE WHEN de = para;
       p := pg_temp.novo_pedido(ARRAY[a]);
       PERFORM pg_temp.leva(p, de);
-      r := pg_temp.executa('admin', adm, format('UPDATE public.orders SET status = %L WHERE id = %L', para, p));
+      -- Cancelar em produção ou pronto exige a decisão de devolução (item 39c-1):
+      -- pela função do painel, devolvendo tudo; o UPDATE direto é recusado
+      -- (conferido em devolucao.sql).
+      IF para = 'cancelled' AND de IN ('in_production', 'ready') THEN
+        r := pg_temp.executa('admin', adm, format('SELECT 1 FROM public.cancelar_pedido(%L, %L, %L::jsonb)',
+               p, de, (SELECT estoque_reservado FROM public.orders WHERE id = p)));
+      ELSE
+        r := pg_temp.executa('admin', adm, format('UPDATE public.orders SET status = %L WHERE id = %L', para, p));
+      END IF;
       IF (de || '>' || para) = ANY (permitidas) THEN
         n_perm := n_perm + 1;
         IF r <> '1' OR pg_temp.status(p) <> para THEN erros_perm := erros_perm || de || '>' || para || '(' || r || ') '; END IF;
@@ -263,7 +271,9 @@ BEGIN
   PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
   PERFORM pg_temp.registra('banco', 'itens alterados depois do pedido: devolve o que foi baixado', qa::text, pg_temp.estoque(a)::text);
 
-  -- 12e. Pedido criado antes da migration (sem estoque_reservado): regra de antes.
+  -- 12e. Pedido criado antes da migration do item 37 (sem estoque_reservado).
+  --      Desde a 39c-1: nada é devolvido por presunção (não se sabe o que foi
+  --      reservado); a administradora ajusta em Estoque, se for o caso.
   qa := pg_temp.estoque(a);
   p := pg_temp.novo_pedido(ARRAY[a]);
   -- Simula um pedido anterior à migration (só o teste pode: a guarda impede).
@@ -271,7 +281,8 @@ BEGIN
   UPDATE public.orders SET estoque_reservado = NULL WHERE id = p;
   PERFORM set_config('essencia.registrando_reserva', 'off', true);
   PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
-  PERFORM pg_temp.registra('banco', 'pedido anterior à migration: devolve pela regra de antes', qa::text, pg_temp.estoque(a)::text);
+  PERFORM pg_temp.registra('banco', 'pedido anterior à migration: nada volta por presunção (39c-1); registro "sem_registro"', (qa - 1)::text || '|sem_registro|{}',
+    pg_temp.estoque(a)::text || '|' || (SELECT (devolucao_estoque->>'modo') || '|' || (devolucao_estoque->'materiais')::text FROM public.orders WHERE id = p));
   PERFORM pg_temp.registra('banco', 'e o pedido anterior continua sem registro (NULL, diferente de {})', 'null',
     coalesce((SELECT estoque_reservado::text FROM public.orders WHERE id = p), 'null'));
 

@@ -153,7 +153,7 @@ try {
   const avisosC = await p.getByTestId("avisos-cancelamento").innerText()
   const estoqueAntesDeCancelar = Number(sql(`SELECT quantity FROM inventory WHERE option_id = '${X}'`))
   await p.getByRole("button", { name: "Sim, cancelar" }).click()
-  await p.getByText("Status atualizado para: Cancelado").waitFor()
+  await p.getByText("Pedido cancelado. Voltou ao estoque:").waitFor()
   const avisoCliente = semNbsp(new URL(await p.getByRole("link", { name: "Enviar mensagem no WhatsApp" }).getAttribute("href")).searchParams.get("text") ?? "")
   confere("pedido de 80 h: pode cancelar; o diálogo não fala de prazo a esperar; cancelado, o estoque volta e a mensagem pede para não usar mais o PIX",
     situacaoC === "pode_cancelar" && !avisosC.includes("a partir de") && avisosC.includes("não expira") &&

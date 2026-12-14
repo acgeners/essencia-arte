@@ -16,7 +16,7 @@
  *   mostra o motivo: "sem_configuracao" ou "sem_ip".
  */
 
-import { createHmac } from "node:crypto"
+import { createHmac, timingSafeEqual } from "node:crypto"
 import { isIP } from "node:net"
 
 export type SituacaoOrigem = "ok" | "sem_configuracao" | "sem_ip"
@@ -73,4 +73,31 @@ export function origemDaRequisicao(cabecalhos: { get(nome: string): string | nul
   const ip = ipNormalizado(cabecalhos.get(conf.cabecalho))
   if (!ip) return { situacao: "sem_ip", hash: null }
   return { situacao: "ok", hash: createHmac("sha256", conf.segredo).update(`origem:${ip}`).digest("hex") }
+}
+
+/**
+ * Diagnóstico da origem (rota /api/origem): desligado por padrão em qualquer
+ * hospedagem. Só responde a um pedido com um token assinado com o segredo
+ * (HMAC de "diagnostico-origem:<ate>") e com prazo de no máximo 30 minutos: a
+ * ativação é explícita (quem tem o segredo gera o token) e se desfaz sozinha,
+ * inclusive em deploys antigos que continuem acessíveis, sem novo deploy.
+ */
+export const DIAGNOSTICO_PRAZO_MAXIMO_MS = 30 * 60_000
+
+export function assinaturaDiagnostico(segredo: string, ate: number): string {
+  return createHmac("sha256", segredo).update(`diagnostico-origem:${ate}`).digest("hex")
+}
+
+export function diagnosticoAutorizado(
+  ate: string | null,
+  assinatura: string | null,
+  agora: number,
+  env: Ambiente = process.env
+): boolean {
+  const segredo = env.ORIGEM_HMAC_SEGREDO ?? ""
+  if (segredo.length < TAMANHO_MINIMO_SEGREDO) return false
+  const n = Number(ate)
+  if (!Number.isSafeInteger(n) || n <= agora || n > agora + DIAGNOSTICO_PRAZO_MAXIMO_MS) return false
+  if (!assinatura || !/^[0-9a-f]{64}$/.test(assinatura)) return false
+  return timingSafeEqual(Buffer.from(assinatura, "hex"), Buffer.from(assinaturaDiagnostico(segredo, n), "hex"))
 }

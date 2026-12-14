@@ -1,31 +1,38 @@
 import { headers } from "next/headers"
-import { cabecalhoDaOrigem, configuracaoDaOrigem, ipNormalizado } from "@/lib/checkout/origem"
+import { cabecalhoDaOrigem, configuracaoDaOrigem, diagnosticoAutorizado, ipNormalizado } from "@/lib/checkout/origem"
+import { agoraDoServidor } from "@/server/agora"
 
 /**
- * Diagnóstico da origem (item 39b), para conferir numa hospedagem nova ou numa
- * prévia de onde vem o IP e se um cabeçalho escrito pelo cliente é aceito. Só
- * leitura, sem log. Mostra a quem chama apenas o que o servidor vê DESSA mesma
- * requisição (o próprio IP de quem chama, normalizado); nunca o HMAC nem o
- * segredo. Desligado em produção, a menos que ORIGEM_DIAGNOSTICO=1.
+ * Diagnóstico da origem (item 39b), para validar uma hospedagem: de qual
+ * cabeçalho vem o IP e se um valor escrito pelo próprio cliente prevalece.
+ *
+ * Desligado por padrão em qualquer hospedagem: sem um token válido (assinado
+ * com ORIGEM_HMAC_SEGREDO, prazo de até 30 minutos; ver origem.ts e
+ * scripts/diagnostico-origem.mjs), responde 404. Não devolve IP, HMAC nem
+ * segredo: só se o IP usado é o valor que o cliente informou em ?esperado=.
+ * Sem log.
  */
 export const dynamic = "force-dynamic"
 
-export async function GET() {
-  if (process.env.VERCEL_ENV === "production" && process.env.ORIGEM_DIAGNOSTICO !== "1") {
-    return new Response("Não encontrado", { status: 404 })
+export async function GET(req: Request) {
+  const url = new URL(req.url)
+  if (!diagnosticoAutorizado(url.searchParams.get("ate"), url.searchParams.get("assinatura"), agoraDoServidor().getTime())) {
+    return new Response("Não encontrado", { status: 404, headers: { "Cache-Control": "no-store" } })
   }
-  const conf = configuracaoDaOrigem()
   const h = await headers()
-  // O cabeçalho e o IP independem do segredo: a validação da hospedagem não depende dele.
   const cabecalho = cabecalhoDaOrigem() || null
+  const bruto = cabecalho ? h.get(cabecalho) : null
+  const ip = ipNormalizado(bruto)
+  const esperado = url.searchParams.get("esperado")
   return Response.json(
     {
-      configurada: conf.ok,
-      problemas: conf.ok ? [] : conf.problemas,
+      configurada: configuracaoDaOrigem().ok,
       cabecalho,
-      ipUsado: cabecalho ? ipNormalizado(h.get(cabecalho)) : null,
-      // Quantos endereços chegaram no cabeçalho: mais de um = a lista inclui o que o cliente mandou.
-      enderecosNoCabecalho: cabecalho ? (h.get(cabecalho) ?? "").split(",").filter((x) => x.trim()).length : 0,
+      // Mais de um endereço no cabeçalho = a lista inclui o que veio antes da plataforma.
+      enderecosNoCabecalho: (bruto ?? "").split(",").filter((x) => x.trim()).length,
+      ipValido: ip !== null,
+      // true = o IP usado é o valor que o cliente informou (falsificação aceita: ruim).
+      usaValorInformado: esperado ? ip !== null && ip === ipNormalizado(esperado) : null,
     },
     { headers: { "Cache-Control": "no-store" } }
   )

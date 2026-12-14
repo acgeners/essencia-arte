@@ -5,8 +5,10 @@
 --    - até 3 pedidos aguardando pagamento por telefone normalizado (EA005);
 --    - por origem da conexão (HMAC do IP, calculado no servidor): até 5 pedidos
 --      aguardando pagamento criados em 72 h e até 10 pedidos novos por hora (EA006).
---    Travas por chave (telefone, depois origem) antes da busca pela compra
---    existente: repetir ou recuperar uma compra nunca consome nem esbarra em limite.
+--    Travas, sempre na mesma ordem: as linhas da sacola (em ordem), a busca pela
+--    compra existente, e só então telefone, origem e limites. Uma compra com
+--    linhas em comum espera a outra terminar e encontra o pedido dela: repetir
+--    ou recuperar uma compra nunca consome nem esbarra em limite.
 -- 2. A origem vai como parâmetro (p_origem), e não como cabeçalho, para não
 --    aparecer em logs de requisição. Muda a assinatura: DROP + CREATE (como no
 --    item 38); a chamada do app atual (17 parâmetros, sem p_origem) continua
@@ -125,6 +127,9 @@ BEGIN
     SELECT jsonb_build_object(
              'tarefa', true,
              'ativa', j.active,
+             -- O agendador do pg_cron está rodando? (sem ele, a rotina nunca executa)
+             'agendador', EXISTS (SELECT 1 FROM pg_stat_activity WHERE backend_type = 'pg_cron launcher'),
+             'execucoes', (SELECT count(*) FROM cron.job_run_details d WHERE d.jobid = j.jobid),
              'ultima_execucao', (SELECT max(d.end_time) FROM cron.job_run_details d WHERE d.jobid = j.jobid),
              'ultimo_sucesso', (SELECT max(d.end_time) FROM cron.job_run_details d WHERE d.jobid = j.jobid AND d.status = 'succeeded'),
              'ultima_falha', (SELECT max(d.end_time) FROM cron.job_run_details d WHERE d.jobid = j.jobid AND d.status = 'failed'))
@@ -194,6 +199,7 @@ DECLARE
   v_telefone text := public.telefone_normalizado(p_customer_phone);
   v_origem text;
   v_situacao_origem text;
+  v_h text;
 BEGIN
   -- 1. Formato -------------------------------------------------------------
   IF jsonb_typeof(p_items) IS DISTINCT FROM 'array'
@@ -248,14 +254,14 @@ BEGIN
     END IF;
   END IF;
 
-  -- 2a. Travas por chave, sempre na mesma ordem (telefone, depois origem): dois
-  --     pedidos simultâneos da mesma pessoa se esperam e não passam juntos do
-  --     limite. Vêm ANTES da busca: uma repetição que esperou aqui encontra o
-  --     pedido que acabou de ser gravado e o devolve, sem contar limite.
-  PERFORM pg_advisory_xact_lock(hashtextextended('essencia:telefone:' || v_telefone, 0));
-  IF v_origem IS NOT NULL THEN
-    PERFORM pg_advisory_xact_lock(hashtextextended('essencia:origem:' || v_origem, 0));
-  END IF;
+  -- 2a. Travas pelas linhas da sacola, em ordem (sem ciclo entre compras com
+  --     linhas em comum). Uma compra com alguma linha igual, em andamento em
+  --     outra transação, é esperada aqui: quando ela termina, a busca abaixo vê
+  --     o pedido dela (gravado) ou nada (desfeito). Assim uma repetição ou uma
+  --     compra sobreposta nunca é confundida com compra nova nem esbarra em limite.
+  FOR v_h IN SELECT DISTINCT h FROM unnest(v_hashes) h ORDER BY h LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('essencia:linha:' || v_h, 0));
+  END LOOP;
 
   -- 2b. Compra já registrada: devolve o pedido, sem tocar no estoque nem nos
   --     limites (recuperar uma compra nunca é uma compra nova).
@@ -266,7 +272,15 @@ BEGIN
     RETURN public.compra_existente(v_existente, v_hashes, p_conteudo_hash);
   END IF;
 
-  -- 2c. Limites (item 39b, aprovados em 2026-12-13). Pedidos cancelados ou pagos
+  -- 2c. Travas por telefone e por origem, nessa ordem e sempre depois das
+  --     linhas: dois pedidos novos simultâneos da mesma pessoa se esperam e não
+  --     passam juntos do limite.
+  PERFORM pg_advisory_xact_lock(hashtextextended('essencia:telefone:' || v_telefone, 0));
+  IF v_origem IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('essencia:origem:' || v_origem, 0));
+  END IF;
+
+  -- 2d. Limites (item 39b, aprovados em 2026-12-13). Pedidos cancelados ou pagos
   --     não contam como "aguardando pagamento"; o limite por hora conta todo
   --     pedido novo da origem, qualquer que seja o status depois.
   IF (SELECT count(*) FROM orders o

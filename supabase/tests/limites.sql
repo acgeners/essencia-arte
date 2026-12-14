@@ -236,6 +236,8 @@ BEGIN
   PERFORM set_config('request.jwt.claims', '', true);
   PERFORM pg_temp.registra('banco', 'o estado da proteção não traz hash de origem nem telefone', 'false',
     (msg ~ '[0-9a-f]{64}' OR msg LIKE '%9999%')::text);
+  PERFORM pg_temp.registra('banco', 'o estado da proteção informa se o agendador do pg_cron está ativo e quantas vezes a rotina rodou',
+    'true|true', (msg::jsonb->'limpeza'->>'agendador') || '|' || ((msg::jsonb->'limpeza') ? 'execucoes')::text);
   DELETE FROM public.orders WHERE id = p2::uuid;
   PERFORM pg_temp.registra('banco', 'apagar o pedido apaga a origem dele', 'false',
     (EXISTS (SELECT 1 FROM public.compras_por_origem WHERE order_id = p2::uuid))::text);

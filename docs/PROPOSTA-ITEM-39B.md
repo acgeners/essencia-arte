@@ -230,9 +230,7 @@ Fica na mesma transação. A assinatura não muda: `CREATE OR REPLACE`, como no 
 - **Reversão** (`supabase/rollbacks/20261214000000_limites_de_compra_down.sql`): devolve a função do fechamento idêntica (md5), apaga rotina, extensão, tabelas e funções, e o registro do histórico.
 - **Servidor:** `src/lib/checkout/origem.ts` decide de onde vem o IP conforme a hospedagem e calcula o HMAC; nem o IP nem o HMAC vão para log. As recusas EA005 e EA006 mostram as mensagens aprovadas e registram o contador à parte.
 - **Painel:** aviso na lista de pedidos (`protecao-compras.tsx`).
-- **Diagnóstico** (`/api/origem`):
-  - mostra a quem chama de qual cabeçalho veio o IP e qual IP o servidor usaria, sem HMAC nem segredo;
-  - fica desligado em produção, a menos que `ORIGEM_DIAGNOSTICO=1`.
+- **Diagnóstico** (`/api/origem`): ver §10.6.
 - **Backup e restauração:**
   - as tabelas efêmeras ficam fora dos dados;
   - a rotina é recriada pelo `gerenciados.sql`;
@@ -262,18 +260,29 @@ Logs do servidor local nas execuções: nenhuma ocorrência do IP de teste nem d
 - **Política de privacidade:** o site não tem uma. Texto sugerido para quando houver:
   > "Para evitar pedidos abusivos, registramos uma versão pseudonimizada do endereço da conexão usada em cada pedido. Esse registro não fica junto dos dados do pedido, não entra nas cópias de segurança e é apagado automaticamente, normalmente em até 3 dias. Se a rotina de exclusão falhar, a loja é avisada e o registro é apagado assim que ela voltar a funcionar."
 
+### 10.6 Revisão final (2026-12-14): ajustes
+
+| Ressalva | Ajuste | Evidência |
+|---|---|---|
+| Idempotência: com linhas iguais ou sobrepostas em andamento noutra transação, B recebia o limite (EA005 ou EA006) | **Travas pelas linhas da sacola, em ordem, antes da busca e dos limites.** A ordem fica: linhas, busca da compra existente, telefone, origem, limites. Uma compra com linhas em comum espera a outra terminar: se ela gravou, B recebe o pedido (repetição) ou EA001 (outros dados); se ela foi desfeita, B é compra nova e o limite vale. A ordem fixa evita ciclo entre as travas | Corridas 8/8. **Mutação:** sem as travas por linha, 4 cenários falham |
+| Diagnóstico dependente de `VERCEL_ENV` | **Desligado por padrão em qualquer hospedagem**, sem variável de ambiente. Só responde a um token assinado com o segredo e com prazo de no máximo 30 minutos (`scripts/diagnostico-origem.mjs` gera, chama e confere). Expira sozinho, inclusive em deploys antigos, sem novo deploy. Não devolve IP, HMAC nem segredo: só se o IP usado é o valor que o cliente informou | Unitários do token (vencido, prazo longo, outro segredo, adulterado, sem segredo); navegador: 404 sem token, vencido ou longo, e a resposta válida sem IP nem HMAC |
+| Cabeçalho fora da Vercel | `ORIGEM_CABECALHO` só deve apontar para um cabeçalho que a infraestrutura **sobrescreve** (por exemplo, `cf-connecting-ip` com o servidor aceitando só tráfego da Cloudflare). A nova hospedagem é validada com o mesmo diagnóstico antes de se contar com o limite por origem | Documentado em `origem.ts` e aqui |
+| Monitoramento: rotina ativa e nunca executada aparecia como normal | A limpeza tem três estados: **aguardando a primeira execução** (agendada, agendador do pg_cron ativo, nenhuma execução); **comprovada** (sucesso nas últimas 2 h e nenhuma falha depois); **falha ou atraso** (rotina ausente ou desligada, agendador parado, falha depois do último sucesso, execuções sem nenhum sucesso, sucesso há mais de 2 h, dado com mais de 72 h). "Validada" só com uma execução bem-sucedida | Unitários (9 casos); navegador (aguardando → comprovada; atrasada; com erro) |
+| Pedidos sem proteção por origem | O painel mostra os pedidos das últimas 24 h sem proteção pelos três motivos (sem IP, sem configuração, versão anterior do site), com aviso | Navegador (versão anterior do site: 1) |
+| Exclusão dos dados efêmeros e restauração da rotina | Conferidas com dados presentes: com 2 origens e 1 recusa no banco, o backup não tem `COPY` dessas tabelas e o hash de teste não aparece em nenhum arquivo; a restauração recria a rotina e não traz os dados | Backup e restauração locais 18/18 |
+
 ### 10.5 Implantação recomendada (quando autorizada)
 
 1. **Leitura:**
    - função com md5 `065332bd…` e 22 migrations;
    - pg_cron disponível;
    - nenhum pedido em andamento que dependa do fluxo antigo.
-2. **Configuração na Vercel** (exige autorização): `ORIGEM_HMAC_SEGREDO`, com 32 caracteres aleatórios ou mais, nos ambientes Production e Preview. Sem ela, o app novo funciona com a proteção por origem desligada e o painel avisa.
+2. **Configuração na Vercel** (exige autorização): `ORIGEM_HMAC_SEGREDO`, gerado com 48 bytes aleatórios, **só no ambiente Production**. O segredo fica guardado no Chaveiro do macOS (serviço `essencia-arte-origem`) e nunca é impresso. Sem ele, o app novo funciona com a proteção por origem desligada, e o painel avisa.
 3. **Backup e linha de base.**
 4. **Migration com trava**, ensaiada antes no banco local com o mesmo texto. O app atual (39a) continua funcionando: sem `p_origem`, vale só o limite por telefone.
 5. **Conferência:** md5 igual ao local, permissões, rotina agendada e o estado da proteção.
 6. **Merge e deploy.** Teste de fumaça sem escrita: chamar a função numa transação somente leitura, com e sem origem.
-7. **Validação da origem na Vercel:** `/api/origem` com o diagnóstico ligado por um momento; um `X-Forwarded-For` falso não pode prevalecer. Em seguida, desligar o diagnóstico.
-8. **Na primeira hora:** conferir que a rotina rodou (o painel mostra se a limpeza está atrasada ou falhou).
+7. **Validação da origem na Vercel:** `node scripts/diagnostico-origem.mjs https://essencia-arte.vercel.app` com um token de 10 minutos. Um `X-Forwarded-For` falso não pode prevalecer. Depois do prazo, conferir que a rota volta a responder 404.
+8. **Primeira execução real da rotina:** conferir no banco, só lendo, uma execução bem-sucedida. Até lá, a limpeza **não** está validada em produção.
 
 Sem pedido de teste novo, salvo justificativa. As travas e os limites foram exercitados no banco local, com corridas reais e pela API.

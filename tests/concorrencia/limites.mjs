@@ -58,20 +58,40 @@ cenario("a mesma compra repetida ao mesmo tempo, com o telefone em 2 aguardando:
   return { ok: bEsperou && ra.startsWith("R:") && ra === rb && comLinha(linhas[0]) === 1 && origens === "1", detalhe: `A ${ra.slice(0, 14)} | B ${rb.slice(0, 14)} | origens gravadas ${origens}` }
 })
 
-cenario("mesmas linhas, telefones diferentes, o de B já no limite: um pedido só (B recusado por limite ou mostrado o existente)", async () => {
-  const tB = tel(3)
-  pedidoDeApoio({ telefone: tB }); pedidoDeApoio({ telefone: tB }); pedidoDeApoio({ telefone: tB })
-  const linhas = [randomUUID()]
+/**
+ * A com linhas em andamento; B com linhas iguais ou sobrepostas e um limite já
+ * atingido. B espera A nas travas por linha. A confirma: B recebe o pedido de A
+ * (EA001: as peças já estão em pedido), nunca o limite. A desfaz: aí B é compra
+ * nova, e o limite vale.
+ */
+async function sobreposta({ linhasA, linhasB, oA, oB, tA, tB, desfazA, limite }) {
   const a = sessao("lim-A"), b = sessao("lim-B")
-  a.enviar(`BEGIN; SET ROLE service_role; ${sqlCompra({ linhas, telefone: tel(4), conteudo: "a" })}`)
+  a.enviar(`BEGIN; SET ROLE service_role; ${sqlCompra({ linhas: linhasA, telefone: tA, origem: oA, conteudo: "a" })}`)
   await esperar(() => /R:|ERROR/.test(a.saida()))
-  b.enviar(`BEGIN; SET ROLE service_role; ${sqlCompra({ linhas, telefone: tB, conteudo: "b" })} COMMIT;`)
-  await esperar(() => /R:|ERROR/.test(b.saida()) || esperandoTrava("lim-B"), 3000)
-  a.enviar("COMMIT;")
+  b.enviar(`BEGIN; SET ROLE service_role; ${sqlCompra({ linhas: linhasB, telefone: tB, origem: oB, conteudo: "b" })} COMMIT;`)
+  const bEsperou = await esperar(() => esperandoTrava("lim-B"))
+  a.enviar(desfazA ? "ROLLBACK;" : "COMMIT;")
   a.encerrar(); b.encerrar()
   await Promise.all([a.fim, b.fim])
   const ra = resultado(a), rb = resultado(b)
-  return { ok: ra.startsWith("R:") && /EA005|EA001|Limite|já estão em outro pedido/.test(rb) && comLinha(linhas[0]) === 1, detalhe: `A ${ra.slice(0, 14)} | B ${rb.slice(0, 70)} | pedidos com a linha ${comLinha(linhas[0])}` }
+  const esperadoB = desfazA ? limite : /EA001|já estão em outro pedido/
+  return { bEsperou, ra, rb, ok: bEsperou && ra.startsWith("R:") && esperadoB.test(rb) }
+}
+
+cenario("mesmas linhas, telefones diferentes, o de B já no limite: B espera A e recebe o pedido dela (EA001), não o limite", async () => {
+  const tB = tel(3)
+  pedidoDeApoio({ telefone: tB }); pedidoDeApoio({ telefone: tB }); pedidoDeApoio({ telefone: tB })
+  const linhas = [randomUUID()]
+  const r = await sobreposta({ linhasA: linhas, linhasB: linhas, tA: tel(4), tB, desfazA: false, limite: /EA005|Limite de pedidos aguardando/ })
+  return { ok: r.ok && comLinha(linhas[0]) === 1, detalhe: `B esperou: ${r.bEsperou} | A ${r.ra.slice(0, 14)} | B ${r.rb.slice(0, 70)} | pedidos com a linha ${comLinha(linhas[0])}` }
+})
+
+cenario("mesmas linhas, o telefone de B no limite, e A desfeita: B é compra nova e recebe o limite (EA005)", async () => {
+  const tB = tel(7)
+  pedidoDeApoio({ telefone: tB }); pedidoDeApoio({ telefone: tB }); pedidoDeApoio({ telefone: tB })
+  const linhas = [randomUUID()]
+  const r = await sobreposta({ linhasA: linhas, linhasB: linhas, tA: tel(8), tB, desfazA: true, limite: /EA005|Limite de pedidos aguardando/ })
+  return { ok: r.ok && comLinha(linhas[0]) === 0, detalhe: `B esperou: ${r.bEsperou} | B ${r.rb.slice(0, 70)} | pedidos com a linha ${comLinha(linhas[0])}` }
 })
 
 cenario("mesmas linhas, telefones diferentes, nenhum limite: B espera A e recebe o pedido existente (EA001), sem segundo pedido", async () => {
@@ -88,23 +108,22 @@ cenario("mesmas linhas, telefones diferentes, nenhum limite: B espera A e recebe
   return { ok: bEsperou && ra.startsWith("R:") && /EA001|já estão em outro pedido/.test(rb) && comLinha(linhas[0]) === 1, detalhe: `A ${ra.slice(0, 14)} | B ${rb.slice(0, 70)}` }
 })
 
-cenario("linhas sobrepostas ({1,2} × {2,3}), origens diferentes, a de B no limite por hora: a linha comum fica num pedido só", async () => {
+cenario("linhas sobrepostas ({1,2} × {2,3}), a origem de B no limite por hora: B espera A e recebe o pedido dela (EA001); a linha comum num pedido só", async () => {
   const oB = origem("hora")
   for (let i = 0; i < 10; i++) {
     const id = pedidoDeApoio({ origem: oB })
     sql(`UPDATE public.orders SET status = 'cancelled' WHERE id = '${id}'`)
   }
   const [l1, l2, l3] = [randomUUID(), randomUUID(), randomUUID()]
-  const a = sessao("lim-A"), b = sessao("lim-B")
-  a.enviar(`BEGIN; SET ROLE service_role; ${sqlCompra({ linhas: [l1, l2], origem: origem("a") })}`)
-  await esperar(() => /R:|ERROR/.test(a.saida()))
-  b.enviar(`BEGIN; SET ROLE service_role; ${sqlCompra({ linhas: [l2, l3], origem: oB })} COMMIT;`)
-  await esperar(() => /R:|ERROR/.test(b.saida()) || esperandoTrava("lim-B"), 3000)
-  a.enviar("COMMIT;")
-  a.encerrar(); b.encerrar()
-  await Promise.all([a.fim, b.fim])
-  const ra = resultado(a), rb = resultado(b)
-  return { ok: ra.startsWith("R:") && /EA006|EA001|Limite|já estão em outro pedido/.test(rb) && comLinha(l2) === 1 && comLinha(l3) === 0, detalhe: `A ${ra.slice(0, 14)} | B ${rb.slice(0, 70)} | linha comum em ${comLinha(l2)} pedido(s)` }
+  const r = await sobreposta({ linhasA: [l1, l2], linhasB: [l2, l3], oA: origem("a"), oB, desfazA: false, limite: /EA006|Limite de pedidos para esta origem/ })
+  return { ok: r.ok && comLinha(l2) === 1 && comLinha(l3) === 0, detalhe: `B esperou: ${r.bEsperou} | B ${r.rb.slice(0, 70)} | linha comum em ${comLinha(l2)} pedido(s)` }
+})
+
+cenario("linhas sobrepostas, a origem de B no limite por hora, e A desfeita: B é compra nova e recebe o limite (EA006)", async () => {
+  const oB = origem("hora")
+  const [l1, l2, l3] = [randomUUID(), randomUUID(), randomUUID()]
+  const r = await sobreposta({ linhasA: [l1, l2], linhasB: [l2, l3], oA: origem("e"), oB, desfazA: true, limite: /EA006|Limite de pedidos para esta origem/ })
+  return { ok: r.ok && comLinha(l2) === 0 && comLinha(l3) === 0, detalhe: `B esperou: ${r.bEsperou} | B ${r.rb.slice(0, 70)}` }
 })
 
 cenario("linhas sobrepostas, origens diferentes, sem limite: B espera e recebe o pedido de A (EA001); a linha comum num pedido só", async () => {

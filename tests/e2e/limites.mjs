@@ -3,8 +3,11 @@
 //   - o cliente vê as mensagens aprovadas quando o telefone ou a conexão estão
 //     no limite; nada é gravado e a sacola fica;
 //   - com uma conexão nova, a compra passa e a origem gravada é o HMAC esperado;
-//   - o painel distingue: funcionamento normal, falha na identificação (pedido
-//     sem IP) e falhas da limpeza (dados com mais de 72 h, execução com erro);
+//   - o painel distingue: funcionamento normal; pedidos sem proteção por origem
+//     (sem IP; versão anterior do site); e a limpeza aguardando a primeira
+//     execução, comprovada, atrasada ou com erro (dados com mais de 72 h);
+//   - a rota de diagnóstico só responde com token assinado e no prazo, e não
+//     devolve IP nem HMAC;
 //   - modo --sem-configuracao (app sem o segredo): o painel acusa a configuração
 //     ausente mesmo sem pedidos, e a compra continua passando.
 // A origem é simulada pelo cabeçalho de teste do pnpm dev:local (x-origem-teste).
@@ -108,8 +111,13 @@ async function painel() {
 const estadoNoPainel = async (pa) => {
   await pa.goto(`${APP}/admin/pedidos`)
   const el = pa.getByTestId("protecao-compras")
-  return { estado: await el.getAttribute("data-estado"), texto: (await el.innerText()).replace(/\s+/g, " ") }
+  return { estado: await el.getAttribute("data-estado"), limpeza: await el.getAttribute("data-limpeza"), texto: (await el.innerText()).replace(/\s+/g, " ") }
 }
+const JOBID = () => um("SELECT jobid FROM cron.job WHERE jobname = 'essencia-limpeza-origem'")
+/** Simula uma execução da rotina (só no banco local): runid negativo, apagado no fim. */
+const execucao = (status, minutosAtras) => sql(`INSERT INTO cron.job_run_details (jobid, runid, database, username, command, status, return_message, start_time, end_time)
+  VALUES (${JOBID()}, -${Math.floor(Math.random() * 1e9)}, 'postgres', 'postgres', 'teste', '${status}', 'teste', now() - interval '${minutosAtras + 1} minutes', now() - interval '${minutosAtras} minutes')`)
+const origemOk = (ip) => ({ situacao: "ok", hash: hmac(ip) })
 
 // Só os dados efêmeros de origem e recusas do banco LOCAL: cada estado do painel começa limpo.
 sql("DELETE FROM public.compras_por_origem; DELETE FROM public.recusas_por_limite;")
@@ -129,7 +137,7 @@ try {
     // 1. Limite por telefone ------------------------------------------------------
     etapa = "telefone"
     const t = telefone()
-    for (let i = 0; i < 3; i++) sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [], 10, { telefone: t })}`)
+    for (let i = 0; i < 3; i++) sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [], 10, { telefone: t, origem: origemOk(`198.51.100.${i}`) })}`)
     const c1 = await aba("203.0.113.40")
     const r1 = await comprar(c1, t)
     confere("telefone com 3 pedidos aguardando: a mensagem aprovada, nada gravado, a peça continua na sacola",
@@ -138,7 +146,7 @@ try {
     // 2. Limite por origem ----------------------------------------------------------
     etapa = "origem"
     for (let i = 0; i < 5; i++) {
-      sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [], 10, { telefone: telefone(), origem: { situacao: "ok", hash: hmac("203.0.113.50") } })}`)
+      sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [], 10, { telefone: telefone(), origem: origemOk("203.0.113.50") })}`)
     }
     const c2 = await aba("203.0.113.50")
     const t2 = telefone()
@@ -158,11 +166,28 @@ try {
       r3 === "criado" && gravada === `ok|${hmac("203.0.113.51")}` && !um("SELECT string_agg(coalesce(origem, ''), '') FROM compras_por_origem").includes("203.0.113"),
       gravada.slice(0, 20))
 
-    // 4. Painel: funcionamento normal -------------------------------------------------
+    // 4. Painel: funcionamento normal; a limpeza sem execução e depois comprovada ----
     etapa = "painel normal"
-    const normal = await estadoNoPainel(pa)
-    confere("painel: funcionamento normal, com as recusas das últimas 24 h; sem identificadores",
-      normal.estado === "normal" && normal.texto.includes("1 por telefone, 1 por origem") && !/[0-9a-f]{64}/.test(normal.texto), normal.texto)
+    sql("DELETE FROM cron.job_run_details")
+    const aguardando = await estadoNoPainel(pa)
+    execucao("succeeded", 30)
+    const comprovada = await estadoNoPainel(pa)
+    confere("painel normal: recusas das últimas 24 h, sem identificadores; a limpeza \"aguardando a primeira execução\" e, depois de uma execução bem-sucedida, \"comprovada\"",
+      aguardando.estado === "normal" && aguardando.limpeza === "aguardando_primeira" && aguardando.texto.includes("1 por telefone, 1 por origem") &&
+        comprovada.estado === "normal" && comprovada.limpeza === "comprovada" && !/[0-9a-f]{64}/.test(comprovada.texto),
+      `${aguardando.limpeza} → ${comprovada.limpeza} | ${comprovada.texto}`)
+    sql("DELETE FROM cron.job_run_details")
+    execucao("succeeded", 180)
+    const atrasada = await estadoNoPainel(pa)
+    sql("DELETE FROM cron.job_run_details")
+    confere("limpeza atrasada (último sucesso há 3 h): o painel acusa", atrasada.limpeza === "falha" && atrasada.texto.includes("atrasada"), atrasada.texto.slice(0, 160))
+
+    // 4b. Pedido da versão anterior do site (sem p_origem): sem proteção por origem
+    etapa = "app anterior"
+    sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [], 10, { telefone: telefone() })}`)
+    const anterior = await estadoNoPainel(pa)
+    confere("pedido da versão anterior do site: o painel mostra pedidos sem proteção por origem, com o motivo",
+      anterior.estado === "sem_protecao" && anterior.texto.includes("versão anterior do site: 1"), anterior.texto.slice(0, 200))
 
     // 5. Painel: falha na identificação (pedido sem IP) -----------------------------------
     etapa = "sem IP"
@@ -179,15 +204,27 @@ try {
     const velho = await estadoNoPainel(pa)
     sql("SELECT public.limpar_dados_de_origem()")
     const limpo = await estadoNoPainel(pa)
-    const jobid = um("SELECT jobid FROM cron.job WHERE jobname = 'essencia-limpeza-origem'")
-    sql(`INSERT INTO cron.job_run_details (jobid, runid, database, username, command, status, return_message, start_time, end_time)
-         VALUES (${jobid}, -1, 'postgres', 'postgres', 'teste', 'failed', 'teste', now() - interval '1 minute', now())`)
+    execucao("succeeded", 20)
+    execucao("failed", 5)
     const falhou = await estadoNoPainel(pa)
-    sql("DELETE FROM cron.job_run_details WHERE runid = -1")
+    sql("DELETE FROM cron.job_run_details WHERE runid < 0")
     confere("limpeza: dado com mais de 72 h é acusado; depois da limpeza some; uma execução com erro é acusada",
       velho.texto.includes("mais de 72 horas") && !limpo.texto.includes("mais de 72 horas") && falhou.texto.includes("A última limpeza dos dados de origem falhou"),
       `${velho.estado} → ${limpo.estado} → ${falhou.estado}`)
   }
+  // 7. Rota de diagnóstico: só com token assinado e no prazo; sem IP nem HMAC ---------
+  etapa = "diagnóstico"
+  const token = (ate) => `ate=${ate}&assinatura=${createHmac("sha256", SEGREDO).update(`diagnostico-origem:${ate}`).digest("hex")}`
+  const semToken = (await fetch(`${APP}/api/origem`)).status
+  const vencido = (await fetch(`${APP}/api/origem?${token(Date.now() - 1000)}`)).status
+  const longo = (await fetch(`${APP}/api/origem?${token(Date.now() + 40 * 60_000)}`)).status
+  const valido = await fetch(`${APP}/api/origem?${token(Date.now() + 5 * 60_000)}&esperado=198.51.100.9`, { headers: { "x-origem-teste": "198.51.100.9" } })
+  const corpo = await valido.text()
+  confere("diagnóstico: 404 sem token, com token vencido ou com prazo longo demais; com token válido, responde sem IP nem HMAC",
+    semToken === 404 && vencido === 404 && longo === 404 && valido.status === (SEM_CONFIGURACAO ? 404 : 200) &&
+      !corpo.includes("198.51.100") && !/[0-9a-f]{64}/.test(corpo),
+    `${semToken}/${vencido}/${longo}/${valido.status} ${corpo.slice(0, 160)}`)
+
   confere("nenhum erro de JavaScript nas páginas", erros.length === 0, erros.slice(0, 2).join(" | "))
 } catch (e) {
   confere("o roteiro chegou ao fim", false, `etapa "${etapa}": ${String(e.message ?? e).split("\n")[0]}`)

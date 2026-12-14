@@ -59,3 +59,20 @@ describe("origem da requisição", () => {
     expect(r).toEqual({ situacao: "sem_ip", hash: null })
   })
 })
+
+describe("diagnóstico da origem: desligado por padrão, token assinado e com prazo", () => {
+  const env = { ORIGEM_HMAC_SEGREDO: SEGREDO }
+  const agora = 1_800_000_000_000
+  it("aceita só token assinado com o segredo e com prazo futuro de até 30 min", async () => {
+    const { assinaturaDiagnostico, diagnosticoAutorizado } = await import("@/lib/checkout/origem")
+    const ate = agora + 10 * 60_000
+    expect(diagnosticoAutorizado(String(ate), assinaturaDiagnostico(SEGREDO, ate), agora, env)).toBe(true)
+    expect(diagnosticoAutorizado(null, null, agora, env)).toBe(false) // sem token: desligado
+    expect(diagnosticoAutorizado(String(ate), assinaturaDiagnostico("t".repeat(32), ate), agora, env)).toBe(false) // outro segredo
+    expect(diagnosticoAutorizado(String(agora - 1), assinaturaDiagnostico(SEGREDO, agora - 1), agora, env)).toBe(false) // vencido
+    const longe = agora + 31 * 60_000
+    expect(diagnosticoAutorizado(String(longe), assinaturaDiagnostico(SEGREDO, longe), agora, env)).toBe(false) // prazo longo demais
+    expect(diagnosticoAutorizado(String(ate + 1), assinaturaDiagnostico(SEGREDO, ate), agora, env)).toBe(false) // prazo adulterado
+    expect(diagnosticoAutorizado(String(ate), assinaturaDiagnostico(SEGREDO, ate), agora, {})).toBe(false) // sem segredo: sempre desligado
+  })
+})

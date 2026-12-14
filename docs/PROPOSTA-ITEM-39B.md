@@ -1,6 +1,6 @@
 # Proposta definitiva: etapa 39b (proteção contra criação abusiva de pedidos, SEC-11)
 
-**Status:** aprovada em 2026-12-13, com os complementos da revisão. **Implementada e testada no ambiente local (PR funcional, não publicado; §10).** A migration, a configuração de produção e a publicação exigem autorização própria.
+**Status:** aprovada em 2026-12-13, com os complementos da revisão. **Em produção desde 2026-12-14** (PR #45, `e02fdf7`; migration `20261214000000`; §10.7).
 **Base:** `main` em `3e36ed7` (39a em produção). Incorpora as ressalvas da revisão (`docs/PROPOSTA-ITEM-39.md`, §10.2) e a orientação de não depender só da Vercel (OPS-11).
 **Substitui** a §3.3 da proposta do item 39.
 
@@ -287,3 +287,20 @@ Logs do servidor local nas execuções: nenhuma ocorrência do IP de teste nem d
 8. **Primeira execução real da rotina:** conferir no banco, só lendo, uma execução bem-sucedida. Até lá, a limpeza **não** está validada em produção.
 
 Sem pedido de teste novo, salvo justificativa. As travas e os limites foram exercitados no banco local, com corridas reais e pela API.
+
+### 10.7 Publicação (2026-12-14, autorizada)
+
+| Passo | Resultado |
+|---|---|
+| Segredo | Gerado com 48 bytes aleatórios (64 caracteres), guardado no Chaveiro do macOS (`essencia-arte-origem`) e nunca impresso. A Ana o cadastrou na Vercel, só em Production. A área de transferência usada para isso foi limpa |
+| Leitura | `ACTIVE_HEALTHY`; função do fechamento (`065332bd…`, 17 parâmetros); 22 migrations; pg_cron 1.6.4 disponível e não instalado; nomes livres; 14 pedidos, todos cancelados |
+| Backup e linha de base | `completo-producao-2026-12-14-02-53-15-b820`: 45 tabelas, 414 linhas, recuperação da estrutura 14/14, permissões 700 |
+| Migration | Ensaiada no banco local com o mesmo texto, a partir do estado da produção (63 ms; segunda aplicação recusada pela trava). Em produção, um POST com trava: HTTP 201, 878 ms |
+| Conferência | Função `2f72de44…`, 18 parâmetros, só service role; 23 migrations, registro igual ao arquivo; tabelas sem acesso para anon, authenticated e service_role, com RLS; `registrar_recusa_limite` só service role; `estado_protecao_compras` só authenticated (só admin dentro); `limpar_dados_de_origem` só o dono; `telefone_normalizado` executável por todos (função pura, usada pelo índice quando o admin atualiza um pedido); rotina agendada e agendador ativo. **Linha de base:** só os objetos da 39b; dados das tabelas existentes iguais |
+| Merge e deploy | PR #45 mesclado (`e02fdf7`), deploy OK |
+| Fumaça, sem escrita | Rotas 200, `/admin` leva ao login. Numa transação somente leitura: a chamada nova e a da versão anterior passam por todas as conferências e param no INSERT (25006); o caminho anterior dá EA004; origem inválida dá 22023. Nada gravado |
+| Origem na Vercel | `scripts/diagnostico-origem.mjs`: sem token, 404; com token, a origem está configurada (o token assinado com o segredo do Chaveiro foi aceito, então o valor na Vercel confere), o cabeçalho é o `x-forwarded-for`, com um endereço só; **um `X-Forwarded-For` falso enviado pelo cliente não prevalece** |
+| Diagnóstico desligado de novo | O mesmo token, usado depois de vencido (03:08:25 UTC), recebeu **404** às 03:09:50. Não há variável a desligar nem deploy a refazer; deploys antigos também exigem token |
+| **Primeira execução real da rotina** | **03:07:00 UTC, `succeeded`** (`cron.job_run_details`, lido em produção). A limpeza está **validada em produção** |
+
+**Pendências que continuam:** OPS-11 (hospedagem comercial) e OPS-12 (política de privacidade), requisitos de lançamento. O painel publicado não foi aberto por mim, porque não tenho login de administrador em produção. Com nenhum pedido em aberto, ele mostra a proteção ativa e a limpeza "funcionando" (último sucesso às 03:07 UTC).

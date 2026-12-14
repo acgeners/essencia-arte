@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
 import type { Devolucao } from "@/lib/pedidos/devolucao"
+import { podeTerGravado } from "@/lib/supabase/erros"
 
 const isStatus = (s: unknown): s is OrderStatus => typeof s === "string" && Object.hasOwn(ORDER_STATUS, s)
 const rotulo = (s: string) => (isStatus(s) ? ORDER_STATUS[s] : s)
@@ -26,10 +27,12 @@ const INCERTO =
  * transição fosse permitida a partir do status novo.
  *
  * O que cada resposta garante:
- *   - recusa do banco (erro com código) ou nenhuma linha atualizada: esta ação
- *     não alterou nada (o comando foi desfeito ou não achou o pedido no status
- *     esperado);
- *   - falha de comunicação (erro sem código) ou exceção: o resultado é incerto.
+ *   - recusa do banco (erro com código que garante a transação desfeita) ou
+ *     nenhuma linha atualizada: esta ação não alterou nada (o comando foi
+ *     desfeito ou não achou o pedido no status esperado);
+ *   - falha de comunicação (erro sem código, conexão perdida ou servidor
+ *     parando, que podem ter acontecido no COMMIT; ver podeTerGravado) ou
+ *     exceção: o resultado é incerto.
  *     O banco pode ter gravado antes de a resposta se perder, ou ainda estar
  *     gravando. O status é relido só para informar o que se vê agora, sem
  *     afirmar que foi (ou não foi) esta ação que o produziu.
@@ -65,8 +68,8 @@ export async function updateOrderStatus(
   const { data, error } = resposta
 
   if (error) {
-    if (!recusaDoBanco(error.code)) {
-      console.error("Erro sem resposta do banco ao atualizar status:", error)
+    if (podeTerGravado(error)) {
+      console.error("Erro sem garantia de que nada foi gravado ao atualizar status:", error.code, error.message)
       return conferirResultado(admin, orderId)
     }
     if (error.code === "23514") {
@@ -99,11 +102,6 @@ export async function updateOrderStatus(
     currentStatus: atual,
     error: `Este pedido já está como "${rotulo(atual)}": ele mudou depois que a página foi aberta. Esta ação não alterou nada; confira o pedido antes de agir.`,
   }
-}
-
-/** Códigos de erro que vêm do banco ou do PostgREST: o comando foi recusado e desfeito. */
-function recusaDoBanco(code: string | undefined): boolean {
-  return !!code && (/^[0-9A-Z]{5}$/.test(code) || code.startsWith("PGRST"))
 }
 
 /** Status atual do pedido; null se não existe; undefined se não deu para ler. */
@@ -200,8 +198,8 @@ export async function cancelarPedido(
   }
   const { data, error } = resposta
   if (error) {
-    if (!recusaDoBanco(error.code)) {
-      console.error("Erro sem resposta do banco ao cancelar pedido:", error.message)
+    if (podeTerGravado(error)) {
+      console.error("Erro sem garantia de que nada foi gravado ao cancelar pedido:", error.code, error.message)
       return conferirResultado(admin, orderId)
     }
     if (error.code === "EA007") {

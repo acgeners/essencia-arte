@@ -272,3 +272,53 @@ describe("cancelarPedido (item 39c-1)", () => {
     expect(await cancelarPedido(ID, "ready", { [A]: 2 })).toMatchObject({ success: false, uncertain: true, currentStatus: "cancelled" })
   })
 })
+
+describe("erro com código não garante sempre que nada foi gravado (regra do item 38)", () => {
+  // Conexão perdida ou servidor parando no meio: pode ter sido no COMMIT.
+  const incertos = ["08006", "08003", "57P01", "57P02", "58000", "XX000", "PGRST001", "PGRSTX00"]
+  // Erro dentro do comando, trava, tempo de comando, fila, requisição recusada antes: desfeito.
+  const recusas = ["40P01", "40001", "55P03", "57014", "53300", "PGRST000", "PGRST002", "PGRST301"]
+  const A = "11111111-1111-4111-8111-111111111111"
+
+  it("podeTerGravado separa os dois grupos (e sem código é sempre incerto)", async () => {
+    const { podeTerGravado } = await import("@/lib/supabase/erros")
+    for (const code of incertos) expect(podeTerGravado({ code }), code).toBe(true)
+    for (const code of recusas) expect(podeTerGravado({ code }), code).toBe(false)
+    for (const code of ["", undefined, 42, "TypeError"]) expect(podeTerGravado({ code }), String(code)).toBe(true)
+  })
+
+  it("updateOrderStatus: conexão perdida no meio é incerto, nunca 'não alterou nada'", async () => {
+    for (const code of incertos) {
+      banco.respostaUpdate = { data: null, error: { code, message: "x" } }
+      banco.statusAtual = { status: "payment_confirmed" }
+      const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+      expect(res, code).toMatchObject({ success: false, uncertain: true, currentStatus: "payment_confirmed" })
+      expect(res.success === false && res.error, code).not.toContain("não alterou nada")
+    }
+  })
+
+  it("updateOrderStatus: as recusas que desfazem a transação continuam 'não alterou nada'", async () => {
+    for (const code of recusas) {
+      banco.respostaUpdate = { data: null, error: { code, message: "x" } }
+      const res = await updateOrderStatus(ID, "pending_payment", "payment_confirmed")
+      expect(res.success === false && res.error, code).toContain("não alterou nada")
+      expect(res.success === false && res.uncertain, code).toBeFalsy()
+    }
+  })
+
+  it("cancelarPedido: conexão perdida no meio é incerto; trava esgotada (55P03) é recusa", async () => {
+    for (const code of incertos) {
+      banco.respostaRpc = { data: null, error: { code, message: "x" } }
+      banco.statusAtual = { status: "cancelled" }
+      const res = await cancelarPedido(ID, "ready", { [A]: 1 })
+      expect(res, code).toMatchObject({ success: false, uncertain: true, currentStatus: "cancelled" })
+      expect(res.success === false && res.error, code).not.toMatch(/nada foi alterado/i)
+    }
+    for (const code of recusas) {
+      banco.respostaRpc = { data: null, error: { code, message: "x" } }
+      const res = await cancelarPedido(ID, "ready", { [A]: 1 })
+      expect(res.success === false && res.error, code).toContain("nada foi alterado")
+      expect(res.success === false && res.uncertain, code).toBeFalsy()
+    }
+  })
+})

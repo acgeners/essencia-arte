@@ -254,6 +254,20 @@ BEGIN
   PERFORM pg_temp.registra('admin', 'anular que deixa saídas maiores que entradas pede confirmação; anular que corrige, não',
     'ok|22023|anulacao_inconsistente|-1.00', CASE WHEN x ~ '^[0-9a-f-]{36}$' THEN 'ok' ELSE x END || '|' || pg_temp.anula(adm, m1::uuid));
 
+  -- 8b. Confirmação explícita: NULL não vale como confirmação (só TRUE) -------------------
+  q := pg_temp.novo_pedido();
+  m1 := pg_temp.rec(adm, q, 2, 'dinheiro');
+  PERFORM pg_temp.registra('admin', 'confirmação NULL (como chega pela API com null): lançamento igual, saída a mais e anulação inconsistente continuam pedindo confirmação',
+    '22023|lancamento_igual|22023|saida_maior_que_liquido',
+    (pg_temp.como(adm, format('SELECT public.registrar_recebimento(%L, 2, %L, ''dinheiro'', NULL, NULL, gen_random_uuid(), NULL)', q, pg_temp.hoje()))->>'erro') || '|' ||
+    split_part(pg_temp.como(adm, format('SELECT public.registrar_saida(%L, ''reembolso'', 3, %L, ''pix'', NULL, NULL, NULL, gen_random_uuid(), NULL, NULL)', q, pg_temp.hoje()))->>'erro', '|', 1) || '|' ||
+    split_part(pg_temp.como(adm, format('SELECT public.registrar_saida(%L, ''reembolso'', 3, %L, ''pix'', NULL, NULL, NULL, gen_random_uuid(), NULL, NULL)', q, pg_temp.hoje()))->>'erro', '|', 2));
+  m2 := pg_temp.sai(adm, q, 2, 'dinheiro');
+  PERFORM pg_temp.registra('admin', 'anulação com confirmação NULL que deixaria inconsistente: pede confirmação',
+    '22023|anulacao_inconsistente',
+    split_part(pg_temp.como(adm, format('SELECT public.anular_movimento(%L, ''digitado errado'', gen_random_uuid(), NULL)', m1))->>'erro', '|', 1) || '|' ||
+    split_part(pg_temp.como(adm, format('SELECT public.anular_movimento(%L, ''digitado errado'', gen_random_uuid(), NULL)', m1))->>'erro', '|', 2));
+
   -- 9. Só acréscimos -----------------------------------------------------------------------
   PERFORM pg_temp.registra('admin', 'alterar, apagar ou inserir direto: recusado para admin e servidor (sem permissão)',
     '42501|42501|42501|42501|42501',

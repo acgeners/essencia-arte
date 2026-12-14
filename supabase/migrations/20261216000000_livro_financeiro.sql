@@ -276,7 +276,8 @@ BEGIN
 
   PERFORM public.livro_conferir_transacao(v_id);
 
-  IF NOT p_confirmo_repetido AND EXISTS (
+  -- Só TRUE confirma: NULL (null pela API) não pode pular a confirmação.
+  IF p_confirmo_repetido IS NOT TRUE AND EXISTS (
     SELECT 1 FROM public.movimentos_do_pedido m
      WHERE m.order_id = p_pedido AND m.tipo = 'recebimento' AND m.valor = p_valor AND m.data_no_banco = p_data
        AND (m.id_transacao IS NULL OR v_id IS NULL) AND public.movimento_efetivo(m.id)) THEN
@@ -357,7 +358,8 @@ BEGIN
 
   PERFORM public.livro_conferir_transacao(v_id);
 
-  IF NOT p_confirmo_repetido AND EXISTS (
+  -- Só TRUE confirma: NULL (null pela API) não pode pular a confirmação.
+  IF p_confirmo_repetido IS NOT TRUE AND EXISTS (
     SELECT 1 FROM public.movimentos_do_pedido m
      WHERE m.order_id = p_pedido AND m.tipo = 'saida' AND m.valor = p_valor AND m.data_no_banco = p_data
        AND (m.id_transacao IS NULL OR v_id IS NULL) AND public.movimento_efetivo(m.id)) THEN
@@ -367,7 +369,7 @@ BEGIN
   -- Um fato não é recusado por deixar o pedido inconsistente: registra-se com
   -- confirmação, e o pedido aparece como inconsistente até ser resolvido.
   v_liquido := public.liquido_do_pedido(p_pedido);
-  IF v_liquido - p_valor < 0 AND NOT p_confirmo_inconsistencia THEN
+  IF v_liquido - p_valor < 0 AND p_confirmo_inconsistencia IS NOT TRUE THEN
     RAISE EXCEPTION 'A saída passa do líquido recebido no pedido (R$ %)', v_liquido
       USING ERRCODE = '22023', HINT = 'saida_maior_que_liquido', DETAIL = v_liquido::text;
   END IF;
@@ -436,7 +438,7 @@ BEGIN
   END IF;
 
   v_liquido := public.liquido_do_pedido(v_alvo.order_id) + CASE v_alvo.tipo WHEN 'recebimento' THEN -v_alvo.valor ELSE v_alvo.valor END;
-  IF v_liquido < 0 AND NOT p_confirmo_inconsistencia THEN
+  IF v_liquido < 0 AND p_confirmo_inconsistencia IS NOT TRUE THEN
     RAISE EXCEPTION 'Depois da anulação, as saídas passam dos recebimentos do pedido' USING ERRCODE = '22023',
       HINT = 'anulacao_inconsistente', DETAIL = v_liquido::text;
   END IF;

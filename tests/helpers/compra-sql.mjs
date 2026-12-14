@@ -119,9 +119,18 @@ export async function criarECancelar({ nome, admin, X, Y, sqlCriacao, anterior =
   return { travou, cancelaEsperou, criaEsperou, rc: resultado(cancela), rr: resultado(cria), antes, depois: { X: estoque(X), Y: estoque(Y) } }
 }
 
-/** Apaga os pedidos de teste com este nome de cliente. */
+/**
+ * Apaga os pedidos de teste com este nome de cliente (só no banco local). Os
+ * lançamentos do livro financeiro (item 39c-2a) só aceitam acréscimos, e pedido
+ * com lançamento não se apaga: aqui, e só aqui, eles são apagados antes, com as
+ * guardas desligadas na sessão (session_replication_role = replica, como na
+ * restauração de um backup).
+ */
 export function apagarPedidos(nome) {
-  sql(`DELETE FROM public.order_item_extras WHERE order_item_id IN
+  sql(`SET session_replication_role = replica;
+       DELETE FROM public.movimentos_do_pedido WHERE order_id IN (SELECT id FROM public.orders WHERE customer_name = '${nome}');
+       SET session_replication_role = origin;
+       DELETE FROM public.order_item_extras WHERE order_item_id IN
          (SELECT i.id FROM public.order_items i JOIN public.orders o ON o.id = i.order_id WHERE o.customer_name = '${nome}');
        DELETE FROM public.order_items WHERE order_id IN (SELECT id FROM public.orders WHERE customer_name = '${nome}');
        DELETE FROM public.orders WHERE customer_name = '${nome}';`)

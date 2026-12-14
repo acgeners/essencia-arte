@@ -151,6 +151,101 @@ export type Database = {
           },
         ]
       }
+      livro_financeiro: {
+        Row: {
+          id: boolean
+          inicio: string
+        }
+        Insert: {
+          id?: boolean
+          inicio?: string
+        }
+        Update: {
+          id?: boolean
+          inicio?: string
+        }
+        Relationships: []
+      }
+      movimentos_do_pedido: {
+        Row: {
+          anula_id: string | null
+          chave: string
+          data_no_banco: string | null
+          devolve_id: string | null
+          id: string
+          id_transacao: string | null
+          meio: string | null
+          motivo: string | null
+          observacao: string | null
+          order_id: string
+          registrado_em: string
+          registrado_por: string
+          tipo: string
+          valor: number | null
+        }
+        Insert: {
+          anula_id?: string | null
+          chave: string
+          data_no_banco?: string | null
+          devolve_id?: string | null
+          id?: string
+          id_transacao?: string | null
+          meio?: string | null
+          motivo?: string | null
+          observacao?: string | null
+          order_id: string
+          registrado_em?: string
+          registrado_por: string
+          tipo: string
+          valor?: number | null
+        }
+        Update: {
+          anula_id?: string | null
+          chave?: string
+          data_no_banco?: string | null
+          devolve_id?: string | null
+          id?: string
+          id_transacao?: string | null
+          meio?: string | null
+          motivo?: string | null
+          observacao?: string | null
+          order_id?: string
+          registrado_em?: string
+          registrado_por?: string
+          tipo?: string
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "movimentos_do_pedido_anula_id_fkey"
+            columns: ["anula_id"]
+            isOneToOne: true
+            referencedRelation: "movimentos_do_pedido"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimentos_do_pedido_devolve_id_fkey"
+            columns: ["devolve_id"]
+            isOneToOne: false
+            referencedRelation: "movimentos_do_pedido"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimentos_do_pedido_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimentos_do_pedido_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "situacao_financeira"
+            referencedColumns: ["order_id"]
+          },
+        ]
+      }
       options: {
         Row: {
           created_at: string | null
@@ -515,9 +610,37 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      situacao_financeira: {
+        Row: {
+          anterior_ao_livro: boolean | null
+          anulacoes: number | null
+          code: string | null
+          created_at: string | null
+          customer_name: string | null
+          deposit: number | null
+          lancamentos: number | null
+          liquido: number | null
+          order_id: string | null
+          recebido: number | null
+          saidas: number | null
+          situacao: string | null
+          status: string | null
+          total: number | null
+          valor_pendente: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      anular_movimento: {
+        Args: {
+          p_chave?: string
+          p_confirmo_inconsistencia?: boolean
+          p_motivo: string
+          p_movimento: string
+        }
+        Returns: Json
+      }
       cancel_order_restore_stock: {
         Args: { p_order_id: string }
         Returns: undefined
@@ -557,12 +680,49 @@ export type Database = {
         }
         Returns: string
       }
+      entrada_recebida: {
+        Args: { p_codigos: string[] }
+        Returns: {
+          codigo: string
+          falta_entrada: number
+          recebido: number
+        }[]
+      }
       estado_protecao_compras: { Args: Record<PropertyKey, never>; Returns: Json }
       estoque_reservado_valido: { Args: { r: Json }; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       pix_confere: {
         Args: { p_payload: string; p_txid: string; p_valor: number }
         Returns: boolean
+      }
+      registrar_recebimento: {
+        Args: {
+          p_chave?: string
+          p_confirmo_repetido?: boolean
+          p_data: string
+          p_id_transacao?: string
+          p_meio: string
+          p_observacao?: string
+          p_pedido: string
+          p_valor: number
+        }
+        Returns: Json
+      }
+      registrar_saida: {
+        Args: {
+          p_chave?: string
+          p_confirmo_inconsistencia?: boolean
+          p_confirmo_repetido?: boolean
+          p_data: string
+          p_devolve?: string
+          p_id_transacao?: string
+          p_meio: string
+          p_motivo: string
+          p_observacao?: string
+          p_pedido: string
+          p_valor: number
+        }
+        Returns: Json
       }
       registrar_recusa_limite: { Args: { p_tipo: string }; Returns: undefined }
       telefone_normalizado: { Args: { p: string }; Returns: string }

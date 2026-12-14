@@ -1,6 +1,7 @@
 "use server"
 
 import { createClient } from "@/lib/supabase/server"
+import { createAdminClient } from "@/lib/supabase/admin"
 import { prazoDePagamento } from "@/lib/pedidos/prazo"
 
 export interface TrackedOrder {
@@ -10,6 +11,12 @@ export interface TrackedOrder {
   productName: string
   /** Só aguardando pagamento: até quando pagar a entrada (ISO, do servidor; item 39a). */
   pagarAte: string | null
+  /**
+   * Só aguardando pagamento: o que o livro financeiro já registrou (item 39c-2a).
+   * "parcial": parte da entrada; "recebido": a entrada toda, falta confirmar. Sem
+   * valores: o código do pedido basta para consultar.
+   */
+  pagamento: "parcial" | "recebido" | null
 }
 
 /**
@@ -34,5 +41,20 @@ export async function trackOrder(code: string): Promise<TrackedOrder | null> {
     productName: order.product_name ?? "Pedido personalizado",
     pagarAte:
       order.status === "pending_payment" && order.created_at ? prazoDePagamento(order.created_at).toISOString() : null,
+    pagamento: order.status === "pending_payment" ? await pagamentoRegistrado(order.code) : null,
+  }
+}
+
+/** Se a leitura falhar, segue sem: a tela pede a entrada, como antes do livro. */
+async function pagamentoRegistrado(codigo: string): Promise<TrackedOrder["pagamento"]> {
+  try {
+    const { data, error } = await createAdminClient().rpc("entrada_recebida", { p_codigos: [codigo] })
+    if (error) throw new Error(error.code)
+    const r = data?.[0]
+    if (!r || Number(r.recebido) <= 0) return null
+    return Number(r.falta_entrada) > 0 ? "parcial" : "recebido"
+  } catch (e) {
+    console.error("entrada_recebida (acompanhamento):", e instanceof Error ? e.message : "erro")
+    return null
   }
 }

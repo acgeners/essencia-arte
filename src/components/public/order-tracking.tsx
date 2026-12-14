@@ -112,11 +112,21 @@ export function OrderTracking() {
                 <p className="text-sm text-muted-foreground">
                   Realizado em {formatDate(order.createdAt)}
                 </p>
-                {order.pagarAte && (
-                  <p data-testid="prazo-pagamento" className="mt-1 text-sm text-foreground">
-                    Pague a entrada até <span className="font-semibold">{formatDateTime(order.pagarAte)}</span>. Se
-                    precisar de mais tempo, fale com a gente.
+                {order.pagamento === "parcial" ? (
+                  <p data-testid="pagamento-registrado" className="mt-1 text-sm text-foreground">
+                    Recebemos parte da entrada. Não pague a entrada inteira de novo: fale com a loja pelo WhatsApp para completar.
                   </p>
+                ) : order.pagamento === "recebido" ? (
+                  <p data-testid="pagamento-registrado" className="mt-1 text-sm text-foreground">
+                    Recebemos o pagamento da entrada. A confirmação do pedido aparece aqui em breve.
+                  </p>
+                ) : (
+                  order.pagarAte && (
+                    <p data-testid="prazo-pagamento" className="mt-1 text-sm text-foreground">
+                      Pague a entrada até <span className="font-semibold">{formatDateTime(order.pagarAte)}</span>. Se
+                      precisar de mais tempo, fale com a gente.
+                    </p>
+                  )
                 )}
               </div>
               <div className="rounded-[var(--radius-md)] bg-primary/10 px-3 py-1.5">

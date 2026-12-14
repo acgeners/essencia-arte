@@ -1149,14 +1149,28 @@ function PaymentView({
               </div>
               <span className="text-lg font-bold text-primary">{reais(pedido.valores.entrada)}</span>
             </div>
-            {pedido.pagarAte && (
+            {pedido.pagarAte && (pedido.pagamentoRegistrado?.falta ?? 1) > 0 && (
               <p data-testid="prazo-pagamento" className="text-xs text-foreground">
-                Pague a entrada até <span className="font-semibold">{formatDateTime(pedido.pagarAte)}</span>. Se precisar
-                de mais tempo, fale com a gente.
+                {pedido.pagamentoRegistrado ? "Complete a entrada até" : "Pague a entrada até"}{" "}
+                <span className="font-semibold">{formatDateTime(pedido.pagarAte)}</span>. Se precisar de mais tempo, fale com a gente.
               </p>
             )}
 
-            {consulta === "carregando" || (!temPix && consulta === undefined) ? (
+            {pedido.pagamentoRegistrado ? (
+              // Livro financeiro (item 39c-2a): já há pagamento registrado. Sem o PIX
+              // da entrada inteira, para não pagar de novo.
+              <p data-testid="pagamento-registrado" className="text-xs text-foreground">
+                {pedido.pagamentoRegistrado.falta > 0 ? (
+                  <>
+                    Recebemos <span className="font-semibold">{reais(pedido.pagamentoRegistrado.recebido)}</span> da entrada. Faltam{" "}
+                    <span className="font-semibold">{reais(pedido.pagamentoRegistrado.falta)}</span>: não pague a entrada inteira de novo.
+                    Fale com a loja pelo WhatsApp para receber o PIX só do valor que falta.
+                  </>
+                ) : (
+                  <>Recebemos o pagamento da entrada. A confirmação do pedido aparece aqui em breve.</>
+                )}
+              </p>
+            ) : consulta === "carregando" || (!temPix && consulta === undefined) ? (
               <p className="text-xs text-muted-foreground">Verificando o pedido...</p>
             ) : consulta === "erro" && !temPix ? (
               <div className="space-y-2">

@@ -133,6 +133,9 @@ type LinhaPedido = {
   pix_copia_e_cola: string | null
   pix_txid: string | null
   order_items: { linha_hash: string | null; price: number | null }[] | null
+  /** Livro financeiro (item 39c-2a), só para pedido aguardando pagamento: o líquido recebido e o que falta da entrada. */
+  recebido?: number | null
+  falta_entrada?: number | null
 }
 
 /**
@@ -144,6 +147,12 @@ type LinhaPedido = {
 function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
   const precoPorHash = new Map((p.order_items ?? []).map((i) => [i.linha_hash, centavos(Number(i.price ?? 0))]))
   const status = (Object.hasOwn(ORDER_STATUS, p.status) ? p.status : "pending_payment") as OrderStatus
+  // Já há pagamento registrado (item 39c-2a): não mostrar o PIX da entrada inteira,
+  // para o cliente não pagar de novo; a tela diz quanto falta.
+  const pagamentoRegistrado =
+    status === "pending_payment" && Number(p.recebido ?? 0) > 0
+      ? { recebido: centavos(Number(p.recebido)), falta: centavos(Number(p.falta_entrada ?? 0)) }
+      : null
   return {
     codigo: p.code,
     status,
@@ -155,9 +164,10 @@ function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
       saldo: centavos(Number(p.balance ?? 0)),
     },
     pix:
-      status === "pending_payment" && p.pix_copia_e_cola && p.pix_txid
+      status === "pending_payment" && !pagamentoRegistrado && p.pix_copia_e_cola && p.pix_txid
         ? { copiaECola: p.pix_copia_e_cola, txid: p.pix_txid }
         : null,
+    pagamentoRegistrado,
     linhas: linhas
       .filter((l) => precoPorHash.has(linhaHash(l)))
       .map((l) => ({ linha: l, precoCentavos: precoPorHash.get(linhaHash(l)) ?? 0 })),
@@ -184,8 +194,30 @@ async function pedidosComAsLinhas(admin: Admin, linhas: string[]): Promise<Linha
   if (ids.length === 0) return []
   const { data, error } = await admin.from("orders").select(COLUNAS_PEDIDO).in("id", ids).order("created_at")
   if (error || !data || data.length !== ids.length) throw new Error(`leitura dos pedidos: ${error?.code ?? "incompleta"}`)
-  const pedidos = data as unknown as LinhaPedido[]
+  const pedidos = await comPagamentos(admin, data as unknown as LinhaPedido[])
   return [...pedidos.filter((p) => p.status === "pending_payment"), ...pedidos.filter((p) => p.status !== "pending_payment")]
+}
+
+/**
+ * Anexa o que o livro financeiro (item 39c-2a) já registrou nos pedidos que
+ * aguardam pagamento. Se a leitura falhar, segue sem: a tela mostra o PIX da
+ * entrada, como antes do livro.
+ */
+async function comPagamentos(admin: Admin, pedidos: LinhaPedido[]): Promise<LinhaPedido[]> {
+  const codigos = pedidos.filter((p) => p.status === "pending_payment").map((p) => p.code)
+  if (codigos.length === 0) return pedidos
+  try {
+    const { data, error } = await admin.rpc("entrada_recebida", { p_codigos: codigos })
+    if (error) throw new Error(error.code)
+    const porCodigo = new Map((data ?? []).map((r) => [r.codigo, r]))
+    return pedidos.map((p) => {
+      const r = porCodigo.get(p.code)
+      return r ? { ...p, recebido: Number(r.recebido), falta_entrada: Number(r.falta_entrada) } : p
+    })
+  } catch (e) {
+    console.error("entrada_recebida:", e instanceof Error ? e.message : "erro")
+    return pedidos
+  }
 }
 
 /** Mesma compra (exatamente as mesmas linhas e o mesmo conteúdo) que a do pedido? */

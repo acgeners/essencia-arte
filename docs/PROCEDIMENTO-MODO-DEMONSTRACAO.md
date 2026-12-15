@@ -12,7 +12,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 | Trava | Onde | Cobre | Liga com |
 |---|---|---|---|
 | **A. Sem `PIX_KEY`** | Variável da Vercel | A versão publicada: o servidor recusa toda compra antes de gravar (item 38) | Remover a variável e publicar de novo |
-| **B. Modo demonstração do app** | `NEXT_PUBLIC_MODO_DEMONSTRACAO=1` na Vercel. Na dúvida, demonstração: só a ausência da variável, `""` ou `"0"` deixam vender | A versão publicada com este PR: compra simulada só com dados de exemplo (cliente e endereço, sem consulta de CEP fora do site), nenhum PIX (nem o gravado, nem no painel), nenhum WhatsApp, cadastro recusado no servidor | Variável e um novo deploy |
+| **B. Modo demonstração do app** | `MODO_DEMONSTRACAO=1` na Vercel, lida pelo servidor em tempo de execução; o navegador segue o servidor (HIG-20, §6). Na transição, sem ela, vale a antiga `NEXT_PUBLIC_MODO_DEMONSTRACAO=1`. Na dúvida, demonstração: só a ausência da variável, `""` ou `"0"` deixam vender | A versão publicada com este PR: compra simulada só com dados de exemplo (cliente e endereço, sem consulta de CEP fora do site), nenhum PIX (nem o gravado, nem no painel), nenhum WhatsApp, cadastro recusado no servidor | Variável e um novo deploy |
 | **C. Chave do banco** | `public.configuracao_loja.modo_demonstracao` (migration `20261218000000`) | **Qualquer versão do app**, inclusive deployments antigos restaurados: o banco recusa pedido novo (EA008). **Na dúvida, recusa:** sem a linha, ou com qualquer valor que não seja `false`. A linha não pode ser apagada nem a tabela esvaziada, e `alterado_em` marca sozinho cada mudança | Um `UPDATE` feito pelo dono do banco |
 | **D. Cadastro desligado no Auth** | `disable_signup` do Supabase Auth | Quem chamar a API do Supabase direto, sem passar pelo app | Uma alteração de configuração do Auth |
 
@@ -59,7 +59,7 @@ Ordem pensada para que nenhuma etapa intermediária mude o comportamento por aci
 **Reativação comercial controlada:** só por decisão registrada da Ana, com autorização para cada passo. Ordem:
 1. Conferir o motivo e os requisitos que estavam adiados (OPS-11, OPS-12 e OPS-13).
 2. Linha de base e backup.
-3. Remover `NEXT_PUBLIC_MODO_DEMONSTRACAO` e recolocar `PIX_KEY` e `NEXT_PUBLIC_WHATSAPP_NUMBER` na Vercel, e publicar de novo. Enquanto a chave do banco estiver ligada, nada é vendido.
+3. Remover `MODO_DEMONSTRACAO` (e `NEXT_PUBLIC_MODO_DEMONSTRACAO`, se ainda existir), recolocar `PIX_KEY` e `NEXT_PUBLIC_WHATSAPP_NUMBER` na Vercel e publicar de novo. Enquanto a chave do banco estiver ligada, nada é vendido.
 4. `disable_signup = false`.
 5. **Por último**, desligar a chave do banco: `UPDATE public.configuracao_loja SET modo_demonstracao = false;`. `alterado_em` registra a hora.
 6. Uma compra real de baixo valor, já com autorização própria.
@@ -110,3 +110,34 @@ Nada do fluxo comercial foi removido, e os testes locais continuam exercitando e
 **O que ainda depende da Ana:**
 - **Painel:** em `/admin/pedidos`, o aviso "Modo demonstração"; na página de um pedido antigo, "o PIX gravado neste pedido não é exibido".
 - [R] **Vercel:** remover `PIX_KEY` e `NEXT_PUBLIC_WHATSAPP_NUMBER`. Na demonstração, o app não as usa: a chave fica só no servidor, e o número entraria no código do navegador.
+
+## 6. HIG-20: uma fonte só para o modo (correção preparada, não publicada)
+
+**O problema, reproduzido no local [F]** (`pnpm test:hidratacao`, antes da correção):
+- **Build sem a variável e servidor com ela** (o incidente): o HTML vem com a faixa, mas o React acusa o erro #418 (divergência de hidratação) e redesenha a loja comercial no navegador. Passaram 1 de 5 verificações.
+- **O inverso:** com a variável no build, o servidor também usa o valor do build e ignora a configuração em execução.
+- **Causa [F]:** com o prefixo `NEXT_PUBLIC_`, o Next troca a leitura pelo valor do build no navegador e, quando há valor, também no servidor, até no acesso `process.env[nome]` (conferido no código compilado). Sem valor no build, o servidor lê em tempo de execução. Por isso servidor e navegador interpretavam a variável cada um do seu jeito.
+
+**A correção:**
+- O **servidor** decide, em tempo de execução, pela variável `MODO_DEMONSTRACAO`, sem o prefixo, que o Next nunca troca.
+- O **layout raiz** fica dinâmico (`connection()`) e grava a decisão no `<html>` (`data-modo-demonstracao`). Assim nenhuma página guarda o modo fixado no build.
+- O **navegador** só lê o atributo: sem ele, demonstração. Ele nunca lê a variável.
+- **Transição:** sem `MODO_DEMONSTRACAO`, vale a antiga `NEXT_PUBLIC_MODO_DEMONSTRACAO`, lida só no servidor. Por isso a correção pode ser publicada **sem mudar nada na Vercel**: a produção continua em demonstração.
+- As travas do servidor e do banco não mudam.
+
+**Testes [F] (local):**
+- `pnpm test:hidratacao`: 13 de 13. Inclui o cenário exato do incidente, a variável nova, a ausência e a transição, sem erro de hidratação em nenhum.
+- Unidade: 278 de 278, com uma guarda: só `src/lib/demonstracao.ts` lê o nome antigo, e ninguém lê a variável fora dele.
+- Modo demonstração: 14 de 14. Trava do banco: 3 de 3. Banco: 316 de 316.
+- Suítes comerciais sem falha.
+- No código compilado: o servidor lê `process.env["MODO_DEMONSTRACAO"]` em tempo de execução, e a única página pré-renderizada é a de erro global, que tem o próprio `<html>`.
+
+**Publicação (depende da revisão do PR), sem mudança na Vercel:**
+1. Merge do PR. A produção segue em demonstração pela transição.
+2. Conferir: o `<html>` com `data-modo-demonstracao="1"`, a faixa depois da hidratação, nenhum erro #418 e a compra simulada com a linha de base igual.
+
+**Depois, para encerrar a transição (Ana, na Vercel, e um PR pequeno):**
+1. Criar `MODO_DEMONSTRACAO=1` em Production e publicar de novo.
+2. Conferir o `<html>` com "1".
+3. Remover `NEXT_PUBLIC_MODO_DEMONSTRACAO`.
+4. Num PR, retirar a transição de `src/lib/demonstracao.ts`.

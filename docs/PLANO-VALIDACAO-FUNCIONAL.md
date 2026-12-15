@@ -1,6 +1,6 @@
 # Item 39: resultado consolidado e plano de validação funcional da loja
 
-**Status:** 2026-12-14. Estratégia aprovada pelos revisores em 2026-12-14. **Fase 0 executada** (somente leitura; resultados na §9). Nada aqui foi executado em produção além do que está registrado nas §1 e §9. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
+**Status:** 2026-12-14. Estratégia aprovada pelos revisores em 2026-12-14. **Fase 0 executada e encerrada** (somente leitura; resultados na §9; encerramento, SEC-15 corrigido e decisões na §10). Nada aqui foi executado em produção além do que está registrado nas §1 e §9. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
 **Base:** `main` em `0daaf19`, com os itens 35 a 39 em produção e 26 migrations aplicadas.
 **Fontes:**
 - requisitos e decisões: [`DIAGNOSTICO-E-PLANO.md`](../DIAGNOSTICO-E-PLANO.md) §0 a §2 e §11, e as propostas dos itens [38](PROPOSTA-ITEM-38.md), [39](PROPOSTA-ITEM-39.md), [39b](PROPOSTA-ITEM-39B.md), [39c](PROPOSTA-ITEM-39C.md) e [39c-2](PROPOSTA-ITEM-39C2.md);
@@ -125,7 +125,7 @@ Ambientes:
 |---|---|---|---|---|
 | **VF-05** | **Pedido vencido** (39a) e cancelamento antes da produção | PC | Um pedido de teste sem pagamento, de produto com estoque folgado, deixado por 72 h. Conferir a lista, o início do painel, o estoque reservado, o lembrete e o cartão de prazo; depois, cancelar | "A revisar" depois de 48 h e "pode cancelar" depois de 72 h. A data-limite do cliente é igual à do painel. O cancelamento devolve exatamente o reservado (39c-1, automático). A mensagem pronta pede para não usar mais o PIX |
 | **VF-06** | **Entrega pelos Correios** | PC ou L | Montar com endereço e frete (pode ser o VF-01 ou o VF-02, se a Ana preferir) | Frete no total e na entrada (50% do total, com o frete). Endereço completo no painel. Mensagem de "enviado" decidida (OPS-8: rastreio prometido sem campo) |
-| **VF-07** | **Catálogo pelo painel** (**a revisar:** produtos não têm "inativo"; §9.4) | PC | Criar um produto "TESTE" inativo, com imagem, categoria e adicionais; ativá-lo por instantes, conferir na vitrine, desativar e excluir (sem pedidos). Ajustar o estoque de um material e voltar ao valor anterior | O preço e os adicionais da vitrine são os do cadastro. A imagem carrega (Storage). Inativo some da vitrine. O ajuste aparece no estoque e volta exatamente ao valor anterior |
+| **VF-07** | **Catálogo pelo painel** (**decidido em 2026-12-14: só no ambiente local**, sem publicar produtos fictícios; §10.4) | L | Criar um produto "TESTE" inativo, com imagem, categoria e adicionais; ativá-lo por instantes, conferir na vitrine, desativar e excluir (sem pedidos). Ajustar o estoque de um material e voltar ao valor anterior | O preço e os adicionais da vitrine são os do cadastro. A imagem carrega (Storage). Inativo some da vitrine. O ajuste aparece no estoque e volta exatamente ao valor anterior |
 | **VF-08** | **Vitrine e navegação em aparelhos reais** | PL | Celular Android (Chrome) e iPhone (Safari), além do computador: início, busca, produto, favoritos, 404 e montagem até o resumo, **sem finalizar** | Sem erro; textos legíveis (LAY-4 registrado); imagens nítidas; o preço muda com os adicionais; favoritos persistem; o tempo de carregamento é aceitável |
 | **VF-09** | **Conta do cliente** | PC | Cadastro com uma conta de teste, login, "Minha conta", logout | Funciona como hoje; anotar o que confirmar o SEC-5 (autoconfirmação) e o UI-11 (mensagens), sem corrigir agora (item 40). A conta de teste é removida depois, com autorização |
 | **VF-10** | **Painel com duas abas e conexão ruim** | PC | Durante o VF-01 ou o VF-02: mudar o status numa aba com a outra desatualizada; repetir uma confirmação com a rede desligada no meio | Nada muda com a tela desatualizada (a mensagem diz o status atual). Com a resposta perdida, a tela fica "incerta" e a verificação seguinte resolve sem duplicar |
@@ -167,12 +167,12 @@ Valem para todo cenário:
 | Fase | Conteúdo | Escrita em produção | Depende de |
 |---|---|---|---|
 | 0 | VF-03, VF-08 (parte sem login), VF-11, VF-12: conferências somente leitura e navegação | Não | Autorização de leitura |
-| 1 | VF-01 (com VF-10), depois VF-02 | Sim: 2 pedidos e pagamentos reais de baixo valor, registros permanentes | D1, D2 |
-| 2 | VF-05, VF-06, VF-07, VF-09 | Sim: pedidos, cadastros e conta de teste | Fase 1 sem pendências materiais |
+| 1 | VF-01 (com VF-10), depois VF-02 | Sim: 2 pedidos e pagamentos reais de baixo valor, registros permanentes | D1, D2 e **OPS-11 resolvido** (D3, decidido em 2026-12-14) |
+| 2 | VF-05, VF-06, VF-09 em produção; VF-07 no local | Sim: pedidos e conta de teste (o VF-07 não escreve em produção) | Fase 1 sem pendências materiais |
 | 3 | VF-04: depois da hospedagem comercial e da política de privacidade, repetir VF-03, a fumaça e o VF-01 curto | Sim: 1 pedido | OPS-11, OPS-12 |
 | 4 | P2, conforme os casos reais | Conforme o caso | — |
 
-[R] A Fase 1 pode começar antes do OPS-11: os fluxos de negócio não dependem da hospedagem, e repetir na Fase 3 só a parte que depende dela custa pouco. [L] Se a Ana preferir não fazer pagamentos reais antes da mudança de hospedagem (o plano Hobby da Vercel é para uso não comercial), as Fases 1 e 2 ficam para depois do OPS-11.
+**Decidido em 2026-12-14 (D3): a hospedagem comercial (OPS-11) se resolve antes dos pagamentos reais de teste.** A recomendação anterior fica como registro: [R] A Fase 1 pode começar antes do OPS-11: os fluxos de negócio não dependem da hospedagem, e repetir na Fase 3 só a parte que depende dela custa pouco. [L] Se a Ana preferir não fazer pagamentos reais antes da mudança de hospedagem (o plano Hobby da Vercel é para uso não comercial), as Fases 1 e 2 ficam para depois do OPS-11.
 
 ---
 
@@ -182,7 +182,7 @@ Valem para todo cenário:
 |---|---|---|---|
 | D1 | **Pagamentos reais de teste** | (a) Dois pedidos de baixo valor (VF-01 e VF-02), pagos por alguém de confiança, com reembolso no VF-02. (b) Só o VF-01. (c) Nenhum: esperar o primeiro pedido real | (a): o primeiro uso do livro, do reembolso e da conciliação com um caso controlado. O dinheiro vai para a conta da própria loja e, no VF-02, volta a quem pagou. Não há custo além de eventuais tarifas e do material, se a peça do VF-01 for produzida |
 | D2 | **Registros permanentes** | Os lançamentos e as confirmações de teste ficam no livro e no Financeiro de dezembro, marcados como "TESTE" | Aceitar: não há como apagar sem desfazer a garantia de só acréscimos |
-| D3 | **Ordem em relação ao OPS-11** | Validar agora e repetir só o que depende da hospedagem, ou esperar a mudança | Validar agora (§6), salvo a ressalva [L] |
+| D3 | **Ordem em relação ao OPS-11** | Validar agora e repetir só o que depende da hospedagem, ou esperar a mudança | **Decidido em 2026-12-14: resolver o OPS-11 antes dos pagamentos reais de teste** |
 | D4 | **Ambiente de homologação separado** | Hoje: local, mais produção controlada. Um projeto Supabase separado custaria o plano Pro ou outra conta (o limite de projetos gratuitos já está em uso) | Não agora: o local cobre quase tudo, e a produção controlada cobre o resto |
 | D5 | **Decisões de produto que afetam a validação** | OPS-8 (rastreio prometido na mensagem de envio) e OPS-9 (embalagem para presente) | Decidir o OPS-8 antes do VF-06 |
 | D6 | **Aparelhos** | Quais celulares estão disponíveis (Android e iPhone) | Pelo menos um de cada, se possível |
@@ -277,3 +277,96 @@ Criar um estado "inativo" para produtos seria uma implementação, que exige ali
   5. Autorização específica.
 - **Antes de divulgar, independentes da Fase 1:** COE-30 e SEC-15.
 - **[L] Pagamentos de teste no plano Hobby:** se são uso comercial depende de orientação (OPS-11). A ressalva da §6 continua.
+
+---
+
+## 10. Encerramento da Fase 0 (2026-12-14)
+
+**Autorizado:**
+- merge do PR #52;
+- correção do `site_url` do Auth (SEC-15), com conferência antes e depois;
+- verificações não destrutivas.
+
+**Não autorizado:**
+- mudar a visibilidade do repositório;
+- iniciar a Fase 1;
+- pagamentos;
+- contratações;
+- outras alterações em produção.
+
+### 10.1 O que foi feito [F]
+
+- **PR #52:** mesclado (`f0d76fd`), com deploy de produção concluído.
+- **SEC-15 corrigido** às 00:28:30 UTC de 2026-12-15 (21:28 de 2026-12-14 em Brasília).
+  - **Mudança:** o `site_url` do Auth passou de `http://localhost:3000` para `https://essencia-arte.vercel.app`, o mesmo endereço de `NEXT_PUBLIC_SITE_URL` usado pelo sitemap. O pedido à Management API levou só esse campo.
+  - **Conferência:** a configuração completa foi gravada antes e depois, fora do repositório (`../backups/auth-config-…-antes.json` e `…-depois.json`, com permissão 600, porque podem conter segredos). Das 244 chaves, **só `site_url` mudou**.
+  - **Serviço de login:** a configuração pública continua igual (cadastro aberto, e-mail autoconfirmado, só o provedor de e-mail), e a saúde responde 200.
+  - **Páginas:** `/`, `/login`, `/minha-conta` e `/pedido/acompanhar` respondem 200; `/admin` redireciona para `/login`.
+  - **Banco:** linha de base sem mudança.
+  - **Fluxos locais preservados:**
+    - o banco local tem a própria configuração (`supabase/config.toml`: `127.0.0.1:3000`), que não mudou;
+    - nenhum fluxo do app usa o `site_url`: o login é por senha, o cadastro é autoconfirmado, não há `redirectTo`, recuperação de senha, link mágico nem OAuth;
+    - a lista de redirecionamentos continua vazia, como pedido ("preservar as demais configurações"). Se um fluxo futuro precisar voltar para `localhost`, será preciso incluí-lo nela, com autorização.
+
+### 10.2 SEC-16: tornar o repositório privado é compatível?
+
+**Sim, com três condições e uma perda.**
+
+| Ponto | Situação | Fonte |
+|---|---|---|
+| Vercel Hobby e repositório privado | O Hobby publica a partir de repositório privado **de conta pessoal**; de organização, não. O repositório é da conta pessoal `acgeners` | [F] documentação da Vercel (Git, "Deploying private Git repositories"); API do GitHub |
+| Autor dos commits | No Hobby, o autor de cada commit precisa ser o dono da conta da Vercel, conferido pelas "Login Connections". Os commits da `main` desde junho são todos da conta `acgeners`; os 27 sem conta vinculada são de abril e não afetam deploys futuros. **A Ana confere** que a conta da Vercel está ligada ao GitHub `acgeners`. Um commit feito com outra identidade deixaria de ser publicado | [F] documentação da Vercel; [F] API do GitHub; [I] o escopo `acgeners-projects` sugere a ligação |
+| Acessos ao repositório | Só a dona (`acgeners`, admin). Sem forks, webhooks, chaves de deploy, Actions, Pages ou regras de proteção de branch. O GitHub App da Vercel já tem acesso | [F] API do GitHub |
+| Revisores | Antigravity usa o clone local e o `gh` com a conta da dona, então não é afetado. **O ChatGPT precisa de outro caminho se hoje lê o repositório pela web pública** (por exemplo, o conector do GitHub autorizado na conta, ou textos colados) | [I] depende de como a leitura é feita hoje |
+| **Perda** | **A varredura de segredos e o bloqueio de push com segredo, hoje ligados, só são gratuitos em repositórios públicos.** Num repositório privado de conta pessoal, os dois somem | [F] documentação do GitHub (secret scanning, push protection) |
+| O que já foi público | Público desde 2026-04-28. Tornar privado não apaga cópias ou índices feitos até lá | [I] |
+
+**[R] Recomendação:**
+- Tornar privado é viável e coerente com uma loja que vai operar.
+- Faça isso junto com o OPS-11, porque mudar de hospedagem ou ir para a Vercel Pro muda as regras de autor e de membros.
+- Faça com um roteiro curto:
+  1. confirmar a "Login Connection" da Vercel;
+  2. confirmar o acesso dos revisores;
+  3. mudar a visibilidade;
+  4. publicar um commit só de documentação e ver o deploy;
+  5. repor a varredura de segredos com uma checagem local antes do commit (exige alinhamento, por ser implementação).
+
+Até lá, a disciplina atual continua: nada sensível no Git.
+
+### 10.3 Contas administrativas
+
+**[F] Leitura somente leitura do Auth:** 3 contas, todas com e-mail confirmado, só provedor de e-mail, sem MFA, nenhuma bloqueada.
+
+| Conta | Admin | Criada | Último login | Sessões ativas (último uso) |
+|---|---|---|---|---|
+| Admin A | sim | 2026-04-29 | 2026-12-08 | 2: uma em uso (2026-12-14) e uma sem uso desde 2026-05-08 |
+| Admin B | sim | 2026-04-29 | 2026-04-30 | 2: sem uso desde 2026-06-10 e desde 2026-04-30 |
+| Conta de teste (domínio `exemplo.com`) | não | 2026-04-27 | nunca | 0 |
+
+- **Quem é cada conta: a Ana confirma.** Não há lista documentada de admins; o README só descreve como promover alguém. Os e-mails não vão para este documento, porque o repositório é público.
+- **[F] As sessões não expiram:** no plano gratuito, limitar a duração das sessões ou o tempo sem uso é recurso só do Pro (documentação do Supabase). Uma sessão antiga de admin, num aparelho esquecido, continua dando acesso ao painel. Registrado como **SEC-18**.
+- **Saídas possíveis, sem mexer em permissões nem excluir contas:**
+  - a Ana sai ("Sair") nos aparelhos que reconhece;
+  - com autorização, encerrar as sessões sem uso (só as sessões; as contas ficam).
+
+### 10.4 Alinhamentos registrados
+
+- **VF-07:** o cadastro de produtos é validado no ambiente local, sem publicar produtos fictícios.
+  - [F] Hoje, o fluxo do painel (criar, editar e excluir produto, com imagem e categoria) não tem teste automatizado; só há os testes de RLS.
+  - Na Fase 2 será preciso um roteiro local novo, como os de `tests/e2e`.
+  - O envio de imagem para o Storage de produção fica sem teste até o primeiro cadastro real da Ana. As imagens existentes carregam (Fase 0).
+- **OPS-0:** o Supabase continua no plano gratuito durante a validação.
+- **OPS-11:** resolvido antes dos pagamentos reais de teste (D3). A Fase 1 espera o OPS-11.
+- **SEC-16:** a visibilidade do repositório não muda sem autorização (§10.2).
+- **Demais pendências:** mantidas (§8 e diagnóstico).
+
+### 10.5 Verificações que ainda dependem da Ana
+
+1. **Painel:** as conferências 1 a 3 da §9.3 (alerta do PIX, proteção, números; plano da Vercel e ping; WhatsApp).
+2. **Contas administrativas:**
+   - confirmar quem é a Admin A e quem é a Admin B, e se a B ainda deve ser admin;
+   - reconhecer os aparelhos com sessões abertas (§10.3).
+3. **Vercel:** a "Login Connection" da conta é o GitHub `acgeners` (para o SEC-16).
+4. **Revisores:** como o ChatGPT lê o repositório hoje (para o SEC-16).
+5. **Aparelhos reais (D6)** e as decisões de conteúdo (COE-30).
+6. **OPS-11:** plano atual e caminho (Vercel Pro ou alternativa). Ele agora antecede a Fase 1.

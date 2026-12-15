@@ -1,0 +1,64 @@
+-- Testes do catálogo (COE-31, migration 20261219000000): categoria com produto
+-- não se exclui (o banco recusa, 23503), nem pelo admin; categoria vazia sai;
+-- excluir produto leva os vínculos de opções e continua barrado se houver pedido.
+-- As corridas entre sessões (incluir produto × excluir categoria) estão em
+-- tests/concorrencia/catalogo.mjs. Roda com `pnpm test:db`, depois da base comum
+-- (_harness.sql), numa transação desfeita no fim.
+
+INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data)
+VALUES ('77777777-7777-4777-8777-7777777c0e31', 'catalogo-admin@teste.invalid', 'authenticated', 'authenticated',
+        '{"provider":"email","role":"admin"}', '{"full_name":"Admin Catálogo"}');
+
+INSERT INTO public.categories (id, name, slug) VALUES
+  ('c0e31000-0000-4000-8000-000000000001', 'Categoria com produto', 'categoria-com-produto-coe31'),
+  ('c0e31000-0000-4000-8000-000000000002', 'Categoria vazia', 'categoria-vazia-coe31');
+INSERT INTO public.products (id, category_id, name, base_price) VALUES
+  ('c0e31000-0000-4000-8000-0000000000a1', 'c0e31000-0000-4000-8000-000000000001', 'Produto do teste COE-31', 10);
+INSERT INTO public.product_options (product_id, option_id)
+  SELECT 'c0e31000-0000-4000-8000-0000000000a1', id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1;
+
+CREATE FUNCTION pg_temp.registra(p_papel text, p_verificacao text, p_esperado text, p_obtido text)
+RETURNS void LANGUAGE sql AS $f$
+  INSERT INTO _rls (papel, verificacao, esperado, obtido, ok)
+  VALUES (p_papel, p_verificacao, p_esperado, coalesce(p_obtido, 'null'), p_obtido IS NOT DISTINCT FROM p_esperado)
+$f$;
+
+SELECT pg_temp.registra('banco', 'a chave products.category_id recusa a exclusão (RESTRICT), com o mesmo nome',
+  'r', (SELECT confdeltype::text FROM pg_constraint WHERE conname = 'products_category_id_fkey' AND conrelid = 'public.products'::regclass));
+SELECT pg_temp.registra('banco', 'os vínculos de opções continuam saindo com o produto (cascata)',
+  'c', (SELECT confdeltype::text FROM pg_constraint WHERE conname = 'product_options_product_id_fkey'));
+
+SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31',
+  'admin: excluir categoria com produto é recusado pelo banco (23503)',
+  $$DELETE FROM public.categories WHERE id = 'c0e31000-0000-4000-8000-000000000001'$$, 'erro 23503');
+SELECT pg_temp.registra('banco', 'depois da recusa, a categoria e o produto continuam lá', '1|1',
+  (SELECT count(*)::text FROM public.categories WHERE id = 'c0e31000-0000-4000-8000-000000000001') || '|' ||
+  (SELECT count(*)::text FROM public.products WHERE id = 'c0e31000-0000-4000-8000-0000000000a1'));
+SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31',
+  'admin: excluir categoria vazia funciona',
+  $$DELETE FROM public.categories WHERE id = 'c0e31000-0000-4000-8000-000000000002'$$, 'ok');
+SELECT pg_temp.verifica('servidor', NULL,
+  'servidor (service role): também não exclui categoria com produto',
+  $$DELETE FROM public.categories WHERE id = 'c0e31000-0000-4000-8000-000000000001'$$, 'erro 23503');
+SELECT pg_temp.verifica('anon', NULL,
+  'visitante: não exclui categoria nenhuma (RLS, nada apagado)',
+  pg_temp.conta($$DELETE FROM public.categories WHERE id = 'c0e31000-0000-4000-8000-000000000002'$$), '0');
+
+DO $t$
+DECLARE r text;
+BEGIN
+  -- Sem o produto, a categoria sai; excluir o produto leva os vínculos de opções.
+  DELETE FROM public.products WHERE id = 'c0e31000-0000-4000-8000-0000000000a1';
+  PERFORM pg_temp.registra('banco', 'excluir o produto leva os vínculos de opções dele', '0',
+    (SELECT count(*)::text FROM public.product_options WHERE product_id = 'c0e31000-0000-4000-8000-0000000000a1'));
+  BEGIN
+    DELETE FROM public.categories WHERE id = 'c0e31000-0000-4000-8000-000000000001';
+    r := 'ok';
+  EXCEPTION WHEN OTHERS THEN
+    r := 'erro ' || SQLSTATE;
+  END;
+  PERFORM pg_temp.registra('banco', 'sem produtos, a categoria sai', 'ok', r);
+END
+$t$;
+
+SELECT papel, verificacao, esperado, obtido, ok FROM _rls ORDER BY n;

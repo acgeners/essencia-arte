@@ -1,5 +1,30 @@
 import type { NextConfig } from "next"
 
+/**
+ * Imagens do Storage (HIG-21): só as do Supabase configurado em
+ * NEXT_PUBLIC_SUPABASE_URL. Na produção, isso é o host do próprio projeto (mais
+ * estreito que o antigo *.supabase.co); no ambiente local, o Supabase local
+ * (http://127.0.0.1:54321), que o otimizador do Next só aceita com
+ * dangerouslyAllowLocalIP. Esse acesso a IP local fica ligado SÓ quando o
+ * Supabase configurado é local: nunca num build de produção da loja.
+ */
+const supabase = (() => {
+  try {
+    return process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null
+  } catch {
+    return null
+  }
+})()
+const SUPABASE_LOCAL = !!supabase && ["127.0.0.1", "localhost", "[::1]"].includes(supabase.hostname)
+const IMAGENS_DO_STORAGE = supabase
+  ? {
+      protocol: supabase.protocol === "http:" ? ("http" as const) : ("https" as const),
+      hostname: supabase.hostname,
+      port: supabase.port,
+      pathname: "/storage/v1/object/public/**",
+    }
+  : { protocol: "https" as const, hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" }
+
 const nextConfig: NextConfig = {
   experimental: {
     // O next dev 16.5 acrescentaria ao AGENTS.md um bloco mandando agentes de IA
@@ -13,13 +38,8 @@ const nextConfig: NextConfig = {
   },
   images: {
     formats: ["image/avif", "image/webp"],
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "*.supabase.co",
-        pathname: "/storage/v1/object/public/**",
-      },
-    ],
+    remotePatterns: [IMAGENS_DO_STORAGE],
+    dangerouslyAllowLocalIP: SUPABASE_LOCAL,
   },
 
   async headers() {

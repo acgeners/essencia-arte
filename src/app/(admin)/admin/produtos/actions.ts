@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
+import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 async function uploadProductImage(file: File): Promise<string | null> {
@@ -69,8 +70,7 @@ export async function createProduct(formData: FormData) {
     .single()
 
   if (productError || !product) {
-    console.error("Erro ao criar produto:", productError)
-    return { success: false, error: productError?.message || "Erro ao criar produto" }
+    return { success: false, error: mensagemDoCatalogo(productError, "salvar_produto") }
   }
 
   // 2. Criar vínculos de opções (junction table). A categoria é só
@@ -138,8 +138,7 @@ export async function updateProduct(id: string, formData: FormData) {
     .eq("id", id)
 
   if (updateError) {
-    console.error("Erro ao atualizar produto:", updateError)
-    return { success: false, error: updateError.message }
+    return { success: false, error: mensagemDoCatalogo(updateError, "salvar_produto") }
   }
 
   // 2. Atualizar opções (Limpar e Re-inserir). A categoria é só
@@ -177,8 +176,7 @@ export async function createCategory(name: string) {
     .single()
 
   if (error) {
-    console.error("Erro ao criar categoria:", error)
-    return { success: false as const, error: error.message }
+    return { success: false as const, error: mensagemDoCatalogo(error, "salvar_categoria") }
   }
 
   revalidatePath("/admin/produtos")
@@ -193,8 +191,8 @@ export async function deleteProduct(id: string) {
   const { error } = await supabase.from("products").delete().eq("id", id)
 
   if (error) {
-    console.error("Erro ao excluir produto:", error)
-    return { success: false, error: error.message }
+    // COE-32: produto com pedido não sai (o banco recusa); a mensagem explica por quê.
+    return { success: false, error: mensagemDoCatalogo(error, "excluir_produto") }
   }
 
   revalidatePath("/")

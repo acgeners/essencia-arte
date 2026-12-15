@@ -1,7 +1,8 @@
 # Varredura de segredos no GitHub (SEC-16; README, "Varredura de segredos").
 #
 # Roda em todo push (qualquer branch ou tag) e sob demanda. Varre o histórico
-# de todas as branches e tags com o Gitleaks, com os valores ocultos (--redact).
+# de todas as branches, tags e refs de PR com o Gitleaks, com os valores
+# ocultos (--redact).
 # Antes, um autoteste prova que o binário e as regras detectam um segredo
 # sintético gerado fora do repositório.
 #
@@ -38,6 +39,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # As refs de PR guardam commits de branches já apagadas, que o GitHub
+      # continua servindo. O token (só leitura) é usado apenas neste passo.
+      - name: Baixar também as refs de PR
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cabecalho="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=$cabecalho" \
+            fetch --no-tags --quiet origin '+refs/pull/*/head:refs/remotes/origin/pull/*'
+          echo "Refs de PR: $(git for-each-ref refs/remotes/origin/pull | wc -l)"
+
       - name: Instalar o Gitleaks (versão e SHA-256 fixados)
         run: |
           set -euo pipefail
@@ -69,7 +82,7 @@ jobs:
           fi
           echo "Autoteste OK: segredo sintético detectado, valor oculto."
 
-      - name: Varrer o histórico de todas as branches e tags
+      - name: Varrer o histórico de todas as branches, tags e refs de PR
         run: |
           set -euo pipefail
           echo "Commits a varrer: $(git rev-list --all | wc -l)"

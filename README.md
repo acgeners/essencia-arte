@@ -150,9 +150,9 @@ O `pnpm segredos:verificar` confere quatro coisas: se o Gitleaks está instalado
 
 **2. No GitHub, a cada push.** O workflow [`segredos`](.github/workflows/segredos.yml) roda em todo push, de qualquer branch ou tag, e também sob demanda. Ele:
 - faz um autoteste com um segredo sintético gerado fora do repositório;
-- varre o histórico inteiro de todas as branches e tags.
+- varre o histórico inteiro de todas as branches, tags e refs de PR. As refs de PR guardam commits de branches já apagadas, que o GitHub continua servindo.
 
-As dependências são fixadas: runner `ubuntu-24.04`, `actions/checkout` por hash de commit e Gitleaks por versão e SHA-256. A permissão é só de leitura, sem credencial persistida, e o limite é de 5 minutos.
+As dependências são fixadas: runner `ubuntu-24.04`, `actions/checkout` por hash de commit e Gitleaks por versão e SHA-256. A permissão é só de leitura. A credencial não fica gravada: o token só é usado para baixar as refs de PR. O limite é de 5 minutos.
 
 **Regras (também no `AGENTS.md`):**
 - **Antes de qualquer merge:** a verificação `segredos` do último commit do PR deve estar concluída com sucesso (`gh pr checks <n>`). Se estiver pendente ou falhando, não mescle. Num repositório privado do plano gratuito, o GitHub não deixa tornar a verificação obrigatória; a regra é de processo.

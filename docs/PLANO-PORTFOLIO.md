@@ -284,7 +284,9 @@ Lista original das perguntas:
 - **Origem:** intacta.
 - **Falta, com autorização:** renomear a pasta e apagar só o `.env.local` e a `.next` (§11, passo 3a). A revogação da chave do Asaas é com a Ana.
 
-## 13. Próxima etapa: validação funcional com dados fictícios (preparada, não executada)
+## 13. Validação funcional com dados fictícios
+
+> **Blocos 0 a 4 executados em 2026-12-15.** Os resultados estão em [`PLANO-VALIDACAO-FUNCIONAL.md`](PLANO-VALIDACAO-FUNCIONAL.md) §11. O bloco 5 depende da Ana.
 
 **Escopo:** os cenários do [plano de validação](PLANO-VALIDACAO-FUNCIONAL.md) §4, com os passos e critérios de lá, adaptados à §7 deste plano: sem pagamento real e sem dado pessoal real.
 - **Local:** tudo o que escreve. Banco local, com o app nos dois modos.

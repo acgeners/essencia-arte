@@ -408,3 +408,59 @@ Até lá, a disciplina atual continua: nada sensível no Git.
    - aprovar a proposta;
    - confirmar que o Claude Code e o Antigravity trabalham na mesma pasta;
    - conferir no Billing do GitHub se há forma de pagamento.
+
+---
+
+## 11. Validação com dados fictícios (2026-12-15, blocos 1 a 4 de `PLANO-PORTFOLIO.md` §13)
+
+**Como foi feita:**
+- **Onde:** toda escrita no ambiente local (banco do Supabase local e app em `pnpm dev:local`), com dados fictícios. Na produção, só leituras.
+- **Roteiros:** passadas guiadas no navegador, com o cliente no iPhone e o painel no computador, com capturas para o portfólio (`../capturas/validacao-2026-12-15`, fora do repositório, 24 imagens).
+- **Sem repetição:** o que as suítes automatizadas já cobrem no mesmo código não foi refeito.
+- **Limpeza:** no fim de cada bloco, sem resíduo no banco local (pedidos, contas e produtos de teste removidos; estoque e opções como antes).
+
+**Pré-condição: HIG-20 publicado [F].**
+- PR #59 mesclado (`d86fbc9`).
+- `<html data-modo-demonstracao="1">` em `/`, `/login` e na 404.
+- Conferências do procedimento §6: 6 de 6, sem erro de hidratação, com a linha de base igual antes e depois.
+
+### 11.1 Critérios por cenário
+
+| Cenário | Resultado | Evidência [F] |
+|---|---|---|
+| **VF-01** compra completa | **Atendido** (no local, com o pagamento registrado à mão no lugar do PIX real) | Um pedido, preço e entrada do servidor. PIX decodificado com o valor da entrada e o txid do código. Estoque baixado uma vez. A entrada parcial não confirma; o cliente vê "faltam R$ 1,00", sem o PIX da entrada inteira. O complemento confirma sem duplicar. Produção, pronto, enviado e entregue com a quitação: o livro soma o total, centavo por centavo. Conciliação do dia igual ao total. O acompanhamento mostra "entregue" |
+| **VF-02** cancelamento com reembolso | **Atendido** | Cancelado em produção com decisão por material (o material voltou ao estoque). "A devolver" pelo integral. Reembolso pelo PIX original. Situação final "devolvido" |
+| **VF-05** pedido vencido | **Atendido**, pela suíte `test:revisao` (11/11) no mesmo código | Não repetido |
+| **VF-06** Correios | **Atendido.** O OPS-8 (rastreio) segue como decisão | Frete no total e na entrada (50% do total, com frete). Endereço completo no pedido e no painel. O ViaCEP foi respondido por uma rota simulada: nenhum CEP saiu da máquina |
+| **VF-07** catálogo | **Atendido com ressalvas** (§11.2: COE-31, COE-32, HIG-21) | Cadastro (preço, prazo, cor e adicional), vitrine com preço e prazo, edição com imagem nova no Storage. Opção desativada some do catálogo público e volta. Estoque ajustado e devolvido exatamente. Produto com pedido: exclusão recusada, mas com o erro bruto do banco. Categoria com produto: a tela recusa. **COE-31 reproduzido.** Exclusão final sem sobras; as imagens ficam no Storage |
+| **VF-09** conta do cliente | **Atendido**, com o UI-11 confirmado | Cadastro cria o cliente; "Minha conta" abre; o nome é editado; sair encerra a sessão. Nenhuma mensagem de confirmação na loja (o `<Toaster>` só existe no painel) |
+| **VF-10** duas abas e conexão ruim | **Atendido**, pelas suítes `test:painel` (7/7) e `test:checkout` (20/20) | Não repetido |
+| **VF-03** configuração da produção (leitura) | **Atendido** | 27 migrations, trava ligada e gatilho ativo. 43 execuções das rotinas agendadas, 0 falhas. Auth com `disable_signup`. Advisors: 22 de segurança (+1 intencional: `configuracao_loja` com RLS e sem políticas) e 36 de desempenho (sem mudança) |
+| **Modo demonstração** | **Atendido** | No local: `test:demonstracao` 14/14 e `test:hidratacao` 13/13, no mesmo código. Na produção, na publicação do HIG-20: 6/6, sem gravar nada |
+| VF-08 (aparelhos reais) e VF-11 (números do painel) | **Dependem da Ana** | §11.4 |
+
+### 11.2 Problemas encontrados, por tipo
+
+| ID | Tipo | O que é [F] | Prioridade |
+|---|---|---|---|
+| **HIG-19** | **Defeito de interface** e teste sensível ao tempo | Depois de "Registrar só o recebimento", o diálogo fecha e a página atualiza sem esperar (`router.refresh()`). Reaberto na hora, ele mostra "R$ 0,00 · falta R$ 7,25"; 1,5 s depois, "R$ 6,25 · falta R$ 1,00". O teste lia nesse intervalo, por isso a intermitência. O servidor confere tudo contra o livro, mas por cerca de 1 s quem opera vê um "falta" errado e pode registrar a mais | **P1.** Correção proposta: travar o botão enquanto a atualização não chega, e o teste esperar o valor novo |
+| **COE-31** | **Defeito funcional (integridade)** | Reproduzido: uma aba aberta antes de o produto existir exclui a categoria, e o produto some junto, sem aviso (`ON DELETE CASCADE`) | **P1**, antes de qualquer lançamento. Correção proposta: `RESTRICT` no banco e conferência no servidor |
+| **COE-32** (novo) | Defeito de mensagem | Excluir um produto com pedido é recusado (certo), mas a tela mostra o erro bruto do banco, em inglês ("update or delete on table products violates foreign key constraint…") | P1 (acabamento) |
+| **COE-33** (novo) | Limitação do fluxo | Na matriz de status, "pronto" só vai para "enviado", inclusive na retirada: o pedido retirado precisa passar por "enviado" antes de "entregue", e a mensagem de "enviado" fala em envio | P2 (junto com o OPS-8) |
+| **LAY-8** (novo) | Observação (SEO) | Página inexistente (ex.: produto excluído) mostra "Página não encontrada", com `noindex`, mas responde **HTTP 200**, também na produção. O carregamento progressivo (`loading.tsx`) envia o status antes do `notFound()` | P2 (o `noindex` evita a indexação) |
+| **UI-11** | Limitação conhecida, confirmada | Sem mensagens de confirmação na loja ("Minha conta") | P1 (já registrada) |
+| **HIG-21** (novo) | Limitação do ambiente local | As imagens do Storage local (`127.0.0.1`) não aparecem no `next/image`, porque o `next.config` só libera `*.supabase.co`: a imagem do VF-07 não dá para conferir na vitrine local (em produção, o domínio é liberado) | P2. Liberar o endereço local só em desenvolvimento |
+| **HIG-22** (novo) | Problema de teste | Os roteiros que injetam a sacola no `localStorage` logo depois de abrir a página podem ser sobrescritos pelo próprio app, que grava o estado ao carregar. Apareceu na conferência da produção depois do layout dinâmico do HIG-20 e foi resolvido esperando a página assentar. Os testes `tests/e2e` usam o mesmo padrão e podem ficar intermitentes | P2 |
+| Observação | Comportamento atual | Excluir um produto não apaga as imagens dele do Storage (ficam órfãs) | P2 |
+
+### 11.3 Para as capturas do portfólio
+
+- As 24 capturas cobrem a compra (celular), o PIX, o "faltam", o painel do pedido, a entrega quitada, o financeiro, a conciliação, o cancelamento com devolução, o catálogo, a entrega pelos Correios e a conta do cliente.
+- [R] Para o README, refazer a partir de um **build de produção local**: sem o selo de desenvolvimento do Next e com o cabeçalho de origem configurado, para o painel não mostrar o aviso de origem ausente, que é próprio do ambiente local.
+
+### 11.4 O que depende da Ana
+
+1. **VF-08:** a vitrine e a montagem em aparelhos reais (Android e iPhone), em modo demonstração.
+2. **VF-11:** os números do início, dos relatórios e do financeiro no painel de produção (hoje: 14 pedidos de teste cancelados e nada no livro).
+3. **Painel em modo demonstração:** o aviso em Pedidos e o PIX oculto num pedido antigo.
+4. **Decisões:** as correções do HIG-19, do COE-31 e do COE-32 (P1), e a ordem das demais.

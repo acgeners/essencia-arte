@@ -116,12 +116,15 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 - **Dados pessoais atuais:** substituir por dados fictícios (§3).
 
 **P1: qualidade visível**
-- **COE-31:** a exclusão de uma categoria apaga os produtos dela. Tratar junto com o VF-07.
-- **HIG-20:** a flag do navegador depende do build (incidente da publicação). Passar a flag do servidor aos componentes.
+- **COE-31:** a exclusão de uma categoria apaga os produtos dela. Tratar junto com o VF-07. **Em produção desde 2026-12-15 (#61, migration às 22:55:45 UTC).**
+- **HIG-20:** a flag do navegador depende do build (incidente da publicação). Passar a flag do servidor aos componentes. **Em produção desde 2026-12-15 (#59).**
 - **UI-13:** a tela de pagamento abre rolada para o meio.
 - **HIG-8:** `pnpm lint` com 7 erros (conferido em 2026-12-15). Um avaliador que rode o lint vê isso.
 - **LAY-7, LAY-4 e LAY-5:** acessibilidade, SEO, legibilidade e consistência.
-- **UI-11:** as mensagens de "Minha conta".
+- **UI-11:** as mensagens de "Minha conta". **Em produção desde 2026-12-15 (#62).**
+- **COE-36 e COE-37 (integridade, revisão de requisitos):** preço base sem validação e ajuste de estoque que sobrescreve reservas. Antes da conclusão do portfólio.
+- **SEC-19:** contas existentes gravam perfil, senha e endereços na demonstração. Junto com a anonimização dos dados atuais.
+- **HIG-25:** testes da montagem e dos endereços.
 - **Documentação para recrutadores** (§8).
 
 **P2: depois**
@@ -138,7 +141,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 - EF-5 (estoque preso por PIX abandonado), irrelevante sem pedidos reais;
 - a parte pendente do OPS-10;
 - HIG-24 (versão do livro conferida de forma atômica): avaliar a solução definitiva **antes** de uma eventual reativação comercial.
-- COE-36 (preço base), COE-37 (ajuste de estoque) e a mensagem do COE-38 (prazo): também antes de reativar (`REVISAO-REQUISITOS.md` §6, D9).
+- a mensagem do COE-38 (prazo): também antes de reativar (`REVISAO-REQUISITOS.md` §6, D9).
 
 ## 7. Validação revisada
 

@@ -1,0 +1,215 @@
+# Planejamento para portfólio
+
+**Status:** 2026-12-15. Proposta para revisão, só documentação. Nada aqui foi implementado.
+- O modo demonstrativo, a exclusão de arquivos, a mudança de permissões, a mudança de visibilidade do repositório e qualquer custo precisam de alinhamento.
+- Cada escrita em produção precisa de autorização própria.
+
+**Decisão da Ana (2026-12-15):** por enquanto, o Essência & Arte será usado só como portfólio, sem operação comercial real. As funcionalidades comerciais já implementadas ficam preservadas.
+
+**Substitui:**
+- a sequência de fases da [validação funcional](PLANO-VALIDACAO-FUNCIONAL.md) (§6 e §9.5 de lá);
+- a ordem recomendada do [diagnóstico](../DIAGNOSTICO-E-PLANO.md) no que se refere ao lançamento.
+
+Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendação, **[L]** questão jurídica.
+
+---
+
+## 1. O que muda
+
+| Tema | Antes (lançamento comercial) | Agora (portfólio) |
+|---|---|---|
+| Objetivo | Vender | Demonstração pública e evidência técnica para recrutadores |
+| Hospedagem (OPS-11) | Plano comercial antes dos pagamentos reais | **Adiada.** [F] Os termos da Vercel limitam o Hobby a "personal or non-commercial use": a demonstração cabe nisso **desde que não aceite pedidos nem pagamentos reais** (§2 e §3) |
+| Supabase (OPS-0) | Pro antes de vender | **Gratuito.** O ping diário (OPS-7) passa a ser essencial: projeto pausado é demonstração fora do ar |
+| Jurídico (OPS-13) | Orientação antes de regras de reembolso | **Adiado** |
+| Privacidade (OPS-12) | Política completa antes do lançamento | **Reavaliada:** basta um aviso curto da demonstração, se o site não coletar dados pessoais (§3) |
+| Validação | Fase 1 com pagamentos reais | **Validações controladas com dados fictícios** (§7) |
+| Repositório (SEC-16) | Tornar privado junto com o OPS-11 | [R] **Manter público** (§5) |
+| COE-31 | Correção antes do lançamento | Continua prioritária, como integridade do catálogo (§6) |
+
+## 2. Risco atual: a produção ainda é uma loja de verdade [F]
+
+- **O que um visitante consegue fazer hoje:**
+  - criar um pedido real;
+  - receber o PIX gerado com a chave real;
+  - ver o WhatsApp real.
+- **O que fica gravado:** nome e telefone vão para o banco.
+- **Por que isso importa agora:** um pagamento feito por um visitante seria uma venda, o que contraria o uso não comercial e traz obrigações de consumo.
+- **Situação até aqui:** desde 2026-12-13 não houve pedido novo. Os 14 pedidos existentes são de teste, e todos estão cancelados.
+
+**[R] Medida provisória, sem código, até existir o modo demonstrativo:**
+- **Quem faz e como:** a Ana remove `PIX_KEY` nas variáveis da Vercel e publica de novo.
+- **Efeito [F] (item 38):** o servidor recusa todo pedido antes de gravar, com a mensagem "O pagamento pelo site está indisponível no momento. Nada foi gravado: fale com a gente no WhatsApp para fazer o pedido". O painel avisa "PIX com problema".
+- **Opcional:** remover também `NEXT_PUBLIC_WHATSAPP_NUMBER`. Os botões continuam funcionando, só que sem um número de destino.
+- **Reversão:** basta recolocar as variáveis.
+- **Limite:** a mensagem ainda fala em WhatsApp, e a montagem e a sacola continuam funcionando normalmente.
+
+## 3. Modo demonstrativo (proposta)
+
+**Objetivo:** a loja continua navegável de ponta a ponta e mostra o que o sistema faz, mas nada sai do site: nenhum pedido gravado, nenhum pagamento possível e nenhum dado pessoal real coletado.
+
+**[R] Uma variável de servidor (`MODO_DEMONSTRACAO`), lida num único módulo, com estes efeitos:**
+
+| Parte | No modo demonstrativo |
+|---|---|
+| Todas as páginas | Faixa fixa: "Loja de demonstração (portfólio). Nenhum pedido é processado" |
+| Checkout | Formulário pré-preenchido com dados fictícios e o aviso "não use dados reais". "Finalizar" passa pelas mesmas validações do servidor (preços, estoque e limites) e **para antes de gravar**. O servidor recusa a gravação: a proteção não fica só na tela |
+| Tela de pagamento | O layout real, com um PIX de demonstração marcado como tal. [R] O PIX usa uma chave aleatória que não existe no diretório do PIX, com uma marca "DEMONSTRAÇÃO: não pague". Assim, nenhum banco consegue concluir um pagamento. Alternativa: QR desfocado. **A Ana decide** |
+| WhatsApp | Sem número real. O botão explica que esta é uma demonstração |
+| Cadastro de clientes | Desligado no Auth (`disable_signup`). "Minha conta" pode ser vista com uma conta de demonstração, com dados fictícios |
+| Acompanhar pedido | A página lista códigos de pedidos fictícios para testar |
+| Dados | O catálogo atual é mantido. Pedidos fictícios são semeados em vários status, para o acompanhamento e as capturas do painel |
+
+**Pontos de atenção:**
+- **[F] O livro financeiro e as confirmações só aceitam acréscimos.** Dados de demonstração gravados na produção ficam lá para sempre. [R] Tratar o banco atual como o banco da demonstração. Uma operação comercial futura começaria num projeto novo, limpo, o que já seria desejável pelo tamanho das mudanças.
+- **Dados pessoais atuais [F]:** 3 contas no Auth (2 admins), 3 clientes e 14 pedidos de teste cancelados, nenhum endereço. [R] Substituí-los por dados fictícios, com autorização e respeitando as travas do banco.
+- **Privacidade:** com o checkout sem gravação, o cadastro desligado e sem analytics (não há biblioteca de analytics no projeto [F]), resta só o registro técnico de acesso da hospedagem. [R] Basta uma página curta, "Sobre esta demonstração", com essa informação. [L] Se algum dia houver coleta real, a política completa (OPS-12) volta a ser necessária.
+- **Esforço [I]:** pequeno a médio. São uma variável, uma faixa, um desvio na ação de compra, a tela simulada, um script de dados fictícios e um ajuste no Auth, com testes locais do modo e uma verificação em produção de que nada é gravado (linha de base igual antes e depois).
+
+**Alternativas descartadas:**
+- **Tirar a loja do ar e mostrar só capturas:** perde a demonstração ao vivo, que é o principal atrativo.
+- **Ambiente de demonstração separado:** [F] a organização do Supabase já usa os 2 projetos gratuitos, então um terceiro exigiria pagar ou pausar o outro. Além disso, dobra a manutenção.
+
+## 4. Painel administrativo com segurança
+
+| Opção | Segurança | Esforço | Custo |
+|---|---|---|---|
+| **A. Capturas e um vídeo curto (GIF) no README** | Total: nada fica exposto | Baixo | Zero |
+| **B. Conta de demonstração só de leitura, no ar** | O banco recusa escritas: o papel de demonstração não tem políticas de escrita, e as funções do painel exigem `is_admin()`. O app também bloqueia. Só ficam expostos dados fictícios | Médio. Mexe em RLS e em autenticação, por isso exige revisão de segurança própria | Zero |
+| C. Conta de demonstração com escrita e restauração periódica | Ruim: um visitante alteraria a vitrine pública e enviaria imagens, e o livro não se apaga | Alto | Zero |
+| **D. Rodar localmente** (`pnpm db:local` com dados fictícios) | Total | Baixo, porque já existe | Zero |
+
+- **[R] A e D agora.**
+- **B** só se a Ana quiser o painel ao vivo, como etapa própria e depois do modo demonstrativo.
+- **SEC-18 (contas e sessões de admin) continua relevante:** quem entra no painel real altera a vitrine pública.
+
+## 5. Repositório público
+
+**[R] Manter público:**
+- Num portfólio, o código é a principal evidência.
+- O motivo para torná-lo privado era não expor a arquitetura e as análises de uma loja com dados reais e dinheiro. Com uma demonstração sem coleta nem pagamentos, esse motivo perde força.
+- **O que continua gratuito [F]:**
+  - a varredura de segredos e o bloqueio de push do GitHub;
+  - o Gitleaks, no hook e no workflow;
+  - o Actions, sem custo em repositório público.
+
+  A pré-condição de cobrança da [proposta de varredura](PROPOSTA-VARREDURA-SEGREDOS.md) §7.5 deixa de valer.
+
+**Cuidados:**
+- "Nada sensível no Git" continua valendo.
+- **E-mail de autor [F]:** 101 commits trazem o e-mail pessoal da Ana como autor, o que já é público desde abril.
+  - [R] Opcional: usar o e-mail "noreply" do GitHub nos próximos commits.
+  - Reescrever o histórico não é recomendado.
+- **Documentos de processo ficam visíveis:** o diagnóstico, as propostas e o `AGENTS.md`, com o protocolo de colaboração com IA. [R] Apresentar isso de propósito, numa seção "Como o projeto foi desenvolvido". **A Ana decide o enquadramento.**
+- **Licença [F]:** não há arquivo de licença, então valem todos os direitos reservados, o que é adequado para portfólio. [L] Uma licença aberta só se a Ana quiser permitir reúso.
+
+## 6. Pendências que continuam relevantes
+
+**P0: antes de divulgar a demonstração**
+- Modo demonstrativo (§3) ou, até ele existir, a medida provisória (§2).
+- **OPS-7:** confirmar na Vercel que o ping diário roda. Sem ele, a demonstração pausa em 7 dias e mostra erro.
+- **SEC-18:** quem é a Admin B e quais sessões ficam ativas.
+- **SEC-5:** cadastro aberto com autoconfirmação. Fica resolvido com o cadastro desligado (§3).
+- **COE-30:** a vitrine promete o que não existe ("Dia das Mães" em dezembro, "Promoção", "Mais vendido", kits e porta-alianças). Afeta a credibilidade da peça de portfólio.
+- **Dados pessoais atuais:** substituir por dados fictícios (§3).
+
+**P1: qualidade visível**
+- **COE-31:** a exclusão de uma categoria apaga os produtos dela. Tratar junto com o VF-07.
+- **HIG-8:** `pnpm lint` com 7 erros (conferido em 2026-12-15). Um avaliador que rode o lint vê isso.
+- **LAY-7, LAY-4 e LAY-5:** acessibilidade, SEO, legibilidade e consistência.
+- **UI-11:** as mensagens de "Minha conta".
+- **Documentação para recrutadores** (§8).
+
+**P2: depois**
+- EF-6 (paginação);
+- SEC-12, SEC-17 e EF-7 (advisors e higiene);
+- HIG-9, HIG-10, HIG-15, HIG-16 e HIG-18;
+- COE-27 e COE-28;
+- UI-12: sem recuperação de senha, o que perde peso com o cadastro desligado.
+
+**Adiadas, por serem comerciais:**
+- OPS-11, OPS-13 e a política completa do OPS-12;
+- OPS-8 (rastreio) e OPS-9 (embalagem);
+- o Pro do OPS-0;
+- EF-5 (estoque preso por PIX abandonado), irrelevante sem pedidos reais;
+- a parte pendente do OPS-10.
+
+## 7. Validação revisada
+
+| Antes | Agora |
+|---|---|
+| Fase 1: VF-01 e VF-02 em produção, com pagamentos reais | **No local, com dados fictícios.** Usar os roteiros automatizados que já existem (checkout, pagamentos, fluxos, devolução e limites, em `tests/e2e`) mais uma passada manual guiada, com capturas |
+| Fase 2: VF-05, VF-06 e VF-09 em produção | **No local.** O VF-09 também com a conta de demonstração, depois do §3 |
+| VF-07 no local | Mantido, junto com a correção do COE-31 |
+| VF-04 (requisitos de lançamento) | **Suspenso** |
+| Em produção | **VF-03** (configuração), **VF-08** (aparelhos reais), **VF-11** (números do painel) e, depois do §3, a **prova de que a demonstração não grava nada:** uma compra de demonstração com a linha de base igual antes e depois |
+
+## 8. Documentação para recrutadores
+
+1. **README reescrito**, que é o documento principal. Conteúdo:
+   - o que é e o link da demonstração;
+   - de 3 a 5 capturas ou um GIF;
+   - as funcionalidades;
+   - um diagrama simples da arquitetura;
+   - as decisões técnicas com links: RLS, pedido criado só pelo servidor, limites contra abuso, livro imutável, checkout idempotente e PIX estático com CRC;
+   - os testes: unidade, banco, concorrência e ponta a ponta;
+   - como rodar localmente;
+   - o status: "demonstração, sem operação comercial".
+
+   [F] O README atual está desatualizado num ponto: diz que, sem `PIX_KEY`, o checkout orienta pelo WhatsApp. Desde o item 38, o servidor recusa o pedido.
+2. **Uma página de arquitetura**, ou uma seção do README.
+3. **Organizar a pasta `docs/`** com um índice. Levar o `DIAGNOSTICO-E-PLANO.md` (cerca de 500 linhas de registro de processo) da raiz para `docs/`. Mover não apaga nada, mas mexe em links, por isso precisa de alinhamento.
+4. **Idioma:** [R] português, com um resumo em inglês no topo. **A Ana decide** conforme o público.
+5. **Selo de CI:** um workflow de lint e testes de unidade, gratuito em repositório público. Pressupõe zerar o HIG-8.
+
+## 9. Sequência proposta
+
+1. **Agora, sem código:**
+   - a Ana decide a medida provisória (§2);
+   - confirma o OPS-7;
+   - confirma as contas de admin (SEC-18).
+2. **Etapa A: modo demonstrativo**, com dados fictícios e a página "Sobre esta demonstração". Implementação com alinhamento; a escrita em produção tem autorização própria.
+3. **Etapa B: acabamento.** COE-30, COE-31 (com o VF-07), HIG-8 e LAY-7.
+4. **Etapa C: documentação para recrutadores**, com as capturas e o workflow de CI.
+5. **Opcional:** painel ao vivo só de leitura (§4, B).
+
+## 10. Decisões da Ana
+
+1. Aplicar agora a medida provisória (§2)?
+2. Aprovar o modo demonstrativo como descrito, inclusive o PIX de demonstração e o cadastro desligado?
+3. Manter o repositório público?
+4. Para o painel: capturas e vídeo (A e D) ou conta de demonstração só de leitura (B)?
+5. Em que idioma fica o README?
+6. Como apresentar a autoria e o uso de IA?
+7. Substituir os dados atuais por dados fictícios?
+8. O que fazer com o clone antigo (§11)?
+
+## 11. Clone antigo: investigação e proposta de arquivamento
+
+**Pasta:** `~/Documents/EssenciaArte/essencia-arte`. Leitura feita sem alterar nada.
+
+**[F] O que há nele:**
+- **6 arquivos versionados com alterações sem commit, de 2026-05-09:** uma tentativa de integração com o Asaas (cobrança por PIX, boleto e cartão, CPF e tipos de "payments").
+  - Essa abordagem foi descartada depois, em favor do PIX estático com confirmação manual.
+  - Ela nunca chegou à produção: não existe a migration `20260509000000`, a tabela `payments` nem colunas do Asaas.
+  - [I] Não tem valor para o código atual; interessa só como histórico.
+- **40 arquivos não versionados:**
+  - os arquivos novos da mesma tentativa: biblioteca, webhook, migration e um `middleware.ts`;
+  - 22 cópias com sufixo " 2" ou " 3", típicas de sincronização na nuvem (hoje não há cópia do projeto no iCloud Drive);
+  - os backups de componentes de 29/04 (HIG-9), logs de desenvolvimento e 3 imagens de logo.
+- **`.env.local`:** fora do Git e com permissão 600.
+  - Tem **as mesmas credenciais do Supabase do clone em uso**, inclusive a chave de serviço e o token da Management API. Comparei só resumos criptográficos (hashes) dos valores, sem lê-los.
+  - Tem também variáveis do Asaas: chave de API e token de webhook.
+  - Nunca entrou num commit.
+- **Gitleaks:** nada nas alterações nem nos 40 arquivos não versionados. Os únicos achados estão no `.env.local` e na pasta `.next`, ambos ignorados pelo Git e esperados.
+- **Ref "main 2":** aponta para um commit de abril que já está no histórico. É inofensiva.
+
+**[R] Proposta de arquivamento, que só será executada com autorização:**
+1. **Guardar o que tem valor histórico** em `../backups/arquivo-clone-antigo-<data>/` (pasta 700, arquivos 600): o diff dos 6 arquivos e os arquivos não versionados da tentativa do Asaas. **Sem** o `.env.local`.
+2. **A Ana revoga a chave de API do Asaas** no painel do Asaas, se a conta ainda existir, já que a integração foi descartada. Revogar não tem custo.
+3. **Sair de uso:**
+   - (a) **recomendado:** renomear a pasta para `essencia-arte-arquivado-2026-05` e apagar só o `.env.local` e a `.next`, para não manter uma segunda cópia de credenciais vivas;
+   - (b) remover o clone inteiro depois do passo 1, já que todo o resto está no histórico do Git.
+
+   As duas opções apagam arquivos e precisam da sua autorização.
+4. **Atalhos antigos:** os editores e agentes que apontam para essa pasta deixam de abri-la. Nenhuma outra mudança é necessária.

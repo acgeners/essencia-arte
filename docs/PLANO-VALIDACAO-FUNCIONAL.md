@@ -1,6 +1,6 @@
 # Item 39: resultado consolidado e plano de validação funcional da loja
 
-**Status:** 2026-12-14. Estratégia aprovada pelos revisores em 2026-12-14. **Fase 0 executada e encerrada** (somente leitura; resultados na §9; encerramento, SEC-15 corrigido e decisões na §10). VF-07 corrigido e proposta de varredura de segredos em 2026-12-14 (§9.4, §10.2 e §10.3). Nada aqui foi executado em produção além do que está registrado nas §1 e §9. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
+**Status:** 2026-12-15: **objetivo mudou para portfólio, sem operação comercial real.** A sequência de fases (§6) e a recomendação da §9.5 foram substituídas pela §7 de [`PLANO-PORTFOLIO.md`](PLANO-PORTFOLIO.md): sem pagamentos reais, com validação usando dados fictícios e VF-04 suspenso. O resto deste documento fica como registro. Estratégia aprovada pelos revisores em 2026-12-14. **Fase 0 executada e encerrada** (somente leitura; resultados na §9; encerramento, SEC-15 corrigido e decisões na §10). VF-07 corrigido e proposta de varredura de segredos em 2026-12-14 (§9.4, §10.2 e §10.3). Nada aqui foi executado em produção além do que está registrado nas §1 e §9. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
 **Base:** `main` em `0daaf19`, com os itens 35 a 39 em produção e 26 migrations aplicadas.
 **Fontes:**
 - requisitos e decisões: [`DIAGNOSTICO-E-PLANO.md`](../DIAGNOSTICO-E-PLANO.md) §0 a §2 e §11, e as propostas dos itens [38](PROPOSTA-ITEM-38.md), [39](PROPOSTA-ITEM-39.md), [39b](PROPOSTA-ITEM-39B.md), [39c](PROPOSTA-ITEM-39C.md) e [39c-2](PROPOSTA-ITEM-39C2.md);
@@ -163,6 +163,8 @@ Valem para todo cenário:
 ---
 
 ## 6. Sequência proposta
+
+> **Substituída em 2026-12-15** pela §7 de [`PLANO-PORTFOLIO.md`](PLANO-PORTFOLIO.md) (portfólio, sem pagamentos reais).
 
 | Fase | Conteúdo | Escrita em produção | Depende de |
 |---|---|---|---|

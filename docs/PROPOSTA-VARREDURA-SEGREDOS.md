@@ -147,7 +147,7 @@ Procurei, nesta máquina, todos os clones do repositório e os editores e agente
 | Ambiente | Situação | Hook |
 |---|---|---|
 | Clone `~/Code/EssenciaArte/essencia-arte` | **Em uso:** Claude Code e Antigravity IDE (último uso em 2026-12-14). Uma única árvore de trabalho | **Ativado e verificado:** `pnpm segredos:verificar` com 6 de 6 OK |
-| Clone `~/Documents/EssenciaArte/essencia-arte` | **Parado:** último commit em 2026-04-29, com 4 arquivos alterados sem commit e uma referência corrompida ("main 2"). Não tem commits sem envio. Só editores e agentes usados até maio apontam para ele | **Não ativado:** essa cópia nem tem o hook, e atualizá-la mexeria nas alterações sem commit. A Ana decide entre arquivá-la e atualizá-la. Se algo for enviado a partir dela, o workflow pega |
+| Clone `~/Documents/EssenciaArte/essencia-arte` | **Parado:** último commit em 2026-04-29, com **6** arquivos alterados sem commit e **40** não versionados (corrigido em 2026-12-15: a primeira leitura cortou a lista), e uma referência corrompida ("main 2"). Investigação em [`PLANO-PORTFOLIO.md`](PLANO-PORTFOLIO.md) §11. Não tem commits sem envio. Só editores e agentes usados até maio apontam para ele | **Não ativado:** essa cópia nem tem o hook, e atualizá-la mexeria nas alterações sem commit. A Ana decide entre arquivá-la e atualizá-la. Se algo for enviado a partir dela, o workflow pega |
 | ChatGPT | Lê pelo conector do GitHub e não grava (informado pelos revisores) | Não se aplica |
 | GitHub (merges por squash, edições pelo site) | Não passam por hook local | Cobertos pelo workflow |
 

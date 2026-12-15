@@ -25,6 +25,7 @@ import { existsSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
+import { abrirComAparelho } from "../helpers/aparelho.mjs"
 
 const PORTA = 3201
 const APP = `http://localhost:${PORTA}`
@@ -104,13 +105,12 @@ async function cenario(nome, { variaveis, servidor }) {
     p.on("console", (m) => { if (m.type() === "error" || /hydrat/i.test(m.text())) avisos.push(m.text().slice(0, 160)) })
     p.on("pageerror", (e) => avisos.push(e.message.slice(0, 160)))
 
-    await p.goto(APP + "/")
-    await p.evaluate(([i, r]) => {
-      localStorage.setItem("essencia-arte-cart", JSON.stringify({ state: { items: [i], delivery: { type: "pickup", shippingOptionId: r, cep: "", shippingQuote: null, address: null } }, version: 1 }))
-      localStorage.removeItem("essencia-arte-compras")
-    }, [item(), RETIRADA])
-    await p.reload({ waitUntil: "networkidle" })
-    await p.waitForTimeout(1500) // depois da hidratação
+    await abrirComAparelho(p, APP + "/", {
+      sacola: { items: [item()], delivery: { type: "pickup", shippingOptionId: RETIRADA, cep: "", shippingQuote: null, address: null } },
+      compras: null,
+    })
+    await p.waitForLoadState("networkidle")
+    await p.waitForTimeout(1500) // depois da hidratação (o que se mede aqui é o aviso dela)
     const faixa = await p.getByTestId("faixa-demonstracao").count()
     const whatsapp = await p.evaluate(() => [...document.querySelectorAll("a[href]")].filter((a) => /whatsapp\.com|wa\.me/.test(a.href)).length)
     // O checkout é desenhado só no navegador: se a hidratação divergiu, ele segue o build.

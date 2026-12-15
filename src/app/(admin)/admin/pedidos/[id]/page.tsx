@@ -20,6 +20,7 @@ import { PrazoDoPedido } from "./prazo-do-pedido"
 import { PagamentosDoPedido } from "./pagamentos-do-pedido"
 import { getLivroDoPedido } from "@/server/queries/pagamentos"
 import { diaEmSaoPaulo } from "@/lib/pagamentos/livro"
+import { AtualizacaoDoPedido } from "./atualizacao"
 import { conferirConfiguracaoPix, gerarPix } from "@/lib/pix"
 import { emDemonstracao } from "@/lib/demonstracao"
 import { agoraDoServidor } from "@/server/agora"
@@ -99,6 +100,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
   const hasAddress = !!order.shipping_zip_code
 
   return (
+    <AtualizacaoDoPedido>
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Link
@@ -264,7 +266,14 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                 materiais={materiais}
                 financeiro={
                   sitFin
-                    ? { liquido: Number(sitFin.liquido), situacao: sitFin.situacao, entrada: Number(sitFin.deposit), total: Number(sitFin.total) }
+                    ? {
+                        liquido: Number(sitFin.liquido),
+                        situacao: sitFin.situacao,
+                        entrada: Number(sitFin.deposit),
+                        total: Number(sitFin.total),
+                        // HIG-19: o livro só cresce; o número de lançamentos é a versão mostrada.
+                        versaoLivro: livro?.movimentos.length ?? 0,
+                      }
                     : null
                 }
                 pixTxid={order.pix_txid ?? null}
@@ -390,5 +399,6 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
         </div>
       </div>
     </div>
+    </AtualizacaoDoPedido>
   )
 }

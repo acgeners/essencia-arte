@@ -22,6 +22,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { abrirComAparelho } from "../helpers/aparelho.mjs"
 
 const APP = "http://localhost:3200"
 const TRAVA_BANCO = process.argv.includes("--trava-banco")
@@ -115,12 +116,7 @@ async function aba(ctx) {
   return p
 }
 async function prepararAparelho(p, itens) {
-  await p.goto(APP + "/")
-  await p.evaluate(([itens, entrega]) => {
-    localStorage.setItem("essencia-arte-cart", JSON.stringify({ state: { items: itens, delivery: entrega }, version: 1 }))
-    localStorage.removeItem("essencia-arte-compras")
-  }, [itens, entrega])
-  await p.reload()
+  await abrirComAparelho(p, APP + "/", { sacola: { items: itens, delivery: entrega }, compras: null })
 }
 const abrirSacola = (p) => p.locator('button[title="Minha Sacola"]').first().click()
 const sacolaGravada = (p) => p.evaluate(() => JSON.parse(localStorage.getItem("essencia-arte-cart") ?? "{}").state?.items?.length ?? 0)

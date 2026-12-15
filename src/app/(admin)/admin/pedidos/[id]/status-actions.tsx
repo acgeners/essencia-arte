@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import {
   CheckCircle2,
   Clock,
@@ -20,6 +19,7 @@ import { mensagemCancelamentoNaoPago } from "@/lib/pedidos/mensagens"
 import type { SituacaoDoPrazo } from "@/lib/pedidos/prazo"
 import { lerDecisao, resumoDaDevolucao, tipoDeDevolucao, type MaterialReservado } from "@/lib/pedidos/devolucao"
 import { ConfirmacaoFinanceira } from "./confirmacao-financeira"
+import { useAtualizacaoDoPedido } from "./atualizacao"
 import type { OrderStatus } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 import { formatBRL } from "@/lib/format"
@@ -51,7 +51,7 @@ interface Props {
    * total (aviso no cancelamento; confirmação de pagamento e de entrega).
    * null: não deu para ler o livro.
    */
-  financeiro?: { liquido: number; situacao: string; entrada: number; total: number } | null
+  financeiro?: { liquido: number; situacao: string; entrada: number; total: number; versaoLivro: number } | null
   /** txid do PIX do pedido (para não confundir com o identificador da transação) e o dia em São Paulo. */
   pixTxid?: string | null
   hoje?: string
@@ -70,7 +70,8 @@ export function StatusActions({
   pixTxid = null,
   hoje = "",
 }: Props) {
-  const router = useRouter()
+  // HIG-19: uma atualização da página por vez; os botões esperam os dados novos.
+  const { atualizando, atualizar } = useAtualizacaoDoPedido()
   const [isUpdating, setIsUpdating] = useState(false)
   const [pendingWhatsApp, setPendingWhatsApp] = useState<string | null>(null)
   // UI-7: cancelar devolve o estoque e não tem volta; pede confirmação.
@@ -107,7 +108,7 @@ export function StatusActions({
         { duration: 10000 }
       )
       setConfirmingCancel(false)
-      router.refresh()
+      atualizar()
       return
     } finally {
       setIsUpdating(false)
@@ -118,7 +119,7 @@ export function StatusActions({
       // Conflito ou resultado incerto: o pedido mudou; recarrega e fecha a confirmação.
       // Recusa da decisão: mantém os campos para corrigir.
       if (res.conflict || res.uncertain) setConfirmingCancel(false)
-      router.refresh()
+      atualizar()
       return
     }
 
@@ -149,7 +150,7 @@ export function StatusActions({
         "Não foi possível confirmar a mudança (falha de conexão). A página foi recarregada: confira o status antes de tentar de novo.",
         { duration: 10000 }
       )
-      router.refresh()
+      atualizar()
       return
     } finally {
       setIsUpdating(false)
@@ -158,7 +159,7 @@ export function StatusActions({
     if (!res.success) {
       // Sem mudança no banco: mostra o motivo e recarrega o pedido como está agora.
       toast.error(res.error ?? "Erro ao atualizar status", { duration: 8000 })
-      router.refresh()
+      atualizar()
       return
     }
 
@@ -183,7 +184,7 @@ export function StatusActions({
             return (
               <button
                 key={status}
-                disabled={isUpdating}
+                disabled={isUpdating || atualizando}
                 onClick={() => {
                   if (status === "cancelled") return abrirCancelamento()
                   if (status === "payment_confirmed" || status === "delivered") {
@@ -214,7 +215,7 @@ export function StatusActions({
         <ConfirmacaoFinanceira
           tipo={confirmando}
           pedido={{ id: orderId, codigo: orderCode, txid: pixTxid, status: currentStatus }}
-          financeiro={{ liquido: financeiro.liquido, entrada: financeiro.entrada, total: financeiro.total }}
+          financeiro={{ liquido: financeiro.liquido, entrada: financeiro.entrada, total: financeiro.total, versaoLivro: financeiro.versaoLivro }}
           hoje={hoje}
           onFechar={() => setConfirmando(null)}
           onConcluido={(novo) => {

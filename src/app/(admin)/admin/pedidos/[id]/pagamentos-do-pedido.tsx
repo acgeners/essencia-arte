@@ -1,7 +1,6 @@
 "use client"
 
 import { useMemo, useState, useSyncExternalStore } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Wallet } from "lucide-react"
 import { formatBRL } from "@/lib/format"
@@ -35,6 +34,7 @@ import {
 } from "@/lib/pagamentos/rascunho"
 import { anularMovimento, registrarRecebimento, registrarSaida, type ResultadoLancamento } from "../../pagamentos/actions"
 import { AplicacaoDeValor } from "./aplicacao-de-valor"
+import { useAtualizacaoDoPedido } from "./atualizacao"
 import Link from "next/link"
 
 type Formulario = "recebimento" | "saida"
@@ -70,7 +70,9 @@ export function PagamentosDoPedido({
   confirmacoes?: Confirmacao[]
   hoje: string
 }) {
-  const router = useRouter()
+  // HIG-19: o livro só cresce; o número de lançamentos é a versão que esta tela mostra.
+  const versaoLivro = movimentos.length
+  const { atualizando, atualizar } = useAtualizacaoDoPedido()
   const [aberto, setAberto] = useState<Formulario | null>(null)
   const [campos, setCampos] = useState<Campos>(VAZIO)
   const [chave, setChave] = useState("")
@@ -133,13 +135,19 @@ export function PagamentosDoPedido({
     if (resultado?.success) {
       apagarRascunho(pedido.id, tipo)
       toast.success(resultado.repetido ? "Este envio já estava registrado: nada foi duplicado." : "Lançamento registrado.")
-      router.refresh()
+      atualizar()
       return true
+    }
+    if (resultado && !resultado.success && resultado.desatualizado) {
+      // HIG-19: o livro mudou depois que a tela foi aberta; nada foi gravado. A tela
+      // se atualiza, e quem envia mostra a mensagem (o envio pode ser refeito).
+      atualizar()
+      return false
     }
     if (!resultado || resultado.uncertain) {
       guardarRascunho({ chave: chaveUsada, pedido: pedido.id, tipo, campos: camposGuardados, estado: "incerto" })
       toast.error(resultado?.error ?? "Não foi possível confirmar o lançamento (falha de conexão). Confira a lista; reenviar usa o mesmo envio.", { duration: 10000 })
-      router.refresh()
+      atualizar()
       return false
     }
     return false
@@ -161,7 +169,7 @@ export function PagamentosDoPedido({
     setErro(null)
     setEnviando(true)
     const tipo = aberto
-    const base = { pedido: pedido.id, valorCentavos: lido.valorCentavos, data: lido.data, meio: lido.meio, idTransacao: lido.idTransacao, observacao: lido.observacao, chave }
+    const base = { pedido: pedido.id, valorCentavos: lido.valorCentavos, data: lido.data, meio: lido.meio, idTransacao: lido.idTransacao, observacao: lido.observacao, chave, versaoLivro }
     let r: ResultadoLancamento | null = null
     try {
       r =
@@ -210,7 +218,7 @@ export function PagamentosDoPedido({
     setEnviando(true)
     let r: ResultadoLancamento | null = null
     try {
-      r = await anularMovimento({ pedido: pedido.id, movimento: anulando.id, motivo: anulando.motivo, chave: anulando.chave, confirmoInconsistencia: confirmado })
+      r = await anularMovimento({ pedido: pedido.id, movimento: anulando.id, motivo: anulando.motivo, chave: anulando.chave, versaoLivro, confirmoInconsistencia: confirmado })
     } catch {
       r = null
     } finally {
@@ -368,7 +376,7 @@ export function PagamentosDoPedido({
                       <div className="flex gap-2">
                         <button
                           type="button"
-                          disabled={enviando}
+                          disabled={enviando || atualizando}
                           onClick={() => anular(!!anulando.confirmar)}
                           className="rounded-[var(--radius-md)] bg-destructive px-3 py-1.5 text-xs font-semibold text-destructive-foreground disabled:opacity-50"
                         >
@@ -397,6 +405,7 @@ export function PagamentosDoPedido({
           <AplicacaoDeValor
             origem={{ id: pedido.id, codigo: pedido.codigo, cliente: pedido.cliente ?? "", telefone: pedido.telefone ?? null }}
             disponivel={disponivel}
+            versaoLivro={versaoLivro}
             hoje={hoje}
             onFechar={() => setAplicando(false)}
           />
@@ -496,13 +505,13 @@ export function PagamentosDoPedido({
             {confirmar && (
               <div data-testid="confirmar-lancamento" className="rounded-[var(--radius-md)] bg-warning/10 p-3 text-xs text-foreground">
                 <p>{confirmar.mensagem} Confirme só se isso aconteceu de fato (por exemplo, dois pagamentos iguais no mesmo dia).</p>
-                <button type="button" disabled={enviando} onClick={() => enviar(confirmar.motivo)} className="mt-2 rounded-[var(--radius-md)] bg-warning px-3 py-1.5 font-semibold text-foreground disabled:opacity-50">
+                <button type="button" disabled={enviando || atualizando} onClick={() => enviar(confirmar.motivo)} className="mt-2 rounded-[var(--radius-md)] bg-warning px-3 py-1.5 font-semibold text-foreground disabled:opacity-50">
                   Registrar mesmo assim
                 </button>
               </div>
             )}
             <div className="flex gap-2">
-              <button type="submit" disabled={enviando} className="rounded-[var(--radius-md)] bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">
+              <button type="submit" disabled={enviando || atualizando} className="rounded-[var(--radius-md)] bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">
                 Registrar
               </button>
               <button type="button" onClick={fechar} className="rounded-[var(--radius-md)] border border-border px-4 py-2 text-xs">

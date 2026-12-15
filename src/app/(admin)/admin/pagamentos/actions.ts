@@ -5,6 +5,7 @@ import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { podeTerGravado } from "@/lib/supabase/erros"
 import {
   CONFIRMAVEIS,
+  LIVRO_DESATUALIZADO,
   MEIOS_RECEBIMENTO,
   MEIOS_SAIDA,
   ROTULO_MEIO_CONSENTIMENTO,
@@ -32,7 +33,7 @@ const MEIOS_CONSENTIMENTO = Object.keys(ROTULO_MEIO_CONSENTIMENTO) as MeioConsen
  */
 export type ResultadoLancamento =
   | { success: true; movimento: Movimento; repetido: boolean }
-  | { success: false; error: string; motivo?: string; confirmavel?: boolean; uncertain?: boolean }
+  | { success: false; error: string; motivo?: string; confirmavel?: boolean; uncertain?: boolean; desatualizado?: boolean }
 
 type Admin = NonNullable<Awaited<ReturnType<typeof requireAdmin>>>
 
@@ -40,6 +41,26 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATA = /^\d{4}-\d{2}-\d{2}$/
 const INCERTO =
   "Não foi possível confirmar o lançamento (falha de comunicação). O formulário guardou o envio: confira a lista e, se ele não aparecer, envie de novo; o mesmo envio nunca é registrado duas vezes."
+
+/**
+ * HIG-19: nenhuma operação financeira com base numa tela desatualizada. O livro
+ * só cresce (anulação é lançamento novo), então o número de lançamentos do
+ * pedido é a versão do que a tela mostrou. Se ele mudou, nada é enviado ao
+ * banco, e a tela se atualiza para quem opera conferir de novo. A repetição de
+ * um envio já gravado (resposta perdida, mesma chave) passa: o banco devolve o
+ * mesmo resultado pela chave, sem duplicar.
+ */
+async function livroDesatualizado(admin: Admin, pedido: string, versaoLivro: number, chave: string): Promise<boolean> {
+  if (!Number.isSafeInteger(versaoLivro) || versaoLivro < 0) return true
+  const atual = await admin.supabase.from("movimentos_do_pedido").select("id", { count: "exact", head: true }).eq("order_id", pedido)
+  if (atual.error || atual.count === null) return true // sem conferir, não grava
+  if (atual.count === versaoLivro) return false
+  const [mov, conf] = await Promise.all([
+    admin.supabase.from("movimentos_do_pedido").select("id", { count: "exact", head: true }).eq("chave", chave),
+    admin.supabase.from("confirmacoes_do_pedido").select("id", { count: "exact", head: true }).eq("chave", chave),
+  ])
+  return !((mov.count ?? 0) > 0 || (conf.count ?? 0) > 0)
+}
 
 const reais = (centavos: number) => centavos / 100
 const texto = (t: unknown, max: number) => (typeof t === "string" ? t.trim().slice(0, max) || null : null)
@@ -52,6 +73,8 @@ export type EntradaRecebimento = {
   idTransacao: string | null
   observacao: string | null
   chave: string
+  /** HIG-19: o número de lançamentos do pedido que a tela mostrou. */
+  versaoLivro: number
   confirmoRepetido?: boolean
 }
 
@@ -61,7 +84,15 @@ export type EntradaSaida = EntradaRecebimento & {
   confirmoInconsistencia?: boolean
 }
 
-export type EntradaAnulacao = { pedido: string; movimento: string; motivo: string; chave: string; confirmoInconsistencia?: boolean }
+export type EntradaAnulacao = {
+  pedido: string
+  movimento: string
+  motivo: string
+  chave: string
+  /** HIG-19: o número de lançamentos do pedido que a tela mostrou. */
+  versaoLivro: number
+  confirmoInconsistencia?: boolean
+}
 
 function conferirComum(e: EntradaRecebimento, meios: Meio[]): string | null {
   if (!UUID.test(e.pedido) || !UUID.test(e.chave)) return "Pedido ou envio inválido. Recarregue a página."
@@ -76,7 +107,7 @@ export async function registrarRecebimento(e: EntradaRecebimento): Promise<Resul
   if (!admin) return NAO_AUTORIZADO
   const invalido = conferirComum(e, MEIOS_RECEBIMENTO)
   if (invalido) return { success: false, error: invalido }
-  return lancar(admin, e.pedido, e.chave, () =>
+  return lancar(admin, e.pedido, e.chave, e.versaoLivro, () =>
     admin.supabase.rpc("registrar_recebimento", {
       p_pedido: e.pedido,
       p_valor: reais(e.valorCentavos),
@@ -97,7 +128,7 @@ export async function registrarSaida(e: EntradaSaida): Promise<ResultadoLancamen
   if (invalido) return { success: false, error: invalido }
   if (e.motivo !== "reembolso" && e.motivo !== "estorno_banco") return { success: false, error: mensagemDoMotivo("motivo_invalido") }
   if (e.devolve !== null && !UUID.test(e.devolve)) return { success: false, error: mensagemDoMotivo("devolucao_sem_original") }
-  return lancar(admin, e.pedido, e.chave, () =>
+  return lancar(admin, e.pedido, e.chave, e.versaoLivro, () =>
     admin.supabase.rpc("registrar_saida", {
       p_pedido: e.pedido,
       p_motivo: e.motivo,
@@ -122,7 +153,7 @@ export async function anularMovimento(e: EntradaAnulacao): Promise<ResultadoLanc
   }
   const motivo = texto(e.motivo, 500)
   if (!motivo || motivo.length < 5) return { success: false, error: mensagemDoMotivo("motivo_obrigatorio") }
-  return lancar(admin, e.pedido, e.chave, () =>
+  return lancar(admin, e.pedido, e.chave, e.versaoLivro, () =>
     admin.supabase.rpc("anular_movimento", {
       p_movimento: e.movimento,
       p_motivo: motivo,
@@ -134,7 +165,16 @@ export async function anularMovimento(e: EntradaAnulacao): Promise<ResultadoLanc
 
 type Resposta = { data: unknown; error: { code?: string; message?: string; hint?: string | null; details?: string | null } | null }
 
-async function lancar(admin: Admin, pedido: string, chave: string, chamada: () => PromiseLike<Resposta>): Promise<ResultadoLancamento> {
+async function lancar(
+  admin: Admin,
+  pedido: string,
+  chave: string,
+  versaoLivro: number,
+  chamada: () => PromiseLike<Resposta>
+): Promise<ResultadoLancamento> {
+  if (await livroDesatualizado(admin, pedido, versaoLivro, chave)) {
+    return { success: false, desatualizado: true, error: LIVRO_DESATUALIZADO }
+  }
   let resposta: Resposta
   try {
     resposta = await chamada()
@@ -222,6 +262,7 @@ export type ResultadoConfirmacao =
       uncertain?: boolean
       conflict?: boolean
       currentStatus?: string
+      desatualizado?: boolean
     }
 
 function recebimentoJson(r: RecebimentoInformado | null) {
@@ -248,6 +289,8 @@ export async function confirmarPagamento(e: {
   statusEsperado: string
   recebimento: RecebimentoInformado | null
   chave: string
+  /** HIG-19: o número de lançamentos do pedido que a tela mostrou. */
+  versaoLivro: number
   confirmoRepetido?: boolean
 }): Promise<ResultadoConfirmacao> {
   const admin = await requireAdmin()
@@ -255,7 +298,7 @@ export async function confirmarPagamento(e: {
   if (!UUID.test(e.pedido) || !UUID.test(e.chave)) return { success: false, error: "Pedido ou envio inválido. Recarregue a página." }
   const invalido = recebimentoInvalido(e.recebimento)
   if (invalido) return { success: false, error: invalido }
-  return confirmar(admin, e.pedido, e.chave, "pagamento", "payment_confirmed", () =>
+  return confirmar(admin, e.pedido, e.chave, e.versaoLivro, "pagamento", "payment_confirmed", () =>
     admin.supabase.rpc("confirmar_pagamento", {
       p_pedido: e.pedido,
       p_status_esperado: e.statusEsperado,
@@ -271,6 +314,8 @@ export async function confirmarEntrega(e: {
   statusEsperado: string
   recebimento: RecebimentoInformado | null
   chave: string
+  /** HIG-19: o número de lançamentos do pedido que a tela mostrou. */
+  versaoLivro: number
   confirmoSaldo?: boolean
   /** Entrega sem quitação (exceção): por que foi feita assim. Obrigatória com o saldo declarado. */
   declaracao?: string | null
@@ -283,7 +328,7 @@ export async function confirmarEntrega(e: {
   if (invalido) return { success: false, error: invalido }
   const declaracao = texto(e.declaracao, 500)
   if (e.confirmoSaldo === true && (declaracao?.length ?? 0) < 10) return { success: false, error: mensagemDoMotivo("declaracao_obrigatoria") }
-  return confirmar(admin, e.pedido, e.chave, "entrega", "delivered", () =>
+  return confirmar(admin, e.pedido, e.chave, e.versaoLivro, "entrega", "delivered", () =>
     admin.supabase.rpc("confirmar_entrega", {
       p_pedido: e.pedido,
       p_status_esperado: e.statusEsperado,
@@ -300,10 +345,14 @@ async function confirmar(
   admin: Admin,
   pedido: string,
   chave: string,
+  versaoLivro: number,
   tipo: "pagamento" | "entrega",
   destino: string,
   chamada: () => PromiseLike<Resposta>
 ): Promise<ResultadoConfirmacao> {
+  if (await livroDesatualizado(admin, pedido, versaoLivro, chave)) {
+    return { success: false, desatualizado: true, error: LIVRO_DESATUALIZADO }
+  }
   let resposta: Resposta
   try {
     resposta = await chamada()
@@ -398,6 +447,8 @@ export async function aplicarValor(e: {
   valorCentavos: number
   consentimento: ConsentimentoInformado
   chave: string
+  /** HIG-19: o número de lançamentos do pedido de origem que a tela mostrou. */
+  versaoLivro: number
   confirmoTitularesDiferentes?: boolean
 }): Promise<ResultadoLancamento> {
   const admin = await requireAdmin()
@@ -409,7 +460,7 @@ export async function aplicarValor(e: {
   if (!c || c.clienteConcordou !== true || !MEIOS_CONSENTIMENTO.includes(c.meio) || !DATA.test(c.data) || (c.descricao ?? "").trim().length < 10) {
     return { success: false, error: mensagemDoMotivo("consentimento_obrigatorio") }
   }
-  const r = await lancar(admin, e.origem, e.chave, () =>
+  const r = await lancar(admin, e.origem, e.chave, e.versaoLivro, () =>
     admin.supabase.rpc("aplicar_valor", {
       p_origem: e.origem,
       p_destino: e.destino,

@@ -1,8 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { useAtualizacaoDoPedido } from "./atualizacao"
 import { formatBRL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { MEIOS_RECEBIMENTO, ROTULO_MEIO, lerLancamento, lerValor, type CamposLancamento, type Meio } from "@/lib/pagamentos/livro"
@@ -34,12 +34,13 @@ export function ConfirmacaoFinanceira({
 }: {
   tipo: "pagamento" | "entrega"
   pedido: { id: string; codigo: string; txid: string | null; status: string }
-  financeiro: { liquido: number; entrada: number; total: number }
+  /** versaoLivro (HIG-19): o número de lançamentos do pedido que esta tela mostra. */
+  financeiro: { liquido: number; entrada: number; total: number; versaoLivro: number }
   hoje: string
   onConcluido: (status: string) => void
   onFechar: () => void
 }) {
-  const router = useRouter()
+  const { atualizando, atualizar } = useAtualizacaoDoPedido()
   const rascunhoTipo = tipo === "pagamento" ? "confirmar_pagamento" : "confirmar_entrega"
   const [inicial] = useState(() => lerRascunho(pedido.id, rascunhoTipo))
   const [chave] = useState(() => inicial?.chave ?? novaChave())
@@ -81,20 +82,27 @@ export function ConfirmacaoFinanceira({
       apagarRascunho(pedido.id, rascunhoTipo)
       toast.success(r.repetido ? "Esta confirmação já estava registrada: nada foi duplicado." : tipo === "pagamento" ? "Pagamento confirmado." : "Entrega confirmada.")
       onConcluido(r.status)
-      router.refresh()
+      atualizar()
       return
     }
     if (!r || r.uncertain) {
       guardarRascunho({ chave, pedido: pedido.id, tipo: rascunhoTipo, campos: { ...campos, declaroSaldo: declaroSaldo ? "sim" : "", declaracao }, estado: "incerto" })
       toast.error(r?.error ?? "Não foi possível confirmar (falha de conexão). Recarregue e confira; reenviar usa o mesmo envio.", { duration: 10000 })
-      router.refresh()
+      atualizar()
+      return
+    }
+    if (r.desatualizado) {
+      // HIG-19: o livro mudou desde que a tela foi aberta; nada foi gravado. A tela
+      // se atualiza com os valores novos, e o envio (mesma chave) pode ser refeito.
+      setErro(r.error)
+      atualizar()
       return
     }
     if (r.conflict) {
       apagarRascunho(pedido.id, rascunhoTipo)
       toast.error(r.error, { duration: 10000 })
       onFechar()
-      router.refresh()
+      atualizar()
       return
     }
     if (r.confirmavel && r.motivo) setConfirmarIgual(r.error)
@@ -127,12 +135,13 @@ export function ConfirmacaoFinanceira({
     try {
       r =
         tipo === "pagamento"
-          ? await confirmarPagamento({ pedido: pedido.id, statusEsperado: pedido.status, recebimento: rec, chave, confirmoRepetido: confirmoIgual })
+          ? await confirmarPagamento({ pedido: pedido.id, statusEsperado: pedido.status, recebimento: rec, chave, versaoLivro: financeiro.versaoLivro, confirmoRepetido: confirmoIgual })
           : await confirmarEntrega({
               pedido: pedido.id,
               statusEsperado: pedido.status,
               recebimento: rec,
               chave,
+              versaoLivro: financeiro.versaoLivro,
               confirmoSaldo: comSaldo && declaroSaldo,
               declaracao: comSaldo && declaroSaldo ? declaracao : null,
               confirmoRepetido: confirmoIgual,
@@ -151,7 +160,7 @@ export function ConfirmacaoFinanceira({
     setEnviando(true)
     let r = null
     try {
-      r = await registrarRecebimento({ pedido: pedido.id, ...rec, chave })
+      r = await registrarRecebimento({ pedido: pedido.id, ...rec, chave, versaoLivro: financeiro.versaoLivro })
     } catch {
       r = null
     } finally {
@@ -161,11 +170,14 @@ export function ConfirmacaoFinanceira({
       apagarRascunho(pedido.id, rascunhoTipo)
       toast.success("Recebimento registrado. O pedido continua aguardando o complemento da entrada.")
       onFechar()
-      router.refresh()
+      atualizar()
+    } else if (r && !r.success && r.desatualizado) {
+      setErro(r.error)
+      atualizar()
     } else if (!r || r.uncertain) {
       guardarRascunho({ chave, pedido: pedido.id, tipo: rascunhoTipo, campos, estado: "incerto" })
       toast.error(r?.error ?? "Não foi possível confirmar o registro (falha de conexão).", { duration: 10000 })
-      router.refresh()
+      atualizar()
     } else setErro(r.error)
   }
 
@@ -269,18 +281,21 @@ export function ConfirmacaoFinanceira({
       {confirmarIgual && (
         <div className="mt-2 rounded-[var(--radius-sm)] bg-warning/10 p-2 text-xs">
           <p>{confirmarIgual} Confirme só se foi outro pagamento de fato.</p>
-          <button type="button" disabled={enviando} onClick={() => confirmar(true)} className="mt-1 rounded-[var(--radius-sm)] bg-warning px-2 py-1 font-semibold disabled:opacity-50">
+          <button type="button" disabled={enviando || atualizando} onClick={() => confirmar(true)} className="mt-1 rounded-[var(--radius-sm)] bg-warning px-2 py-1 font-semibold disabled:opacity-50">
             Registrar mesmo assim
           </button>
         </div>
       )}
+      {atualizando && (
+        <p data-testid="atualizando" className="mt-2 text-xs text-muted-foreground">Atualizando os valores do pedido...</p>
+      )}
       <div className="mt-3 flex flex-wrap gap-2">
         {tipo === "pagamento" && naoCompleta ? (
-          <button type="button" disabled={enviando} onClick={soRegistrar} className="flex-1 rounded-[var(--radius-md)] border border-border bg-background px-3 py-2 text-xs font-semibold disabled:opacity-50">
+          <button type="button" disabled={enviando || atualizando} onClick={soRegistrar} className="flex-1 rounded-[var(--radius-md)] border border-border bg-background px-3 py-2 text-xs font-semibold disabled:opacity-50">
             Registrar só o recebimento
           </button>
         ) : (
-          <button type="button" disabled={enviando} onClick={() => confirmar(false)} className="flex-1 rounded-[var(--radius-md)] bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">
+          <button type="button" disabled={enviando || atualizando} onClick={() => confirmar(false)} className="flex-1 rounded-[var(--radius-md)] bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">
             {preenchido ? "Registrar e confirmar" : tipo === "pagamento" ? "Confirmar pagamento" : "Confirmar entrega"}
           </button>
         )}

@@ -19,6 +19,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { brCode, hash, liberaConfirmacoes, sqlApagaLancamentos } from "../helpers/compra-sql.mjs"
+import { abrirComAparelho, gravarAntesDoApp } from "../helpers/aparelho.mjs"
 
 const APP = "http://localhost:3200"
 const PIX_INVALIDO = process.argv.includes("--pix-invalido")
@@ -102,15 +103,9 @@ async function aba(ctx) {
   p.on("pageerror", (e) => errosDaPagina.push(e.message))
   return p
 }
-/** Grava a sacola (e, se dado, as compras) como o app grava, e recarrega. */
+/** Grava a sacola (e as compras dadas, ou nenhuma) como o app grava, antes de o app carregar (HIG-22). */
 async function prepararAparelho(p, itens, compras) {
-  await p.goto(APP + "/")
-  await p.evaluate(([itens, entrega, compras]) => {
-    localStorage.setItem("essencia-arte-cart", JSON.stringify({ state: { items: itens, delivery: entrega }, version: 1 }))
-    if (compras) localStorage.setItem("essencia-arte-compras", JSON.stringify({ versao: 1, compras }))
-    else localStorage.removeItem("essencia-arte-compras")
-  }, [itens, entrega, compras])
-  await p.reload()
+  await abrirComAparelho(p, APP + "/", { sacola: { items: itens, delivery: entrega }, compras: compras ?? null })
 }
 /** Admin fictício (pela API de Auth local), logado numa aba nova. Devolve a aba e a função que apaga o admin. */
 async function entrarComoAdmin() {
@@ -369,14 +364,10 @@ try {
     await c.getByRole("button", { name: "Confirmar e pagar" }).click()
     await c.getByText("Pedido criado!").waitFor()
     const d = await aba(ctx4b)
+    // Uma aba atrasada regrava a sacola com a peça que já virou pedido
+    // (antes de o app dela carregar, para ele não gravar por cima: HIG-22).
+    await gravarAntesDoApp(d, { acrescentar: linhaComprada })
     await d.goto(APP + "/")
-    // Uma aba atrasada regrava a sacola com a peça que já virou pedido.
-    await d.evaluate((item) => {
-      const v = JSON.parse(localStorage.getItem("essencia-arte-cart"))
-      v.state.items.push(item)
-      localStorage.setItem("essencia-arte-cart", JSON.stringify(v))
-    }, linhaComprada)
-    await d.reload()
     await irAoCheckout(d, n4b)
     await d.fill("#cart-notes", "outra observação")
     await d.getByRole("button", { name: "Confirmar e pagar" }).click()

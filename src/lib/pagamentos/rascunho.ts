@@ -28,20 +28,35 @@ const PREFIXO = "essencia:livro:"
 
 type Armazenamento = Pick<Storage, "getItem" | "setItem" | "removeItem">
 
+const TESTE = `${PREFIXO}teste`
+
+// A sondagem (gravar e apagar uma chave de teste) acontece UMA vez por página.
+// Antes ela rodava a cada leitura; como toda gravação no localStorage dispara o
+// evento "storage" nas outras abas, e cada aba relia os rascunhos ao recebê-lo,
+// duas abas de pedido abertas ficavam se provocando sem fim e travavam o
+// navegador (HIG-23, achado pelo teste de duas abas do HIG-19).
+let sondado: Armazenamento | null | undefined
+
 function armazenamento(): Armazenamento | null {
+  if (typeof window === "undefined") return null
+  if (sondado !== undefined) return sondado
   try {
-    if (typeof window === "undefined" || !window.localStorage) return null
-    const t = `${PREFIXO}teste`
-    window.localStorage.setItem(t, "1")
-    window.localStorage.removeItem(t)
-    return window.localStorage
+    if (!window.localStorage) return (sondado = null)
+    window.localStorage.setItem(TESTE, "1")
+    window.localStorage.removeItem(TESTE)
+    return (sondado = window.localStorage)
   } catch {
-    return null
+    return (sondado = null)
   }
 }
 
 const nome = (pedido: string, tipo: TipoRascunho) => `${PREFIXO}${pedido}:${tipo}`
 const EVENTO = "essencia:livro-rascunho"
+
+/** Só interessa a mudança de um rascunho (ou a limpeza geral), nunca a sondagem. */
+export function mudouRascunho(chave: string | null): boolean {
+  return chave === null || (chave.startsWith(PREFIXO) && chave !== TESTE)
+}
 
 function avisar() {
   try {
@@ -54,11 +69,14 @@ function avisar() {
 /** Para useSyncExternalStore: avisa quando um rascunho muda (nesta aba ou em outra). */
 export function assinarRascunhos(aviso: () => void): () => void {
   if (typeof window === "undefined") return () => {}
+  const deOutraAba = (e: StorageEvent) => {
+    if (mudouRascunho(e.key)) aviso()
+  }
   window.addEventListener(EVENTO, aviso)
-  window.addEventListener("storage", aviso)
+  window.addEventListener("storage", deOutraAba)
   return () => {
     window.removeEventListener(EVENTO, aviso)
-    window.removeEventListener("storage", aviso)
+    window.removeEventListener("storage", deOutraAba)
   }
 }
 

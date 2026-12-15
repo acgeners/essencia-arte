@@ -212,7 +212,7 @@ Ordenadas por prioridade. "Portão comercial" quer dizer: resolver antes de uma 
 
 **Correções de integridade antes da conclusão do portfólio** (decisão dos revisores, 2026-12-15): COE-36 e COE-37.
 
-**Proposta consolidada (próxima etapa):** COE-34 a COE-39, HIG-25, o acompanhamento demonstrativo, a anonimização seletiva, o SEC-19 e o detalhamento do RO-16 e do RO-28.
+**Proposta consolidada:** [`PROPOSTA-CORRECOES-REQUISITOS.md`](PROPOSTA-CORRECOES-REQUISITOS.md), com COE-34 a COE-39, HIG-25, o acompanhamento demonstrativo, a anonimização seletiva, o SEC-19 e o detalhamento do RO-16 e do RO-28.
 
 **Nenhuma decisão aqui pede implementação nesta etapa.** Cada correção, quando aprovada, segue o fluxo de sempre: proposta, implementação local, testes e PR.
 

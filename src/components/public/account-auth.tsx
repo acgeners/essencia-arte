@@ -5,6 +5,7 @@ import { Eye, EyeOff } from "lucide-react"
 import { login } from "@/app/(auth)/login/actions"
 import { signup } from "@/app/(public)/minha-conta/actions"
 import { Button } from "@/components/ui/button"
+import { CADASTRO_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 
 type AuthState = { error: string } | null
 
@@ -112,6 +113,11 @@ function SignupForm({ onSwitch }: { onSwitch: () => void }) {
       <p className="mb-8 text-sm text-muted-foreground">
         É rápido e gratuito.
       </p>
+      {emDemonstracao() && (
+        <p data-testid="cadastro-demonstracao" className="-mt-4 mb-6 rounded-lg bg-muted px-4 py-2.5 text-sm text-foreground">
+          {CADASTRO_EM_DEMONSTRACAO}
+        </p>
+      )}
 
       <form action={formAction} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
@@ -157,7 +163,7 @@ function SignupForm({ onSwitch }: { onSwitch: () => void }) {
           </p>
         )}
 
-        <Button type="submit" className="h-11 w-full mt-2" disabled={isPending}>
+        <Button type="submit" className="h-11 w-full mt-2" disabled={isPending || emDemonstracao()}>
           {isPending ? "Criando conta..." : "Criar conta"}
         </Button>
       </form>

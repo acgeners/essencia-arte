@@ -2,6 +2,7 @@ import { cache } from "react"
 import { createClient } from "@/lib/supabase/server"
 import { ORDER_STATUS, ORDER_STATUS_GROUPS, type OrderStatus } from "@/lib/constants"
 import { FILTRO_A_REVISAR, corteARevisar } from "@/lib/pedidos/prazo"
+import { emDemonstracao } from "@/lib/demonstracao"
 
 /** `agora`: o horário do servidor, para o filtro "a revisar" (item 39a). */
 export type OrderFilters = { q?: string; status?: string; agora?: Date }
@@ -86,6 +87,9 @@ export const getOrderById = cache(async (id: string) => {
     .maybeSingle()
 
   if (error) throw error
+  // Modo demonstração: o PIX gravado num pedido antigo não sai do servidor (nem
+  // para o painel): nada pagável chega ao navegador.
+  if (order && emDemonstracao()) return { ...order, pix_copia_e_cola: null }
   return order
 })
 

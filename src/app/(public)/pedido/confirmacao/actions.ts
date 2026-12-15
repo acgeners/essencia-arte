@@ -13,6 +13,7 @@ import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
 import { nomePersonalizado } from "@/lib/personalizacao"
 import { prazoDePagamento } from "@/lib/pedidos/prazo"
 import { origemDaRequisicao } from "@/lib/checkout/origem"
+import { CLIENTE_DE_EXEMPLO, ENDERECO_DE_EXEMPLO, PEDIDOS_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 import {
   gerarCodigoPedido,
   linhaHash,
@@ -28,6 +29,8 @@ import type {
   PedidoDaCompra,
   ResultadoCompra,
   ResultadoConsulta,
+  ResultadoSimulacao,
+  ValoresCentavos,
   ValoresExibidos,
 } from "@/lib/checkout/tipos"
 import type { FullCatalog } from "@/server/queries/catalog"
@@ -168,8 +171,9 @@ function pedidoDaCompra(p: LinhaPedido, linhas: string[]): PedidoDaCompra {
       entrada: centavos(Number(p.deposit ?? 0)),
       saldo: centavos(Number(p.balance ?? 0)),
     },
+    // Modo demonstração: nem o PIX já gravado num pedido antigo aparece (nada pagável na tela).
     pix:
-      status === "pending_payment" && !pagamentoRegistrado && !pagamentoIndisponivel && p.pix_copia_e_cola && p.pix_txid
+      !emDemonstracao() && status === "pending_payment" && !pagamentoRegistrado && !pagamentoIndisponivel && p.pix_copia_e_cola && p.pix_txid
         ? { copiaECola: p.pix_copia_e_cola, txid: p.pix_txid }
         : null,
     pagamentoRegistrado,
@@ -276,19 +280,75 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
  *      porque a mesma compra nunca vira dois pedidos.
  * Nunca registra em log a linha, o PIX ou dados pessoais.
  */
+/** Passo 1 (também na simulação): as peças e as linhas da sacola. */
+function pecasDaCompra(entrada: EntradaCompra): { itens: EntradaCompra["itens"]; linhas: string[] } | ResultadoCompra {
+  const itens = Array.isArray(entrada?.itens) ? entrada.itens : []
+  if (itens.length === 0) return recusa("dados", "Sua sacola está vazia.")
+  if (itens.length > MAX_ITEMS_PER_ORDER) {
+    return recusa("dados", `Uma compra pode ter até ${MAX_ITEMS_PER_ORDER} peças. Para mais, fale com a gente no WhatsApp.`)
+  }
+  const linhas = linhasDaCompra(itens.map((i) => i?.linha))
+  if (!linhas) {
+    return recusa("dados", "Não foi possível identificar as peças da sacola. Recarregue a página e tente de novo.")
+  }
+  return { itens, linhas }
+}
+
+type CompraValidada = {
+  catalog: FullCatalog
+  delivery: Delivery
+  precos: number[]
+  totais: ReturnType<typeof calculateOrderTotals>
+  valores: ValoresCentavos
+}
+
+/**
+ * Passo 4 (também na simulação): valida contra o catálogo, recalcula e compara
+ * com o que a tela mostrou. Só lê o catálogo.
+ */
+async function validarEValorar(
+  entrada: EntradaCompra,
+  itens: EntradaCompra["itens"],
+  linhas: string[]
+): Promise<CompraValidada | ResultadoCompra> {
+  const catalog = await getFullCatalog()
+  const problemaCliente = problemaDoCliente(entrada.cliente)
+  if (problemaCliente) return recusa("dados", problemaCliente)
+  for (const { peca } of itens) {
+    const problema = problemaDaPeca(peca, catalog)
+    if (problema) return recusa("dados", problema)
+  }
+  const delivery = entrada.entrega
+  const problemaEntrega = deliveryProblem(delivery, catalog.shippingOptions)
+  if (problemaEntrega) return recusa("dados", problemaEntrega)
+
+  const precos = itens.map(({ peca }) => calculatePrice(peca, catalog).subtotal)
+  const totais = calculateOrderTotals(
+    precos.reduce((s, p) => s + p, 0),
+    shippingFee(delivery, catalog.shippingOptions) ?? 0
+  )
+  const valores = valoresEmCentavos(totais)
+  if (!exibidoValido(entrada.exibido) || !mesmosValores(entrada.exibido, exibidos(valores))) {
+    return {
+      estado: "valores_mudaram",
+      valores,
+      itens: linhas.map((linha, i) => ({ linha, precoCentavos: centavos(precos[i]!) })),
+      mensagem: "Os valores foram atualizados desde que você montou a sacola. Confira e confirme de novo.",
+    }
+  }
+  return { catalog, delivery, precos, totais, valores }
+}
+
 export async function finalizarCompra(entrada: EntradaCompra): Promise<ResultadoCompra> {
+  // Modo demonstração (portfólio): nenhuma compra real, venha de onde vier a
+  // chamada. Antes de tudo, sem nenhuma leitura ou escrita no banco.
+  if (emDemonstracao()) return recusa("pagamento_indisponivel", PEDIDOS_EM_DEMONSTRACAO)
   // Até aqui nada foi enviado ao banco para gravar: falha = nada gravado.
   let chamouBanco = false
   try {
-    const itens = Array.isArray(entrada?.itens) ? entrada.itens : []
-    if (itens.length === 0) return recusa("dados", "Sua sacola está vazia.")
-    if (itens.length > MAX_ITEMS_PER_ORDER) {
-      return recusa("dados", `Uma compra pode ter até ${MAX_ITEMS_PER_ORDER} peças. Para mais, fale com a gente no WhatsApp.`)
-    }
-    const linhas = linhasDaCompra(itens.map((i) => i?.linha))
-    if (!linhas) {
-      return recusa("dados", "Não foi possível identificar as peças da sacola. Recarregue a página e tente de novo.")
-    }
+    const pecas = pecasDaCompra(entrada)
+    if ("estado" in pecas) return pecas
+    const { itens, linhas } = pecas
     const conteudoHash = resumoDoConteudo(entrada)
     const admin = createAdminClient()
 
@@ -311,31 +371,9 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
     }
 
     // 4. Validação e valores do servidor
-    const catalog = await getFullCatalog()
-    const problemaCliente = problemaDoCliente(entrada.cliente)
-    if (problemaCliente) return recusa("dados", problemaCliente)
-    for (const { peca } of itens) {
-      const problema = problemaDaPeca(peca, catalog)
-      if (problema) return recusa("dados", problema)
-    }
-    const delivery = entrada.entrega
-    const problemaEntrega = deliveryProblem(delivery, catalog.shippingOptions)
-    if (problemaEntrega) return recusa("dados", problemaEntrega)
-
-    const precos = itens.map(({ peca }) => calculatePrice(peca, catalog).subtotal)
-    const totais = calculateOrderTotals(
-      precos.reduce((s, p) => s + p, 0),
-      shippingFee(delivery, catalog.shippingOptions) ?? 0
-    )
-    const valores = valoresEmCentavos(totais)
-    if (!exibidoValido(entrada.exibido) || !mesmosValores(entrada.exibido, exibidos(valores))) {
-      return {
-        estado: "valores_mudaram",
-        valores,
-        itens: linhas.map((linha, i) => ({ linha, precoCentavos: centavos(precos[i]!) })),
-        mensagem: "Os valores foram atualizados desde que você montou a sacola. Confira e confirme de novo.",
-      }
-    }
+    const validada = await validarEValorar(entrada, itens, linhas)
+    if ("estado" in validada) return validada
+    const { catalog, delivery, precos, totais, valores } = validada
 
     // Origem da conexão para os limites (item 39b): HMAC do IP, ou o motivo de não
     // haver. O IP em claro não sai de origemDaRequisicao; nem ele nem o HMAC vão para log.
@@ -444,6 +482,10 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         )
       }
       if (code === "EA003") continue // código já usado: outro código, outro PIX
+      if (code === "EA008") {
+        // Modo demonstração ligado no banco (configuracao_loja): a transação foi desfeita.
+        return recusaDepois("pagamento_indisponivel", PEDIDOS_EM_DEMONSTRACAO)
+      }
       if (code === "EA005" || code === "EA006") {
         // Limite contra abuso (item 39b): nada foi gravado. O contador (sem dados
         // pessoais) é gravado à parte, porque a recusa desfez a transação.
@@ -472,6 +514,65 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
     console.error("finalizarCompra:", err instanceof Error ? err.message : "erro")
     // Antes do banco, nada foi gravado. Depois de chamá-lo, não dá para saber.
     return chamouBanco ? { estado: "incerto", mensagem: INCERTO } : recusa("temporario", TEMPORARIO)
+  }
+}
+
+/**
+ * A compra com os dados pessoais trocados pelos de exemplo: o cliente sempre, e
+ * o endereço quando a entrega é pelos Correios (CEP e endereço de exemplo).
+ */
+function comDadosDeExemplo(entrada: EntradaCompra): EntradaCompra {
+  const entrega = entrada?.entrega
+  const pelosCorreios = !!entrega && entrega.type === "correios"
+  return {
+    ...entrada,
+    cliente: { ...CLIENTE_DE_EXEMPLO },
+    entrega: pelosCorreios
+      ? { ...entrega, cep: ENDERECO_DE_EXEMPLO.cep, address: { ...ENDERECO_DE_EXEMPLO.address } }
+      : entrega,
+  }
+}
+
+/** Uma recusa ou "valores mudaram" da compra, como resultado da simulação. */
+function paraSimulacao(r: ResultadoCompra): ResultadoSimulacao {
+  if (r.estado === "recusado" || r.estado === "valores_mudaram") return r
+  return { estado: "recusado", motivo: "temporario", mensagem: SIMULACAO_INDISPONIVEL }
+}
+
+const SIMULACAO_INDISPONIVEL = "Não foi possível simular a compra agora. Tente de novo em instantes."
+
+/**
+ * Compra simulada do modo demonstração (portfólio). Faz os passos 1 e 4 da
+ * compra de verdade (peças, catálogo, preços, entrega e os valores mostrados) e
+ * mais nada: não procura nem grava pedido, não gera PIX e não usa dados
+ * pessoais: o cliente e o endereço são sempre os de exemplo, seja o que for que
+ * o navegador mande. Fora do modo demonstração, recusa.
+ */
+export async function simularCompra(recebida: EntradaCompra): Promise<ResultadoSimulacao> {
+  if (!emDemonstracao()) {
+    return { estado: "recusado", motivo: "dados", mensagem: "A simulação só existe na loja de demonstração." }
+  }
+  try {
+    const entrada = comDadosDeExemplo(recebida)
+    const pecas = pecasDaCompra(entrada)
+    if ("estado" in pecas) return paraSimulacao(pecas)
+    const validada = await validarEValorar(entrada, pecas.itens, pecas.linhas)
+    if ("estado" in validada) return paraSimulacao(validada)
+    return {
+      estado: "simulado",
+      pedido: {
+        codigo: gerarCodigoPedido().replace(/^PED-/, "DEMO-"),
+        status: "pending_payment",
+        valores: validada.valores,
+        pix: null,
+        linhas: pecas.linhas.map((linha, i) => ({ linha, precoCentavos: centavos(validada.precos[i]!) })),
+        pecas: pecas.itens.length,
+        pagarAte: prazoDePagamento(new Date().toISOString()).toISOString(),
+      },
+    }
+  } catch (err) {
+    console.error("simularCompra:", err instanceof Error ? err.message : "erro")
+    return { estado: "recusado", motivo: "temporario", mensagem: SIMULACAO_INDISPONIVEL }
   }
 }
 

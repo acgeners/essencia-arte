@@ -12,6 +12,8 @@
  * deixava o tamanho e o CRC errados).
  */
 
+import { emDemonstracao } from "@/lib/demonstracao"
+
 export type TipoChave = "celular" | "cpf" | "cnpj" | "email" | "aleatoria"
 
 export const TIPOS_CHAVE: readonly TipoChave[] = ["celular", "cpf", "cnpj", "email", "aleatoria"]
@@ -147,6 +149,9 @@ export function paraAscii(texto: string): string {
 const NOME_PADRAO = "Essencia e Arte"
 const CIDADE_PADRAO = "BRASIL"
 
+/** Motivo da falha de propósito no modo demonstração (o painel mostra um aviso próprio). */
+export const PIX_EM_DEMONSTRACAO = "modo demonstração: nenhum PIX é gerado"
+
 export type ResultadoConfiguracao =
   | { ok: true; config: ConfiguracaoPix; avisos: string[] }
   | { ok: false; problemas: string[]; avisos: string[] }
@@ -158,6 +163,10 @@ export type ResultadoConfiguracao =
  * repetem a chave.
  */
 export function conferirConfiguracaoPix(env: Record<string, string | undefined> = process.env): ResultadoConfiguracao {
+  // Modo demonstração (portfólio): nenhum PIX, nem com chave aleatória. Sem
+  // configuração válida, nenhum caminho do app consegue montar um.
+  if (emDemonstracao(env)) return { ok: false, problemas: [PIX_EM_DEMONSTRACAO], avisos: [] }
+
   const problemas: string[] = []
   const avisos: string[] = []
 

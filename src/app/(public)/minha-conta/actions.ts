@@ -3,8 +3,13 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { isUF } from "@/lib/address"
+import { CADASTRO_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 
 export async function signup(formData: FormData) {
+  // Modo demonstração: nenhuma conta nova, nenhum dado pessoal (a trava do Auth,
+  // disable_signup, cobre quem chamar o Supabase direto).
+  if (emDemonstracao()) return { error: CADASTRO_EM_DEMONSTRACAO }
+
   const name = formData.get("name") as string
   const email = formData.get("email") as string
   const password = formData.get("password") as string

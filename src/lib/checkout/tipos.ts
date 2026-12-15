@@ -87,6 +87,15 @@ export type ResultadoCompra =
   | { estado: "recusado"; motivo: MotivoRecusa; mensagem: string }
   | { estado: "incerto"; mensagem: string }
 
+/**
+ * Resultado de simularCompra (modo demonstração, portfólio): as mesmas
+ * validações e valores da compra de verdade, mas nada é gravado e não há PIX.
+ * O "pedido" existe só na tela, com código DEMO-.
+ */
+export type ResultadoSimulacao =
+  | { estado: "simulado"; pedido: PedidoDaCompra }
+  | Extract<ResultadoCompra, { estado: "valores_mudaram" | "recusado" }>
+
 export type ResultadoConsulta =
   | { estado: "encontrado"; pedido: PedidoDaCompra; outros: PedidoDaCompra[] }
   | { estado: "nao_encontrado" }

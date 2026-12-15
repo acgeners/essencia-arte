@@ -47,9 +47,10 @@ import {
   finalizarCompra,
   getCartProductImages,
   getCheckoutCustomerData,
+  simularCompra,
 } from "@/app/(public)/pedido/confirmacao/actions"
 import QRCode from "react-qr-code"
-import { DeliveryForm } from "@/components/public/checkout/delivery-form"
+import { DeliveryForm, entregaDeExemplo } from "@/components/public/checkout/delivery-form"
 import { deliveryProblem, shippingFee, type Delivery, type ShippingOption } from "@/lib/delivery"
 import { calculateOrderTotals } from "@/lib/pricing/calculate"
 import { estimateDelivery } from "@/lib/pricing/deadlines"
@@ -60,6 +61,7 @@ import type {
   PrecoDaLinha,
   ResultadoCompra,
   ResultadoConsulta,
+  ResultadoSimulacao,
   ValoresCentavos,
 } from "@/lib/checkout/tipos"
 import { ORDER_STATUS } from "@/lib/constants"
@@ -67,6 +69,8 @@ import { formatBRL, formatDateTime } from "@/lib/format"
 import { PRAZO_PAGAMENTO_HORAS } from "@/lib/pedidos/prazo"
 import { cn } from "@/lib/utils"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
+import { CLIENTE_DE_EXEMPLO, COMPRA_EM_DEMONSTRACAO, ENDERECO_DE_EXEMPLO, emDemonstracao } from "@/lib/demonstracao"
+import { PagamentoSimulado } from "@/components/public/checkout/pagamento-simulado"
 import { Separator } from "@/components/ui/separator"
 
 type View = CartView
@@ -127,6 +131,10 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
   const compras = useComprasStore((s) => s.compras)
   const persistente = useComprasStore((s) => s.persistente)
   const [customerData, setCustomerData] = useState<DadosCliente>({ name: "", phone: "", email: "", notes: "" })
+  /** Modo demonstração (portfólio): a compra é simulada no servidor e nada é gravado. */
+  const demonstracao = emDemonstracao()
+  /** O "pedido" da simulação: só nesta tela, nunca no registro de compras do aparelho. */
+  const [pedidoSimulado, setPedidoSimulado] = useState<PedidoDaCompra | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
   const [hasLoadedCustomerData, setHasLoadedCustomerData] = useState(false)
@@ -280,6 +288,13 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
 
   function handleCheckout() {
     setView("checkout")
+    if (demonstracao) {
+      // Demonstração: sempre os dados de exemplo, sem buscar os dados salvos de ninguém;
+      // uma entrega pelos Correios guardada antes (com outro CEP) vira a de exemplo.
+      setCustomerData({ ...CLIENTE_DE_EXEMPLO })
+      if (delivery.type === "correios" && delivery.cep !== ENDERECO_DE_EXEMPLO.cep) setDelivery(entregaDeExemplo(delivery, shippingOptions))
+      return
+    }
     // Retomando uma compra sem resposta: os mesmos dados, para ser a mesma compra.
     const anterior = compraPendente?.envio?.cliente
     if (anterior && !customerData.name && !customerData.phone) setCustomerData(anterior)
@@ -324,8 +339,13 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     const envio: EnvioCompra = {
       itens: items.map((i) => ({ linha: i.id, peca: i.wizardState })),
       entrega: delivery,
-      cliente: customerData,
+      // Demonstração: nenhum dado pessoal sai do navegador, só os de exemplo.
+      cliente: demonstracao ? { ...CLIENTE_DE_EXEMPLO } : customerData,
       exibido: exibidos(valores),
+    }
+    if (demonstracao) {
+      await simular(envio)
+      return
     }
     // Se a gravação falhar, a compra segue: o pedido e o PIX ficam no servidor e
     // repetir continua seguro. Só a volta à tela depois de recarregar se perde;
@@ -336,6 +356,46 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     })
     setDescartada(null)
     await enviar(compra, envio)
+  }
+
+  /**
+   * Modo demonstração: as mesmas validações e valores do servidor, sem gravar
+   * pedido, sem PIX e sem registrar a compra no aparelho.
+   */
+  async function simular(envio: EnvioCompra) {
+    if (enviandoRef.current) return
+    enviandoRef.current = "demonstracao"
+    setEnviandoId("demonstracao")
+    setSubmitError(null)
+    let r: ResultadoSimulacao
+    try {
+      r = await simularCompra(envio)
+    } catch {
+      r = { estado: "recusado", motivo: "temporario", mensagem: "Não foi possível simular a compra agora. Tente de novo em instantes." }
+    } finally {
+      enviandoRef.current = null
+      setEnviandoId(null)
+    }
+    switch (r.estado) {
+      case "simulado":
+        setPedidoSimulado(r.pedido)
+        // Como na compra real, as peças saem da sacola.
+        removerLinhas(envio.itens.map((i) => i.linha))
+        setNovosValores(null)
+        setView("payment")
+        break
+      case "valores_mudaram":
+        setNovosValores({
+          chave: chaveDosValores(envio.itens.map((i) => i.linha), envio.entrega),
+          valores: r.valores,
+          itens: r.itens,
+        })
+        setSubmitError(r.mensagem)
+        break
+      case "recusado":
+        setSubmitError(r.mensagem)
+        break
+    }
   }
 
   async function enviar(compra: Compra, envio: EnvioCompra) {
@@ -533,10 +593,20 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
                   submitError={submitError}
                   compraPendente={!!compraPendente}
                   semArmazenamento={!persistente}
+                  demonstracao={demonstracao}
                   onSubmit={handleSubmit}
                 />
               )}
-              {view === "payment" && (
+              {view === "payment" && demonstracao && (
+                <PagamentoSimulado
+                  pedido={pedidoSimulado}
+                  onFinish={() => {
+                    setPedidoSimulado(null)
+                    closeCart()
+                  }}
+                />
+              )}
+              {view === "payment" && !demonstracao && (
                 <PaymentView
                   compra={compraDaTela}
                   descartada={descartada}
@@ -750,6 +820,7 @@ function CheckoutView({
   submitError,
   compraPendente,
   semArmazenamento,
+  demonstracao,
   onSubmit,
 }: {
   items: CartItem[]
@@ -769,6 +840,8 @@ function CheckoutView({
   submitError: string | null
   compraPendente: boolean
   semArmazenamento: boolean
+  /** Modo demonstração (portfólio): aviso e pagamento simulado. */
+  demonstracao: boolean
   onSubmit: () => void
 }) {
   const shipName = shippingOptions.find((s) => s.id === delivery.shippingOptionId)?.name
@@ -782,6 +855,12 @@ function CheckoutView({
 
   return (
     <div className="flex flex-col gap-6 px-6 py-6">
+      {demonstracao && (
+        <p data-testid="checkout-demonstracao" className="flex items-start gap-2 rounded-[var(--radius-md)] bg-muted px-3 py-2.5 text-xs text-foreground">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          {COMPRA_EM_DEMONSTRACAO}
+        </p>
+      )}
       {compraPendente && (
         <p className="flex items-start gap-2 rounded-[var(--radius-md)] bg-warning/10 px-3 py-2.5 text-xs text-foreground">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
@@ -838,6 +917,7 @@ function CheckoutView({
           icon={<User className="h-4 w-4" />}
           required
           value={customerData.name}
+          readOnly={demonstracao}
           onChange={(v) => setCustomerData((d) => ({ ...d, name: v }))}
           error={errors.name}
           placeholder="Seu nome"
@@ -848,6 +928,7 @@ function CheckoutView({
           icon={<Phone className="h-4 w-4" />}
           required
           value={customerData.phone}
+          readOnly={demonstracao}
           onChange={(v) =>
             setCustomerData((d) => ({
               ...d,
@@ -862,6 +943,7 @@ function CheckoutView({
           label="E-mail (opcional)"
           icon={<Mail className="h-4 w-4" />}
           value={customerData.email}
+          readOnly={demonstracao}
           onChange={(v) => setCustomerData((d) => ({ ...d, email: v }))}
           error={errors.email}
           placeholder="seu@email.com"
@@ -877,6 +959,7 @@ function CheckoutView({
           <textarea
             id="cart-notes"
             value={customerData.notes}
+            readOnly={demonstracao}
             onChange={(e) =>
               setCustomerData((d) => ({ ...d, notes: e.target.value }))
             }
@@ -963,6 +1046,7 @@ function CheckoutView({
           <>
             <Check className="h-4 w-4" />
             {valoresAtualizados ? "Confirmar com os novos valores" : "Confirmar e pagar"}
+            {demonstracao && " (simulação)"}
           </>
         )}
       </button>
@@ -1298,6 +1382,7 @@ function DrawerFormField({
   onChange,
   error,
   placeholder,
+  readOnly,
 }: {
   id: string
   label: string
@@ -1307,6 +1392,7 @@ function DrawerFormField({
   onChange: (v: string) => void
   error?: string
   placeholder: string
+  readOnly?: boolean
 }) {
   return (
     <div className="space-y-2">
@@ -1322,6 +1408,7 @@ function DrawerFormField({
         id={id}
         type="text"
         value={value}
+        readOnly={readOnly}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={cn(

@@ -1,4 +1,5 @@
 import type { OrderStatus } from "@/lib/constants"
+import { PAGINA_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 
 /**
  * Número da loja no WhatsApp: só dígitos, com DDI e DDD (ex.: 5511912345678).
@@ -14,6 +15,9 @@ export const STORE_WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ??
  * cada emoji por "�" no texto da mensagem (verificado em 2026-12-09).
  */
 export function whatsappUrl(phone: string, text?: string): string {
+  // Modo demonstração (portfólio): nenhuma mensagem para contatos reais, nem
+  // para o número da loja nem para telefones de clientes (que podem existir).
+  if (emDemonstracao()) return `${PAGINA_DEMONSTRACAO}#whatsapp`
   const params = [phone ? `phone=${phone}` : "", text ? `text=${encodeURIComponent(text)}` : ""]
   return `https://api.whatsapp.com/send?${params.filter(Boolean).join("&")}`
 }

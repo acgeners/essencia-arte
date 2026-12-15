@@ -21,7 +21,7 @@ pnpm dev                     # http://localhost:3000
 
 Outros comandos: `pnpm build` (build de produção), `pnpm lint` e os testes (ver "Testes", abaixo).
 
-As variáveis de ambiente estão documentadas em [`.env.example`](.env.example). Sem `PIX_KEY`, o checkout não gera QR e orienta o cliente a combinar o pagamento pelo WhatsApp.
+As variáveis de ambiente estão documentadas em [`.env.example`](.env.example). Sem `PIX_KEY` válida, o servidor recusa a compra antes de gravar (item 38) e o painel avisa "PIX com problema".
 
 ## Administradores
 
@@ -66,6 +66,7 @@ pnpm dev:local   # o app (porta 3200) contra o banco local; as chaves vêm de `s
 | `pnpm test:devolucao` | Cancelamento com devolução de materiais (item 39c-1) no navegador: em produção, campos vazios e botão travado até decidir (0 é decisão; acima do reservado, não), registro e cartão; antes da produção, devolução integral com os avisos da 39a; pedido antigo, sem materiais, material removido do catálogo e tela desatualizada ([`painel-devolucao.mjs`](tests/e2e/painel-devolucao.mjs)). Precisa do `pnpm dev:local` rodando | App e banco locais |
 | `pnpm test:limites` | Limites contra abuso (item 39b) no navegador: as mensagens ao cliente no limite do telefone e da conexão (nada gravado, a sacola fica), a origem gravada como HMAC, e os estados do aviso no painel (normal, falha na identificação, limpeza). `--sem-configuracao`, com o app sem o segredo (`ORIGEM_HMAC_SEGREDO= pnpm dev:local`): o painel acusa a configuração ausente. Precisa do `pnpm dev:local` rodando | App e banco locais |
 | `pnpm test:revisao` | Pedidos aguardando pagamento (item 39a) no navegador: pedidos de 10 h, 50 h e 80 h e um pago; confere que o painel inicial, a lista "A revisar", a página do pedido (prazo, roteiro, lembrete, avisos do cancelamento), o estoque reservado e o acompanhamento do cliente concordam com o banco. Não envia mensagens. Precisa do `pnpm dev:local` rodando | App e banco locais |
+| `pnpm test:demonstracao` | Modo demonstração (portfólio) no navegador: faixa, checkout com dados de exemplo, pagamento simulado sem nenhum PIX, nenhum link de WhatsApp, cadastro desativado, aviso no painel e nada gravado no banco. Precisa do app em modo demonstração (`NEXT_PUBLIC_MODO_DEMONSTRACAO=1 pnpm dev:local`). Com `--trava-banco`, e o app comum, confere a chave do banco: a compra é recusada (EA008) sem gravar nada ([`demonstracao.mjs`](tests/e2e/demonstracao.mjs)) | App e banco locais |
 | `pnpm test:checkout` | Checkout no navegador (Playwright): clique duplo, fechar e recarregar, resposta perdida, duas abas, valores alterados, esgotado, status mudado, WhatsApp, PIX no painel ([`tests/e2e/checkout.mjs`](tests/e2e/checkout.mjs)). Precisa do `pnpm dev:local`; com `--pix-invalido`, do app iniciado com `PIX_KEY=19999999999` | App e banco locais |
 
 **Não são testes de aprovação** (rodam à parte, com nomes próprios):
@@ -82,6 +83,19 @@ pnpm dev:local   # o app (porta 3200) contra o banco local; as chaves vêm de `s
 - `pnpm db:reset` usa sempre `--local`. A pasta do projeto está ligada ao Supabase remoto (`supabase/.temp`): **nunca** rode `supabase db reset --linked` nem `supabase db push`.
 
 **Banco local igual à produção:** o `pnpm db:local` usa a mesma imagem do Postgres de produção (17.12.0.002, desde a atualização de 2026-12-10) e a mesma configuração do `supautils`. Até essa data, a imagem 17.6.1.111 tinha um defeito do supautils ([supabase/supautils#214](https://github.com/supabase/supautils/issues/214)) que obrigava o ambiente local a desligar o `hint_roles`; o `pnpm db:local` desfaz esse contorno em volumes antigos. Gravar a versão não basta: com um contêiner de outra imagem ainda ligado, ou um volume criado por outra imagem, a CLI segue usando o antigo. Por isso o `pnpm db:local` e todos os testes conferem o servidor e o catálogo (extensões na versão da imagem) e recusam o banco misto; `pnpm db:reset` o recria certo. **Depois de trocar de branch, `pnpm db:reset`.**
+
+## Modo demonstração (portfólio)
+
+Desde 2026-12-15, o projeto é usado como portfólio, sem operação comercial ([planejamento](docs/PLANO-PORTFOLIO.md)). Com `NEXT_PUBLIC_MODO_DEMONSTRACAO=1`, a loja continua navegável de ponta a ponta, mas nada sai do site:
+
+- **Compra:** o servidor faz as mesmas validações e calcula os mesmos valores, mas não grava o pedido ([`simularCompra`](src/app/(public)/pedido/confirmacao/actions.ts)). O cliente e o endereço são sempre os de exemplo, e o CEP não é consultado fora do site. `finalizarCompra` recusa mesmo chamada direto.
+- **Pagamento:** nenhum PIX é gerado, nem com chave aleatória. O PIX gravado em pedidos antigos não sai do servidor, nem para o painel. A tela de pagamento mostra o QR Code e o copia-e-cola desativados.
+- **WhatsApp:** nenhum link abre conversa, nem com a loja nem com clientes. Os links levam a [`/demonstracao`](src/app/(public)/demonstracao/page.tsx).
+- **Cadastro:** recusado no servidor.
+
+O ponto central é [`src/lib/demonstracao.ts`](src/lib/demonstracao.ts). Sem a variável (ou com `""` ou `"0"`), tudo funciona como loja, e os testes locais continuam exercitando o fluxo comercial completo. Qualquer outro valor liga a demonstração: na dúvida, a loja não vende.
+
+**Trava no banco:** a migration `20261218000000` cria `public.configuracao_loja.modo_demonstracao`, desligada por padrão. Ligada, ela recusa qualquer pedido novo (EA008), venha de que versão do app vier, inclusive de um deployment antigo restaurado. Na dúvida, recusa: sem a linha de configuração, nada entra, e a linha não pode ser apagada. Publicação e reversão: [procedimento](docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md).
 
 ## Plano gratuito da Supabase: ping e cópias
 

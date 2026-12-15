@@ -21,6 +21,7 @@ import { PagamentosDoPedido } from "./pagamentos-do-pedido"
 import { getLivroDoPedido } from "@/server/queries/pagamentos"
 import { diaEmSaoPaulo } from "@/lib/pagamentos/livro"
 import { conferirConfiguracaoPix, gerarPix } from "@/lib/pix"
+import { emDemonstracao } from "@/lib/demonstracao"
 import { agoraDoServidor } from "@/server/agora"
 import { cancelavelDesde, situacaoDoPrazo } from "@/lib/pedidos/prazo"
 import { formatZipCode } from "@/lib/address"
@@ -305,6 +306,10 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                   txid={order.pix_txid}
                   aguardando={order.status === "pending_payment"}
                 />
+              ) : emDemonstracao() ? (
+                <p data-testid="pix-oculto-demonstracao" className="text-sm text-muted-foreground">
+                  Modo demonstração: o PIX gravado neste pedido não é exibido.
+                </p>
               ) : (
                 <p className="text-sm text-muted-foreground">
                   Pedido anterior ao PIX gravado: combine o pagamento pelo WhatsApp.

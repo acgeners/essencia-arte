@@ -4,6 +4,7 @@ import { ORDER_STATUS, ORDER_STATUS_GROUPS, type OrderStatus } from "@/lib/const
 import { formatDateTime } from "@/lib/format"
 import { AlertTriangle, ChevronRight } from "lucide-react"
 import { conferirConfiguracaoPix } from "@/lib/pix"
+import { emDemonstracao } from "@/lib/demonstracao"
 import { getOrders } from "@/server/queries/orders"
 import { agoraDoServidor } from "@/server/agora"
 import { FILTRO_A_REVISAR, precisaRevisao, situacaoDoPrazo, tempoDecorrido, ROTULO_SITUACAO } from "@/lib/pedidos/prazo"
@@ -74,7 +75,18 @@ export default async function AdminOrdersPage({
         </div>
       </div>
 
-      {!pix.ok && (
+      {emDemonstracao() && (
+        <div role="status" data-testid="painel-demonstracao" className="flex items-start gap-3 rounded-[var(--radius-xl)] border border-border bg-muted/40 p-4 text-sm">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+          <div>
+            <p className="font-semibold text-foreground">Modo demonstração: a loja não aceita pedidos nem gera PIX.</p>
+            <p className="mt-1 text-muted-foreground">
+              Os links de WhatsApp levam à página da demonstração. Para voltar a vender, siga o procedimento em docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md.
+            </p>
+          </div>
+        </div>
+      )}
+      {!pix.ok && !emDemonstracao() && (
         <div role="alert" className="flex items-start gap-3 rounded-[var(--radius-xl)] border border-destructive/40 bg-destructive/10 p-4 text-sm">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
           <div>

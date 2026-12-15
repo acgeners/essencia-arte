@@ -88,14 +88,14 @@ pnpm dev:local   # o app (porta 3200) contra o banco local; as chaves vêm de `s
 
 Desde 2026-12-15, o projeto é usado como portfólio, sem operação comercial ([planejamento](docs/PLANO-PORTFOLIO.md)). Com `NEXT_PUBLIC_MODO_DEMONSTRACAO=1`, a loja continua navegável de ponta a ponta, mas nada sai do site:
 
-- **Compra:** o servidor faz as mesmas validações e calcula os mesmos valores, mas não grava o pedido ([`simularCompra`](src/app/(public)/pedido/confirmacao/actions.ts)). `finalizarCompra` recusa mesmo chamada direto.
-- **Pagamento:** nenhum PIX é gerado, nem com chave aleatória. A tela de pagamento mostra o QR Code e o copia-e-cola desativados.
+- **Compra:** o servidor faz as mesmas validações e calcula os mesmos valores, mas não grava o pedido ([`simularCompra`](src/app/(public)/pedido/confirmacao/actions.ts)). O cliente e o endereço são sempre os de exemplo, e o CEP não é consultado fora do site. `finalizarCompra` recusa mesmo chamada direto.
+- **Pagamento:** nenhum PIX é gerado, nem com chave aleatória. O PIX gravado em pedidos antigos não sai do servidor, nem para o painel. A tela de pagamento mostra o QR Code e o copia-e-cola desativados.
 - **WhatsApp:** nenhum link abre conversa, nem com a loja nem com clientes. Os links levam a [`/demonstracao`](src/app/(public)/demonstracao/page.tsx).
 - **Cadastro:** recusado no servidor.
 
-O ponto central é [`src/lib/demonstracao.ts`](src/lib/demonstracao.ts). Sem a variável, tudo funciona como loja, e os testes locais continuam exercitando o fluxo comercial completo.
+O ponto central é [`src/lib/demonstracao.ts`](src/lib/demonstracao.ts). Sem a variável (ou com `""` ou `"0"`), tudo funciona como loja, e os testes locais continuam exercitando o fluxo comercial completo. Qualquer outro valor liga a demonstração: na dúvida, a loja não vende.
 
-**Trava no banco:** a migration `20261218000000` cria `public.configuracao_loja.modo_demonstracao`, desligada por padrão. Ligada, ela recusa qualquer pedido novo (EA008), venha de que versão do app vier, inclusive de um deployment antigo restaurado. Publicação e reversão: [procedimento](docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md).
+**Trava no banco:** a migration `20261218000000` cria `public.configuracao_loja.modo_demonstracao`, desligada por padrão. Ligada, ela recusa qualquer pedido novo (EA008), venha de que versão do app vier, inclusive de um deployment antigo restaurado. Na dúvida, recusa: sem a linha de configuração, nada entra, e a linha não pode ser apagada. Publicação e reversão: [procedimento](docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md).
 
 ## Plano gratuito da Supabase: ping e cópias
 

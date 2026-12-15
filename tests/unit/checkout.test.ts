@@ -706,10 +706,10 @@ describe("modo demonstração (portfólio): nada é gravado e nada é pagável",
 
   it("simularCompra: mesmas validações e valores do servidor, código DEMO-, sem PIX e sem chamar o banco", async () => {
     vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
-    const r = await simularCompra(compra({ entrega: entregaCorreios() }, { subtotal: 1200, frete: 1290, total: 2490, entrada: 1245 }))
+    const r = await simularCompra(compra())
     expect(r).toMatchObject({
       estado: "simulado",
-      pedido: { status: "pending_payment", pix: null, pecas: 1, valores: { subtotal: 1200, frete: 1290, total: 2490, entrada: 1245, saldo: 1245 } },
+      pedido: { status: "pending_payment", pix: null, pecas: 1, valores: { subtotal: 1200, frete: 0, total: 1200, entrada: 600, saldo: 600 } },
     })
     expect(r.estado === "simulado" && r.pedido.codigo).toMatch(/^DEMO-[A-Z2-9]{8}$/)
     expect(r.estado === "simulado" && r.pedido.linhas).toEqual([{ linha: L1, precoCentavos: 1200 }])
@@ -718,13 +718,29 @@ describe("modo demonstração (portfólio): nada é gravado e nada é pagável",
     semPix(r)
   })
 
-  it("simularCompra: valor adulterado pede nova confirmação; dados inválidos são recusados", async () => {
+  it("simularCompra ignora os dados pessoais enviados: cliente e endereço são sempre os de exemplo", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
+    // Telefone inválido: se o servidor usasse o enviado, recusaria.
+    const comOutroCliente = await simularCompra(compra({ cliente: { name: "Pessoa Real", phone: "123", email: "real@teste.invalid", notes: "" } }))
+    expect(comOutroCliente).toMatchObject({ estado: "simulado" })
+    // Endereço de Paulínia (frete local, R$ 12,90): o servidor calcula com o de exemplo (São Paulo, R$ 15,90).
+    const comOutroEndereco = await simularCompra(compra({ entrega: entregaCorreios() }, { subtotal: 1200, frete: 1290, total: 2490, entrada: 1245 }))
+    expect(comOutroEndereco).toMatchObject({ estado: "valores_mudaram", valores: { frete: 1590, total: 2790, entrada: 1395 } })
+    const comExemplo = await simularCompra(compra({ entrega: entregaCorreios() }, { subtotal: 1200, frete: 1590, total: 2790, entrada: 1395 }))
+    expect(comExemplo).toMatchObject({ estado: "simulado", pedido: { valores: { frete: 1590, total: 2790, entrada: 1395, saldo: 1395 } } })
+    for (const r of [comOutroCliente, comOutroEndereco, comExemplo]) {
+      const s = JSON.stringify(r)
+      for (const dado of ["Pessoa Real", "real@teste.invalid", "Rua das Flores", "13140735", "Paulínia"]) expect(s).not.toContain(dado)
+    }
+    expect(banco.rpc).not.toHaveBeenCalled()
+  })
+
+  it("simularCompra: valor adulterado pede nova confirmação; sacola vazia é recusada", async () => {
     vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
     expect(await simularCompra(compra({}, { subtotal: 100, frete: 0, total: 100, entrada: 50 }))).toMatchObject({
       estado: "valores_mudaram",
       valores: { entrada: 600 },
     })
-    expect(await simularCompra(compra({ cliente: { ...cliente, phone: "123" } }))).toMatchObject({ estado: "recusado", motivo: "dados" })
     expect(await simularCompra(compra({ itens: [] }))).toMatchObject({ estado: "recusado", motivo: "dados" })
     expect(banco.rpc).not.toHaveBeenCalled()
   })

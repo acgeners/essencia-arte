@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import { calculateCorreiosFreight } from "@/lib/pricing/freight"
 import { ADDRESS_MAX } from "@/lib/address"
 import type { Delivery, ShippingOption } from "@/lib/delivery"
+import { ENDERECO_DE_EXEMPLO, emDemonstracao } from "@/lib/demonstracao"
 import { MapPin, Truck, Package, Loader2, CheckCircle2, AlertCircle } from "lucide-react"
 
 type CepResult = {
@@ -12,6 +13,28 @@ type CepResult = {
   district: string
   city: string
   state: string
+}
+
+/**
+ * Modo demonstração: a entrega pelos Correios com o CEP e o endereço de exemplo
+ * (ENDERECO_DE_EXEMPLO), mantendo a modalidade escolhida (PAC por padrão) e o
+ * frete calculado como na loja. Usada ao escolher Correios e ao abrir o checkout.
+ */
+export function entregaDeExemplo(delivery: Delivery, shippingOptions: ShippingOption[]): Partial<Delivery> {
+  const correios = shippingOptions.filter((s) => s.name === "PAC" || s.name === "SEDEX")
+  const { cep, address } = ENDERECO_DE_EXEMPLO
+  const freight = calculateCorreiosFreight(cep, address.state)
+  const opcao =
+    correios.find((o) => o.id === delivery.shippingOptionId) ?? correios.find((o) => o.name === "PAC") ?? correios[0]
+  const quote = opcao ? (opcao.name === "SEDEX" ? freight.sedex : freight.pac) : null
+  return {
+    type: "correios",
+    cep,
+    address: { ...address },
+    shippingOptionId: opcao?.id ?? null,
+    shippingQuote:
+      opcao && quote ? { optionId: opcao.id, name: opcao.name, price: quote.price, minDays: quote.minDays, maxDays: quote.maxDays } : null,
+  }
 }
 
 /**
@@ -41,6 +64,8 @@ export function DeliveryForm({
       : null
   )
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Modo demonstração (portfólio): CEP e endereço de exemplo, sem consultar o ViaCEP. */
+  const demonstracao = emDemonstracao()
 
   const deliveryTypes = [
     { type: "pickup" as const, label: "Retirar pessoalmente", icon: MapPin },
@@ -54,7 +79,17 @@ export function DeliveryForm({
   const pickupOption = shippingOptions.find((s) => s.name === "Retirar pessoalmente")
   const transportadoraOption = shippingOptions.find((s) => s.name === "Transportadora")
 
+  /** Demonstração: entrega pelos Correios com o endereço de exemplo e o frete calculado. */
+  function aplicarEnderecoDeExemplo() {
+    const { address } = ENDERECO_DE_EXEMPLO
+    setCepError(null)
+    setCepResult({ street: address.street, district: address.district, city: address.city, state: address.state })
+    setDelivery(entregaDeExemplo(delivery, shippingOptions))
+  }
+
   async function fetchCep(rawCep: string) {
+    // Demonstração: nenhum CEP sai do site.
+    if (demonstracao) return
     setCepLoading(true)
     setCepError(null)
     setCepResult(null)
@@ -109,6 +144,7 @@ export function DeliveryForm({
   }
 
   function handleCepChange(value: string) {
+    if (demonstracao) return
     const digits = value.replace(/\D/g, "").slice(0, 8)
     setDelivery({ cep: digits })
     setCepError(null)
@@ -149,7 +185,7 @@ export function DeliveryForm({
     field: "street" | "number" | "complement" | "district",
     value: string
   ) {
-    if (!delivery.address) return
+    if (demonstracao || !delivery.address) return
     setDelivery({ address: { ...delivery.address, [field]: value } })
   }
 
@@ -187,6 +223,8 @@ export function DeliveryForm({
                 setDelivery({ type: "pickup", shippingOptionId: pickupOption?.id ?? null, shippingQuote: null })
               } else if (dt.type === "transportadora") {
                 setDelivery({ type: "transportadora", shippingOptionId: transportadoraOption?.id ?? null, shippingQuote: null })
+              } else if (demonstracao) {
+                aplicarEnderecoDeExemplo()
               } else {
                 setDelivery({ type: "correios", shippingOptionId: null, shippingQuote: null })
               }
@@ -224,6 +262,8 @@ export function DeliveryForm({
                   inputMode="numeric"
                   value={formatCep(delivery.cep)}
                   placeholder="00000-000"
+                  readOnly={demonstracao}
+                  data-testid="cep-entrega"
                   onChange={(e) => handleCepChange(e.target.value)}
                   className={cn(
                     "h-10 w-36 rounded-[var(--radius-md)] border bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -247,10 +287,16 @@ export function DeliveryForm({
                 {cepError}
               </p>
             )}
-            {!cepResult && !cepLoading && !cepError && (
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                Informe o CEP para calcular o frete
+            {demonstracao ? (
+              <p data-testid="endereco-demonstracao" className="mt-1.5 text-xs text-muted-foreground">
+                Demonstração: CEP e endereço de exemplo. Nenhum CEP é consultado fora do site.
               </p>
+            ) : (
+              !cepResult && !cepLoading && !cepError && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Informe o CEP para calcular o frete
+                </p>
+              )
             )}
           </div>
 
@@ -307,6 +353,7 @@ export function DeliveryForm({
                   value={delivery.address.street}
                   maxLength={ADDRESS_MAX.street}
                   autoComplete="address-line1"
+                  readOnly={demonstracao}
                   onChange={(v) => setAddressField("street", v)}
                 />
                 <AddressInput
@@ -316,6 +363,7 @@ export function DeliveryForm({
                   placeholder="Ex.: 123 ou S/N"
                   value={delivery.address.number}
                   maxLength={ADDRESS_MAX.number}
+                  readOnly={demonstracao}
                   onChange={(v) => setAddressField("number", v)}
                 />
                 <AddressInput
@@ -325,6 +373,7 @@ export function DeliveryForm({
                   value={delivery.address.complement}
                   maxLength={ADDRESS_MAX.complement}
                   autoComplete="address-line2"
+                  readOnly={demonstracao}
                   onChange={(v) => setAddressField("complement", v)}
                 />
                 <AddressInput
@@ -333,6 +382,7 @@ export function DeliveryForm({
                   required
                   value={delivery.address.district}
                   maxLength={ADDRESS_MAX.district}
+                  readOnly={demonstracao}
                   onChange={(v) => setAddressField("district", v)}
                 />
               </div>
@@ -369,6 +419,7 @@ function AddressInput({
   placeholder?: string
   maxLength?: number
   autoComplete?: string
+  readOnly?: boolean
 }) {
   const missing = required && !value.trim()
   return (

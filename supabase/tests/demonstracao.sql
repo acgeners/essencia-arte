@@ -81,6 +81,36 @@ BEGIN
   PERFORM pg_temp.registra('servidor', 'desligada de novo: a compra volta a criar o pedido', 'true',
     (r ~ '^[0-9a-f-]{36}$')::text);
 
+  -- Na dúvida, recusa: sem a linha de configuração, nenhum pedido entra.
+  ALTER TABLE public.configuracao_loja DISABLE TRIGGER configuracao_loja_guarda_linha;
+  DELETE FROM public.configuracao_loja;
+  ALTER TABLE public.configuracao_loja ENABLE TRIGGER configuracao_loja_guarda_linha;
+  PERFORM pg_temp.registra('servidor', 'sem a linha de configuração: a compra é recusada (EA008)', 'erro EA008',
+    pg_temp.compra('31999990805'));
+  INSERT INTO public.configuracao_loja (id, modo_demonstracao) VALUES (true, false);
+  r := pg_temp.compra('31999990806');
+  PERFORM pg_temp.registra('servidor', 'com a linha de volta (false): a compra cria o pedido', 'true',
+    (r ~ '^[0-9a-f-]{36}$')::text);
+
+  -- A configuração não some: DELETE e TRUNCATE recusados; UPDATE marca a hora.
+  BEGIN
+    DELETE FROM public.configuracao_loja;
+    r := 'apagou';
+  EXCEPTION WHEN OTHERS THEN
+    r := 'erro ' || SQLSTATE;
+  END;
+  PERFORM pg_temp.registra('banco', 'a linha de configuração não pode ser apagada', 'erro 42501', r);
+  BEGIN
+    TRUNCATE public.configuracao_loja;
+    r := 'esvaziou';
+  EXCEPTION WHEN OTHERS THEN
+    r := 'erro ' || SQLSTATE;
+  END;
+  PERFORM pg_temp.registra('banco', 'a tabela de configuração não pode ser esvaziada', 'erro 42501', r);
+  UPDATE public.configuracao_loja SET modo_demonstracao = false, alterado_em = '2000-01-01';
+  PERFORM pg_temp.registra('banco', 'cada mudança marca alterado_em sozinha (não dá para forjar a hora)', 'true',
+    (SELECT (alterado_em = now())::text FROM public.configuracao_loja));
+
   -- Uma linha só.
   BEGIN
     INSERT INTO public.configuracao_loja (id, modo_demonstracao) VALUES (false, true);
@@ -91,6 +121,10 @@ BEGIN
   PERFORM pg_temp.registra('banco', 'não cabe uma segunda linha', 'erro 23514', r);
 
   -- Ninguém da API lê, muda ou chama a trava.
+  PERFORM pg_temp.registra('banco', 'visitante, cliente e servidor não executam a guarda da configuração', 'false|false|false',
+    has_function_privilege('anon', 'public.configuracao_loja_guarda()', 'EXECUTE')::text || '|' ||
+    has_function_privilege('authenticated', 'public.configuracao_loja_guarda()', 'EXECUTE')::text || '|' ||
+    has_function_privilege('service_role', 'public.configuracao_loja_guarda()', 'EXECUTE')::text);
   PERFORM pg_temp.registra('banco', 'visitante, cliente e servidor não executam a função da trava', 'false|false|false',
     has_function_privilege('anon', 'public.recusar_pedido_em_demonstracao()', 'EXECUTE')::text || '|' ||
     has_function_privilege('authenticated', 'public.recusar_pedido_em_demonstracao()', 'EXECUTE')::text || '|' ||

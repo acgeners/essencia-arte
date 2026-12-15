@@ -50,7 +50,7 @@ import {
   simularCompra,
 } from "@/app/(public)/pedido/confirmacao/actions"
 import QRCode from "react-qr-code"
-import { DeliveryForm } from "@/components/public/checkout/delivery-form"
+import { DeliveryForm, entregaDeExemplo } from "@/components/public/checkout/delivery-form"
 import { deliveryProblem, shippingFee, type Delivery, type ShippingOption } from "@/lib/delivery"
 import { calculateOrderTotals } from "@/lib/pricing/calculate"
 import { estimateDelivery } from "@/lib/pricing/deadlines"
@@ -69,7 +69,7 @@ import { formatBRL, formatDateTime } from "@/lib/format"
 import { PRAZO_PAGAMENTO_HORAS } from "@/lib/pedidos/prazo"
 import { cn } from "@/lib/utils"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
-import { CLIENTE_DE_EXEMPLO, COMPRA_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
+import { CLIENTE_DE_EXEMPLO, COMPRA_EM_DEMONSTRACAO, ENDERECO_DE_EXEMPLO, emDemonstracao } from "@/lib/demonstracao"
 import { PagamentoSimulado } from "@/components/public/checkout/pagamento-simulado"
 import { Separator } from "@/components/ui/separator"
 
@@ -289,8 +289,10 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
   function handleCheckout() {
     setView("checkout")
     if (demonstracao) {
-      // Demonstração: dados de exemplo, sem buscar os dados salvos de ninguém.
-      if (!customerData.name && !customerData.phone) setCustomerData(CLIENTE_DE_EXEMPLO)
+      // Demonstração: sempre os dados de exemplo, sem buscar os dados salvos de ninguém;
+      // uma entrega pelos Correios guardada antes (com outro CEP) vira a de exemplo.
+      setCustomerData({ ...CLIENTE_DE_EXEMPLO })
+      if (delivery.type === "correios" && delivery.cep !== ENDERECO_DE_EXEMPLO.cep) setDelivery(entregaDeExemplo(delivery, shippingOptions))
       return
     }
     // Retomando uma compra sem resposta: os mesmos dados, para ser a mesma compra.
@@ -337,7 +339,8 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     const envio: EnvioCompra = {
       itens: items.map((i) => ({ linha: i.id, peca: i.wizardState })),
       entrega: delivery,
-      cliente: customerData,
+      // Demonstração: nenhum dado pessoal sai do navegador, só os de exemplo.
+      cliente: demonstracao ? { ...CLIENTE_DE_EXEMPLO } : customerData,
       exibido: exibidos(valores),
     }
     if (demonstracao) {
@@ -914,6 +917,7 @@ function CheckoutView({
           icon={<User className="h-4 w-4" />}
           required
           value={customerData.name}
+          readOnly={demonstracao}
           onChange={(v) => setCustomerData((d) => ({ ...d, name: v }))}
           error={errors.name}
           placeholder="Seu nome"
@@ -924,6 +928,7 @@ function CheckoutView({
           icon={<Phone className="h-4 w-4" />}
           required
           value={customerData.phone}
+          readOnly={demonstracao}
           onChange={(v) =>
             setCustomerData((d) => ({
               ...d,
@@ -938,6 +943,7 @@ function CheckoutView({
           label="E-mail (opcional)"
           icon={<Mail className="h-4 w-4" />}
           value={customerData.email}
+          readOnly={demonstracao}
           onChange={(v) => setCustomerData((d) => ({ ...d, email: v }))}
           error={errors.email}
           placeholder="seu@email.com"
@@ -953,6 +959,7 @@ function CheckoutView({
           <textarea
             id="cart-notes"
             value={customerData.notes}
+            readOnly={demonstracao}
             onChange={(e) =>
               setCustomerData((d) => ({ ...d, notes: e.target.value }))
             }
@@ -1375,6 +1382,7 @@ function DrawerFormField({
   onChange,
   error,
   placeholder,
+  readOnly,
 }: {
   id: string
   label: string
@@ -1384,6 +1392,7 @@ function DrawerFormField({
   onChange: (v: string) => void
   error?: string
   placeholder: string
+  readOnly?: boolean
 }) {
   return (
     <div className="space-y-2">
@@ -1399,6 +1408,7 @@ function DrawerFormField({
         id={id}
         type="text"
         value={value}
+        readOnly={readOnly}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={cn(

@@ -142,6 +142,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 | Fase 2: VF-05, VF-06 e VF-09 em produção | **No local.** O VF-09 também com a conta de demonstração, depois do §3 |
 | VF-07 no local | Mantido, junto com a correção do COE-31 |
 | VF-04 (requisitos de lançamento) | **Suspenso** |
+| HIG-19 | **Investigar durante a validação funcional:** o teste `test:fluxos` é intermitente desde antes do modo demonstração, e o diálogo de pagamento do painel pode mostrar um valor desatualizado logo depois de um registro [I] |
 | Em produção | **VF-03** (configuração), **VF-08** (aparelhos reais), **VF-11** (números do painel) e, depois do §3, a **prova de que a demonstração não grava nada:** uma compra de demonstração com a linha de base igual antes e depois |
 
 ## 8. Documentação para recrutadores
@@ -245,31 +246,32 @@ Lista original das perguntas:
 | Exigência | Como ficou | Teste |
 |---|---|---|
 | Experiência completa | Vitrine, montagem, sacola e checkout iguais. `simularCompra` faz as mesmas validações e valores do servidor e devolve um pedido `DEMO-` só para a tela. As peças saem da sacola, como na compra real | Unidade e navegador |
-| Nenhum PIX pagável | `conferirConfiguracaoPix` falha de propósito: nenhum caminho (checkout, painel ou lembretes) monta BR Code. O PIX já gravado num pedido antigo também não aparece. A tela mostra QR e copia-e-cola desativados | Unidade; navegador (nenhum "000201" ou "br.gov.bcb.pix" na página) |
+| Nenhum PIX pagável | `conferirConfiguracaoPix` falha de propósito: nenhum caminho (checkout, painel ou lembretes) monta BR Code. O PIX já gravado num pedido antigo não aparece **nem no painel**: `getOrderById` o descarta antes de enviar ao navegador. A tela mostra QR e copia-e-cola desativados | Unidade; navegador, inclusive na página do pedido no painel (com controle negativo: sem a correção, o teste falha) |
 | Trava no servidor | `finalizarCompra` recusa antes de qualquer acesso ao banco, mesmo chamada direto | Unidade |
-| Deployments antigos | Os endereços antigos estão protegidos pela Vercel [F]. A trava do banco (`configuracao_loja`, EA008, desligada por padrão) cobre uma restauração ou a proteção desligada | 15 verificações de banco; navegador com o app comum (`--trava-banco`) |
+| Deployments antigos e configuração | Os endereços antigos estão protegidos pela Vercel [F]. A trava do banco (`configuracao_loja`, EA008) cobre uma restauração ou a proteção desligada. **Na dúvida, recusa:** sem a linha de configuração, a compra é recusada; a linha não pode ser apagada nem esvaziada. A variável do app também: um valor inesperado liga a demonstração | 21 verificações de banco; navegador com o app comum (`--trava-banco`); unidade |
 | Nenhuma mensagem a contatos reais | `whatsappUrl` leva a `/demonstracao#whatsapp`: loja, clientes e mensagens prontas do painel | Unidade; navegador (nenhum link nem chamada ao WhatsApp) |
-| Coleta mínima | O checkout já vem com dados de exemplo (example.com), nada é gravado nem registrado em log, e o cadastro é recusado no servidor | Unidade e navegador |
+| Coleta mínima | O checkout vem com os dados de exemplo **travados** (example.com), e o servidor da simulação **descarta** o cliente e o endereço recebidos e usa os de exemplo. Pelos Correios, CEP e endereço de exemplo, **sem consulta ao ViaCEP**. Nada é gravado nem registrado em log, e o cadastro é recusado no servidor | Unidade e navegador (nenhuma consulta de CEP) |
 | Fluxos comerciais preservados | Sem a variável, nada muda. A trava do banco nasce desligada | As suítes completas, abaixo |
 | Sem credenciais de demonstração | Nenhuma conta criada | — |
 
-**Resultados dos testes [F] (2026-12-15, tudo local):**
-- **Unidade:** 270 de 270, sendo 14 novos.
-- **Banco:** 310 de 310 verificações, sendo 15 da trava nova.
-- **Navegador, modo demonstração:** 12 de 12.
-- **Navegador, trava do banco com o app comum:** 3 de 3. A chave volta a ficar desligada no fim.
-- **Suítes comerciais completas:**
+**Resultados dos testes [F] (2026-12-15, tudo local, depois dos ajustes finais):**
+- **Unidade:** 273 de 273.
+- **Banco:** 316 de 316, sendo 21 da trava.
+- **Navegador:**
+  - modo demonstração: 14 de 14;
+  - trava do banco com o app comum: 3 de 3.
+- **Suítes comerciais:**
   - checkout: 20 de 20;
   - painel: 7 de 7;
   - revisão: 11 de 11;
   - limites: 11 de 11;
   - devolução: 8 de 8;
   - pagamentos: 8 de 8;
-  - fluxos: 9 de 9, mas intermitente. A instabilidade é **anterior** a este trabalho: com o código da `main`, falhou em 3 de 4 rodadas (HIG-19);
+  - fluxos: 9 de 9, mas intermitente, **anterior** a este trabalho (HIG-19; com o código da `main`, falhou em 3 de 4 rodadas);
   - compatibilidade: 51 de 51;
   - concorrência: todas as corridas certas.
 - **Tipos:** sem erros.
-- **Lint:** os mesmos 7 erros anteriores (HIG-8), nenhum nos arquivos alterados.
+- **Lint:** os mesmos 7 erros anteriores (HIG-8), nenhum novo.
 
 **Arquivamento do clone antigo (preparado):**
 - **Cópia feita:** em `../backups/arquivo-clone-antigo-<data>/` (700/600), com o diff dos 6 arquivos, os 40 não versionados e um manifesto com sha256.

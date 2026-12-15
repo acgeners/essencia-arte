@@ -18,7 +18,10 @@
 export function emDemonstracao(env?: Record<string, string | undefined>): boolean {
   // O acesso literal a process.env.NEXT_PUBLIC_… é o que o Next troca pelo valor no build.
   const valor = env ? env.NEXT_PUBLIC_MODO_DEMONSTRACAO : process.env.NEXT_PUBLIC_MODO_DEMONSTRACAO
-  return valor === "1"
+  // Na dúvida, demonstração: só a ausência da variável (ou "" ou "0") deixa a loja
+  // vender. Um valor digitado errado ("true", "sim", " 1") nunca reabre as compras.
+  const v = (valor ?? "").trim()
+  return v !== "" && v !== "0"
 }
 
 /** Página que explica a demonstração (e destino dos links de WhatsApp nela). */
@@ -40,9 +43,22 @@ export const CADASTRO_EM_DEMONSTRACAO =
  * os seus. O e-mail usa example.com, domínio reservado para exemplos (RFC 2606).
  * Nada disso é gravado nem enviado a ninguém.
  */
-export const CLIENTE_DE_EXEMPLO = {
+export const CLIENTE_DE_EXEMPLO: { name: string; phone: string; email: string; notes: string } = {
   name: "Cliente de Demonstração",
   phone: "(11) 90000-0000",
   email: "cliente@example.com",
   notes: "",
+}
+
+/**
+ * Endereço de exemplo para a entrega pelos Correios na demonstração: o
+ * visitante não digita o seu, e o CEP não é consultado fora do site (ViaCEP).
+ * Rua inventada; CEP e cidade só para o cálculo do frete.
+ */
+export const ENDERECO_DE_EXEMPLO: {
+  cep: string
+  address: { street: string; number: string; complement: string; district: string; city: string; state: string }
+} = {
+  cep: "01001000",
+  address: { street: "Rua de Demonstração", number: "100", complement: "", district: "Centro", city: "São Paulo", state: "SP" },
 }

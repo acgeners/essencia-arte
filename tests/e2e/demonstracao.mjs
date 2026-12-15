@@ -21,6 +21,7 @@ import { existsSync } from "node:fs"
 import { randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
+import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 
 const APP = "http://localhost:3200"
 const TRAVA_BANCO = process.argv.includes("--trava-banco")
@@ -83,6 +84,8 @@ const exe = process.env.PLAYWRIGHT_CHROMIUM_PATH ||
 const browser = await chromium.launch(existsSync(exe) ? { executablePath: exe } : {})
 const errosDaPagina = []
 const chamadasWhatsApp = []
+/** Consultas de CEP fora do site (ViaCEP): nenhuma na demonstração. */
+const consultasCep = []
 const resultados = []
 const confere = (nome, ok, detalhe = "") => {
   resultados.push(ok)
@@ -99,6 +102,10 @@ async function contexto() {
       return r.abort()
     })
   }
+  await ctx.route("https://viacep.com.br/**", (r) => {
+    consultasCep.push(new URL(r.request().url()).pathname)
+    return r.abort()
+  })
   return ctx
 }
 async function aba(ctx) {
@@ -154,8 +161,10 @@ try {
     await p.getByTestId("checkout-demonstracao").waitFor()
     const nome = await p.inputValue("#cart-name")
     const fone = await p.inputValue("#cart-phone")
-    confere("checkout: aviso da demonstração e dados de exemplo já preenchidos (nada de dados reais)",
-      nome === "Cliente de Demonstração" && fone === "(11) 90000-0000", `${nome} / ${fone}`)
+    const travados = await p.evaluate(() =>
+      ["cart-name", "cart-phone", "cart-email", "cart-notes"].map((id) => document.getElementById(id)?.hasAttribute("readonly")))
+    confere("checkout: aviso da demonstração e dados de exemplo preenchidos e travados (nada de dados reais)",
+      nome === "Cliente de Demonstração" && fone === "(11) 90000-0000" && travados.every(Boolean), `${nome} / ${fone} / ${travados}`)
 
     // 2. Pagamento simulado: sem PIX, sem gravar
     await p.getByRole("button", { name: /Confirmar e pagar/ }).click()
@@ -173,6 +182,23 @@ try {
       (await sacolaGravada(p)) === 0 && (await comprasGravadas(p)) === 0)
     const botaoWhatsApp = p.getByRole("button", { name: "Enviar comprovante no WhatsApp" })
     confere("pagamento simulado: o envio do comprovante pelo WhatsApp fica desativado", await botaoWhatsApp.isDisabled())
+    await p.getByRole("button", { name: "Voltar à loja" }).click()
+
+    // 2b. Correios: CEP e endereço de exemplo, sem consultar o CEP fora do site
+    await prepararAparelho(p, [itemDaSacola()])
+    await abrirSacola(p)
+    await p.getByRole("button", { name: "Finalizar Pedido" }).click()
+    await p.getByRole("button", { name: "Correios" }).click()
+    await p.getByTestId("endereco-demonstracao").waitFor()
+    const cep = await p.getByTestId("cep-entrega").inputValue()
+    const cepTravado = await p.getByTestId("cep-entrega").evaluate((e) => e.hasAttribute("readonly"))
+    const FRETE = 15.9 // PAC para o CEP de exemplo (São Paulo), na tabela do app
+    await p.getByRole("button", { name: /Confirmar e pagar/ }).click()
+    await p.getByTestId("pagamento-simulado").waitFor()
+    const telaCorreios = semNbsp(await p.getByTestId("pagamento-simulado").innerText())
+    confere("Correios: CEP e endereço de exemplo travados, frete calculado, nenhuma consulta de CEP fora do site",
+      cep === "01001-000" && cepTravado && telaCorreios.includes(reais(Math.ceil((TOTAL + FRETE) * 50) / 100)) && consultasCep.length === 0,
+      `${cep}; ${consultasCep.join(", ")}`)
     await p.getByRole("button", { name: "Voltar à loja" }).click()
 
     // 3. WhatsApp em nenhum link, em nenhuma página pública
@@ -205,6 +231,8 @@ try {
       headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ email, password: senha, email_confirm: true, app_metadata: { role: "admin" } }),
     })
+    // Um pedido antigo, aguardando pagamento, com o PIX gravado (só no banco local).
+    const pedidoComPix = sql(sqlPedidoDeApoio("E2E demonstração " + randomBytes(3).toString("hex"))).trim()
     try {
       const ctxa = await contexto()
       const pa = await aba(ctxa)
@@ -216,9 +244,16 @@ try {
       const aviso = await pa.getByTestId("painel-demonstracao").innerText()
       confere("painel: aviso de modo demonstração, sem o alerta de \"PIX com problema\"",
         aviso.includes("não aceita pedidos nem gera PIX") && (await pa.getByText("PIX com problema").count()) === 0, aviso.split("\n")[0])
+      await pa.goto(`${APP}/admin/pedidos/${pedidoComPix}`)
+      await pa.getByTestId("pix-oculto-demonstracao").waitFor()
+      const htmlPainel = await pa.content()
+      const pixGravado = um(`SELECT pix_copia_e_cola FROM public.orders WHERE id = '${pedidoComPix}'`)
+      confere("painel: o PIX gravado num pedido antigo não chega ao navegador (nem nos dados da página)",
+        pixGravado.startsWith("000201") && !htmlPainel.includes(pixGravado) && !htmlPainel.includes("br.gov.bcb.pix"))
       await ctxa.close()
     } finally {
       sql(`DELETE FROM auth.users WHERE email = '${email}'`)
+      sql(`DELETE FROM public.orders WHERE id = '${pedidoComPix}'`)
     }
 
     confere("banco: nada gravado por toda a visita (pedidos, itens, clientes, contas, origens, livro, estoque)",

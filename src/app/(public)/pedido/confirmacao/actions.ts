@@ -13,7 +13,7 @@ import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
 import { nomePersonalizado } from "@/lib/personalizacao"
 import { prazoDePagamento } from "@/lib/pedidos/prazo"
 import { origemDaRequisicao } from "@/lib/checkout/origem"
-import { PEDIDOS_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
+import { CLIENTE_DE_EXEMPLO, ENDERECO_DE_EXEMPLO, PEDIDOS_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 import {
   gerarCodigoPedido,
   linhaHash,
@@ -517,6 +517,22 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
   }
 }
 
+/**
+ * A compra com os dados pessoais trocados pelos de exemplo: o cliente sempre, e
+ * o endereço quando a entrega é pelos Correios (CEP e endereço de exemplo).
+ */
+function comDadosDeExemplo(entrada: EntradaCompra): EntradaCompra {
+  const entrega = entrada?.entrega
+  const pelosCorreios = !!entrega && entrega.type === "correios"
+  return {
+    ...entrada,
+    cliente: { ...CLIENTE_DE_EXEMPLO },
+    entrega: pelosCorreios
+      ? { ...entrega, cep: ENDERECO_DE_EXEMPLO.cep, address: { ...ENDERECO_DE_EXEMPLO.address } }
+      : entrega,
+  }
+}
+
 /** Uma recusa ou "valores mudaram" da compra, como resultado da simulação. */
 function paraSimulacao(r: ResultadoCompra): ResultadoSimulacao {
   if (r.estado === "recusado" || r.estado === "valores_mudaram") return r
@@ -528,14 +544,16 @@ const SIMULACAO_INDISPONIVEL = "Não foi possível simular a compra agora. Tente
 /**
  * Compra simulada do modo demonstração (portfólio). Faz os passos 1 e 4 da
  * compra de verdade (peças, catálogo, preços, entrega e os valores mostrados) e
- * mais nada: não procura nem grava pedido, não gera PIX e não guarda os dados
- * do formulário. Fora do modo demonstração, recusa.
+ * mais nada: não procura nem grava pedido, não gera PIX e não usa dados
+ * pessoais: o cliente e o endereço são sempre os de exemplo, seja o que for que
+ * o navegador mande. Fora do modo demonstração, recusa.
  */
-export async function simularCompra(entrada: EntradaCompra): Promise<ResultadoSimulacao> {
+export async function simularCompra(recebida: EntradaCompra): Promise<ResultadoSimulacao> {
   if (!emDemonstracao()) {
     return { estado: "recusado", motivo: "dados", mensagem: "A simulação só existe na loja de demonstração." }
   }
   try {
+    const entrada = comDadosDeExemplo(recebida)
     const pecas = pecasDaCompra(entrada)
     if ("estado" in pecas) return paraSimulacao(pecas)
     const validada = await validarEValorar(entrada, pecas.itens, pecas.linhas)

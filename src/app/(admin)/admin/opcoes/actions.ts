@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
+import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 
 export async function createOption(formData: FormData) {
   const admin = await requireAdmin()
@@ -32,7 +33,7 @@ export async function createOption(formData: FormData) {
     .single()
 
   if (optionError || !option) {
-    return { success: false, error: optionError?.message || "Erro ao criar opção." }
+    return { success: false, error: mensagemDoCatalogo(optionError, "salvar_opcao") }
   }
 
   // 2. Se for tangível, inicializar o estoque com 0
@@ -59,7 +60,7 @@ export async function toggleOptionActive(id: string, currentStatus: boolean) {
     .eq("id", id)
 
   if (error) {
-    return { success: false, error: error.message }
+    return { success: false, error: mensagemDoCatalogo(error, "salvar_opcao") }
   }
 
   revalidatePath("/")
@@ -84,7 +85,7 @@ export async function updateOptionProducts(optionId: string, productIds: string[
     }))
     const { error } = await supabase.from("product_options").insert(inserts)
     if (error) {
-      return { success: false, error: error.message }
+      return { success: false, error: mensagemDoCatalogo(error, "vincular_opcoes") }
     }
   }
 

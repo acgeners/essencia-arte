@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
+import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 
 export async function updateInventory(optionId: string, newQuantity: number) {
   const admin = await requireAdmin()
@@ -23,8 +24,7 @@ export async function updateInventory(optionId: string, newQuantity: number) {
     )
 
   if (error) {
-    console.error("Erro ao atualizar estoque:", error)
-    return { success: false, error: error.message }
+    return { success: false, error: mensagemDoCatalogo(error, "salvar_estoque") }
   }
 
   revalidatePath("/")

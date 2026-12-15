@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
+import { CATEGORIA_COM_PRODUTOS, mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 
 function generateSlug(name: string) {
   return name
@@ -32,8 +33,7 @@ export async function createCategory(formData: FormData) {
   })
 
   if (error) {
-    console.error("Erro ao criar categoria:", error)
-    return { success: false, error: error.message }
+    return { success: false, error: mensagemDoCatalogo(error, "salvar_categoria") }
   }
 
   revalidatePath("/")
@@ -60,8 +60,7 @@ export async function updateCategory(id: string, formData: FormData) {
     .eq("id", id)
 
   if (error) {
-    console.error("Erro ao atualizar categoria:", error)
-    return { success: false, error: error.message }
+    return { success: false, error: mensagemDoCatalogo(error, "salvar_categoria") }
   }
 
   revalidatePath("/")
@@ -74,14 +73,20 @@ export async function deleteCategory(id: string) {
   if (!admin) return NAO_AUTORIZADO
 
   const { supabase } = admin
-  
-  // O Supabase (via foreign key sem cascade) impediria deletar categorias com produtos.
-  // Vamos deixar a tentativa e exibir o erro (ou seria melhor dar update em cascade, mas a regra do DB é segura).
-  const { error } = await supabase.from("categories").delete().eq("id", id)
+  // COE-31: categoria com produto não se exclui. Conferido aqui (mensagem clara,
+  // mesmo com a lista desatualizada na tela) e garantido pelo banco (chave
+  // estrangeira com RESTRICT, migration 20261219000000), inclusive se um produto
+  // for incluído na categoria ao mesmo tempo.
+  const { count, error: erroContagem } = await supabase
+    .from("products")
+    .select("id", { count: "exact", head: true })
+    .eq("category_id", id)
+  if (erroContagem) return { success: false, error: mensagemDoCatalogo(erroContagem, "excluir_categoria") }
+  if ((count ?? 0) > 0) return { success: false, error: CATEGORIA_COM_PRODUTOS }
 
+  const { error } = await supabase.from("categories").delete().eq("id", id)
   if (error) {
-    console.error("Erro ao excluir categoria:", error)
-    return { success: false, error: "Não é possível excluir categorias que já contêm produtos." }
+    return { success: false, error: mensagemDoCatalogo(error, "excluir_categoria") }
   }
 
   revalidatePath("/")

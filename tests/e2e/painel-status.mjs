@@ -97,8 +97,11 @@ try {
   await aba1.unroute(url)
   const botaoPronto = aba1.getByRole("button", { name: "Marcar como pronto" })
   await botaoPronto.waitFor()
+  // HIG-19: o botão fica travado até a página atualizada chegar; depois, volta.
+  // (`trial` espera o botão ficar utilizável, sem clicar.)
+  const volta = await botaoPronto.click({ trial: true, timeout: 10000 }).then(() => true, () => false)
   confere("falha de conexão: avisa que não deu para confirmar, nada muda e o botão volta a funcionar",
-    statusNoBanco() === "in_production" && (await botaoPronto.isEnabled()), statusNoBanco())
+    statusNoBanco() === "in_production" && volta, `${statusNoBanco()}; botão utilizável: ${volta}`)
 
   // 3. Duas abas: a 2ª abre agora (em produção); a 1ª cancela, informando que o
   // material reservado volta inteiro (item 39c-1: em produção, nada vem preenchido).

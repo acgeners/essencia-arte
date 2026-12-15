@@ -28,6 +28,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, liberaConfirmacoes, sqlCompra, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { abrirComAparelho } from "../helpers/aparelho.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "fluxos-e2e@teste.invalid"
@@ -102,15 +103,45 @@ try {
   await dialogo.getByRole("button", { name: "Registrar só o recebimento" }).click()
   await aba.getByText("Recebimento registrado. O pedido continua aguardando").waitFor()
   const depoisParcial = `${statusDe(P)}|${nMov(P)}`
+  // HIG-19: reaberto logo em seguida (o clique espera o botão, travado enquanto a
+  // tela se atualiza), o diálogo já mostra o valor novo, nunca o anterior.
   await aba.getByRole("button", { name: "Confirmar pagamento" }).click()
   const registrado = await dialogo.getByTestId("registrado").innerText()
   await preencher("2", "dinheiro")
   await dialogo.getByRole("button", { name: "Registrar e confirmar" }).click()
   await aba.getByText("Pagamento confirmado.").waitFor()
-  confere("confirmar pagamento: nada pré-preenchido; sem recebimento não confirma; 3 de 5 registra só o recebimento; com o complemento (2), confirma usando o já registrado",
+  confere("confirmar pagamento: nada pré-preenchido; sem recebimento não confirma; 3 de 5 registra só o recebimento; reaberto logo depois, mostra os 3 (HIG-19); com o complemento (2), confirma usando o já registrado",
     vazio === "" && semNada === "pending_payment" && depoisParcial === "pending_payment|1" && /R\$\s3,00/.test(registrado) &&
       (await esperarStatus(P, "payment_confirmed")) === "payment_confirmed" && nMov(P) === "2" && (await aba.getByText("Notificar cliente").isVisible()),
     `${vazio} | ${semNada} | ${depoisParcial} | ${registrado.slice(0, 60)} | ${statusDe(P)} | ${nMov(P)}`)
+
+  // 1b. Aba desatualizada (HIG-19) ---------------------------------------------------
+  // Uma aba aberta antes de outro registro não grava com base no que mostrava:
+  // o servidor recusa, nada é gravado, a tela se atualiza e o mesmo envio,
+  // conferido com o valor novo, segue.
+  etapa = "aba desatualizada"
+  const Q = pedido()
+  const velha = await ctx.newPage()
+  velha.on("pageerror", (e) => erros.push(e.message))
+  velha.setDefaultTimeout(30000)
+  await velha.goto(`${APP}/admin/pedidos/${Q}`)
+  const dialogoVelho = velha.getByTestId("confirmacao-financeira")
+  await velha.getByRole("button", { name: "Confirmar pagamento" }).click()
+  const mostrava = await dialogoVelho.getByTestId("registrado").innerText()
+  lancar(Q, 3) // outro acesso registra 3 de 5; esta aba não sabe
+  await dialogoVelho.locator('input[name="valor"]').fill("2")
+  await dialogoVelho.locator('input[name="data"]').fill(HOJE)
+  await dialogoVelho.locator('select[name="meio"]').selectOption("dinheiro")
+  await dialogoVelho.getByRole("button", { name: "Registrar só o recebimento" }).click()
+  await dialogoVelho.getByText("mudaram depois que a tela foi aberta").waitFor()
+  const recusado = `${statusDe(Q)}|${nMov(Q)}`
+  await dialogoVelho.getByTestId("registrado").filter({ hasText: /R\$\s3,00/ }).waitFor()
+  await dialogoVelho.getByRole("button", { name: "Registrar e confirmar" }).click()
+  await velha.getByText("Pagamento confirmado.").waitFor()
+  confere("HIG-19 aba desatualizada: o envio feito com o valor antigo é recusado com aviso e nada é gravado; a tela se atualiza (3,00) e o mesmo envio confirma",
+    /R\$\s0,00/.test(mostrava) && recusado === "pending_payment|1" && (await esperarStatus(Q, "payment_confirmed")) === "payment_confirmed" && nMov(Q) === "2",
+    `${mostrava.replace(/\s+/g, " ").slice(0, 50)} | recusado: ${recusado} | ${statusDe(Q)} | ${nMov(Q)}`)
+  await velha.close()
 
   // 2. Confirmar entrega -------------------------------------------------------------
   etapa = "confirmar entrega"
@@ -192,21 +223,18 @@ try {
     if (modo === "segurar") await new Promise((r) => (soltar = r))
     return rota.continue()
   })
-  await pc.goto(APP + "/")
   // Situação guardada no aparelho numa visita anterior, já desatualizada: dizia
-  // que havia pagamento registrado e um prazo.
-  await pc.evaluate(([linha, codigo]) => {
-    const agora = Date.now()
-    localStorage.setItem("essencia-arte-compras", JSON.stringify({ versao: 1, compras: [{
-      id: crypto.randomUUID(), linhas: [linha], estado: "criado", criadaEm: agora, ultimoEnvioEm: agora, incertoDesde: null, envio: null,
-      resumo: { itens: [{ linha, nome: "Peça" }], entrega: "Retirada" },
-      pedido: { codigo, status: "pending_payment", valores: { subtotal: 500, frete: 0, total: 500, entrada: 250, saldo: 250 },
-        linhas: [{ linha, precoCentavos: 500 }], pecas: 1, pagarAte: new Date(agora + 86400000).toISOString(),
-        pagamentoRegistrado: { recebido: 250, falta: 0 }, pagamentoIndisponivel: false },
-      consultadoEm: null, aviso: null }] }))
-  }, [L, codC])
+  // que havia pagamento registrado e um prazo. Gravada antes de o app carregar
+  // (HIG-22), com as consultas já seguradas desde a primeira carga.
+  const agora = Date.now()
   modo = "segurar"
-  await pc.reload()
+  await abrirComAparelho(pc, APP + "/", { compras: [{
+    id: randomUUID(), linhas: [L], estado: "criado", criadaEm: agora, ultimoEnvioEm: agora, incertoDesde: null, envio: null,
+    resumo: { itens: [{ linha: L, nome: "Peça" }], entrega: "Retirada" },
+    pedido: { codigo: codC, status: "pending_payment", valores: { subtotal: 500, frete: 0, total: 500, entrada: 250, saldo: 250 },
+      linhas: [{ linha: L, precoCentavos: 500 }], pecas: 1, pagarAte: new Date(agora + 86400000).toISOString(),
+      pagamentoRegistrado: { recebido: 250, falta: 0 }, pagamentoIndisponivel: false },
+    consultadoEm: null, aviso: null }] })
   const abrirPagamento = async () => {
     await pc.locator('button[title="Minha Sacola"]').first().click()
     await pc.getByRole("button", { name: "Ver pagamento" }).click()
@@ -289,7 +317,15 @@ try {
 
   confere("sem erros de página no navegador", erros.length === 0, erros.join(" | "))
 } catch (e) {
-  confere(`roteiro do navegador (etapa: ${etapa})`, false, e.message.split("\n")[0])
+  if (process.env.CAPTURAS) {
+    for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) {
+      await pg.screenshot({ path: `${process.env.CAPTURAS}/falha-${i}.png`, fullPage: true, timeout: 5000 }).catch(() => {})
+      console.log(`aba ${i}: ${pg.url().replace(APP, "")} | ${(await pg.locator("body").innerText({ timeout: 5000 }).catch(() => "?")).replace(/\s+/g, " ").slice(0, 600)}`)
+    }
+  }
+  // A linha "waiting for ..." do Playwright diz qual elemento faltou.
+  const linhas = e.message.split("\n")
+  confere(`roteiro do navegador (etapa: ${etapa})`, false, [linhas[0], ...linhas.filter((l) => /^\s+- /.test(l)).slice(0, 6).map((l) => l.trim())].join(" | "))
 } finally {
   await browser.close()
   apagarPedidos(NOME)

@@ -463,4 +463,48 @@ Até lá, a disciplina atual continua: nada sensível no Git.
 1. **VF-08:** a vitrine e a montagem em aparelhos reais (Android e iPhone), em modo demonstração.
 2. **VF-11:** os números do início, dos relatórios e do financeiro no painel de produção (hoje: 14 pedidos de teste cancelados e nada no livro).
 3. **Painel em modo demonstração:** o aviso em Pedidos e o PIX oculto num pedido antigo.
-4. **Decisões:** as correções do HIG-19, do COE-31 e do COE-32 (P1), e a ordem das demais.
+4. **Decisões:** as correções do HIG-19, do COE-31 e do COE-32 (P1), e a ordem das demais. **Atualização (2026-12-15):** corrigidas no local; ver §11.5.
+
+### 11.5 Correções pós-validação e classificação final (2026-12-15)
+
+**Onde:** tudo no ambiente local, em dois PRs empilhados e sem merge: o **#61** (catálogo) e o **PR do painel e da loja**, aberto sobre o #61. Nenhuma migration aplicada em produção, nada publicado, nenhum dado excluído.
+
+#### 11.5.1 Correções
+
+| ID | O que mudou | Como foi verificado [F] | PR |
+|---|---|---|---|
+| **COE-31** | Migration `20261219000000`: `products.category_id` com `RESTRICT` no lugar da cascata. `deleteCategory` confere os produtos no servidor | Banco 9/9 (admin e service role recusados; categoria e produto ficam). Corridas incluir × excluir, nas duas ordens, 2/2: quem chega depois espera a trava e é recusado. `test:catalogo`: a aba desatualizada é recusada com mensagem clara | #61 |
+| **COE-32** | As recusas do banco no catálogo viram mensagens claras; as restrições do banco ficam iguais | Unidade; `test:catalogo`: produto com pedido recusado com a mensagem nova, sem o texto técnico | #61 |
+| **HIG-21** | O `next.config` libera só as imagens do Supabase configurado; o IP local, só quando o Supabase é local | Unidade (três configurações); imagem carregada na vitrine local. Em produção, o host do projeto, que é o das 14 imagens atuais | #61 |
+| **HIG-19** | Servidor: toda operação financeira leva a versão do livro que a tela mostrou e é recusada se ela mudou, sem gravar. Tela: a página se atualiza numa transição só, com os botões travados até os dados novos chegarem. **Sem espera fixa** | Unidade (4). `test:fluxos`: o diálogo reaberto logo depois do registro mostra o valor novo; uma aba desatualizada é recusada com aviso, nada é gravado, e o mesmo envio, conferido, confirma. 10/10 em 9 rodadas seguidas (antes: falhava em 3 de 4) | painel e loja |
+| **UI-11** | `<Toaster>` no layout da loja | `test:conta` 5/5: "Nome atualizado!", uma mensagem de erro, um só lugar de mensagens | painel e loja |
+| **HIG-22** | Os testes gravam a sacola e as compras antes de o app carregar (`addInitScript`), em vez de esperar | `checkout`, `demonstracao`, `hidratacao`, `limites` e `fluxos` verdes; nenhuma espera fixa nova | painel e loja |
+| **HIG-23** (novo) | O rascunho financeiro sonda o armazenamento uma vez por página, e o aviso reage só às chaves de rascunho. Antes, duas abas de pedido abertas se provocavam sem fim e travavam o navegador; **o problema está em produção desde a 39c-2** | 2 testes de unidade, que falham sem a correção. `test:fluxos` com duas abas: de 41 a 76 s, com travamentos, para cerca de 28 s | painel e loja |
+
+**Limite conhecido do HIG-19 [F]:** a versão é conferida pelo app, antes da chamada ao banco. Entre a conferência e a gravação há uma janela de milissegundos, então ela não é atômica. Os limites que importam já são atômicos no banco, com trava: o disponível na origem, o que falta no destino, o reembolso até o recebido e a chave única. [R] Levar a versão para dentro das funções do banco só se um caso real mostrar necessidade: exigiria migration e autorização para produção.
+
+#### 11.5.2 Classificação de todos os cenários
+
+| Cenário | Situação | Evidência |
+|---|---|---|
+| VF-01 compra completa | **Atendido** (local) | §11.1 |
+| VF-02 cancelamento com reembolso | **Atendido** (local) | §11.1 |
+| VF-03 configuração da produção | **Atendido** (só leitura) | §11.1 |
+| VF-04 requisitos de lançamento | **Suspenso** | Sem operação comercial (`PLANO-PORTFOLIO.md` §7). OPS-11, OPS-12 e OPS-13 só voltam se houver venda |
+| VF-05 pedido vencido | **Atendido** | `test:revisao` 11/11, também no ramo das correções |
+| VF-06 Correios | **Atendido** | §11.1 |
+| VF-07 catálogo | **Atendido no local**, com as ressalvas corrigidas (#61) | `test:catalogo` 11/11. O critério "o banco recusa" só vale em produção depois da migration do COE-31, que depende de autorização |
+| VF-08 aparelhos reais | **Depende da Ana** | §11.4 |
+| VF-09 conta do cliente | **Atendido**, com o UI-11 corrigido no local | `test:conta` 5/5 |
+| VF-10 duas abas e conexão ruim | **Atendido** | `test:painel` 7/7 e `test:checkout` 20/20; no financeiro, a aba desatualizada do HIG-19 (`test:fluxos`) |
+| VF-11 números do painel | **Depende da Ana** | §11.4 |
+| VF-12 recuperação | **Atendido** | Na publicação do modo demonstração (2026-12-15): backup completo da produção e restauração local 18/18. OPS-0 decidido: plano gratuito enquanto for portfólio (`PLANO-PORTFOLIO.md` §1) |
+| VF-13 aplicação de valor | **Atendido no local** | `test:fluxos` "aplicação" (consentimento, titulares diferentes, os dois lados gravados, destino coberto sem recebimento novo) e corridas de `fluxos.mjs`. Em produção, só no primeiro caso real, que não acontece enquanto for portfólio |
+| VF-14 entrega com saldo | **Atendido no local** | `test:fluxos` "confirmar entrega": sem justificativa não passa; com ela, saldo pendente, declaração registrada e visível. Em produção, como no VF-13 |
+| VF-15 limites contra abuso | **Atendido no local** | `test:limites` 11/11 e 3/3 sem o segredo; corridas dos limites 8/8; compatibilidade da 39b 6/6. Em produção, a rotina de limpeza (VF-03: 43 execuções, 0 falhas); os contadores não foram lidos à parte |
+| VF-16 desempenho, acessibilidade e SEO | **Não executado** | O plano pede medir antes de propor. Achados já registrados: LAY-7 (acessibilidade e SEO da vitrine) e LAY-8 (404 com HTTP 200). [R] Medir junto com a revisão de requisitos ou com o README de portfólio |
+| Modo demonstração | **Atendido** | `test:demonstracao` 14/14 e 3/3 (trava do banco); `test:hidratacao` 13/13 |
+
+#### 11.5.3 Próxima etapa
+
+Revisão sistemática dos requisitos originais e vigentes contra o que está implementado: fontes, método, formato da matriz e inventário inicial em [`PLANO-REVISAO-REQUISITOS.md`](PLANO-REVISAO-REQUISITOS.md). Só documentação; não foi executada.

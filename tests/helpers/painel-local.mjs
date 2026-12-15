@@ -6,6 +6,7 @@ import { createRequire } from "node:module"
 import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { randomBytes, randomUUID } from "node:crypto"
+import { abrirComAparelho } from "./aparelho.mjs"
 const RAIZ = new URL("../..", import.meta.url).pathname.replace(/\/$/, "")
 const require = createRequire(RAIZ + "/package.json")
 export const { chromium, devices } = require("@playwright/test")
@@ -60,15 +61,9 @@ export async function aba(ctx) {
   p.on("pageerror", (e) => errosDaPagina.push(e.message.slice(0, 160)))
   return p
 }
-/** Grava a sacola depois de o app assentar (ele grava o próprio estado ao carregar) e recarrega. */
+/** Abre a loja com a sacola dada (gravada antes de o app carregar: HIG-22). */
 export async function prepararSacola(p, itens, entrega = RETIRADA_ENTREGA) {
-  await p.goto(APP + "/", { waitUntil: "networkidle" })
-  await p.waitForTimeout(800)
-  await p.evaluate(([i, e]) => {
-    localStorage.setItem("essencia-arte-cart", JSON.stringify({ state: { items: i, delivery: e }, version: 1 }))
-    localStorage.removeItem("essencia-arte-compras")
-  }, [itens, entrega])
-  await p.reload({ waitUntil: "networkidle" })
+  await abrirComAparelho(p, APP + "/", { sacola: { items: itens, delivery: entrega }, compras: null })
 }
 
 /** Admin fictício pela API de Auth local; devolve a aba logada e a limpeza. */

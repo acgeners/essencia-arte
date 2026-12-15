@@ -185,6 +185,10 @@ export type MotivoRecusa = keyof typeof MENSAGEM_DO_MOTIVO
  * outro (dois pagamentos iguais no mesmo dia podem ser reais) e saídas maiores
  * que os recebimentos (o banco pode ter devolvido a mais).
  */
+/** HIG-19: o livro do pedido mudou depois que a tela foi aberta (nada foi gravado). */
+export const LIVRO_DESATUALIZADO =
+  "Os pagamentos deste pedido mudaram depois que a tela foi aberta. Nada foi gravado. A tela foi atualizada: confira os valores e envie de novo."
+
 export const CONFIRMAVEIS: readonly MotivoRecusa[] = ["lancamento_igual", "saida_maior_que_liquido", "anulacao_inconsistente"]
 
 export function mensagemDoMotivo(motivo: string | null | undefined, detalhe?: string | null): string {

@@ -1,7 +1,7 @@
 // Item 39c-2a: regras da tela do livro financeiro (quem decide e grava é o banco:
 // supabase/tests/financeiro.sql), o rascunho com a chave do envio e o lembrete
 // com entrada parcial.
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   CONFIRMAVEIS,
   FORMATO_ID_PIX,
@@ -155,6 +155,57 @@ describe("rascunho com a chave do envio", () => {
     expect(lerRascunho(P, "recebimento", a)).toBeNull()
     expect(guardarRascunho({ chave: K, pedido: P, tipo: "saida", campos: {}, estado: "editando" }, null)).toBe(false)
     expect(lerRascunho(P, "saida", null)).toBeNull()
+  })
+
+  // HIG-23: cada gravação no localStorage dispara "storage" nas outras abas. Se ler
+  // os rascunhos gravasse algo (a sondagem) e o aviso reagisse a qualquer chave,
+  // duas abas de pedido se provocariam sem fim e travariam o navegador.
+  describe("duas abas abertas não se provocam (HIG-23)", () => {
+    const janela = () => {
+      const alvo = new EventTarget()
+      const m = new Map<string, string>()
+      let gravacoes = 0
+      const localStorage = {
+        getItem: (k: string) => m.get(k) ?? null,
+        setItem: (k: string, v: string) => void (gravacoes++, m.set(k, v)),
+        removeItem: (k: string) => void (gravacoes++, m.delete(k)),
+      }
+      return Object.assign(alvo, { localStorage, gravacoes: () => gravacoes })
+    }
+    const doOutraAba = (key: string | null) => Object.assign(new Event("storage"), { key })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    })
+
+    it("ler os rascunhos não grava nada depois da primeira sondagem", async () => {
+      const w = janela()
+      vi.stubGlobal("window", w)
+      vi.resetModules()
+      const r = await import("@/lib/pagamentos/rascunho")
+      for (let i = 0; i < 5; i++) r.rascunhosIncertos(P, ["recebimento", "saida", "confirmar_pagamento"])
+      expect(w.gravacoes()).toBe(2) // uma sondagem: grava e apaga a chave de teste, uma vez
+    })
+
+    it("o aviso reage só a rascunhos (e à limpeza geral), nunca à sondagem nem a outras chaves", async () => {
+      const w = janela()
+      vi.stubGlobal("window", w)
+      vi.resetModules()
+      const r = await import("@/lib/pagamentos/rascunho")
+      expect([null, "essencia:livro:teste", `essencia:livro:${P}:recebimento`, "essencia-arte-cart"].map(r.mudouRascunho)).toEqual([true, false, true, false])
+      const aviso = vi.fn()
+      const sair = r.assinarRascunhos(aviso)
+      w.dispatchEvent(doOutraAba("essencia:livro:teste"))
+      w.dispatchEvent(doOutraAba("essencia-arte-cart"))
+      expect(aviso).not.toHaveBeenCalled()
+      w.dispatchEvent(doOutraAba(`essencia:livro:${P}:saida`))
+      w.dispatchEvent(doOutraAba(null))
+      expect(aviso).toHaveBeenCalledTimes(2)
+      sair()
+      w.dispatchEvent(doOutraAba(`essencia:livro:${P}:saida`))
+      expect(aviso).toHaveBeenCalledTimes(2)
+    })
   })
 })
 

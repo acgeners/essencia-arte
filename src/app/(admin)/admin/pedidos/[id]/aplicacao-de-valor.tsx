@@ -1,8 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { useAtualizacaoDoPedido } from "./atualizacao"
 import { formatBRL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { ROTULO_MEIO_CONSENTIMENTO, lerValor, type MeioConsentimento } from "@/lib/pagamentos/livro"
@@ -23,15 +23,18 @@ const soDigitos = (t: string | null) => (t ?? "").replace(/\D/g, "").replace(/^5
 export function AplicacaoDeValor({
   origem,
   disponivel,
+  versaoLivro,
   hoje,
   onFechar,
 }: {
   origem: { id: string; codigo: string; cliente: string; telefone: string | null }
   disponivel: number
+  /** HIG-19: o número de lançamentos do pedido de origem que a tela mostra. */
+  versaoLivro: number
   hoje: string
   onFechar: () => void
 }) {
-  const router = useRouter()
+  const { atualizando, atualizar } = useAtualizacaoDoPedido()
   const [inicial] = useState(() => lerRascunho(origem.id, "aplicacao"))
   const [chave] = useState(() => inicial?.chave ?? novaChave())
   const [campos, setCampos] = useState<Campos>({ ...VAZIO, ...(inicial?.campos ?? {}) })
@@ -81,6 +84,7 @@ export function AplicacaoDeValor({
         valorCentavos,
         consentimento: { meio: campos.meio as MeioConsentimento, data: campos.data, descricao: campos.descricao, clienteConcordou: true },
         chave,
+        versaoLivro,
         confirmoTitularesDiferentes: titulares,
       })
     } catch {
@@ -92,14 +96,19 @@ export function AplicacaoDeValor({
       apagarRascunho(origem.id, "aplicacao")
       toast.success(r.repetido ? "Esta aplicação já estava registrada: nada foi duplicado." : `Valor aplicado no pedido ${destino.codigo}.`)
       onFechar()
-      router.refresh()
+      atualizar()
       return
     }
     if (!r || r.uncertain) {
       guardarRascunho({ chave, pedido: origem.id, tipo: "aplicacao", campos, estado: "incerto" })
       toast.error(r?.error ?? "Não foi possível confirmar a aplicação (falha de conexão). Confira os dois pedidos; reenviar usa o mesmo envio.", { duration: 10000 })
-      router.refresh()
+      atualizar()
       return
+    }
+    if (r.desatualizado) {
+      // HIG-19: o livro da origem mudou; nada foi gravado. A tela se atualiza.
+      atualizar()
+      return setErro(r.error)
     }
     if (r.motivo === "titulares_diferentes") setTitulares(false)
     setErro(r.error)
@@ -163,7 +172,7 @@ export function AplicacaoDeValor({
       </fieldset>
       {erro && <p className="text-destructive">{erro}</p>}
       <div className="flex gap-2">
-        <button type="button" disabled={enviando} onClick={aplicar} className="flex-1 rounded-[var(--radius-md)] bg-primary px-3 py-2 font-semibold text-primary-foreground disabled:opacity-50">
+        <button type="button" disabled={enviando || atualizando} onClick={aplicar} className="flex-1 rounded-[var(--radius-md)] bg-primary px-3 py-2 font-semibold text-primary-foreground disabled:opacity-50">
           Aplicar
         </button>
         <button type="button" onClick={onFechar} className="flex-1 rounded-[var(--radius-md)] border border-border px-3 py-2">Voltar</button>

@@ -22,6 +22,7 @@ import { existsSync } from "node:fs"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { abrirComAparelho } from "../helpers/aparelho.mjs"
 
 const APP = "http://localhost:3200"
 const SEM_CONFIGURACAO = process.argv.includes("--sem-configuracao")
@@ -77,10 +78,9 @@ async function aba(ip) {
 }
 /** Sacola com uma peça e confirmação com o telefone dado; devolve o alerta ou "criado". */
 async function comprar(p, tel) {
-  await p.goto(APP + "/")
-  await p.evaluate(([it, ent]) => localStorage.setItem("essencia-arte-cart", JSON.stringify({ state: { items: [it], delivery: ent }, version: 1 })),
-    [item(), { type: "pickup", shippingOptionId: RETIRADA, cep: "", shippingQuote: null, address: null }])
-  await p.reload()
+  await abrirComAparelho(p, APP + "/", {
+    sacola: { items: [item()], delivery: { type: "pickup", shippingOptionId: RETIRADA, cep: "", shippingQuote: null, address: null } },
+  })
   await p.locator('button[title="Minha Sacola"]').first().click()
   await p.getByRole("button", { name: "Finalizar Pedido" }).click()
   await p.fill("#cart-name", NOME)

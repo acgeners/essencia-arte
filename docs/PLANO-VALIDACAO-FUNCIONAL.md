@@ -1,6 +1,6 @@
 # Item 39: resultado consolidado e plano de validação funcional da loja
 
-**Status:** 2026-12-14. Estratégia aprovada pelos revisores em 2026-12-14. **Fase 0 executada e encerrada** (somente leitura; resultados na §9; encerramento, SEC-15 corrigido e decisões na §10). Nada aqui foi executado em produção além do que está registrado nas §1 e §9. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
+**Status:** 2026-12-14. Estratégia aprovada pelos revisores em 2026-12-14. **Fase 0 executada e encerrada** (somente leitura; resultados na §9; encerramento, SEC-15 corrigido e decisões na §10). VF-07 corrigido e proposta de varredura de segredos em 2026-12-14 (§9.4, §10.2 e §10.3). Nada aqui foi executado em produção além do que está registrado nas §1 e §9. Ele não autoriza implementações, refatorações nem escritas em produção. Cada fase com escrita em produção precisa de autorização própria.
 **Base:** `main` em `0daaf19`, com os itens 35 a 39 em produção e 26 migrations aplicadas.
 **Fontes:**
 - requisitos e decisões: [`DIAGNOSTICO-E-PLANO.md`](../DIAGNOSTICO-E-PLANO.md) §0 a §2 e §11, e as propostas dos itens [38](PROPOSTA-ITEM-38.md), [39](PROPOSTA-ITEM-39.md), [39b](PROPOSTA-ITEM-39B.md), [39c](PROPOSTA-ITEM-39C.md) e [39c-2](PROPOSTA-ITEM-39C2.md);
@@ -125,7 +125,7 @@ Ambientes:
 |---|---|---|---|---|
 | **VF-05** | **Pedido vencido** (39a) e cancelamento antes da produção | PC | Um pedido de teste sem pagamento, de produto com estoque folgado, deixado por 72 h. Conferir a lista, o início do painel, o estoque reservado, o lembrete e o cartão de prazo; depois, cancelar | "A revisar" depois de 48 h e "pode cancelar" depois de 72 h. A data-limite do cliente é igual à do painel. O cancelamento devolve exatamente o reservado (39c-1, automático). A mensagem pronta pede para não usar mais o PIX |
 | **VF-06** | **Entrega pelos Correios** | PC ou L | Montar com endereço e frete (pode ser o VF-01 ou o VF-02, se a Ana preferir) | Frete no total e na entrada (50% do total, com o frete). Endereço completo no painel. Mensagem de "enviado" decidida (OPS-8: rastreio prometido sem campo) |
-| **VF-07** | **Catálogo pelo painel** (**decidido em 2026-12-14: só no ambiente local**, sem publicar produtos fictícios; §10.4) | L | Criar um produto "TESTE" inativo, com imagem, categoria e adicionais; ativá-lo por instantes, conferir na vitrine, desativar e excluir (sem pedidos). Ajustar o estoque de um material e voltar ao valor anterior | O preço e os adicionais da vitrine são os do cadastro. A imagem carrega (Storage). Inativo some da vitrine. O ajuste aparece no estoque e volta exatamente ao valor anterior |
+| **VF-07** | **Catálogo pelo painel** (**decidido em 2026-12-14: só no ambiente local**, sem publicar produtos fictícios; §10.4). **Passos corrigidos em 2026-12-14 (§9.4):** produto não tem estado "inativo" [F]. Ele aparece na vitrine assim que é criado e só sai quando é excluído. Só as opções (cores, glitters, adicionais etc.) podem ser desativadas | L | 1. Anotar o estoque de um material. 2. Criar a categoria "TESTE" e, nela, o produto "TESTE", com imagem, preço, prazo, uma cor e um adicional com estoque. 3. Conferir na vitrine e na montagem. 4. Editar o preço, o prazo e as opções e trocar a imagem; conferir de novo. 5. Desativar o adicional em Opções, conferir a montagem e reativar. 6. Ajustar o estoque do material e voltar ao valor anotado. 7. Tentar excluir um produto que já tem pedido local. 8. Tentar excluir a categoria "TESTE" com o produto dentro. 9. Excluir o produto "TESTE" e depois a categoria | Na vitrine, o produto aparece na categoria certa, com o preço, o prazo, as opções e a imagem do cadastro. A imagem carrega do Storage local. As edições aparecem sem dados antigos. A opção desativada some da montagem e volta ao ser reativada. O estoque volta exatamente ao valor anotado. A exclusão de produto com pedido é recusada e o pedido fica intacto; anotar a mensagem exibida, que hoje é o erro do banco [I]. A tela recusa excluir categoria com produto (COE-31). O produto excluído some da vitrine; anotar que a imagem fica no Storage, porque o código não a apaga [F]. No fim, nada "TESTE" sobra |
 | **VF-08** | **Vitrine e navegação em aparelhos reais** | PL | Celular Android (Chrome) e iPhone (Safari), além do computador: início, busca, produto, favoritos, 404 e montagem até o resumo, **sem finalizar** | Sem erro; textos legíveis (LAY-4 registrado); imagens nítidas; o preço muda com os adicionais; favoritos persistem; o tempo de carregamento é aceitável |
 | **VF-09** | **Conta do cliente** | PC | Cadastro com uma conta de teste, login, "Minha conta", logout | Funciona como hoje; anotar o que confirmar o SEC-5 (autoconfirmação) e o UI-11 (mensagens), sem corrigir agora (item 40). A conta de teste é removida depois, com autorização |
 | **VF-10** | **Painel com duas abas e conexão ruim** | PC | Durante o VF-01 ou o VF-02: mudar o status numa aba com a outra desatualizada; repetir uma confirmação com a rede desligada no meio | Nada muda com a tela desatualizada (a mensagem diz o status atual). Com a resposta perdida, a tela fica "incerta" e a verificação seguinte resolve sem duplicar |
@@ -236,7 +236,7 @@ Nenhum bloqueia a Fase 1. Impacto: o efeito, se acontecer. Prioridade: P0 (antes
 | **LAY-7** | **Acessibilidade e SEO da vitrine [F]:**<br>- sem `h1` no início, na busca e na montagem;<br>- título com a marca duplicada ("Busca \| Essência & Arte \| Essência & Arte");<br>- pontos do carrossel com 6×6 px;<br>- botão de mostrar senha sem nome acessível;<br>- no celular, o botão do WhatsApp cobre parte do conteúdo e as setas do banner ficam sobre o texto;<br>- sitemap sem as páginas de produto | Baixo | P2 (VF-16) | Junto com LAY-4 e LAY-5 |
 | **SEC-17** | **Higiene de base [F]:**<br>- conexões diretas ao banco sem SSL obrigatório e sem restrição de rede (padrões do Supabase);<br>- privilégios padrão de visitante (inclusive `TRUNCATE`) em 11 tabelas antigas, sem efeito pela API [I];<br>- sem CSP | Baixo | P2 | Junto com a SEC-12 |
 | **UI-12** | **Sem recuperação de senha** para clientes (a conta é opcional; a compra não exige conta) [F] | Baixo | P2 | Item 40, com SEC-5 e SEC-15 |
-| — | **Plano: o VF-07 não funciona como escrito [F].** Produtos não têm "inativo" (só as opções têm `is_active`). Um produto de teste criado pelo painel aparece na vitrine na hora | — | Antes da Fase 2 | Revisar o VF-07 (§9.4) |
+| — | **Plano: o VF-07 não funciona como escrito [F].** Produtos não têm "inativo" (só as opções têm `is_active`). Um produto de teste criado pelo painel aparece na vitrine na hora | — | Antes da Fase 2 | ✅ VF-07 corrigido em 2026-12-14 (§4.2 e §9.4) |
 
 ### 9.3 Verificações que dependem só da Ana
 
@@ -265,6 +265,13 @@ A premissa "criar um produto inativo" é falsa. Há duas alternativas:
 - **(b)** Criar o produto de teste em produção num horário sem movimento, com nome "TESTE" e excluí-lo em seguida. Ele fica visível a qualquer visitante enquanto existir.
 
 Criar um estado "inativo" para produtos seria uma implementação, que exige alinhamento.
+
+**Correção aplicada em 2026-12-14:** alternativa (a), decidida no encerramento da Fase 0 (§10.4). Os passos e os critérios do VF-07 (§4.2) passaram a seguir o modelo real [F]:
+- **Produto:** nome, preço, prazo, uma categoria, imagens (Storage) e opções vinculadas. Não tem estado "ativo" e aparece na vitrine do momento em que é criado até ser excluído.
+- **Opções** (cores, glitters, adicionais, embalagens e fretes): têm `is_active`. A vitrine só mostra as ativas.
+- **Estoque:** um valor por material, gravado por cima do anterior. O ajuste não deixa histórico.
+- **Exclusões:** o banco recusa excluir produto que tem pedido (`order_items` sem cascata). A tela recusa excluir categoria com produtos. Mas o banco apagaria os produtos junto com a categoria (`ON DELETE CASCADE`), por isso a COE-31.
+- **Imagens:** excluir um produto não apaga as imagens dele do Storage.
 
 ### 9.5 Recomendação para a próxima fase
 
@@ -333,6 +340,12 @@ Criar um estado "inativo" para produtos seria uma implementação, que exige ali
 
 Até lá, a disciplina atual continua: nada sensível no Git.
 
+**Decisão dos revisores (2026-12-14):**
+- Tornar o repositório privado, de preferência junto com o OPS-11.
+- Antes disso, a varredura de segredos que substitui a do GitHub precisa estar funcionando. A proposta está em [`PROPOSTA-VARREDURA-SEGREDOS.md`](PROPOSTA-VARREDURA-SEGREDOS.md): Gitleaks antes do commit e no GitHub Actions, com custo zero.
+- O ChatGPT lê o repositório pelo conector autenticado do GitHub. Depois da mudança, conferir que esse acesso continua.
+- A visibilidade só muda com autorização.
+
 ### 10.3 Contas administrativas
 
 **[F] Leitura somente leitura do Auth:** 3 contas, todas com e-mail confirmado, só provedor de e-mail, sem MFA, nenhuma bloqueada.
@@ -348,6 +361,23 @@ Até lá, a disciplina atual continua: nada sensível no Git.
 - **Saídas possíveis, sem mexer em permissões nem excluir contas:**
   - a Ana sai ("Sair") nos aparelhos que reconhece;
   - com autorização, encerrar as sessões sem uso (só as sessões; as contas ficam).
+
+**Complemento de 2026-12-14: o que acontece quando uma sessão é encerrada.** Testado no Supabase local, com um usuário temporário que foi removido no fim:
+
+| Depois de apagar a sessão | Resultado | Fonte |
+|---|---|---|
+| Painel e "Minha conta" | Recusam na hora. O app confere a sessão no servidor de login a cada acesso (`getUser()` em `src/proxy.ts`, no layout do painel e em `requireAdmin`), e a resposta é `session_not_found` | [F] teste local; código |
+| Renovar o acesso | Recusado (`refresh_token_not_found`). Os tokens de renovação são apagados junto com a sessão | [F] teste local; [F] na produção, a mesma regra de cascata em `auth.refresh_tokens` |
+| Token de acesso já emitido, usado direto na API do banco | **Continua aceito até expirar**, porque a API do banco não confere a sessão | [F] teste local; [F] documentação do Supabase |
+| Validade do token de acesso | **1 hora** (`jwt_exp` = 3600 s, na produção e no local) | [F] configuração do Auth |
+
+- **Validade residual nas sessões sem uso: nenhuma [I].** O último token de acesso delas foi emitido no último uso (abril a junho) e venceu uma hora depois. Encerrar essas sessões corta tudo na hora.
+  - A versão do serviço de login da produção (v2.199.0) é mais nova que a do local (v2.188.1). [I] O comportamento é o mesmo.
+- **Na sessão em uso**, encerrar deixa no máximo 1 hora de acesso direto à API para quem já tem o token. Pelo painel, o acesso acaba na hora.
+- **[F] O "Sair" do site encerra todas as sessões da conta, não só a do aparelho.** O app chama `signOut()` sem escopo, e o padrão da biblioteca é `global`. Isso permite um caminho sem escrita nossa em produção:
+  - **Admin A:** a dona da conta clica em "Sair" uma vez e entra de novo. Isso encerra também a sessão sem uso desde maio.
+  - **Admin B:** se a Ana controla essa conta, ela entra com ela e clica em "Sair", o que encerra as duas sessões antigas. Se não controla, o caminho é apagar as duas sessões pelo banco, com autorização específica, ou tratar da permissão, que é outra decisão.
+- **Nada foi alterado em produção:** o teste foi local, e na produção só houve leituras.
 
 ### 10.4 Alinhamentos registrados
 
@@ -367,6 +397,10 @@ Até lá, a disciplina atual continua: nada sensível no Git.
    - confirmar quem é a Admin A e quem é a Admin B, e se a B ainda deve ser admin;
    - reconhecer os aparelhos com sessões abertas (§10.3).
 3. **Vercel:** a "Login Connection" da conta é o GitHub `acgeners` (para o SEC-16).
-4. **Revisores:** como o ChatGPT lê o repositório hoje (para o SEC-16).
+4. **Revisores:** ✅ respondido em 2026-12-14: o ChatGPT lê pelo conector autenticado do GitHub. Conferir o acesso depois da mudança de visibilidade.
 5. **Aparelhos reais (D6)** e as decisões de conteúdo (COE-30).
 6. **OPS-11:** plano atual e caminho (Vercel Pro ou alternativa). Ele agora antecede a Fase 1.
+7. **Varredura de segredos** ([proposta](PROPOSTA-VARREDURA-SEGREDOS.md) §6):
+   - aprovar a proposta;
+   - confirmar que o Claude Code e o Antigravity trabalham na mesma pasta;
+   - conferir no Billing do GitHub se há forma de pagamento.

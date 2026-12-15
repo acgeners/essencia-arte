@@ -28,7 +28,8 @@
     "backup:dados": "node scripts/backup-dados.mjs",
     "backup:completo": "node scripts/backup-completo.mjs",
     "backup:restaurar-local": "node scripts/backup-restaurar-local.mjs",
-    "linha-de-base": "node scripts/linha-de-base.mjs"
+    "linha-de-base": "node scripts/linha-de-base.mjs",
+    "segredos:verificar": "sh scripts/verificar-segredos.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

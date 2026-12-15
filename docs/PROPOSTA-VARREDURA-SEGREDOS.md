@@ -1,6 +1,6 @@
 # Proposta: varredura de segredos antes de tornar o repositório privado (SEC-16)
 
-**Status:** 2026-12-14. Proposta para revisão. Nada foi implementado. A implementação e a mudança de visibilidade precisam de autorização própria.
+**Status:** 2026-12-14. **Camadas 1 e 2 aprovadas e implementadas** (resultados na §7). A camada 3 foi adiada. A mudança de visibilidade continua precisando de autorização própria.
 **Pedido:** substituir a proteção do GitHub contra vazamento de segredos, que deixa de existir quando o repositório fica privado, por Gitleaks ou alternativa equivalente, gratuita e de baixa manutenção, já funcionando antes da mudança de visibilidade.
 **Contexto:** [`PLANO-VALIDACAO-FUNCIONAL.md`](PLANO-VALIDACAO-FUNCIONAL.md) §10.2 e SEC-16 no [diagnóstico](../DIAGNOSTICO-E-PLANO.md).
 

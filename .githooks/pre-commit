@@ -1,0 +1,25 @@
+#!/bin/sh
+# Varredura de segredos antes do commit (SEC-16; README, "Varredura de segredos").
+#
+# Recusa o commit se o Gitleaks achar um segredo no que está preparado
+# (staged). Os valores não aparecem na saída (--redact).
+#
+# Não pule este hook (git commit --no-verify) nem desligue o core.hooksPath
+# sem justificativa registrada no PR e autorização da Ana (AGENTS.md).
+
+# Clientes gráficos do Git podem rodar o hook sem o PATH do terminal.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: commit recusado: o Gitleaks não está instalado." >&2
+  echo "Instale com 'brew install gitleaks' e confira com 'pnpm segredos:verificar'." >&2
+  exit 1
+fi
+
+if ! gitleaks git --pre-commit --staged --redact --no-banner --no-color --verbose; then
+  echo "" >&2
+  echo "pre-commit: commit recusado pelo Gitleaks (achado acima, com o valor oculto)." >&2
+  echo "Se for um segredo real: tire-o do commit e troque-o (rotação) antes de qualquer outra coisa." >&2
+  echo "Se for falso positivo: siga o README ('Varredura de segredos'); não use --no-verify." >&2
+  exit 1
+fi

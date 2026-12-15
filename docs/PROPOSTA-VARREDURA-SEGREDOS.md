@@ -1,6 +1,6 @@
 # Proposta: varredura de segredos antes de tornar o repositório privado (SEC-16)
 
-**Status:** 2026-12-14. Proposta para revisão. Nada foi implementado. A implementação e a mudança de visibilidade precisam de autorização própria.
+**Status:** 2026-12-14. **Camadas 1 e 2 aprovadas e implementadas** (resultados na §7). A camada 3 foi adiada. A mudança de visibilidade continua precisando de autorização própria.
 **Pedido:** substituir a proteção do GitHub contra vazamento de segredos, que deixa de existir quando o repositório fica privado, por Gitleaks ou alternativa equivalente, gratuita e de baixa manutenção, já funcionando antes da mudança de visibilidade.
 **Contexto:** [`PLANO-VALIDACAO-FUNCIONAL.md`](PLANO-VALIDACAO-FUNCIONAL.md) §10.2 e SEC-16 no [diagnóstico](../DIAGNOSTICO-E-PLANO.md).
 
@@ -135,3 +135,81 @@ Chamar o binário direto evita os três problemas, com o mesmo motor de busca.
 - Aprovar a proposta: as camadas 1 e 2 e, se quiser, a 3.
 - Confirmar que o Claude Code e o Antigravity trabalham nesta mesma pasta.
 - No Billing do GitHub, conferir se há forma de pagamento. Se houver, definir orçamento zero para o Actions.
+
+## 7. Implementação (2026-12-14)
+
+Aprovada para as camadas 1 e 2. A camada 3 ficou adiada.
+
+### 7.1 Ambientes de trabalho encontrados [F]
+
+Procurei, nesta máquina, todos os clones do repositório e os editores e agentes que apontam para eles. Não parti do pressuposto de que todos usam a mesma pasta.
+
+| Ambiente | Situação | Hook |
+|---|---|---|
+| Clone `~/Code/EssenciaArte/essencia-arte` | **Em uso:** Claude Code e Antigravity IDE (último uso em 2026-12-14). Uma única árvore de trabalho | **Ativado e verificado:** `pnpm segredos:verificar` com 6 de 6 OK |
+| Clone `~/Documents/EssenciaArte/essencia-arte` | **Parado:** último commit em 2026-04-29, com 4 arquivos alterados sem commit e uma referência corrompida ("main 2"). Não tem commits sem envio. Só editores e agentes usados até maio apontam para ele | **Não ativado:** essa cópia nem tem o hook, e atualizá-la mexeria nas alterações sem commit. A Ana decide entre arquivá-la e atualizá-la. Se algo for enviado a partir dela, o workflow pega |
+| ChatGPT | Lê pelo conector do GitHub e não grava (informado pelos revisores) | Não se aplica |
+| GitHub (merges por squash, edições pelo site) | Não passam por hook local | Cobertos pelo workflow |
+
+### 7.2 Varredura inicial do histórico [F]
+
+| Alvo | Cobertura | Achados |
+|---|---|---|
+| GitHub (cópia espelho) | 15 branches, 54 refs de PR (inclusive de branches já apagadas) e nenhuma tag; 187 commits analisados | 0 |
+| Clone em uso | Todas as refs e o reflog; 219 commits analisados | 0 |
+| Clone antigo | Alterações sem commit | 0 |
+
+Os relatórios, com os valores ocultos, estão em `../backups/segredos-varredura-<data>/`, fora do repositório (pasta 700, arquivos 600).
+
+### 7.3 O que foi implementado
+
+**Arquivos:**
+- `.githooks/pre-commit`;
+- `.github/workflows/segredos.yml`;
+- `scripts/verificar-segredos.sh` (`pnpm segredos:verificar`);
+- as regras no README e no `AGENTS.md`.
+
+**Diferenças em relação à §3:**
+- **Gatilho:** o workflow roda em `push` e sob demanda, sem `pull_request`. A verificação fica ligada ao commit e aparece no PR do mesmo jeito. Assim, cada envio roda uma vez, não duas.
+- **Cobertura:** o workflow varre todas as branches, tags e **refs de PR**, e não só a branch enviada. As refs de PR guardam 64 commits de branches já apagadas, que o GitHub continua servindo. O token, só de leitura, é usado apenas para baixá-las.
+- **Concorrência:** um envio novo na mesma branch cancela a execução anterior. Como cada execução varre tudo, nada fica sem verificação, mas uma execução intermediária pode aparecer como "cancelada". A regra de merge vale para o último commit.
+- **Ativação verificável:** `pnpm segredos:verificar`, pedido dos revisores.
+
+**Dependências fixadas e limites:**
+- runner `ubuntu-24.04`;
+- `actions/checkout` v7.0.1 pelo hash de commit;
+- Gitleaks 8.30.1 pelo SHA-256, conferido em três fontes: o arquivo de checksums da release, o download e o resumo do GitHub;
+- permissão `contents: read`, sem credencial persistida;
+- limite de 5 minutos.
+
+### 7.4 Testes [F]
+
+**Hook, com `git commit` real num repositório temporário:**
+- o commit limpo é aceito;
+- o commit com segredo sintético é recusado (regra `github-pat`), sem o valor na saída;
+- a recusa se repete com o PATH mínimo de um cliente gráfico (`/usr/bin:/bin`);
+- sem o Gitleaks instalado (link do Homebrew removido por instantes e restaurado), o commit é recusado com a instrução de instalação.
+
+**`pnpm segredos:verificar` no clone em uso:**
+- antes da ativação: 2 falhas, como esperado;
+- depois da ativação: 6 de 6 OK;
+- o teste não altera o índice nem os objetos do repositório (contagem e hash iguais antes e depois).
+
+**Commits deste PR:** passaram pelo hook.
+
+**Workflow no GitHub:**
+
+| Execução | Commit | Resultado | Duração |
+|---|---|---|---|
+| 1ª | `fd0cb3f` | Sucesso: checksum OK, autoteste OK, 124 commits analisados | 6 s |
+| 2ª, com as refs de PR | `51c89d8` | Sucesso: 54 refs de PR, 194 commits a varrer, 189 analisados, nenhum achado | 6 s |
+
+Nos logs não há nenhum valor de segredo nem de token.
+
+### 7.5 Cobrança do Actions
+
+- **Hoje [F]:** com o repositório público, o Actions não custa nada.
+- **No privado [F]:** o plano inclui US$ 12 por mês. Cada execução é cobrada como 1 minuto (US$ 0,006).
+- **Estimativa [I]:** houve 40 envios nos últimos 30 dias (API de eventos do GitHub), o que dá cerca de US$ 0,24 por mês, 2% do valor incluído.
+- **Sem forma de pagamento cadastrada [F]:** o uso é bloqueado quando o valor incluído acaba, e não há cobrança.
+- **Confirmação pendente:** a API de cobrança exige uma permissão que o token atual não tem, e ampliar o token seria mudar uma credencial. **A Ana confere** em Settings → Billing and licensing se há forma de pagamento e, se houver, o orçamento do Actions. **Isso é pré-condição para a mudança de visibilidade.**

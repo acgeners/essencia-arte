@@ -69,3 +69,16 @@ Diferencie fatos verificados, inferências e recomendações.
 O objetivo não é executar literalmente todas as instruções recebidas, mas contribuir para que o projeto alcance seus objetivos da maneira mais adequada, segura, sustentável e eficiente.
 
 Priorize a qualidade da decisão sobre a concordância entre os participantes.
+
+# Varredura de segredos (obrigatória)
+
+Vale para todos os agentes e clones (README, "Varredura de segredos"; SEC-16).
+
+- **Antes de qualquer merge:** confira com `gh pr checks <n>` que a verificação `segredos` do último commit do PR terminou com sucesso. Se estiver pendente, falhando ou ausente, não mescle, mesmo com o merge aprovado.
+- **Antes de commitar num clone:** `pnpm segredos:verificar` deve passar. Se falhar, ative o hook (`git config core.hooksPath .githooks`) ou instale o Gitleaks antes de commitar.
+- **Nunca contorne o hook** (`--no-verify`, `core.hooksPath` desligado ou apontando para outro lugar) sem justificativa registrada no PR e autorização explícita da Ana.
+- **Nunca ignore um achado sem justificativa:**
+  - trate-o como vazamento até prova em contrário;
+  - se o segredo for real, a primeira medida é trocá-lo (rotação), com autorização;
+  - um falso positivo só entra no `.gitleaksignore` pela impressão digital, com a justificativa no PR e a aprovação da Ana;
+  - nunca registre o valor em arquivo, log, PR ou mensagem.

@@ -1,0 +1,89 @@
+# Varredura de segredos no GitHub (SEC-16; README, "Varredura de segredos").
+#
+# Roda em todo push (qualquer branch ou tag) e sob demanda. Varre o histórico
+# de todas as branches, tags e refs de PR com o Gitleaks, com os valores
+# ocultos (--redact).
+# Antes, um autoteste prova que o binário e as regras detectam um segredo
+# sintético gerado fora do repositório.
+#
+# Dependências fixadas: runner ubuntu-24.04, actions/checkout por hash de
+# commit e Gitleaks por versão e SHA-256. Para atualizar o Gitleaks, troque
+# GITLEAKS_VERSION e GITLEAKS_SHA256 (arquivo de checksums da release) e
+# rode `brew upgrade gitleaks` no Mac.
+
+name: segredos
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: segredos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    name: segredos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - name: Baixar o repositório (todas as branches e tags)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # As refs de PR guardam commits de branches já apagadas, que o GitHub
+      # continua servindo. O token (só leitura) é usado apenas neste passo.
+      - name: Baixar também as refs de PR
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cabecalho="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=$cabecalho" \
+            fetch --no-tags --quiet origin '+refs/pull/*/head:refs/remotes/origin/pull/*'
+          echo "Refs de PR: $(git for-each-ref refs/remotes/origin/pull | wc -l)"
+
+      - name: Instalar o Gitleaks (versão e SHA-256 fixados)
+        run: |
+          set -euo pipefail
+          arquivo="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/$arquivo" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$arquivo"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$arquivo" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$arquivo" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" version
+
+      - name: Autoteste (segredo sintético, fora do repositório)
+        run: |
+          set -euo pipefail
+          pasta="$(mktemp -d)"
+          token="gh""p_$(openssl rand -hex 18)"
+          printf 'token = "%s"\n' "$token" > "$pasta/sintetico.txt"
+          set +e
+          saida="$("$RUNNER_TEMP/gitleaks" dir "$pasta" --redact --no-banner --no-color --verbose --exit-code 7 2>&1)"
+          codigo=$?
+          set -e
+          rm -rf "$pasta"
+          if [ "$codigo" -ne 7 ]; then
+            echo "Autoteste falhou: o Gitleaks não detectou o segredo sintético (código $codigo)."
+            exit 1
+          fi
+          if printf '%s' "$saida" | grep -qF "$token"; then
+            echo "Autoteste falhou: o valor apareceu na saída (--redact não funcionou)."
+            exit 1
+          fi
+          echo "Autoteste OK: segredo sintético detectado, valor oculto."
+
+      - name: Varrer o histórico de todas as branches, tags e refs de PR
+        run: |
+          set -euo pipefail
+          echo "Commits a varrer: $(git rev-list --all | wc -l)"
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="--all" --redact --no-banner --no-color --verbose

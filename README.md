@@ -134,6 +134,34 @@ Depois: reenviar os arquivos de `storage/` para os mesmos caminhos (API do Stora
 
 **Antes e depois de operações no banco:** `pnpm linha-de-base` grava, só com leituras (sem senha), versão, extensões, impressão digital do esquema e das permissões, migrations, contagem e checksum de cada tabela, Auth, Storage e as páginas públicas; `pnpm linha-de-base --comparar <arquivo>` mostra o que mudou. O arquivo novo tem a data até os segundos e nunca grava por cima de outro nem da referência (HIG-17).
 
+## Varredura de segredos
+
+O repositório não pode conter segredos: chaves, tokens, senhas e URLs de banco com senha. Dois controles com o [Gitleaks](https://github.com/gitleaks/gitleaks) (MIT) cobrem isso ([proposta](docs/PROPOSTA-VARREDURA-SEGREDOS.md); SEC-16). Os valores nunca aparecem na saída (`--redact`).
+
+**1. Antes do commit, em cada clone.** O hook [`.githooks/pre-commit`](.githooks/pre-commit) recusa o commit se o que está preparado tiver um segredo. Ele também recusa o commit quando o Gitleaks não está instalado. O Git não ativa hooks sozinho, então, em cada clone novo:
+
+```bash
+brew install gitleaks
+git config core.hooksPath .githooks
+pnpm segredos:verificar
+```
+
+O `pnpm segredos:verificar` confere quatro coisas: se o Gitleaks está instalado (e na mesma versão do GitHub), se o hook está ativo e se ele aceita um commit limpo e recusa um segredo sintético. O teste usa um índice e objetos temporários e não mexe no repositório.
+
+**2. No GitHub, a cada push.** O workflow [`segredos`](.github/workflows/segredos.yml) roda em todo push, de qualquer branch ou tag, e também sob demanda. Ele:
+- faz um autoteste com um segredo sintético gerado fora do repositório;
+- varre o histórico inteiro de todas as branches, tags e refs de PR. As refs de PR guardam commits de branches já apagadas, que o GitHub continua servindo.
+
+As dependências são fixadas: runner `ubuntu-24.04`, `actions/checkout` por hash de commit e Gitleaks por versão e SHA-256. A permissão é só de leitura. A credencial não fica gravada: o token só é usado para baixar as refs de PR. O limite é de 5 minutos.
+
+**Regras (também no `AGENTS.md`):**
+- **Antes de qualquer merge:** a verificação `segredos` do último commit do PR deve estar concluída com sucesso (`gh pr checks <n>`). Se estiver pendente ou falhando, não mescle. Num repositório privado do plano gratuito, o GitHub não deixa tornar a verificação obrigatória; a regra é de processo.
+- **Não pular o hook** (`git commit --no-verify`) nem desligar o `core.hooksPath` sem justificativa registrada no PR e autorização da Ana.
+- **Segredo real:** troque o segredo no serviço de origem (rotação) antes de qualquer outra coisa. Apagar o commit não basta: o histórico pode ter sido copiado.
+- **Falso positivo:** registre a impressão digital (`Fingerprint`) do achado no `.gitleaksignore`, nunca o valor. Justifique no PR e só mescle com a aprovação da Ana.
+
+**Atualizar o Gitleaks:** troque `GITLEAKS_VERSION` e `GITLEAKS_SHA256` no workflow, com o hash do arquivo de checksums da release. Depois, rode `brew upgrade gitleaks` e `pnpm segredos:verificar`.
+
 ## Estrutura
 
 | Caminho | Conteúdo |

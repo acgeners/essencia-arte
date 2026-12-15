@@ -15,6 +15,7 @@
     "test:compat": "node tests/compat/postgrest-limites.mjs && node tests/compat/postgrest-checkout.mjs && node tests/compat/postgrest-devolucao.mjs && node tests/compat/postgrest-financeiro.mjs && node tests/compat/postgrest-fluxos.mjs",
     "test:checkout": "node tests/e2e/checkout.mjs",
     "test:demonstracao": "node tests/e2e/demonstracao.mjs",
+    "test:hidratacao": "node tests/e2e/hidratacao-demonstracao.mjs",
     "db:local": "node scripts/db-local.mjs start",
     "db:reset": "node scripts/db-local.mjs reset",
     "db:stop": "node scripts/db-local.mjs stop",

@@ -144,9 +144,9 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 |---|---|
 | Fase 1: VF-01 e VF-02 em produção, com pagamentos reais | **No local, com dados fictícios.** Usar os roteiros automatizados que já existem (checkout, pagamentos, fluxos, devolução e limites, em `tests/e2e`) mais uma passada manual guiada, com capturas |
 | Fase 2: VF-05, VF-06 e VF-09 em produção | **No local.** O VF-09 também com a conta de demonstração, depois do §3 |
-| VF-07 no local | Mantido, junto com a correção do COE-31 |
+| VF-07 no local | Mantido; **inclui o COE-31** (§13) |
 | VF-04 (requisitos de lançamento) | **Suspenso** |
-| HIG-19 | **Investigar durante a validação funcional:** o teste `test:fluxos` é intermitente desde antes do modo demonstração, e o diálogo de pagamento do painel pode mostrar um valor desatualizado logo depois de um registro [I] |
+| HIG-19 | **Incluído na validação financeira (§13). Investigar:** o teste `test:fluxos` é intermitente desde antes do modo demonstração, e o diálogo de pagamento do painel pode mostrar um valor desatualizado logo depois de um registro [I] |
 | Em produção | **VF-03** (configuração), **VF-08** (aparelhos reais), **VF-11** (números do painel) e, depois do §3, a **prova de que a demonstração não grava nada:** uma compra de demonstração com a linha de base igual antes e depois |
 
 ## 8. Documentação para recrutadores
@@ -245,7 +245,7 @@ Lista original das perguntas:
 
 ## 12. Implementação do modo demonstração (2026-12-15, só no local)
 
-**Onde está [F]:** o ponto central é `src/lib/demonstracao.ts`, ativado por `NEXT_PUBLIC_MODO_DEMONSTRACAO=1`. A publicação segue o [procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md).
+**Onde está [F]:** o ponto central é `src/lib/demonstracao.ts`, ativado por `MODO_DEMONSTRACAO=1`, lida no servidor em tempo de execução (HIG-20; na transição, a antiga `NEXT_PUBLIC_MODO_DEMONSTRACAO`). A publicação segue o [procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md).
 
 | Exigência | Como ficou | Teste |
 |---|---|---|
@@ -283,3 +283,26 @@ Lista original das perguntas:
 - **Gitleaks:** nenhum achado.
 - **Origem:** intacta.
 - **Falta, com autorização:** renomear a pasta e apagar só o `.env.local` e a `.next` (§11, passo 3a). A revogação da chave do Asaas é com a Ana.
+
+## 13. Próxima etapa: validação funcional com dados fictícios (preparada, não executada)
+
+**Escopo:** os cenários do [plano de validação](PLANO-VALIDACAO-FUNCIONAL.md) §4, com os passos e critérios de lá, adaptados à §7 deste plano: sem pagamento real e sem dado pessoal real.
+- **Local:** tudo o que escreve. Banco local, com o app nos dois modos.
+- **Produção:** só leitura.
+- **Capturas:** saem do local, com dados fictícios. Servem também à documentação para recrutadores (§8).
+
+| Ordem | Bloco | Onde | Conteúdo | Critério de saída |
+|---|---|---|---|---|
+| 0 | Pré-condição | Produção | HIG-20 publicado (`PROCEDIMENTO-MODO-DEMONSTRACAO.md` §6), com as conferências feitas | `<html>` com "1", sem erro #418 e linha de base igual |
+| 1 | **Validação financeira** | Local, modo comum | VF-01 (compra com entrada parcial, registro, confirmação, entrega e quitação), VF-02 (cancelamento com reembolso pelo PIX original), VF-10 (duas abas e conexão ruim), VF-13 e VF-14. Suítes `test:checkout`, `test:pagamentos`, `test:fluxos`, `test:devolucao` e `test:concorrencia`, mais uma passada manual guiada no painel. **HIG-19:** rodar `test:fluxos` repetidas vezes, registrando qual verificação falha; reproduzir à mão (registrar um recebimento parcial e reabrir o diálogo na hora); classificar como tempo do teste ou dado desatualizado na tela | Critérios do VF-01 e do VF-02 (§4.1 do plano de validação), com o livro batendo centavo por centavo. HIG-19 classificado, com evidência e proposta de correção (implementar exige alinhamento) |
+| 2 | **Validação do catálogo** | Local, modo comum | VF-07 (§4.2 do plano de validação). **COE-31:** reproduzir a exclusão de categoria por uma aba desatualizada (o produto some sem aviso) e confirmar a correção proposta: `RESTRICT` no banco e conferência no servidor | Critérios do VF-07. O COE-31 reproduzido e a correção decidida; o critério "o banco recusa a exclusão" só fecha depois dela (implementar e aplicar em produção exigem autorização) |
+| 3 | Demais fluxos | Local, modo comum | VF-05 (pedido vencido), VF-06 (Correios) e VF-09 (conta do cliente; na demonstração o cadastro fica desligado) | Critérios do §4.2 |
+| 4 | **Demonstração** | Local e produção (só leitura) | `test:demonstracao` e `test:hidratacao` no local. Na produção: a compra simulada com a guarda de rede e a linha de base antes e depois; VF-03 (configuração, advisors, rotinas e Auth) | Nada gravado em produção. Nenhum PIX, WhatsApp ou consulta de CEP |
+| 5 | Com a Ana | Produção | VF-08 em aparelhos reais; VF-11 (números do painel); o painel em modo demonstração (aviso e PIX oculto) | Registro da Ana |
+
+**Fora deste escopo:**
+- corrigir o HIG-19, o COE-31, o UI-13 ou o COE-30 (cada um precisa de alinhamento);
+- trocar os dados atuais da produção;
+- qualquer escrita em produção.
+
+**Evidência:** como na §5 do plano de validação, com os identificadores mascarados. O resultado entra numa seção nova do plano de validação.

@@ -2,7 +2,7 @@
 // Modo demonstração (portfólio, 2026-12-15) no navegador, contra o app e o banco
 // LOCAIS. Dois modos:
 //
-//   NEXT_PUBLIC_MODO_DEMONSTRACAO=1 pnpm dev:local (outro terminal); pnpm test:demonstracao
+//   MODO_DEMONSTRACAO=1 pnpm dev:local (outro terminal); pnpm test:demonstracao
 //     A loja em modo demonstração: faixa, checkout com dados de exemplo,
 //     pagamento simulado sem nenhum PIX, nenhum link de WhatsApp, cadastro
 //     desativado, aviso no painel e NADA gravado no banco (impressão igual antes
@@ -39,7 +39,7 @@ if (appEmDemonstracao === TRAVA_BANCO) {
   console.error(
     TRAVA_BANCO
       ? "Para --trava-banco, o app precisa estar no modo comum: reinicie com `pnpm dev:local`."
-      : "O app não está em modo demonstração: reinicie com `NEXT_PUBLIC_MODO_DEMONSTRACAO=1 pnpm dev:local`."
+      : "O app não está em modo demonstração: reinicie com `MODO_DEMONSTRACAO=1 pnpm dev:local`."
   )
   process.exit(2)
 }

@@ -1,7 +1,9 @@
 // Modo demonstração (portfólio, 2026-12-15): as travas centrais. A compra e a
 // simulação estão em checkout.test.ts; a trava do banco, em supabase/tests/demonstracao.sql.
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { emDemonstracao } from "@/lib/demonstracao"
+import { readFileSync, readdirSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { ATRIBUTO_MODO, emDemonstracao } from "@/lib/demonstracao"
 import { PIX_EM_DEMONSTRACAO, conferirConfiguracaoPix } from "@/lib/pix"
 import { buildWhatsAppUrl, customerWhatsAppUrl, storeWhatsAppUrl, whatsappUrl } from "@/lib/whatsapp"
 
@@ -35,14 +37,71 @@ afterEach(() => {
 
 describe("emDemonstracao", () => {
   it("na dúvida, demonstração: só a ausência, \"\" ou \"0\" deixam a loja vender", () => {
-    for (const v of [undefined, "", "0", " 0 ", "  "]) expect(emDemonstracao({ NEXT_PUBLIC_MODO_DEMONSTRACAO: v })).toBe(false)
+    for (const v of [undefined, "", "0", " 0 ", "  "]) expect(emDemonstracao({ MODO_DEMONSTRACAO: v })).toBe(false)
     // Valor digitado errado nunca reabre as compras.
-    for (const v of ["1", " 1", "true", "sim", "false", "on"]) expect(emDemonstracao({ NEXT_PUBLIC_MODO_DEMONSTRACAO: v })).toBe(true)
+    for (const v of ["1", " 1", "true", "sim", "false", "on"]) expect(emDemonstracao({ MODO_DEMONSTRACAO: v })).toBe(true)
   })
-  it("sem argumento, lê a variável do ambiente", () => {
+  it("no servidor, sem argumento, lê MODO_DEMONSTRACAO em tempo de execução", () => {
     expect(emDemonstracao()).toBe(false)
+    vi.stubEnv("MODO_DEMONSTRACAO", "1")
+    expect(emDemonstracao()).toBe(true)
+  })
+
+  it("transição: sem MODO_DEMONSTRACAO, vale o nome antigo; com ela, ela decide", () => {
     vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
     expect(emDemonstracao()).toBe(true)
+    vi.stubEnv("MODO_DEMONSTRACAO", "0")
+    expect(emDemonstracao()).toBe(false)
+    expect(emDemonstracao({ NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" })).toBe(true)
+    expect(emDemonstracao({ MODO_DEMONSTRACAO: "0", NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" })).toBe(false)
+  })
+})
+
+describe("HIG-20: uma fonte só (o servidor decide; o navegador segue o <html>)", () => {
+  /** Simula o navegador: um <html> com (ou sem) o atributo gravado pelo servidor. */
+  function noNavegador(atributo: string | null, fn: () => void) {
+    const g = globalThis as Record<string, unknown>
+    g.window = {}
+    g.document = { documentElement: { getAttribute: (n: string) => (n === ATRIBUTO_MODO ? atributo : null) } }
+    try {
+      fn()
+    } finally {
+      delete g.window
+      delete g.document
+    }
+  }
+
+  it("o navegador segue a decisão do servidor, mesmo com a variável dizendo o contrário", () => {
+    noNavegador("1", () => expect(emDemonstracao()).toBe(true)) // o incidente: build sem a variável
+    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
+    noNavegador("0", () => expect(emDemonstracao()).toBe(false)) // o inverso: build com a variável
+  })
+
+  it("no navegador, sem o atributo, na dúvida, demonstração", () => {
+    noNavegador(null, () => expect(emDemonstracao()).toBe(true))
+  })
+
+  it("só src/lib/demonstracao.ts lê o nome antigo (transição), e uma vez; ninguém lê MODO_DEMONSTRACAO direto", () => {
+    const arquivos: string[] = []
+    const varrer = (d: string) => {
+      for (const n of readdirSync(d)) {
+        const c = join(d, n)
+        if (statSync(c).isDirectory()) varrer(c)
+        else if (/\.(ts|tsx|js|mjs)$/.test(n)) arquivos.push(c)
+      }
+    }
+    varrer(join(process.cwd(), "src"))
+    const antigo = /process\.env\.NEXT_PUBLIC_MODO_DEMONSTRACAO/g
+    const novo = /process\.env(\.MODO_DEMONSTRACAO|\[\s*["']MODO_DEMONSTRACAO)/
+    expect(arquivos.length).toBeGreaterThan(50)
+    const comAntigo = arquivos.map((f) => [f.replace(process.cwd() + "/", ""), (readFileSync(f, "utf8").match(antigo) ?? []).length] as const).filter(([, n]) => n > 0)
+    expect(comAntigo).toEqual([["src/lib/demonstracao.ts", 1]])
+    expect(arquivos.filter((f) => novo.test(readFileSync(f, "utf8")))).toEqual([])
+  })
+
+  it("o layout raiz grava a decisão do servidor no <html>", () => {
+    const layout = readFileSync(join(process.cwd(), "src/app/layout.tsx"), "utf8")
+    expect(layout).toMatch(/\[ATRIBUTO_MODO\]:\s*emDemonstracao\(\)\s*\?\s*"1"\s*:\s*"0"/)
   })
 })
 
@@ -51,7 +110,7 @@ describe("PIX: nenhum é gerado na demonstração", () => {
     expect(conferirConfiguracaoPix(PIX_VALIDO).ok).toBe(true)
   })
   it("na demonstração, a configuração falha de propósito, mesmo com a chave válida", () => {
-    expect(conferirConfiguracaoPix({ ...PIX_VALIDO, NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" })).toEqual({
+    expect(conferirConfiguracaoPix({ ...PIX_VALIDO, MODO_DEMONSTRACAO: "1" })).toEqual({
       ok: false,
       problemas: [PIX_EM_DEMONSTRACAO],
       avisos: [],
@@ -64,7 +123,7 @@ describe("WhatsApp: nenhuma conversa é aberta na demonstração", () => {
     expect(whatsappUrl("5511999999999", "oi")).toMatch(/^https:\/\/api\.whatsapp\.com\/send\?/)
   })
   it("na demonstração, todos os links (loja, cliente e mensagens prontas) levam à página da demonstração", () => {
-    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
+    vi.stubEnv("MODO_DEMONSTRACAO", "1")
     for (const url of [
       whatsappUrl("5511999999999", "oi"),
       storeWhatsAppUrl("Olá"),
@@ -85,7 +144,7 @@ describe("cadastro: desativado na demonstração", () => {
     return f
   }
   it("na demonstração, recusa no servidor sem chamar o Auth", async () => {
-    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
+    vi.stubEnv("MODO_DEMONSTRACAO", "1")
     expect(await signup(form())).toEqual({ error: expect.stringContaining("demonstração") })
     expect(supabase.signUp).not.toHaveBeenCalled()
   })
@@ -102,7 +161,7 @@ describe("painel: o PIX gravado não sai do servidor na demonstração", () => {
     expect(await getOrderById("00000000-0000-4000-8000-000000000001")).toMatchObject({ pix_copia_e_cola: pedidoGravado.pix_copia_e_cola })
   })
   it("na demonstração, o PIX gravado vem vazio (o txid fica, para a conferência)", async () => {
-    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
+    vi.stubEnv("MODO_DEMONSTRACAO", "1")
     const pedido = await getOrderById("00000000-0000-4000-8000-000000000002")
     expect(pedido).toMatchObject({ pix_copia_e_cola: null, pix_txid: "PEDTESTE234", code: "PED-TESTE234" })
     expect(JSON.stringify(pedido)).not.toContain("000201")

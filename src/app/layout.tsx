@@ -2,6 +2,8 @@ import type { Metadata } from "next"
 import { Poppins, Inter, Geist } from "next/font/google"
 import "./globals.css"
 import { cn } from "@/lib/utils";
+import { connection } from "next/server"
+import { ATRIBUTO_MODO, emDemonstracao } from "@/lib/demonstracao"
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
@@ -54,14 +56,19 @@ export const metadata: Metadata = {
   },
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // HIG-20: o modo demonstração é decidido a cada requisição, nunca no build,
+  // para toda página (inclusive as que seriam estáticas) trazer a decisão do momento.
+  await connection()
   return (
     <html
       lang="pt-BR"
+      // HIG-20: a decisão do servidor sobre o modo demonstração, lida pelo navegador (src/lib/demonstracao.ts).
+      {...{ [ATRIBUTO_MODO]: emDemonstracao() ? "1" : "0" }}
       className={cn(poppins.variable, inter.variable, "font-sans", geist.variable)}
     >
       <body className="min-h-dvh flex flex-col bg-background text-foreground antialiased">

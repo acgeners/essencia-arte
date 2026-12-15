@@ -47,6 +47,7 @@ import {
   finalizarCompra,
   getCartProductImages,
   getCheckoutCustomerData,
+  simularCompra,
 } from "@/app/(public)/pedido/confirmacao/actions"
 import QRCode from "react-qr-code"
 import { DeliveryForm } from "@/components/public/checkout/delivery-form"
@@ -60,6 +61,7 @@ import type {
   PrecoDaLinha,
   ResultadoCompra,
   ResultadoConsulta,
+  ResultadoSimulacao,
   ValoresCentavos,
 } from "@/lib/checkout/tipos"
 import { ORDER_STATUS } from "@/lib/constants"
@@ -67,6 +69,8 @@ import { formatBRL, formatDateTime } from "@/lib/format"
 import { PRAZO_PAGAMENTO_HORAS } from "@/lib/pedidos/prazo"
 import { cn } from "@/lib/utils"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
+import { CLIENTE_DE_EXEMPLO, COMPRA_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
+import { PagamentoSimulado } from "@/components/public/checkout/pagamento-simulado"
 import { Separator } from "@/components/ui/separator"
 
 type View = CartView
@@ -127,6 +131,10 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
   const compras = useComprasStore((s) => s.compras)
   const persistente = useComprasStore((s) => s.persistente)
   const [customerData, setCustomerData] = useState<DadosCliente>({ name: "", phone: "", email: "", notes: "" })
+  /** Modo demonstração (portfólio): a compra é simulada no servidor e nada é gravado. */
+  const demonstracao = emDemonstracao()
+  /** O "pedido" da simulação: só nesta tela, nunca no registro de compras do aparelho. */
+  const [pedidoSimulado, setPedidoSimulado] = useState<PedidoDaCompra | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isLoadingCustomerData, setIsLoadingCustomerData] = useState(false)
   const [hasLoadedCustomerData, setHasLoadedCustomerData] = useState(false)
@@ -280,6 +288,11 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
 
   function handleCheckout() {
     setView("checkout")
+    if (demonstracao) {
+      // Demonstração: dados de exemplo, sem buscar os dados salvos de ninguém.
+      if (!customerData.name && !customerData.phone) setCustomerData(CLIENTE_DE_EXEMPLO)
+      return
+    }
     // Retomando uma compra sem resposta: os mesmos dados, para ser a mesma compra.
     const anterior = compraPendente?.envio?.cliente
     if (anterior && !customerData.name && !customerData.phone) setCustomerData(anterior)
@@ -327,6 +340,10 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       cliente: customerData,
       exibido: exibidos(valores),
     }
+    if (demonstracao) {
+      await simular(envio)
+      return
+    }
     // Se a gravação falhar, a compra segue: o pedido e o PIX ficam no servidor e
     // repetir continua seguro. Só a volta à tela depois de recarregar se perde;
     // a store fica com persistente = false e a tela de pagamento pede para anotar o código.
@@ -336,6 +353,46 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     })
     setDescartada(null)
     await enviar(compra, envio)
+  }
+
+  /**
+   * Modo demonstração: as mesmas validações e valores do servidor, sem gravar
+   * pedido, sem PIX e sem registrar a compra no aparelho.
+   */
+  async function simular(envio: EnvioCompra) {
+    if (enviandoRef.current) return
+    enviandoRef.current = "demonstracao"
+    setEnviandoId("demonstracao")
+    setSubmitError(null)
+    let r: ResultadoSimulacao
+    try {
+      r = await simularCompra(envio)
+    } catch {
+      r = { estado: "recusado", motivo: "temporario", mensagem: "Não foi possível simular a compra agora. Tente de novo em instantes." }
+    } finally {
+      enviandoRef.current = null
+      setEnviandoId(null)
+    }
+    switch (r.estado) {
+      case "simulado":
+        setPedidoSimulado(r.pedido)
+        // Como na compra real, as peças saem da sacola.
+        removerLinhas(envio.itens.map((i) => i.linha))
+        setNovosValores(null)
+        setView("payment")
+        break
+      case "valores_mudaram":
+        setNovosValores({
+          chave: chaveDosValores(envio.itens.map((i) => i.linha), envio.entrega),
+          valores: r.valores,
+          itens: r.itens,
+        })
+        setSubmitError(r.mensagem)
+        break
+      case "recusado":
+        setSubmitError(r.mensagem)
+        break
+    }
   }
 
   async function enviar(compra: Compra, envio: EnvioCompra) {
@@ -533,10 +590,20 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
                   submitError={submitError}
                   compraPendente={!!compraPendente}
                   semArmazenamento={!persistente}
+                  demonstracao={demonstracao}
                   onSubmit={handleSubmit}
                 />
               )}
-              {view === "payment" && (
+              {view === "payment" && demonstracao && (
+                <PagamentoSimulado
+                  pedido={pedidoSimulado}
+                  onFinish={() => {
+                    setPedidoSimulado(null)
+                    closeCart()
+                  }}
+                />
+              )}
+              {view === "payment" && !demonstracao && (
                 <PaymentView
                   compra={compraDaTela}
                   descartada={descartada}
@@ -750,6 +817,7 @@ function CheckoutView({
   submitError,
   compraPendente,
   semArmazenamento,
+  demonstracao,
   onSubmit,
 }: {
   items: CartItem[]
@@ -769,6 +837,8 @@ function CheckoutView({
   submitError: string | null
   compraPendente: boolean
   semArmazenamento: boolean
+  /** Modo demonstração (portfólio): aviso e pagamento simulado. */
+  demonstracao: boolean
   onSubmit: () => void
 }) {
   const shipName = shippingOptions.find((s) => s.id === delivery.shippingOptionId)?.name
@@ -782,6 +852,12 @@ function CheckoutView({
 
   return (
     <div className="flex flex-col gap-6 px-6 py-6">
+      {demonstracao && (
+        <p data-testid="checkout-demonstracao" className="flex items-start gap-2 rounded-[var(--radius-md)] bg-muted px-3 py-2.5 text-xs text-foreground">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          {COMPRA_EM_DEMONSTRACAO}
+        </p>
+      )}
       {compraPendente && (
         <p className="flex items-start gap-2 rounded-[var(--radius-md)] bg-warning/10 px-3 py-2.5 text-xs text-foreground">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
@@ -963,6 +1039,7 @@ function CheckoutView({
           <>
             <Check className="h-4 w-4" />
             {valoresAtualizados ? "Confirmar com os novos valores" : "Confirmar e pagar"}
+            {demonstracao && " (simulação)"}
           </>
         )}
       </button>

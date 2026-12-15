@@ -23,6 +23,7 @@ import { useCartStore } from "@/stores/cart-store"
 import { createClient } from "@/lib/supabase/client"
 import { formatBRL } from "@/lib/format"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
+import { PAGINA_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 
 const WHATSAPP_URL = storeWhatsAppUrl("Olá! Vim pelo site e gostaria de tirar uma dúvida.")
 
@@ -104,9 +105,18 @@ export function Header({ categories }: { categories: NavCategory[] }) {
 
   return (
     <div className="sticky top-0 z-50 w-full">
-      {/* Top Bar */}
+      {/* Top Bar. No modo demonstração (portfólio), o aviso fica aqui, na mesma altura. */}
       <div className="bg-[#2A1810] py-1.5 text-center text-[10px] font-bold uppercase tracking-widest text-primary-foreground sm:text-xs">
-        <p>Feito à mão sob encomenda • 50% de entrada no PIX • Envio para todo o Brasil</p>
+        {emDemonstracao() ? (
+          <p data-testid="faixa-demonstracao">
+            Loja de demonstração • Nenhum pedido é gravado ou cobrado •{" "}
+            <Link href={PAGINA_DEMONSTRACAO} className="underline underline-offset-2">
+              Saiba mais
+            </Link>
+          </p>
+        ) : (
+          <p>Feito à mão sob encomenda • 50% de entrada no PIX • Envio para todo o Brasil</p>
+        )}
       </div>
 
       <header className="border-b border-border bg-card/95 backdrop-blur-md">

@@ -1,6 +1,6 @@
 # Planejamento para portfólio
 
-**Status:** 2026-12-15. Proposta para revisão, só documentação. Nada aqui foi implementado.
+**Status:** 2026-12-15. Direcionamento aprovado pelos revisores e pela Ana (§10). **Modo demonstração implementado e testado só no ambiente local** (§12), num PR ainda não publicado. A publicação segue o [procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md), com autorização de cada passo em produção.
 - O modo demonstrativo, a exclusão de arquivos, a mudança de permissões, a mudança de visibilidade do repositório e qualquer custo precisam de alinhamento.
 - Cada escrita em produção precisa de autorização própria.
 
@@ -54,14 +54,14 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 |---|---|
 | Todas as páginas | Faixa fixa: "Loja de demonstração (portfólio). Nenhum pedido é processado" |
 | Checkout | Formulário pré-preenchido com dados fictícios e o aviso "não use dados reais". "Finalizar" passa pelas mesmas validações do servidor (preços, estoque e limites) e **para antes de gravar**. O servidor recusa a gravação: a proteção não fica só na tela |
-| Tela de pagamento | O layout real, com um PIX de demonstração marcado como tal. [R] O PIX usa uma chave aleatória que não existe no diretório do PIX, com uma marca "DEMONSTRAÇÃO: não pague". Assim, nenhum banco consegue concluir um pagamento. Alternativa: QR desfocado. **A Ana decide** |
+| Tela de pagamento | O layout real, **sem nenhum PIX** (decisão dos revisores: nem com chave aleatória). O QR Code e o copia-e-cola aparecem desativados |
 | WhatsApp | Sem número real. O botão explica que esta é uma demonstração |
-| Cadastro de clientes | Desligado no Auth (`disable_signup`). "Minha conta" pode ser vista com uma conta de demonstração, com dados fictícios |
+| Cadastro de clientes | Recusado no servidor do app e, na publicação, desligado no Auth (`disable_signup`). **Sem credenciais de demonstração nesta etapa** (decisão dos revisores) |
 | Acompanhar pedido | A página lista códigos de pedidos fictícios para testar |
-| Dados | O catálogo atual é mantido. Pedidos fictícios são semeados em vários status, para o acompanhamento e as capturas do painel |
+| Dados | O catálogo atual é mantido. [R] Nenhum dado fictício é gravado em produção nesta etapa: as capturas do painel saem do ambiente local, com dados fictícios. Assim, nenhum lançamento permanente vai para o livro |
 
 **Pontos de atenção:**
-- **[F] O livro financeiro e as confirmações só aceitam acréscimos.** Dados de demonstração gravados na produção ficam lá para sempre. [R] Tratar o banco atual como o banco da demonstração. Uma operação comercial futura começaria num projeto novo, limpo, o que já seria desejável pelo tamanho das mudanças.
+- **[F] O livro financeiro e as confirmações só aceitam acréscimos.** Dados de demonstração gravados na produção ficam lá para sempre. ~~[R] Tratar o banco atual como o banco da demonstração; uma operação comercial futura começaria num projeto novo.~~ **Revisto em 2026-12-15 (§10):** nada de demonstração é gravado em produção nesta etapa, para não presumir outro banco numa operação futura.
 - **Dados pessoais atuais [F]:** 3 contas no Auth (2 admins), 3 clientes e 14 pedidos de teste cancelados, nenhum endereço. [R] Substituí-los por dados fictícios, com autorização e respeitando as travas do banco.
 - **Privacidade:** com o checkout sem gravação, o cadastro desligado e sem analytics (não há biblioteca de analytics no projeto [F]), resta só o registro técnico de acesso da hospedagem. [R] Basta uma página curta, "Sobre esta demonstração", com essa informação. [L] Se algum dia houver coleta real, a política completa (OPS-12) volta a ser necessária.
 - **Esforço [I]:** pequeno a médio. São uma variável, uma faixa, um desvio na ação de compra, a tela simulada, um script de dados fictícios e um ajuste no Auth, com testes locais do modo e uma verificação em produção de que nada é gravado (linha de base igual antes e depois).
@@ -175,6 +175,30 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 
 ## 10. Decisões da Ana
 
+**Decididas em 2026-12-15:**
+- repositório público;
+- Vercel e Supabase gratuitos;
+- modo demonstração com a experiência completa e pagamento simulado;
+- painel mostrado por capturas e vídeo, sem acesso público;
+- README em português, com resumo em inglês;
+- autoria, participação da Ana e desenvolvimento assistido por IA apresentados com transparência;
+- dados fictícios.
+
+**Complementos dos revisores:**
+- nenhum PIX pagável;
+- nenhuma credencial de demonstração;
+- trava no servidor;
+- atenção aos deployments antigos;
+- nenhuma mensagem a contatos reais;
+- coleta mínima de dados;
+- fluxos comerciais preservados e reativáveis;
+- sem presumir outro banco para uma futura operação comercial;
+- testes locais exercitando o fluxo comercial completo.
+
+**Revisão de uma recomendação minha:** eu tinha escrito, na §3, que uma operação comercial futura "começaria num projeto novo". Os revisores pediram que isso não seja presumido. Correção: os dados de demonstração não vão para a produção nesta etapa, e a trava do banco é reversível, então o banco atual continua apto para uma operação futura.
+
+Lista original das perguntas:
+
 1. Aplicar agora a medida provisória (§2)?
 2. Aprovar o modo demonstrativo como descrito, inclusive o PIX de demonstração e o cadastro desligado?
 3. Manter o repositório público?
@@ -213,3 +237,43 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 
    As duas opções apagam arquivos e precisam da sua autorização.
 4. **Atalhos antigos:** os editores e agentes que apontam para essa pasta deixam de abri-la. Nenhuma outra mudança é necessária.
+
+## 12. Implementação do modo demonstração (2026-12-15, só no local)
+
+**Onde está [F]:** o ponto central é `src/lib/demonstracao.ts`, ativado por `NEXT_PUBLIC_MODO_DEMONSTRACAO=1`. A publicação segue o [procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md).
+
+| Exigência | Como ficou | Teste |
+|---|---|---|
+| Experiência completa | Vitrine, montagem, sacola e checkout iguais. `simularCompra` faz as mesmas validações e valores do servidor e devolve um pedido `DEMO-` só para a tela. As peças saem da sacola, como na compra real | Unidade e navegador |
+| Nenhum PIX pagável | `conferirConfiguracaoPix` falha de propósito: nenhum caminho (checkout, painel ou lembretes) monta BR Code. O PIX já gravado num pedido antigo também não aparece. A tela mostra QR e copia-e-cola desativados | Unidade; navegador (nenhum "000201" ou "br.gov.bcb.pix" na página) |
+| Trava no servidor | `finalizarCompra` recusa antes de qualquer acesso ao banco, mesmo chamada direto | Unidade |
+| Deployments antigos | Os endereços antigos estão protegidos pela Vercel [F]. A trava do banco (`configuracao_loja`, EA008, desligada por padrão) cobre uma restauração ou a proteção desligada | 15 verificações de banco; navegador com o app comum (`--trava-banco`) |
+| Nenhuma mensagem a contatos reais | `whatsappUrl` leva a `/demonstracao#whatsapp`: loja, clientes e mensagens prontas do painel | Unidade; navegador (nenhum link nem chamada ao WhatsApp) |
+| Coleta mínima | O checkout já vem com dados de exemplo (example.com), nada é gravado nem registrado em log, e o cadastro é recusado no servidor | Unidade e navegador |
+| Fluxos comerciais preservados | Sem a variável, nada muda. A trava do banco nasce desligada | As suítes completas, abaixo |
+| Sem credenciais de demonstração | Nenhuma conta criada | — |
+
+**Resultados dos testes [F] (2026-12-15, tudo local):**
+- **Unidade:** 270 de 270, sendo 14 novos.
+- **Banco:** 310 de 310 verificações, sendo 15 da trava nova.
+- **Navegador, modo demonstração:** 12 de 12.
+- **Navegador, trava do banco com o app comum:** 3 de 3. A chave volta a ficar desligada no fim.
+- **Suítes comerciais completas:**
+  - checkout: 20 de 20;
+  - painel: 7 de 7;
+  - revisão: 11 de 11;
+  - limites: 11 de 11;
+  - devolução: 8 de 8;
+  - pagamentos: 8 de 8;
+  - fluxos: 9 de 9, mas intermitente. A instabilidade é **anterior** a este trabalho: com o código da `main`, falhou em 3 de 4 rodadas (HIG-19);
+  - compatibilidade: 51 de 51;
+  - concorrência: todas as corridas certas.
+- **Tipos:** sem erros.
+- **Lint:** os mesmos 7 erros anteriores (HIG-8), nenhum nos arquivos alterados.
+
+**Arquivamento do clone antigo (preparado):**
+- **Cópia feita:** em `../backups/arquivo-clone-antigo-<data>/` (700/600), com o diff dos 6 arquivos, os 40 não versionados e um manifesto com sha256.
+- **Excluído de propósito:** o `.env.local` e a `.next`.
+- **Gitleaks:** nenhum achado.
+- **Origem:** intacta.
+- **Falta, com autorização:** renomear a pasta e apagar só o `.env.local` e a `.next` (§11, passo 3a). A revogação da chave do Asaas é com a Ana.

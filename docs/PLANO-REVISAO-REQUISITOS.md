@@ -1,6 +1,8 @@
 # Revisão sistemática dos requisitos (preparação)
 
-> **Situação:** proposta, **não executada** (2026-12-15). Este documento prepara a etapa seguinte às correções pós-validação. Ele define as fontes, o método, o formato da matriz de rastreabilidade e o inventário inicial dos requisitos originais. A classificação de cada requisito é o trabalho da própria revisão.
+> **Situação:** **executada em 2026-12-15**; o resultado está em [`REVISAO-REQUISITOS.md`](REVISAO-REQUISITOS.md), com um ajuste do método (dois eixos, §1 de lá). Texto original da preparação abaixo.
+>
+> Preparação: proposta (2026-12-15). Este documento prepara a etapa seguinte às correções pós-validação. Ele define as fontes, o método, o formato da matriz de rastreabilidade e o inventário inicial dos requisitos originais. A classificação de cada requisito é o trabalho da própria revisão.
 >
 > Marcação: **[F]** fato verificado · **[I]** inferência · **[R]** recomendação.
 
@@ -28,7 +30,7 @@ Confrontar os requisitos **originais** (abril de 2026) e os **vigentes** (decis�
 ## 3. Método
 
 1. **Extrair** requisitos atômicos: um comportamento verificável por linha, com identificador. **RO-nn** para os originais (§4) e **RV-nn** para os vigentes (§5).
-2. **Reconciliar:** para cada RO, apontar o RV que o mantém, o refina ou o substitui, com a decisão que justifica. Exemplo [I]: "Pix / Transferência" (RO-29) foi refinado em "PIX estático com confirmação manual; transferência só como meio de recebimento registrado".
+2. **Reconciliar:** para cada RO, apontar o RV que o mantém, o refina ou o substitui, com a decisão que justifica. Exemplo [I]: "Pix / Transferência" (RO-22) foi refinado em "PIX estático com confirmação manual; transferência só como meio de recebimento registrado".
 3. **Classificar** cada requisito vigente numa das situações abaixo. Os originais herdam a situação do RV correspondente ou ficam "obsoleto" ou "suspenso", com a decisão citada.
 
    | Situação | Quando usar |

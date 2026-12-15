@@ -467,7 +467,7 @@ Até lá, a disciplina atual continua: nada sensível no Git.
 
 ### 11.5 Correções pós-validação e classificação final (2026-12-15)
 
-**Onde:** tudo no ambiente local, em dois PRs empilhados e sem merge: o **#61** (catálogo) e o **PR do painel e da loja**, aberto sobre o #61. Nenhuma migration aplicada em produção, nada publicado, nenhum dado excluído.
+**Onde:** tudo no ambiente local, em dois PRs empilhados: o **#61** (catálogo) e o **#62** (painel e loja). **Publicados em 2026-12-15**, com autorização: migration do COE-31 às 22:55:45 UTC, antes do app; #61 em `ccc4466` e #62 em `e52ae0a`. Conferências na produção sem escrita: 8/8 (`DIAGNOSTICO-E-PLANO.md`, log). A limitação residual do HIG-19 está no HIG-24.
 
 #### 11.5.1 Correções
 
@@ -493,7 +493,7 @@ Até lá, a disciplina atual continua: nada sensível no Git.
 | VF-04 requisitos de lançamento | **Suspenso** | Sem operação comercial (`PLANO-PORTFOLIO.md` §7). OPS-11, OPS-12 e OPS-13 só voltam se houver venda |
 | VF-05 pedido vencido | **Atendido** | `test:revisao` 11/11, também no ramo das correções |
 | VF-06 Correios | **Atendido** | §11.1 |
-| VF-07 catálogo | **Atendido no local**, com as ressalvas corrigidas (#61) | `test:catalogo` 11/11. O critério "o banco recusa" só vale em produção depois da migration do COE-31, que depende de autorização |
+| VF-07 catálogo | **Atendido**, com as ressalvas corrigidas (#61) | `test:catalogo` 11/11. Na produção, a migration do COE-31 está aplicada desde 2026-12-15, 22:55:45 UTC: o banco recusa a exclusão de categoria com produto |
 | VF-08 aparelhos reais | **Depende da Ana** | §11.4 |
 | VF-09 conta do cliente | **Atendido**, com o UI-11 corrigido no local | `test:conta` 5/5 |
 | VF-10 duas abas e conexão ruim | **Atendido** | `test:painel` 7/7 e `test:checkout` 20/20; no financeiro, a aba desatualizada do HIG-19 (`test:fluxos`) |
@@ -507,4 +507,4 @@ Até lá, a disciplina atual continua: nada sensível no Git.
 
 #### 11.5.3 Próxima etapa
 
-Revisão sistemática dos requisitos originais e vigentes contra o que está implementado: fontes, método, formato da matriz e inventário inicial em [`PLANO-REVISAO-REQUISITOS.md`](PLANO-REVISAO-REQUISITOS.md). Só documentação; não foi executada.
+Revisão sistemática dos requisitos originais e vigentes contra o que está implementado: preparada em [`PLANO-REVISAO-REQUISITOS.md`](PLANO-REVISAO-REQUISITOS.md) e **executada em 2026-12-15**, com o resultado em [`REVISAO-REQUISITOS.md`](REVISAO-REQUISITOS.md).

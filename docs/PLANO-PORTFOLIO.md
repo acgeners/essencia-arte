@@ -136,7 +136,9 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 - OPS-8 (rastreio) e OPS-9 (embalagem);
 - o Pro do OPS-0;
 - EF-5 (estoque preso por PIX abandonado), irrelevante sem pedidos reais;
-- a parte pendente do OPS-10.
+- a parte pendente do OPS-10;
+- HIG-24 (versão do livro conferida de forma atômica): avaliar a solução definitiva **antes** de uma eventual reativação comercial.
+- COE-36 (preço base), COE-37 (ajuste de estoque) e a mensagem do COE-38 (prazo): também antes de reativar (`REVISAO-REQUISITOS.md` §6, D9).
 
 ## 7. Validação revisada
 

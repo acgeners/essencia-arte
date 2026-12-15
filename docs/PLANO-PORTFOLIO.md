@@ -1,6 +1,6 @@
 # Planejamento para portfólio
 
-**Status:** 2026-12-15. Direcionamento aprovado pelos revisores e pela Ana (§10). **Modo demonstração implementado e testado só no ambiente local** (§12), num PR ainda não publicado. A publicação segue o [procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md), com autorização de cada passo em produção.
+**Status:** 2026-12-15. Direcionamento aprovado pelos revisores e pela Ana (§10). **Modo demonstração publicado** em 2026-12-15 (§12 e [procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md) §5). A loja não aceita pedidos reais: a trava do banco está ligada e o cadastro, desligado.
 - O modo demonstrativo, a exclusão de arquivos, a mudança de permissões, a mudança de visibilidade do repositório e qualquer custo precisam de alinhamento.
 - Cada escrita em produção precisa de autorização própria.
 
@@ -28,6 +28,8 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 | COE-31 | Correção antes do lançamento | Continua prioritária, como integridade do catálogo (§6) |
 
 ## 2. Risco atual: a produção ainda é uma loja de verdade [F]
+
+> **Resolvido em 2026-12-15:** o modo demonstração foi publicado, e a trava do banco recusa qualquer pedido novo ([procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md) §5). O texto abaixo fica como registro.
 
 - **O que um visitante consegue fazer hoje:**
   - criar um pedido real;
@@ -115,6 +117,8 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 
 **P1: qualidade visível**
 - **COE-31:** a exclusão de uma categoria apaga os produtos dela. Tratar junto com o VF-07.
+- **HIG-20:** a flag do navegador depende do build (incidente da publicação). Passar a flag do servidor aos componentes.
+- **UI-13:** a tela de pagamento abre rolada para o meio.
 - **HIG-8:** `pnpm lint` com 7 erros (conferido em 2026-12-15). Um avaliador que rode o lint vê isso.
 - **LAY-7, LAY-4 e LAY-5:** acessibilidade, SEO, legibilidade e consistência.
 - **UI-11:** as mensagens de "Minha conta".

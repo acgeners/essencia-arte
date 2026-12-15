@@ -1,6 +1,6 @@
 # Procedimento: desativação provisória do PIX e publicação do modo demonstração
 
-**Status:** 2026-12-15. Procedimento revisto depois dos ajustes finais dos revisores. A execução está autorizada (backup, validação da restauração, linha de base, migration com a trava ligada, merge depois das variáveis da Ana, cadastro desligado e conferências), e o resultado fica na §5.
+**Status:** 2026-12-15. **Publicado.** O modo demonstração está no ar desde 20:16 UTC, com a trava do banco ligada desde 16:16 UTC e o cadastro desligado no Auth. O resultado e o incidente do primeiro build estão na §5.
 **Contexto:** [`PLANO-PORTFOLIO.md`](PLANO-PORTFOLIO.md) §2 e §3. A implementação está no PR do modo demonstração.
 
 Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendação.
@@ -72,3 +72,41 @@ Nada do fluxo comercial foi removido, e os testes locais continuam exercitando e
 - **OPS-7:** sem o ping diário, a demonstração pausa em 7 dias.
 - **SEC-18:** contas e sessões de admin.
 - **COE-30:** textos da vitrine.
+
+## 5. Resultado da publicação (2026-12-15) [F]
+
+| Hora (UTC) | Passo | Evidência |
+|---|---|---|
+| 16:11 | Backup completo | `completo-producao-2026-12-15-16-11-59-ccca`: 48 tabelas e 419 linhas conferidas contra o banco |
+| 16:15 | Validação da restauração (só a estrutura, num Supabase local descartável) | 18 de 18 verificações |
+| 16:15 | Linha de base | 26 migrations, 16 tabelas, 3 contas |
+| 16:16 | Ensaio local da aplicação: estado da produção recriado numa transação desfeita, o mesmo SQL aplicado e um pedido de teste recusado com EA008 | O banco local voltou ao estado anterior |
+| 16:16:35 | **Migration e trava ligada**, num POST único com trava de pré-condições (26 migrations, `create_order_from_cart` da 39b, nomes livres) | HTTP 201. A linha de base mudou **só** no que a migration acrescentou, e o código das funções é igual ao local (md5) |
+| ~20:10 | A Ana criou `NEXT_PUBLIC_MODO_DEMONSTRACAO=1` em Production. `PIX_KEY` e/ou `NEXT_PUBLIC_WHATSAPP_NUMBER` foram mantidas (decisão dela) | Resposta da Ana |
+| ~20:12 | Merge do PR #57 (`d986627`), depois das verificações aprovadas (segredos e prévia) | Deploy concluído |
+| 20:13:26 | `disable_signup = true` no Auth | Das 244 chaves, só ela mudou; configuração pública com `disable_signup: true`; serviço saudável (200) |
+| ~20:16 | **Novo build** (commit vazio `c8fedab`), por causa do incidente abaixo | O código do navegador passou a conter o modo demonstração |
+| 20:17 | Conferências finais | 6 de 6 (abaixo); linha de base sem nenhuma mudança desde 16:16 |
+
+**Incidente: o primeiro build saiu sem a variável no navegador.**
+- **Sintoma [F]:** o servidor renderizava a página em modo demonstração, porque lê a variável em tempo de execução. O código enviado ao navegador, porém, foi compilado **sem** ela: nenhum trecho da demonstração nos arquivos JS. Depois da hidratação, a interface voltava a ser a comercial (links de WhatsApp, consulta de CEP no ViaCEP, campos editáveis).
+- **Causa [I]:** a variável não estava disponível no momento do build. Por exemplo, foi criada enquanto ele rodava.
+- **Exposição [F]:** cerca de 4 minutos. As travas do servidor (compra recusada, nenhum PIX, cadastro recusado) e a trava do banco seguraram tudo. A linha de base mostra que nada foi gravado desde 16:16.
+- **Correção:** um build novo, com a variável presente. Conferido nos arquivos JS e no navegador.
+- **Prevenção:** registrada como HIG-20, para a flag do navegador seguir a do servidor em tempo de execução.
+
+**Conferências finais (produção, guarda na rede do navegador: só ações de leitura e `simularCompra`; nada de escrita no Supabase; WhatsApp e ViaCEP bloqueados):**
+- **Computador e iPhone:**
+  - a faixa da demonstração aparece;
+  - os dados de exemplo estão travados;
+  - o "Pedido simulado" sai com código `DEMO-`;
+  - nenhum PIX na página (nem "000201", nem "br.gov.bcb.pix").
+- **Correios:** CEP de exemplo, sem nenhuma consulta de CEP fora do site.
+- **Cadastro:** aviso na tela e botão desativado. `/demonstracao` responde 200.
+- **Ações chamadas:** só `getCartProductImages` e `simularCompra`. Nada foi bloqueado e não houve erro de JavaScript.
+- **Banco:** linha de base igual antes e depois. A trava continua ligada, com 14 pedidos, 3 contas e 3 clientes, como antes.
+- **Número do WhatsApp:** o número do `.env.local` não aparece no HTML nem nos 16 arquivos JS da página inicial. [I] Ou a variável foi removida na Vercel, ou lá o valor é outro.
+
+**O que ainda depende da Ana:**
+- **Painel:** em `/admin/pedidos`, o aviso "Modo demonstração"; na página de um pedido antigo, "o PIX gravado neste pedido não é exibido".
+- [R] **Vercel:** remover `PIX_KEY` e `NEXT_PUBLIC_WHATSAPP_NUMBER`. Na demonstração, o app não as usa: a chave fica só no servidor, e o número entraria no código do navegador.

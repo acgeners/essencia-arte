@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Corridas do catálogo (COE-31, migration 20261219000000), entre sessões de
+// Corridas do catálogo (COE-31, migration 20261219000000; COE-37), entre sessões de
 // verdade, como o admin: incluir um produto numa categoria enquanto outra aba
 // exclui essa categoria. Nas duas ordens, uma sessão espera a outra (a chave
 // estrangeira trava a linha da categoria), e o resultado é sempre coerente:
@@ -19,7 +19,7 @@ const existe = (tabela, id) => sql(`SELECT count(*) FROM public.${tabela} WHERE 
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      VALUES ('${ADMIN}', 'corrida-catalogo@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')`)
 let falhas = 0
-const total = 2
+const total = 4
 try {
   for (const primeiro of ["inclusao", "exclusao"]) {
     const cat = randomUUID()
@@ -48,6 +48,42 @@ try {
       ? "incluir produto (A) × excluir a categoria (B): B espera e é recusado; a categoria e o produto ficam"
       : "excluir a categoria (A) × incluir produto nela (B): B espera e é recusado; nada fica pela metade"}`)
     console.log(`       B esperou a trava: ${bEsperou ? "sim" : "NÃO"} | B: ${saidaB.slice(0, 110)} | final: ${JSON.stringify(final)}`)
+  }
+
+  // COE-37: ajuste do painel (gravação condicional, como admin) × reserva de um
+  // pedido (a criação do pedido baixa o estoque). Nas duas ordens, nada se perde:
+  // o ajuste feito com a quantidade antiga não grava; o feito antes da reserva
+  // grava, e a reserva desconta dele.
+  const opcao = sql("SELECT option_id FROM public.inventory ORDER BY option_id LIMIT 1")
+  const original = Number(sql(`SELECT quantity FROM public.inventory WHERE option_id = '${opcao}'`))
+  try {
+    for (const primeiro of ["reserva", "ajuste"]) {
+      const Q = 10
+      sql(`UPDATE public.inventory SET quantity = ${Q} WHERE option_id = '${opcao}'`)
+      const reservar = `UPDATE public.inventory SET quantity = quantity - 1 WHERE option_id = '${opcao}' AND quantity >= 1 RETURNING 'R:reservou';`
+      const ajustar = `WITH u AS (UPDATE public.inventory SET quantity = ${Q + 15} WHERE option_id = '${opcao}' AND quantity = ${Q} RETURNING 1) SELECT 'R:ajustou ' || count(*) FROM u;`
+      const [a, b] = [sessao(`est-A-${primeiro}`), sessao(`est-B-${primeiro}`)]
+      a.enviar(`BEGIN; ${primeiro === "reserva" ? reservar : COMO_ADMIN + " " + ajustar}`)
+      await esperar(() => /R:/.test(a.saida()))
+      b.enviar(`BEGIN; ${primeiro === "reserva" ? COMO_ADMIN + " " + ajustar : reservar} COMMIT;`)
+      const bEsperou = await esperar(() => esperandoTrava(`est-B-${primeiro}`))
+      a.enviar("COMMIT;")
+      a.encerrar()
+      b.encerrar()
+      await Promise.all([a.fim, b.fim])
+      const saidaB = b.saida().split("\n").find((l) => /^R:|ERROR/.test(l)) ?? "(nada)"
+      const final = Number(sql(`SELECT quantity FROM public.inventory WHERE option_id = '${opcao}'`))
+      // Reserva primeiro: o ajuste espera, relê 9 ≠ 10 e não grava (0 linhas); fica 9.
+      // Ajuste primeiro: grava 25; a reserva espera e desconta: 24.
+      const ok = bEsperou && (primeiro === "reserva" ? /R:ajustou 0/.test(saidaB) && final === Q - 1 : /R:reservou/.test(saidaB) && final === Q + 14)
+      if (!ok) falhas++
+      console.log(`${ok ? "ok    " : "FALHOU"} ${primeiro === "reserva"
+        ? "reserva de pedido (A) × ajuste do painel com a quantidade antiga (B): B espera e não grava; a reserva fica"
+        : "ajuste do painel (A) × reserva de pedido (B): B espera e desconta do valor ajustado; nada se perde"}`)
+      console.log(`       B esperou a trava: ${bEsperou ? "sim" : "NÃO"} | B: ${saidaB.slice(0, 60)} | final: ${final}`)
+    }
+  } finally {
+    sql(`UPDATE public.inventory SET quantity = ${original} WHERE option_id = '${opcao}'`)
   }
 } finally {
   sql(`DELETE FROM public.products WHERE name = '${PREFIXO} produto';

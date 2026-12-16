@@ -17,7 +17,9 @@ export async function getAdminInventory() {
     id: opt.id,
     name: opt.name,
     type: opt.type,
-    quantity: opt.inventory?.quantity ?? 0
+    quantity: opt.inventory?.quantity ?? 0,
+    // COE-37: sem linha, o ajuste cria a linha (só se ninguém criou antes).
+    temLinha: opt.inventory != null,
   }))
 }
 

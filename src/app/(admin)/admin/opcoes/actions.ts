@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
+import { lerPreco } from "@/lib/catalogo/preco"
 
 export async function createOption(formData: FormData) {
   const admin = await requireAdmin()
@@ -10,12 +11,16 @@ export async function createOption(formData: FormData) {
 
   const name = formData.get("name") as string
   const type = formData.get("type") as string
-  const price = parseFloat(formData.get("price") as string) || 0
   const isTangible = formData.get("isTangible") === "on"
 
   if (!name || !type) {
     return { success: false, error: "Nome e Tipo são obrigatórios." }
   }
+  // COE-36: antes, `parseFloat(...) || 0` aceitava negativo e transformava texto
+  // inválido em zero sem avisar. O campo é opcional: vazio vale zero (grátis).
+  const preco = lerPreco(formData.get("price"), { permiteZero: true, vazioVale: 0 })
+  if (!preco.ok) return { success: false, error: preco.erro }
+  const price = preco.valor
 
   const { supabase } = admin
   

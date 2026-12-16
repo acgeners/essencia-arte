@@ -1,5 +1,6 @@
 "use client"
 
+import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
 import { useState } from "react"
 import { createProduct, updateProduct, createCategory } from "./actions"
 import { toast } from "sonner"
@@ -289,9 +290,17 @@ export function ProductForm({
                   defaultValue={product?.base_price != null ? product.base_price.toFixed(2) : ""}
                   placeholder="0,00"
                   required
+                  pattern={PADRAO_PRECO}
+                  title="Só números, com até duas casas decimais (ex.: 12,50); maior que zero"
+                  onInput={(e) => {
+                    // A mesma regra do servidor (COE-36), inclusive o "maior que zero".
+                    const lido = lerPreco(e.currentTarget.value, { permiteZero: false })
+                    e.currentTarget.setCustomValidity(lido.ok ? "" : lido.erro)
+                  }}
                   onBlur={(e) => {
-                    const val = parseFloat(e.target.value.replace(",", "."))
-                    if (!isNaN(val)) e.target.value = val.toFixed(2)
+                    // COE-36: só formata o que o servidor aceitaria; o resto fica para a mensagem.
+                    const lido = lerPreco(e.target.value, { permiteZero: false })
+                    if (lido.ok) e.target.value = lido.valor.toFixed(2).replace(".", ",")
                   }}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />

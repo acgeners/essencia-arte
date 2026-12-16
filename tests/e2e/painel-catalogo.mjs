@@ -37,7 +37,16 @@ try {
   await pa.goto(APP + "/admin/produtos")
   await pa.getByRole("button", { name: "Novo Produto" }).click()
   await pa.locator('input[name="name"]').fill("TESTE")
-  await pa.locator('input[name="basePrice"]').fill("20")
+  // COE-36: o campo de preço recusa na própria tela o que o servidor recusaria.
+  const campoPreco = pa.locator('input[name="basePrice"]')
+  const validade = {}
+  for (const v of ["12abc", "-5", "1e3", "0", "20"]) {
+    await campoPreco.fill(v)
+    validade[v] = await campoPreco.evaluate((el) => el.checkValidity())
+  }
+  confere(B, "COE-36 tela: o preço aceita só número maior que zero com até 2 casas (\"12abc\", \"-5\", \"1e3\" e \"0\" ficam inválidos)",
+    !validade["12abc"] && !validade["-5"] && !validade["1e3"] && !validade["0"] && validade["20"], JSON.stringify(validade))
+  await campoPreco.fill("20")
   await pa.locator('input[name="productionDaysMin"]').fill("2")
   await pa.locator('input[name="productionDaysMax"]').fill("4")
   await pa.locator("#product-category").selectOption({ label: "TESTE" })
@@ -94,15 +103,33 @@ try {
   // 6. Estoque: ajustar e voltar exatamente ao valor anotado.
   await pa.goto(APP + "/admin/estoque")
   const linhaEstoque = pa.locator("tr", { hasText: EXTRA_NOME })
-  await linhaEstoque.locator('input[type="number"]').first().fill(String(estoqueAntes + 5))
+  const campoEstoque = (p) => p.locator("tr", { hasText: EXTRA_NOME }).getByLabel(`Quantidade de ${EXTRA_NOME}`)
+  await campoEstoque(pa).fill(String(estoqueAntes + 5))
   await linhaEstoque.getByTitle("Salvar").first().click()
   for (let i = 0; i < 40 && c.estoque() !== estoqueAntes + 5; i++) await pa.waitForTimeout(250)
   const ajustado = c.estoque()
   await pa.reload()
-  await pa.locator("tr", { hasText: EXTRA_NOME }).locator('input[type="number"]').first().fill(String(estoqueAntes))
+  await campoEstoque(pa).fill(String(estoqueAntes))
   await pa.locator("tr", { hasText: EXTRA_NOME }).getByTitle("Salvar").first().click()
   for (let i = 0; i < 40 && c.estoque() !== estoqueAntes; i++) await pa.waitForTimeout(250)
   confere(B, "VF-07 estoque: o ajuste aparece e volta exatamente ao valor anotado", ajustado === estoqueAntes + 5 && c.estoque() === estoqueAntes, `${estoqueAntes} → ${ajustado} → ${c.estoque()}`)
+
+  // COE-37: uma reserva entre abrir a tela e salvar. A contagem digitada se baseou
+  // no número antigo: salvar é recusado, nada é gravado por cima, e o campo
+  // volta para o número atual.
+  await pa.reload()
+  await campoEstoque(pa).fill(String(estoqueAntes + 7))
+  sql(`UPDATE inventory SET quantity = quantity - 1 WHERE option_id = '${c.EXTRA}'`) // a "reserva"
+  await pa.locator("tr", { hasText: EXTRA_NOME }).getByTitle("Salvar").first().click()
+  const avisoEstoque = await pa.locator("[data-sonner-toast]", { hasText: "mudou desde que a tela abriu" }).first()
+    .waitFor({ timeout: 8000 }).then(() => true, () => false)
+  await pa.waitForTimeout(300)
+  const depoisDaRecusa = c.estoque()
+  const campoDepois = await campoEstoque(pa).inputValue()
+  confere(B, "COE-37 estoque: com uma reserva no meio, salvar é recusado com aviso, nada é gravado por cima e o campo volta para o atual",
+    avisoEstoque && depoisDaRecusa === estoqueAntes - 1 && campoDepois === String(estoqueAntes - 1),
+    `aviso: ${avisoEstoque}; banco: ${depoisDaRecusa} (esperado ${estoqueAntes - 1}); campo: ${campoDepois}`)
+  sql(`UPDATE inventory SET quantity = ${estoqueAntes} WHERE option_id = '${c.EXTRA}'`)
 
   // 7. Produto com pedido: a exclusão é recusada e o pedido fica intacto.
   const { sqlPedidoDeApoio } = await import("../helpers/compra-sql.mjs")

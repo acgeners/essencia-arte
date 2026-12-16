@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
+import { lerPreco } from "@/lib/catalogo/preco"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { createAdminClient } from "@/lib/supabase/admin"
 
@@ -25,7 +26,10 @@ export async function createProduct(formData: FormData) {
   if (!admin) return NAO_AUTORIZADO
 
   const name = formData.get("name") as string
-  const basePrice = parseFloat(String(formData.get("basePrice") ?? "").replace(",", "."))
+  // COE-36: preço lido do mesmo jeito que na tela; nulo, vazio, negativo, zero e "12abc" são recusados.
+  const preco = lerPreco(formData.get("basePrice"), { permiteZero: false })
+  if (!preco.ok) return { success: false, error: preco.erro }
+  const basePrice = preco.valor
   const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
   const productionDaysMax = parseInt(String(formData.get("productionDaysMax") ?? "5"), 10)
   const categoryId = String(formData.get("categoryId") ?? "")
@@ -34,7 +38,6 @@ export async function createProduct(formData: FormData) {
 
   if (
     !name ||
-    isNaN(basePrice) ||
     isNaN(productionDaysMin) ||
     isNaN(productionDaysMax) ||
     productionDaysMin <= 0 ||
@@ -93,7 +96,10 @@ export async function updateProduct(id: string, formData: FormData) {
   if (!admin) return NAO_AUTORIZADO
 
   const name = formData.get("name") as string
-  const basePrice = parseFloat(String(formData.get("basePrice") ?? "").replace(",", "."))
+  // COE-36: preço lido do mesmo jeito que na tela; nulo, vazio, negativo, zero e "12abc" são recusados.
+  const preco = lerPreco(formData.get("basePrice"), { permiteZero: false })
+  if (!preco.ok) return { success: false, error: preco.erro }
+  const basePrice = preco.valor
   const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
   const productionDaysMax = parseInt(String(formData.get("productionDaysMax") ?? "5"), 10)
   const categoryId = String(formData.get("categoryId") ?? "")
@@ -103,7 +109,6 @@ export async function updateProduct(id: string, formData: FormData) {
 
   if (
     !name ||
-    isNaN(basePrice) ||
     isNaN(productionDaysMin) ||
     isNaN(productionDaysMax) ||
     productionDaysMin <= 0 ||

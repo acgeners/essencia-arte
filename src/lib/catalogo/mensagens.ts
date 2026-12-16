@@ -45,10 +45,14 @@ export function mensagemDoCatalogo(erro: ErroBanco | null | undefined, operacao:
       if (operacao === "salvar_categoria") return "Já existe uma categoria com esse nome. Nada foi alterado."
       if (operacao === "salvar_opcao") return "Já existe uma opção igual. Nada foi alterado."
       return "Já existe um item igual. Nada foi alterado."
-    case "23514": // regra de valor (CHECK)
+    case "23514": { // regra de valor (CHECK)
+      // COE-36: a restrição de preço tem nome próprio; o resto é prazo.
+      const preco = /base_price|price_valido|preco/i.test(`${erro?.message ?? ""} ${erro?.details ?? ""}`)
+      if (preco) return "Preço inválido: o do produto tem de ser maior que zero, o da opção não pode ser negativo, e os dois vão até R$ 99.999,99. Nada foi alterado."
       if (operacao === "salvar_produto") return "Prazo inválido: o mínimo deve ser maior que zero e não pode passar do máximo. Nada foi alterado."
-      if (operacao === "salvar_estoque") return "Quantidade inválida. Nada foi alterado."
+      if (operacao === "salvar_estoque") return "Quantidade inválida: o estoque não pode ser negativo. Nada foi alterado."
       return "Algum valor está fora do permitido. Nada foi alterado."
+    }
     case "22P02":
     case "22003":
       return "Algum valor está em formato inválido. Confira os campos. Nada foi alterado."

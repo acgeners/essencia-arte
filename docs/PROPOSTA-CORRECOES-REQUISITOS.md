@@ -1,6 +1,6 @@
 # Proposta consolidada: correções da revisão de requisitos (2026-12-15)
 
-> **Situação:** proposta. **Nada implementado**, nenhum dado de produção alterado, nenhuma conta excluída. Base: [`REVISAO-REQUISITOS.md`](REVISAO-REQUISITOS.md) e as orientações dos revisores de 2026-12-15.
+> **Situação:** aprovada em 2026-12-15, com ajustes (PR #64). **Bloco A implementado no local** (PR de integridade; migration em produção depende de autorização). Blocos B, D e E em seguida; F só depois do levantamento e da decisão da Ana. Nenhum dado de produção alterado, nenhuma conta excluída. Base: [`REVISAO-REQUISITOS.md`](REVISAO-REQUISITOS.md) e as orientações dos revisores de 2026-12-15.
 >
 > Marcação: **[F]** fato verificado (código ou consulta só de leitura na produção, com contagens e sem ler dados pessoais) · **[I]** inferência · **[R]** recomendação.
 

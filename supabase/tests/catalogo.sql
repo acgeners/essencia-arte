@@ -1,4 +1,5 @@
--- Testes do catálogo (COE-31, migration 20261219000000): categoria com produto
+-- Testes do catálogo (COE-31, migration 20261219000000; COE-36 e COE-37,
+-- migration 20261220000000): categoria com produto
 -- não se exclui (o banco recusa, 23503), nem pelo admin; categoria vazia sai;
 -- excluir produto leva os vínculos de opções e continua barrado se houver pedido.
 -- As corridas entre sessões (incluir produto × excluir categoria) estão em
@@ -43,6 +44,47 @@ SELECT pg_temp.verifica('servidor', NULL,
 SELECT pg_temp.verifica('anon', NULL,
   'visitante: não exclui categoria nenhuma (RLS, nada apagado)',
   pg_temp.conta($$DELETE FROM public.categories WHERE id = 'c0e31000-0000-4000-8000-000000000002'$$), '0');
+
+-- COE-36 e COE-37 (migration 20261220000000): preços e estoque válidos no banco,
+-- inclusive para a administração e a service role. NaN entra por extenso: o
+-- numeric aceita 'NaN', e 'NaN' > 0 é verdadeiro.
+SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31', 'admin: preço base zero é recusado (23514)',
+  $$UPDATE public.products SET base_price = 0 WHERE id = 'c0e31000-0000-4000-8000-0000000000a1'$$, 'erro 23514');
+SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31', 'admin: preço base negativo é recusado (23514)',
+  $$UPDATE public.products SET base_price = -1 WHERE id = 'c0e31000-0000-4000-8000-0000000000a1'$$, 'erro 23514');
+SELECT pg_temp.verifica('servidor', NULL, 'servidor: preço base NaN é recusado (23514)',
+  $$UPDATE public.products SET base_price = 'NaN' WHERE id = 'c0e31000-0000-4000-8000-0000000000a1'$$, 'erro 23514');
+SELECT pg_temp.verifica('servidor', NULL, 'servidor: preço base acima de 99.999,99 é recusado (23514)',
+  $$UPDATE public.products SET base_price = 100000 WHERE id = 'c0e31000-0000-4000-8000-0000000000a1'$$, 'erro 23514');
+SELECT pg_temp.verifica('servidor', NULL, 'servidor: preço base nulo é recusado (23502)',
+  $$UPDATE public.products SET base_price = NULL WHERE id = 'c0e31000-0000-4000-8000-0000000000a1'$$, 'erro 23502');
+SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31', 'admin: preço base válido (12,50) é aceito',
+  $$UPDATE public.products SET base_price = 12.50 WHERE id = 'c0e31000-0000-4000-8000-0000000000a1'$$, 'ok');
+SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31', 'admin: opção com preço negativo é recusada (23514)',
+  $$INSERT INTO public.options (type, name, price) VALUES ('extra', 'Opção COE-36 negativa', -0.01)$$, 'erro 23514');
+SELECT pg_temp.verifica('servidor', NULL, 'servidor: opção com preço NaN é recusada (23514)',
+  $$INSERT INTO public.options (type, name, price) VALUES ('extra', 'Opção COE-36 NaN', 'NaN')$$, 'erro 23514');
+SELECT pg_temp.verifica('servidor', NULL, 'servidor: opção com preço nulo é recusada (23502)',
+  $$INSERT INTO public.options (type, name, price) VALUES ('extra', 'Opção COE-36 nula', NULL)$$, 'erro 23502');
+SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31', 'admin: opção grátis (zero) e opção sem preço informado (padrão 0) são aceitas',
+  $$INSERT INTO public.options (type, name, price) VALUES ('color', 'Opção COE-36 grátis', 0); INSERT INTO public.options (type, name) VALUES ('color', 'Opção COE-36 padrão')$$, 'ok');
+SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31', 'admin: estoque negativo é recusado (23514)',
+  $$UPDATE public.inventory SET quantity = -1 WHERE option_id = (SELECT option_id FROM public.inventory ORDER BY option_id LIMIT 1)$$, 'erro 23514');
+SELECT pg_temp.verifica('servidor', NULL, 'servidor: estoque nulo é recusado (23502)',
+  $$UPDATE public.inventory SET quantity = NULL WHERE option_id = (SELECT option_id FROM public.inventory ORDER BY option_id LIMIT 1)$$, 'erro 23502');
+DO $t$
+DECLARE o uuid; q int; n int;
+BEGIN
+  -- COE-37: a gravação condicional do painel só grava se a quantidade ainda é
+  -- a que a tela mostrou. Com a quantidade mudada (uma reserva), nada é gravado.
+  SELECT option_id, quantity INTO o, q FROM public.inventory ORDER BY option_id LIMIT 1;
+  UPDATE public.inventory SET quantity = quantity - 1 WHERE option_id = o AND quantity > 0; -- a "reserva"
+  UPDATE public.inventory SET quantity = q + 15 WHERE option_id = o AND quantity = q;     -- a tela antiga
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM pg_temp.registra('banco', 'ajuste condicional com a quantidade antiga não grava (a reserva fica)',
+    '0|' || (CASE WHEN q > 0 THEN q - 1 ELSE q END), n || '|' || (SELECT quantity FROM public.inventory WHERE option_id = o));
+END
+$t$;
 
 DO $t$
 DECLARE r text;

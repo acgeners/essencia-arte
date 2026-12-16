@@ -113,7 +113,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 - **SEC-18:** quem é a Admin B e quais sessões ficam ativas.
 - **SEC-5:** cadastro aberto com autoconfirmação. Fica resolvido com o cadastro desligado (§3).
 - **COE-30:** a vitrine promete o que não existe ("Dia das Mães" em dezembro, "Promoção", "Mais vendido", kits e porta-alianças). Afeta a credibilidade da peça de portfólio.
-- **Dados pessoais atuais:** substituir por dados fictícios (§3). **Feito em 2026-12-16** (`PROCEDIMENTO-ANONIMIZACAO.md`, decisões da Ana de 2026-12-15): pedidos de teste anonimizados, conta de cliente neutralizada e bloqueada (sem exclusão), administração, PIX, hashes e backups preservados.
+- **Dados pessoais atuais:** substituir por dados fictícios (§3). **Feito e concluído em 2026-12-16** (`PROCEDIMENTO-ANONIMIZACAO.md`, decisões da Ana de 2026-12-15): pedidos de teste anonimizados, conta de cliente neutralizada e bloqueada (sem exclusão), administração, PIX, hashes e backups preservados. Os limites estão na §6 do procedimento, e o prazo de guarda dos backups anteriores continua com a Ana.
 
 **P1: qualidade visível**
 - **COE-31:** a exclusão de uma categoria apaga os produtos dela. Tratar junto com o VF-07. **Em produção desde 2026-12-15 (#61, migration às 22:55:45 UTC).**

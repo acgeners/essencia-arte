@@ -13,7 +13,8 @@
 //                executa, tabelas, RLS, permissões por tabela e por coluna, policies,
 //                gatilhos inclusive em auth.users, publicação do realtime, migrations)
 //   cadastro     um usuário novo cria a linha em customers (gatilho em auth.users)
-//   colunas      o cliente altera nome e telefone do próprio cadastro, não o e-mail
+//   colunas      o cliente altera nome e telefone do próprio cadastro, não o e-mail;
+//                com a trava da demonstração (SEC-19) ligada, não altera nada
 //   visitante    não executa create_order_from_cart
 //   dados        (sem --so-estrutura) contagens = contagens.json; arquivos do Storage
 //                reenviados e baixados com o mesmo sha256
@@ -139,9 +140,21 @@ try {
   const token = cadastro.access_token ?? cadastro.session?.access_token
   confere("cadastro de usuário novo cria a linha em customers (gatilho em auth.users)", !!userId && q(`SELECT count(*) FROM public.customers WHERE id = '${userId}'`) === "1", JSON.stringify(cadastro))
   const comoCliente = { ...anon, Authorization: `Bearer ${token}`, Prefer: "return=representation" }
+  // SEC-19 (migration 20261221000000): com a demonstração ligada, ou sem a linha
+  // de configuração (o caso da restauração só da estrutura), o cliente não grava
+  // o cadastro (EA008). A permissão por coluna é conferida com a loja comum, e a
+  // trava, com a demonstração ligada. O banco restaurado é descartável.
+  const temTrava = q("SELECT count(*) FROM pg_trigger WHERE tgname = 'customers_bloqueio_demonstracao'") === "1"
+  if (temTrava) q("INSERT INTO public.configuracao_loja (id, modo_demonstracao) VALUES (true, false) ON CONFLICT (id) DO UPDATE SET modo_demonstracao = false")
   const nome = await fetch(`${status.API_URL}/rest/v1/customers?id=eq.${userId}`, { method: "PATCH", headers: comoCliente, body: JSON.stringify({ full_name: "Nome Novo", phone: "11999990000" }) })
   const nomeCorpo = await nome.json()
   confere("cliente altera nome e telefone do próprio cadastro (permissão por coluna)", nome.ok && nomeCorpo?.[0]?.full_name === "Nome Novo", JSON.stringify(nomeCorpo))
+  if (temTrava) {
+    q("UPDATE public.configuracao_loja SET modo_demonstracao = true")
+    const travado = await fetch(`${status.API_URL}/rest/v1/customers?id=eq.${userId}`, { method: "PATCH", headers: comoCliente, body: JSON.stringify({ full_name: "Outro Nome" }) })
+    const travadoCorpo = await travado.json().catch(() => ({}))
+    confere("trava da demonstração restaurada (SEC-19): com ela ligada, o cliente não altera o cadastro (EA008)", travadoCorpo?.code === "EA008", JSON.stringify(travadoCorpo).slice(0, 160))
+  }
   const emailResp = await fetch(`${status.API_URL}/rest/v1/customers?id=eq.${userId}`, { method: "PATCH", headers: comoCliente, body: JSON.stringify({ email: "outro@teste.invalid" }) }).then((r) => r.json())
   confere("cliente não altera o e-mail do cadastro (42501)", emailResp?.code === "42501", JSON.stringify(emailResp))
   const pedido = await fetch(`${status.API_URL}/rest/v1/rpc/create_order_from_cart`, {

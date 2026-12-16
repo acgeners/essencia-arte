@@ -14,6 +14,9 @@ const banco = vi.hoisted(() => ({
   tipoDaOpcao: "extra",
   embalagens: [] as string[],
   optionIdsAtuais: [] as string[],
+  /** Falha de leitura simulada: "embalagens", "produto" ou "opcao". */
+  falha: null as null | "embalagens" | "produto" | "opcao",
+  produtoExiste: true,
 }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/server/auth", () => ({
@@ -30,16 +33,23 @@ vi.mock("@/server/auth", () => ({
           delete: () => (banco.chamadas.push(["delete", tabela]), q),
           eq: (c: string, v: unknown) => (filtros.push([c, v]), q),
           not: (c: string, op: string, v: unknown) => (banco.chamadas.push(["not", tabela, c, op, v]), q),
-          maybeSingle: async () => ({
-            data: tabela === "options" ? { type: banco.tipoDaOpcao } : tabela === "products" ? { option_ids: banco.optionIdsAtuais } : null,
-            error: null,
-          }),
-          single: async () => ({ data: { id: "novo" }, error: null }),
-          then: (ok: (r: unknown) => unknown) =>
-            Promise.resolve({
-              data: tabela === "options" && filtros.some(([c, v]) => c === "type" && v === "packaging") ? banco.embalagens.map((id) => ({ id })) : [],
+          maybeSingle: async () => {
+            if ((tabela === "products" && banco.falha === "produto") || (tabela === "options" && banco.falha === "opcao")) {
+              return { data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } }
+            }
+            return {
+              data: tabela === "options" ? { type: banco.tipoDaOpcao } : tabela === "products" ? (banco.produtoExiste ? { option_ids: banco.optionIdsAtuais } : null) : null,
               error: null,
-            }).then(ok),
+            }
+          },
+          single: async () => ({ data: { id: "novo" }, error: null }),
+          then: (ok: (r: unknown) => unknown) => {
+            const embalagens = tabela === "options" && filtros.some(([c, v]) => c === "type" && v === "packaging")
+            if (embalagens && banco.falha === "embalagens") {
+              return Promise.resolve({ data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } }).then(ok)
+            }
+            return Promise.resolve({ data: embalagens ? banco.embalagens.map((id) => ({ id })) : [], error: null }).then(ok)
+          },
         }
         return q
       },
@@ -48,7 +58,7 @@ vi.mock("@/server/auth", () => ({
 }))
 
 const { createOption, updateOptionProducts } = await import("@/app/(admin)/admin/opcoes/actions")
-const { updateProduct } = await import("@/app/(admin)/admin/produtos/actions")
+const { createProduct, updateProduct } = await import("@/app/(admin)/admin/produtos/actions")
 
 describe("COE-35: disponibilidade igual à do banco, para todo tipo de opção", () => {
   it("física sem linha de estoque ou com zero: esgotada; com estoque ou não física: disponível", () => {
@@ -127,6 +137,8 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
     banco.tipoDaOpcao = "extra"
     banco.embalagens = []
     banco.optionIdsAtuais = []
+    banco.falha = null
+    banco.produtoExiste = true
   })
   const form = (campos: Record<string, string | string[]>) => {
     const f = new FormData()
@@ -159,5 +171,52 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
     expect(banco.chamadas).toContainEqual(["not", "product_options", "option_id", "in", "(emb1,emb2)"])
     const insert = banco.chamadas.find((c) => c[0] === "insert" && c[1] === "product_options") as [string, string, { option_id: string }[]]
     expect(insert[2].map((l) => l.option_id)).toEqual(["cor1", "extra1"])
+  })
+
+  // Regressão pedida na revisão do #66: uma falha de leitura nunca vira "nenhuma
+  // embalagem" ou "nenhum vínculo", e nada é gravado (nem imagem, nem vínculo).
+  describe("falha de leitura não apaga vínculos", () => {
+    const produto = () => form({
+      name: "Caneta", basePrice: "12", productionDaysMin: "3", productionDaysMax: "5", categoryId: "cat1", optionIds: ["cor1"],
+    })
+    const silenciar = () => vi.spyOn(console, "error").mockImplementation(() => {})
+
+    it("salvar produto: a leitura das embalagens falha → recusa, nada gravado", async () => {
+      silenciar()
+      banco.embalagens = ["emb1"]
+      banco.falha = "embalagens"
+      const r = await updateProduct("prod1", produto())
+      expect(r).toMatchObject({ success: false, error: expect.stringMatching(/Nada foi alterado/) })
+      expect(banco.chamadas).toEqual([])
+    })
+
+    it("salvar produto: a leitura do produto atual falha → recusa, nada gravado", async () => {
+      silenciar()
+      banco.embalagens = ["emb1"]
+      banco.optionIdsAtuais = ["cor1", "emb1"]
+      banco.falha = "produto"
+      expect((await updateProduct("prod1", produto())).success).toBe(false)
+      expect(banco.chamadas).toEqual([])
+    })
+
+    it("salvar produto que não existe mais → recusa, nada gravado", async () => {
+      banco.produtoExiste = false
+      expect((await updateProduct("prod1", produto())).success).toBe(false)
+      expect(banco.chamadas).toEqual([])
+    })
+
+    it("criar produto: a leitura das embalagens falha → recusa, nada criado", async () => {
+      silenciar()
+      banco.falha = "embalagens"
+      expect((await createProduct(produto())).success).toBe(false)
+      expect(banco.chamadas).toEqual([])
+    })
+
+    it("vínculos de uma opção: a leitura do tipo falha → recusa, nenhum vínculo apagado", async () => {
+      banco.tipoDaOpcao = "packaging"
+      banco.falha = "opcao"
+      expect((await updateOptionProducts("e1", ["p1"])).success).toBe(false)
+      expect(banco.chamadas).toEqual([])
+    })
   })
 })

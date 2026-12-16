@@ -88,13 +88,17 @@ export async function updateOptionProducts(optionId: string, productIds: string[
   const { supabase } = admin
 
   // COE-34: os vínculos das embalagens ficam como estão (fora da loja, preservados).
-  const { data: opcao } = await supabase.from("options").select("type").eq("id", optionId).maybeSingle()
-  if (opcao?.type === "packaging") {
+  // Sem conferir o tipo, nada é alterado (a falha nunca vira "não é embalagem").
+  const { data: opcao, error: opcaoError } = await supabase.from("options").select("type").eq("id", optionId).maybeSingle()
+  if (opcaoError) return { success: false, error: "Não foi possível conferir a opção agora. Nada foi alterado; tente de novo em instantes." }
+  if (!opcao) return { success: false, error: "Opção não encontrada (pode ter sido excluída). Nada foi alterado." }
+  if (opcao.type === "packaging") {
     return { success: false, error: "A embalagem está fora da loja (OPS-9): os vínculos ficam guardados como estão. Nada foi alterado." }
   }
-  
+
   // Excluir vínculos antigos
-  await supabase.from("product_options").delete().eq("option_id", optionId)
+  const { error: limparError } = await supabase.from("product_options").delete().eq("option_id", optionId)
+  if (limparError) return { success: false, error: mensagemDoCatalogo(limparError, "vincular_opcoes") }
   
   // Inserir novos vínculos se houver
   if (productIds.length > 0) {

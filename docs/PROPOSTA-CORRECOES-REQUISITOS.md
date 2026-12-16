@@ -1,6 +1,6 @@
 # Proposta consolidada: correções da revisão de requisitos (2026-12-15)
 
-> **Situação:** aprovada em 2026-12-15, com ajustes (PR #64). **Blocos A (#65), B, D e E (#66) em produção desde 2026-12-16.** A anonimização (bloco C) foi executada em 2026-12-16 (`PROCEDIMENTO-ANONIMIZACAO.md`). O bloco F espera as respostas da Ana ao [levantamento](LEVANTAMENTO-PERSONALIZACAO.md). Nenhum dado de produção alterado, nenhuma conta excluída. Base: [`REVISAO-REQUISITOS.md`](REVISAO-REQUISITOS.md) e as orientações dos revisores de 2026-12-15.
+> **Situação:** aprovada em 2026-12-15, com ajustes (PR #64). **Blocos A (#65), B, D e E (#66) em produção desde 2026-12-16.** A anonimização (bloco C) foi executada em 2026-12-16 e dada por concluída pela Ana e pelos revisores ([`PROCEDIMENTO-ANONIMIZACAO.md`](PROCEDIMENTO-ANONIMIZACAO.md); limites na §6 de lá). O bloco F aguarda o alinhamento dos requisitos de personalização, feito diretamente entre a Ana e o ChatGPT; o [levantamento](LEVANTAMENTO-PERSONALIZACAO.md) serve de insumo. Fora da anonimização autorizada, nenhum dado de produção foi alterado. Nenhuma conta foi excluída. Base: [`REVISAO-REQUISITOS.md`](REVISAO-REQUISITOS.md) e as orientações dos revisores de 2026-12-15.
 >
 > Marcação: **[F]** fato verificado (código ou consulta só de leitura na produção, com contagens e sem ler dados pessoais) · **[I]** inferência · **[R]** recomendação.
 

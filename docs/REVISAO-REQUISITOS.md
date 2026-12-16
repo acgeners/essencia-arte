@@ -2,6 +2,8 @@
 
 > **Situação:** executada em 2026-12-15, conforme [`PLANO-REVISAO-REQUISITOS.md`](PLANO-REVISAO-REQUISITOS.md). Só documentação: nenhum requisito novo implementado e nenhuma correção feita. As decisões necessárias estão na §6.
 >
+> **Depois da revisão:** as tabelas abaixo mostram a situação de 2026-12-15. O andamento de cada correção está na [proposta consolidada](PROPOSTA-CORRECOES-REQUISITOS.md). O RV-42 (anonimização, D1) foi executado e concluído em 2026-12-16 ([procedimento](PROCEDIMENTO-ANONIMIZACAO.md)).
+>
 > Marcação: **[F]** fato verificado (código, teste ou consulta) · **[I]** inferência · **[R]** recomendação.
 >
 > **Atualização (2026-12-15, depois desta revisão; só no local, não publicado):** PR #65 corrigiu COE-36 e COE-37. PR #66 corrigiu SEC-19, COE-34, COE-35, COE-39 e a fase 1 do COE-38; implementou o acompanhamento fictício da demonstração (RV-41); e cobriu com testes a montagem, os endereços, a senha, a busca, os favoritos, a previsão de entrega e as mensagens (HIG-25). Com isso, a cobertura do RV-28, do RV-30 e de parte dos originais (RO-01 a RO-07, RO-29 e RO-30) deixa de ser "nenhuma" ou "parcial" só na tela. As tabelas abaixo ficam como o retrato da revisão; o estado atual de cada achado está no `DIAGNOSTICO-E-PLANO.md`. O levantamento do RO-16 e do RO-28 está em [`LEVANTAMENTO-PERSONALIZACAO.md`](LEVANTAMENTO-PERSONALIZACAO.md).

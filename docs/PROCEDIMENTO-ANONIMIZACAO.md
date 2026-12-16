@@ -1,6 +1,6 @@
 # Procedimento: anonimização seletiva dos dados de produção (RV-42)
 
-> **Situação:** **executado em produção em 2026-12-16, às 01:57:20 UTC**, com autorização. Antes disso, o procedimento foi revisado (§3a) e ensaiado de novo no local (10/10). Resultado e limites na §6.
+> **Situação:** **concluído.** Executado em produção em 2026-12-16, às 01:57:20 UTC, com autorização. No mesmo dia, a Ana e os revisores deram o bloco por concluído (PR #68 mesclado, `e38504c`). Antes da execução, o procedimento foi revisado (§3a) e ensaiado de novo no local (10/10). Resultado na §5. **Os limites da §6 continuam valendo.**
 >
 > Marcação: **[F]** fato · **[I]** inferência · **[R]** recomendação.
 
@@ -114,6 +114,7 @@ O SQL é **o mesmo** da produção (md5 abaixo). Primeira versão: 9 de 9. **Ver
 - **Entrada real não testada em produção:** a senha nova é aleatória e ninguém a conhece. O bloqueio foi confirmado pelo banco e pela API administrativa do Auth, e o comportamento (entrada e renovação recusadas, token antigo recusado pelo Auth) foi provado no ensaio.
 - **Token já emitido:** continuaria lendo os próprios dados pela API do banco até expirar (até 1 hora). Na produção, a conta não tinha sessão nem token.
 - **Mantidos por decisão:** o PIX gravado (com a chave da loja) e o `conteudo_hash` do pedido de teste, que é um sha256 dos dados de contato originais. Também os backups anteriores à operação, com os dados originais, protegidos (700/600) em `../backups`.
+- **Prazo de guarda desses backups:** não definido (decisão 5 da [proposta](PROPOSTA-CORRECOES-REQUISITOS.md), §5). Eles ficam protegidos até a Ana decidir. Nada foi apagado.
 - **Fora do alcance:** registros de acesso da hospedagem e do Supabase, que não são lidos daqui.
 - **A retomada só avança:** se o Auth fosse neutralizado e o banco falhasse, o caminho seria concluir o passo 2. Reverter o e-mail original não é possível sem lê-lo, e isso nunca foi feito.
 

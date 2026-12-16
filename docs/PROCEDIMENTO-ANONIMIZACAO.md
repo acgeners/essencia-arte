@@ -1,6 +1,6 @@
 # Procedimento: anonimização seletiva dos dados de produção (RV-42)
 
-> **Situação:** preparado e ensaiado no local em 2026-12-16 (9/9). **Não executado em produção:** a execução depende de autorização específica.
+> **Situação:** **executado em produção em 2026-12-16, às 01:57:20 UTC**, com autorização. Antes disso, o procedimento foi revisado (§3a) e ensaiado de novo no local (10/10). Resultado e limites na §6.
 >
 > Marcação: **[F]** fato · **[I]** inferência · **[R]** recomendação.
 
@@ -54,17 +54,31 @@
 
 **Senha da conta de cliente:** 32 bytes aleatórios, nunca impressos nem guardados. Ninguém a conhece.
 
+## 3a. Revisão antes da execução (condições dos revisores, 2026-12-16)
+
+| Condição | Antes (md5 `8a7536f2…`) | Depois (md5 `6a2ff63c…`) |
+|---|---|---|
+| Pré-condições antes de qualquer alteração no Auth | Só o passo 2 conferia o perfil; o passo 1 já teria rodado | Uma conferência **só de leitura**, com todas as condições do passo 2 (menos a do passo 1), roda antes do Auth. Se algo diferir, nada é alterado |
+| Identificar a conta de cliente sem ambiguidade | A única conta sem o papel "admin" | O mesmo, exigindo exatamente 3 contas e 2 de administração, sem ler e-mails. Uma segunda conta sem "admin" faz a operação parar antes do Auth (ensaiado) |
+| Retomada segura se o Auth mudar e o banco falhar | Rodar de novo refaria o passo 1 | O script reconhece o estado "Auth já neutralizado e pedidos originais" e roda **só o passo 2**. A transação do banco é tudo ou nada (ensaiado: falha por concorrência, depois retomada) |
+| Alterações concorrentes | Nada impedia gravações entre as duas impressões digitais | O passo 2 trava contra gravação (`SHARE ROW EXCLUSIVE`) as tabelas da impressão digital e as linhas das contas (`FOR UPDATE`) até o fim; espera no máximo 5 s e desiste sem mudar nada |
+| Revisar o caminho de produção, sem contornar bloqueios | Desligado | Escrito e revisado antes de usar. Ele usa a mesma função `executar` do ensaio; só roda com o md5 do SQL como confirmação e com um backup completo da última hora; não imprime identificadores, e-mails nem chaves. Na etapa anterior, o classificador de segurança bloqueou uma chamada a esse caminho, e ela não foi contornada |
+| Mensagens para o endereço antigo | Não avaliado | Conferido na configuração do Auth de produção: os avisos de troca de senha e de e-mail estão **desligados**. A mudança pela API administrativa com `email_confirm` não pede confirmação por e-mail |
+
 ## 4. Ensaio local (2026-12-16) [F]
 
 Cenário com o perfil exato da produção, todo fictício:
 - 2 contas de administração e 1 de cliente com sessão aberta;
 - 14 pedidos cancelados, 15 itens, 3 nomes, 4 e-mails, 3 observações, 2 endereços e 1 PIX.
 
-O SQL é **o mesmo** da produção (md5 abaixo). Resultado: **9 de 9.**
+O SQL é **o mesmo** da produção (md5 abaixo). Primeira versão: 9 de 9. **Versão revisada (§3a): 10 de 10**, com os cenários novos abaixo.
 
 | Verificação | Resultado |
 |---|---|
-| Passo 2 sem o passo 1 | Recusado pela trava, nada muda |
+| Perfil diferente (uma segunda conta sem "admin") | Recusado nas pré-condições, **antes do Auth**; nada muda |
+| Gravação concorrente segurando os pedidos | O passo 2 desiste pela trava (5 s); banco intacto; Auth já neutralizado (estado "retomar") |
+| Retomada | Pula o passo 1 e conclui o passo 2 |
+| Passo 2 sem o passo 1 (só o SQL) | Recusado pela trava, nada muda |
 | Passo 1 | E-mail fictício, bloqueio por 100 anos |
 | Passo 2 | 14 pedidos anonimizados, 3 nomes trocados, PIX mantido, impressão digital igual |
 | Entrar com a conta neutralizada (e-mail antigo ou novo) | HTTP 400 |
@@ -76,22 +90,41 @@ O SQL é **o mesmo** da produção (md5 abaixo). Resultado: **9 de 9.**
 
 **Limite conhecido [F]:** um token de acesso já emitido continua aceito pela API do banco até expirar (até 1 hora), só para ler os próprios dados; gravar é recusado pela trava. Na produção, a conta de cliente não tem sessão nem token, então isso não se aplica.
 
-## 5. Execução em produção (depende de autorização específica)
+## 5. Execução em produção (2026-12-16) [F]
 
-1. Backup completo, conferência da restauração e linha de base.
-2. Leitura sem escrita: o perfil de contas (1 de cliente e 2 de administração), sem imprimir identificadores nem e-mails.
-3. Passo 1 (Auth), com a chave da service role do `.env.local`, sem imprimi-la.
-4. Passo 2 (SQL), o texto do anexo, md5 `8a7536f23c7c7ed16346816f86575d82`.
-5. Linha de base: só o conteúdo dos dados muda, nada na estrutura.
-6. Leitura sem escrita: conta de cliente bloqueada e sem sessões; nomes de teste em 14 pedidos.
-7. Conferência da loja sem escrita.
+1. **Backup completo** `completo-producao-2026-12-16-01-52-55-f6b9` (49 tabelas, 424 linhas) e **linha de base**.
+2. **Restauração da estrutura: 19/19.** A primeira rodada deu 17 de 18: a conferência "cliente altera o próprio cadastro" era anterior ao SEC-19. Na restauração só da estrutura, a configuração da loja vem vazia, e a trava recusa ("na dúvida, recusa"). **Era a ferramenta, não o backup.** A conferência foi corrigida (`scripts/backup-restaurar-local.mjs`): a permissão por coluna é conferida com a loja comum, e uma verificação nova confere a trava do SEC-19 restaurada. 19 de 19.
+3. **Pré-condições** (só leitura): perfil exato; conta de cliente identificada pelo papel; estado "novo".
+4. **Passo 1 (Auth):** HTTP 200; e-mail fictício; bloqueio confirmado.
+5. **Passo 2 (SQL)**, às 01:57:20 UTC: 14 pedidos com nome de teste, 3 nomes de item trocados, PIX mantido (coerente pela `pix_confere`), impressão digital igual antes e depois.
+6. **Conferência final** (só leitura):
 
-**[F] O script de execução** fica fora do repositório, como os das migrations. O caminho de produção dele está **desligado** nesta etapa. A ligação final com a produção usa o mesmo SQL (md5) e a mesma função do passo 1 do ensaio, e será escrita e revisada na etapa de execução.
+| Verificação | Resultado |
+|---|---|
+| Conta de cliente | Bloqueada até 2126 (pelo banco e pela API administrativa do Auth); e-mail `@example.invalid`; metadados só com `full_name` e `email_verified`; identidade sem telefone; 0 sessões; 0 tokens ativos. **Não excluída** |
+| Contas de administração | 2, nenhuma bloqueada; perfis preservados (dentro da impressão digital) |
+| Pedidos | Nenhum nome, telefone, e-mail ou observação real; 2 endereços fictícios; 14 pedidos, todos ainda cancelados |
+| Registros financeiros | Livro e confirmações vazios, como antes; PIX e hashes iguais |
+| Linha de base | Só o conteúdo de `orders`, `order_items`, `customers` e das contas do Auth mudou; **nada na estrutura** |
+| Loja | Conferências sem escrita: 11/11 (demonstração, acompanhamento, montagem, conta, imagens, só ações permitidas) |
+| Advisors | Iguais (22 e 36) |
 
-## Anexo: o SQL do passo 2 (md5 `8a7536f23c7c7ed16346816f86575d82`)
+## 6. Limites registrados
+
+- **Entrada real não testada em produção:** a senha nova é aleatória e ninguém a conhece. O bloqueio foi confirmado pelo banco e pela API administrativa do Auth, e o comportamento (entrada e renovação recusadas, token antigo recusado pelo Auth) foi provado no ensaio.
+- **Token já emitido:** continuaria lendo os próprios dados pela API do banco até expirar (até 1 hora). Na produção, a conta não tinha sessão nem token.
+- **Mantidos por decisão:** o PIX gravado (com a chave da loja) e o `conteudo_hash` do pedido de teste, que é um sha256 dos dados de contato originais. Também os backups anteriores à operação, com os dados originais, protegidos (700/600) em `../backups`.
+- **Fora do alcance:** registros de acesso da hospedagem e do Supabase, que não são lidos daqui.
+- **A retomada só avança:** se o Auth fosse neutralizado e o banco falhasse, o caminho seria concluir o passo 2. Reverter o e-mail original não é possível sem lê-lo, e isso nunca foi feito.
+
+## Anexo: o SQL do passo 2, versão executada (md5 `6a2ff63c1616f35ca29bc82a758859f9`)
 
 ```sql
 SELECT set_config('lock_timeout', '5s', true);
+-- Nenhuma gravação concorrente nas tabelas da impressão digital até o fim (leituras continuam).
+LOCK TABLE public.orders, public.order_items, public.order_item_extras, public.customers, public.customer_addresses,
+  public.inventory, public.products, public.options, public.movimentos_do_pedido, public.confirmacoes_do_pedido,
+  public.livro_financeiro IN SHARE ROW EXCLUSIVE MODE;
 DO $anon$
 DECLARE
   v_cliente uuid;
@@ -99,6 +132,8 @@ DECLARE
   v_antes text;
   v_depois text;
 BEGIN
+  -- As três contas ficam travadas até o fim (nenhuma alteração concorrente no Auth).
+  PERFORM 1 FROM auth.users FOR UPDATE;
   -- Trava: nada anonimizado antes, e o perfil da produção.
   IF EXISTS (SELECT 1 FROM public.orders WHERE customer_name LIKE 'Cliente de teste %') THEN
     RAISE EXCEPTION 'trava: os pedidos já foram anonimizados';

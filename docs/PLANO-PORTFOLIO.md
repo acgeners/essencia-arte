@@ -113,7 +113,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 - **SEC-18:** quem é a Admin B e quais sessões ficam ativas.
 - **SEC-5:** cadastro aberto com autoconfirmação. Fica resolvido com o cadastro desligado (§3).
 - **COE-30:** a vitrine promete o que não existe ("Dia das Mães" em dezembro, "Promoção", "Mais vendido", kits e porta-alianças). Afeta a credibilidade da peça de portfólio.
-- **Dados pessoais atuais:** substituir por dados fictícios (§3).
+- **Dados pessoais atuais:** substituir por dados fictícios (§3). **Preparado e ensaiado em 2026-12-16** (`PROCEDIMENTO-ANONIMIZACAO.md`, decisões da Ana de 2026-12-15); a execução depende de autorização.
 
 **P1: qualidade visível**
 - **COE-31:** a exclusão de uma categoria apaga os produtos dela. Tratar junto com o VF-07. **Em produção desde 2026-12-15 (#61, migration às 22:55:45 UTC).**
@@ -122,9 +122,9 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 - **HIG-8:** `pnpm lint` com 7 erros (conferido em 2026-12-15). Um avaliador que rode o lint vê isso.
 - **LAY-7, LAY-4 e LAY-5:** acessibilidade, SEO, legibilidade e consistência.
 - **UI-11:** as mensagens de "Minha conta". **Em produção desde 2026-12-15 (#62).**
-- **COE-36 e COE-37 (integridade, revisão de requisitos):** preço base sem validação e ajuste de estoque que sobrescreve reservas. Antes da conclusão do portfólio. **Corrigidos no local (#65).**
-- **SEC-19:** contas existentes gravam perfil, senha e endereços na demonstração. **Corrigido no local (#66)**; o acesso direto ao Auth fecha com a neutralização da conta de cliente na anonimização.
-- **HIG-25:** testes da montagem e dos endereços. **Feito no local (#66).**
+- **COE-36 e COE-37 (integridade, revisão de requisitos):** preço base sem validação e ajuste de estoque que sobrescreve reservas. Antes da conclusão do portfólio. **Em produção desde 2026-12-16 (#65).**
+- **SEC-19:** contas existentes gravam perfil, senha e endereços na demonstração. **Em produção desde 2026-12-16 (#66)**; o acesso direto ao Auth fecha com a neutralização da conta de cliente na anonimização (`PROCEDIMENTO-ANONIMIZACAO.md`, preparada e ensaiada).
+- **HIG-25:** testes da montagem e dos endereços. **Na `main` desde 2026-12-16 (#66).**
 - **Documentação para recrutadores** (§8).
 
 **P2: depois**

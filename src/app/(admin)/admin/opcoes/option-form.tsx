@@ -1,5 +1,6 @@
 "use client"
 
+import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
 import { useState } from "react"
 import { createOption } from "./actions"
 import { toast } from "sonner"
@@ -74,11 +75,17 @@ export function OptionForm({ onClose }: { onClose: () => void }) {
               Preço (Opcional)
             </label>
             <input
-              type="number"
+              type="text"
+              inputMode="decimal"
               id="price"
               name="price"
-              step="0.01"
-              min="0"
+              pattern={PADRAO_PRECO}
+              title="Só números, com até duas casas decimais (ex.: 2,50); vazio é grátis"
+              onInput={(e) => {
+                const lido = lerPreco(e.currentTarget.value, { permiteZero: true, vazioVale: 0 })
+                e.currentTarget.setCustomValidity(lido.ok ? "" : lido.erro)
+              }}
+              placeholder="0,00"
               defaultValue="0"
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />

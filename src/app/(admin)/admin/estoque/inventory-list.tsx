@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useEffect, useRef, useState } from "react"
 import { updateInventory } from "./actions"
 import { toast } from "sonner"
 import { Save } from "lucide-react"
@@ -10,57 +10,83 @@ type InventoryItem = {
   id: string
   name: string
   type: string
+  /** A quantidade no banco (atualizada em tempo real, quando o canal está ativo). */
   quantity: number
+  temLinha: boolean
 }
+
+const paraTexto = (n: number) => String(n)
+const lerQuantidade = (t: string): number | null => (/^\d{1,7}$/.test(t.trim()) ? Number(t.trim()) : null)
 
 export function InventoryList({ items: initialItems }: { items: InventoryItem[] }) {
   const [itemsList, setItemsList] = useState(initialItems)
-  const [quantities, setQuantities] = useState<Record<string, number>>(
+  // O que está digitado (texto, para não virar 0 em silêncio) e a quantidade em
+  // que a contagem se baseou (COE-37): é ela que vai como "esperado".
+  const [quantities, setQuantities] = useState<Record<string, string>>(
+    initialItems.reduce((acc, item) => ({ ...acc, [item.id]: paraTexto(item.quantity) }), {})
+  )
+  const [bases, setBases] = useState<Record<string, number>>(
     initialItems.reduce((acc, item) => ({ ...acc, [item.id]: item.quantity }), {})
   )
   const [savingId, setSavingId] = useState<string | null>(null)
 
-  // Realtime subscription
+  // Tempo real: a quantidade do banco sempre aparece; o campo só acompanha se
+  // não estiver sendo editado. Uma edição em andamento mantém a base dela, e
+  // salvar com a base antiga é recusado pelo servidor. O canal é criado uma vez:
+  // o estado atual chega pelas referências.
+  const quantitiesRef = useRef(quantities)
+  const basesRef = useRef(bases)
+  useEffect(() => {
+    quantitiesRef.current = quantities
+    basesRef.current = bases
+  }, [quantities, bases])
+
   useEffect(() => {
     const supabase = createClient()
-    
     const channel = supabase
-      .channel('inventory-changes')
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'inventory' },
-        (payload) => {
-          const updated = payload.new as { option_id: string, quantity: number }
-          // Atualizar a lista de itens (que vem do servidor via query complexa, mas aqui temos os IDs)
-          setItemsList(current => current.map(item => {
-            if (item.id === updated.option_id) {
-              return { ...item, quantity: updated.quantity }
-            }
-            return item
-          }))
-          
-          // Se o usuário não estiver editando este campo específico (ou se o valor for igual ao que ele acabou de salvar)
-          // nós sincronizamos o input também
-          setQuantities(current => {
-            if (current[updated.option_id] === undefined) return current
-            return { ...current, [updated.option_id]: updated.quantity }
-          })
+      .channel("inventory-changes")
+      .on("postgres_changes", { event: "*", schema: "public", table: "inventory" }, (payload) => {
+        const novo = payload.new as { option_id?: string; quantity?: number } | null
+        if (!novo?.option_id || typeof novo.quantity !== "number") return
+        const id = novo.option_id
+        const q = novo.quantity
+        const digitado = quantitiesRef.current[id]
+        const base = basesRef.current[id]
+        const editando = digitado !== undefined && base !== undefined && digitado !== paraTexto(base)
+        setItemsList((current) => current.map((item) => (item.id === id ? { ...item, quantity: q, temLinha: true } : item)))
+        if (!editando) {
+          setBases((bs) => ({ ...bs, [id]: q }))
+          setQuantities((qs) => ({ ...qs, [id]: paraTexto(q) }))
         }
-      )
+      })
       .subscribe()
-
     return () => {
       supabase.removeChannel(channel)
     }
   }, [])
 
   const handleSave = async (id: string) => {
+    const item = itemsList.find((i) => i.id === id)
+    const quantidade = lerQuantidade(quantities[id] ?? "")
+    if (!item || quantidade === null) {
+      toast.error("Quantidade inválida: use um número inteiro, sem sinal nem vírgula.")
+      return
+    }
     setSavingId(id)
-    const newQty = quantities[id] ?? 0
-    const result = await updateInventory(id, newQty)
-    
+    const esperado = bases[id] ?? item.quantity
+    const result = await updateInventory({ optionId: id, quantidade, esperado, temLinha: item.temLinha })
     if (result.success) {
       toast.success("Estoque atualizado!")
+      setItemsList((current) => current.map((i) => (i.id === id ? { ...i, quantity: quantidade, temLinha: true } : i)))
+      setBases((b) => ({ ...b, [id]: quantidade }))
+    } else if (result.conflito && typeof result.atual === "number") {
+      // A contagem se baseou num número que mudou: o campo volta para o atual,
+      // e a administradora digita a contagem de novo (nunca grava em cima).
+      const atual = result.atual
+      toast.error(result.error, { duration: 10000 })
+      setItemsList((current) => current.map((i) => (i.id === id ? { ...i, quantity: atual, temLinha: true } : i)))
+      setBases((b) => ({ ...b, [id]: atual }))
+      setQuantities((qs) => ({ ...qs, [id]: paraTexto(atual) }))
     } else {
       toast.error(result.error || "Erro ao atualizar estoque")
     }
@@ -72,16 +98,18 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
       <div className="min-w-0">
         <h1 className="text-2xl font-bold text-foreground">Controle de Estoque</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Ajuste as quantidades dos itens físicos (tangíveis). Itens com quantidade 0 saem da vitrine automaticamente.
+          Ajuste as quantidades dos itens físicos (tangíveis). Com quantidade 0, o item aparece como esgotado na montagem e o pedido é recusado. Se um pedido reservar ou devolver material enquanto você edita, salvar é recusado e o campo volta para o número atual.
         </p>
       </div>
 
       <div className="rounded-md border border-border bg-card overflow-hidden">
         <div className="grid gap-3 p-3 md:hidden">
           {itemsList.map((item) => {
-            const currentQty = quantities[item.id] ?? 0
+            const texto = quantities[item.id] ?? paraTexto(item.quantity)
+            const currentQty = lerQuantidade(texto) ?? 0
             const realTimeQty = item.quantity
-            const isChanged = currentQty !== realTimeQty
+            const base = bases[item.id] ?? item.quantity
+            const isChanged = texto !== paraTexto(base)
             const isLowStock = currentQty <= 5
 
             return (
@@ -99,10 +127,12 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                   <label className="min-w-0 flex-1">
                     <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Quantidade</span>
                     <input
-                      type="number"
-                      min="0"
-                      value={currentQty}
-                      onChange={(e) => setQuantities({ ...quantities, [item.id]: parseInt(e.target.value) || 0 })}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="\d{1,7}"
+                      aria-label={`Quantidade de ${item.name}`}
+                      value={texto}
+                      onChange={(e) => setQuantities({ ...quantities, [item.id]: e.target.value })}
                       className={`mt-1 h-10 w-full rounded-md border ${isLowStock ? 'border-destructive/40 focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 text-sm focus:outline-none focus:ring-2`}
                     />
                   </label>
@@ -115,8 +145,8 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                     <Save className="h-4 w-4" />
                   </button>
                 </div>
-                {realTimeQty !== currentQty && (
-                  <p className="mt-2 text-[10px] italic text-muted-foreground">No banco: {realTimeQty}</p>
+                {realTimeQty !== base && (
+                  <p className="mt-2 text-[10px] italic text-muted-foreground">No banco agora: {realTimeQty} (mudou desde que a edição começou)</p>
                 )}
               </article>
             )
@@ -139,9 +169,11 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
           </thead>
           <tbody>
             {itemsList.map((item) => {
-              const currentQty = quantities[item.id] ?? 0
+              const texto = quantities[item.id] ?? paraTexto(item.quantity)
+              const currentQty = lerQuantidade(texto) ?? 0
               const realTimeQty = item.quantity
-              const isChanged = currentQty !== realTimeQty
+              const base = bases[item.id] ?? item.quantity
+              const isChanged = texto !== paraTexto(base)
               const isLowStock = currentQty <= 5
 
               return (
@@ -157,15 +189,17 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2">
                       <input
-                        type="number"
-                        min="0"
-                        value={currentQty}
-                        onChange={(e) => setQuantities({ ...quantities, [item.id]: parseInt(e.target.value) || 0 })}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="\d{1,7}"
+                        aria-label={`Quantidade de ${item.name}`}
+                        value={texto}
+                        onChange={(e) => setQuantities({ ...quantities, [item.id]: e.target.value })}
                         className={`w-24 rounded-md border ${isLowStock ? 'border-destructive/40 focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2`}
                       />
                       {isLowStock && <span className="text-[10px] font-bold text-destructive uppercase">Atenção</span>}
-                      {realTimeQty !== currentQty && (
-                        <span className="text-[10px] text-muted-foreground italic">(No banco: {realTimeQty})</span>
+                      {realTimeQty !== base && (
+                        <span className="text-[10px] text-muted-foreground italic">(No banco agora: {realTimeQty}; mudou desde que a edição começou)</span>
                       )}
                     </div>
                   </td>

@@ -9,6 +9,7 @@ import { Check, ChevronDown } from "lucide-react"
 import { DEFAULT_NAME_CHAR_LIMIT, PERSONALIZATION_FEE } from "@/lib/constants"
 import { formatBRL } from "@/lib/format"
 import { AlertTriangle } from "lucide-react"
+import { escolhasIncompletas, type ProblemaDeEscolha } from "@/lib/montagem/regras"
 
 export function StepCustomization() {
   const { colors, setColors, glitter, setGlitter, personalization, setPersonalization, extras, toggleExtra, productId } = useWizardStore()
@@ -30,6 +31,16 @@ export function StepCustomization() {
   const availableExtras = catalog.extras.filter(e =>
     e.allowedProducts.length === 0 || (productId && e.allowedProducts.includes(productId))
   )
+  // COE-39: escolha ligada e não feita aparece ao lado do campo (e o "Continuar" espera).
+  const problemas = escolhasIncompletas({ colors, glitter })
+  const incompleto = (campo: ProblemaDeEscolha["campo"]) => {
+    const p = problemas.find((x) => x.campo === campo)
+    return p ? (
+      <p data-testid={`incompleto-${campo}`} className="mt-2 text-xs font-medium text-destructive">
+        {p.mensagem}
+      </p>
+    ) : null
+  }
 
   return (
     <div className="space-y-8">
@@ -76,6 +87,7 @@ export function StepCustomization() {
                 onSelect={(id) => setColors({ secondaryId: id })}
                 size="lg"
               />
+              {incompleto("segunda_cor")}
             </div>
           )}
         </div>
@@ -97,18 +109,22 @@ export function StepCustomization() {
                 <button
                   key={g.id}
                   type="button"
-                  onClick={() => setGlitter({ glitterId: g.id })}
+                  disabled={!g.inStock}
+                  onClick={() => g.inStock && setGlitter({ glitterId: g.id })}
                   className={cn(
                     "rounded-[var(--radius-lg)] border-2 px-4 py-3 text-sm font-medium transition-all",
                     glitter.glitterId === g.id
                       ? "border-primary bg-primary/5 text-primary"
-                      : "border-border text-muted-foreground hover:border-primary/30"
+                      : "border-border text-muted-foreground hover:border-primary/30",
+                    !g.inStock && "cursor-not-allowed opacity-50"
                   )}
                 >
                   ✨ {g.name}
+                  {!g.inStock && <span className="ml-1 text-[10px] text-destructive">(sem estoque)</span>}
                 </button>
               ))}
             </div>
+            {incompleto("glitter")}
             {availableTassels.length > 0 && (
               <div className="mt-4">
                 <p className="mb-3 text-sm font-medium text-foreground">Cor do tassel</p>

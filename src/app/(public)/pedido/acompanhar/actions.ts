@@ -3,6 +3,8 @@
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { prazoDePagamento } from "@/lib/pedidos/prazo"
+import { emDemonstracao } from "@/lib/demonstracao"
+import { pedidoDeDemonstracao } from "@/lib/acompanhamento-demonstracao"
 
 export interface TrackedOrder {
   code: string
@@ -17,6 +19,8 @@ export interface TrackedOrder {
    * valores: o código do pedido basta para consultar.
    */
   pagamento: "parcial" | "recebido" | "indisponivel" | null
+  /** Só na loja de demonstração (RV-41): pedido de exemplo ou compra simulada, fictícios. */
+  demonstracao?: "exemplo" | "simulacao"
 }
 
 /**
@@ -28,6 +32,8 @@ export interface TrackedOrder {
 export async function trackOrder(code: string): Promise<TrackedOrder | null> {
   const term = code.trim().toUpperCase()
   if (!term) return null
+  // RV-41: na demonstração, só pedidos fictícios, e o banco nunca é consultado.
+  if (emDemonstracao()) return pedidoDeDemonstracao(term, new Date())
 
   const supabase = await createClient()
   const { data } = await supabase.rpc("track_order", { p_code: term })

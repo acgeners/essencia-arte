@@ -5,6 +5,9 @@ import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { lerPreco } from "@/lib/catalogo/preco"
 
+/** Tipos que o painel cadastra. "packaging" fica de fora enquanto a embalagem estiver fora da loja (COE-34). */
+const TIPOS = new Set(["color", "glitter", "tassel_color", "extra", "shipping"])
+
 export async function createOption(formData: FormData) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
@@ -16,6 +19,11 @@ export async function createOption(formData: FormData) {
   if (!name || !type) {
     return { success: false, error: "Nome e Tipo são obrigatórios." }
   }
+  // COE-34: a embalagem está fora da loja (OPS-9); as já cadastradas ficam guardadas.
+  if (type === "packaging") {
+    return { success: false, error: "A embalagem está fora da loja (OPS-9): não é possível cadastrar novas agora. Nada foi alterado." }
+  }
+  if (!TIPOS.has(type)) return { success: false, error: "Tipo de opção inválido. Nada foi alterado." }
   // COE-36: antes, `parseFloat(...) || 0` aceitava negativo e transformava texto
   // inválido em zero sem avisar. O campo é opcional: vazio vale zero (grátis).
   const preco = lerPreco(formData.get("price"), { permiteZero: true, vazioVale: 0 })
@@ -78,6 +86,12 @@ export async function updateOptionProducts(optionId: string, productIds: string[
   if (!admin) return NAO_AUTORIZADO
 
   const { supabase } = admin
+
+  // COE-34: os vínculos das embalagens ficam como estão (fora da loja, preservados).
+  const { data: opcao } = await supabase.from("options").select("type").eq("id", optionId).maybeSingle()
+  if (opcao?.type === "packaging") {
+    return { success: false, error: "A embalagem está fora da loja (OPS-9): os vínculos ficam guardados como estão. Nada foi alterado." }
+  }
   
   // Excluir vínculos antigos
   await supabase.from("product_options").delete().eq("option_id", optionId)

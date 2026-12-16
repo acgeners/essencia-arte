@@ -131,6 +131,43 @@ try {
   if (TRAVA_BANCO) {
     // A trava do banco, com o app comum: a compra chega ao banco e é recusada.
     sql("UPDATE public.configuracao_loja SET modo_demonstracao = true, alterado_em = now()")
+
+    // SEC-19: pela API direta (sem o app), com o token da própria conta. O cliente
+    // não grava o cadastro nem endereço (EA008); a administração grava.
+    const contaApi = async (papel) => {
+      const email = `demo-api-${papel}-${randomBytes(3).toString("hex")}@teste.invalid`
+      const senha = randomBytes(12).toString("hex")
+      const u = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
+        method: "POST",
+        headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password: senha, email_confirm: true, ...(papel === "admin" ? { app_metadata: { role: "admin" } } : {}) }),
+      }).then((r) => r.json())
+      const token = await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
+        method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
+      }).then((r) => r.json()).then((j) => j.access_token)
+      return { id: u.id, email, token }
+    }
+    const rest = (token, metodo, caminho, corpo) => fetch(`${status.API_URL}/rest/v1/${caminho}`, {
+      method: metodo,
+      headers: { apikey: status.ANON_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    }).then(async (r) => `${r.status} ${(await r.text()).match(/"code":"(\w+)"/)?.[1] ?? ""}`.trim())
+    const cliente = await contaApi("cliente")
+    const adm = await contaApi("admin")
+    try {
+      const perfil = await rest(cliente.token, "PATCH", `customers?id=eq.${cliente.id}`, { full_name: "Mudado pela API" })
+      const endereco = await rest(cliente.token, "POST", "customer_addresses", {
+        customer_id: cliente.id, zip_code: "13140735", street: "Rua", number: "1", district: "Centro", city: "Paulinia", state: "SP",
+      })
+      const admin = await rest(adm.token, "PATCH", `customers?id=eq.${adm.id}`, { phone: "11900000009" })
+      const nomeFicou = um(`SELECT full_name FROM public.customers WHERE id = '${cliente.id}'`)
+      confere("trava do banco (SEC-19): pela API direta, o cliente não grava cadastro nem endereço (EA008); a administração grava",
+        /EA008/.test(perfil) && /EA008/.test(endereco) && /^20\d/.test(admin) && nomeFicou !== "Mudado pela API",
+        `cliente cadastro: ${perfil}; cliente endereço: ${endereco}; admin: ${admin}`)
+    } finally {
+      sql(`DELETE FROM public.customers WHERE id IN ('${cliente.id}', '${adm.id}'); DELETE FROM auth.users WHERE id IN ('${cliente.id}', '${adm.id}')`)
+    }
+
     const ctx = await contexto()
     const p = await aba(ctx)
     await prepararAparelho(p, [itemDaSacola()])
@@ -178,7 +215,28 @@ try {
       (await sacolaGravada(p)) === 0 && (await comprasGravadas(p)) === 0)
     const botaoWhatsApp = p.getByRole("button", { name: "Enviar comprovante no WhatsApp" })
     confere("pagamento simulado: o envio do comprovante pelo WhatsApp fica desativado", await botaoWhatsApp.isDisabled())
+    const linkAcompanhar = await p.getByTestId("ver-acompanhamento").count()
     await p.getByRole("button", { name: "Voltar à loja" }).click()
+
+    // 2a. Acompanhamento só com dados fictícios (RV-41): os exemplos e o código simulado.
+    await p.goto(APP + "/pedido/acompanhar")
+    await p.getByTestId("exemplos-acompanhamento").waitFor()
+    const estagios = {}
+    for (const rotulo of ["Aguardando o pagamento da entrada", "Em produção", "Entregue", "Cancelado"]) {
+      await p.getByTestId("exemplos-acompanhamento").getByRole("button", { name: rotulo, exact: true }).click()
+      await p.getByTestId("pedido-ficticio").waitFor()
+      estagios[rotulo] = (await p.getByRole("heading", { name: /Pedido #DEMO-/ }).innerText()).replace("Pedido #", "")
+    }
+    await p.fill("#order-code", codigo)
+    await p.getByRole("button", { name: "Buscar Pedido" }).click()
+    await p.getByRole("heading", { name: `Pedido #${codigo}` }).waitFor()
+    const simulado = await p.getByTestId("pedido-ficticio").innerText().catch(() => "")
+    await p.fill("#order-code", "PED-ABCD2345")
+    await p.getByRole("button", { name: "Buscar Pedido" }).click()
+    const real = await p.getByText("Pedido não encontrado").waitFor({ timeout: 10000 }).then(() => 1, () => 0)
+    confere("acompanhamento (RV-41): exemplos fictícios em cada estágio, o código da compra simulada como simulação e nenhum pedido real consultado",
+      linkAcompanhar === 1 && Object.values(estagios).every((c) => /^DEMO-/.test(c)) && /Compra simulada/.test(simulado) && real === 1,
+      `${JSON.stringify(estagios)}; simulado: ${simulado.slice(0, 40)}; código real: ${real ? "não encontrado" : "ENCONTRADO"}`)
 
     // 2b. Correios: CEP e endereço de exemplo, sem consultar o CEP fora do site
     await prepararAparelho(p, [itemDaSacola()])
@@ -217,6 +275,28 @@ try {
     await p.getByTestId("cadastro-demonstracao").waitFor()
     confere("cadastro desativado na tela (o servidor também recusa: teste de unidade)",
       await p.getByRole("button", { name: "Criar conta" }).isDisabled())
+
+    // 4b. Conta de cliente que já existe (SEC-19): na demonstração, só a administração entra.
+    const emailCliente = `demo-cliente-${randomBytes(3).toString("hex")}@teste.invalid`
+    const senhaCliente = randomBytes(12).toString("hex")
+    await fetch(`${status.API_URL}/auth/v1/admin/users`, {
+      method: "POST",
+      headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: emailCliente, password: senhaCliente, email_confirm: true }),
+    })
+    try {
+      await p.goto(APP + "/minha-conta")
+      await p.getByTestId("entrada-demonstracao").waitFor()
+      await p.fill("#login-email", emailCliente)
+      await p.fill("#login-password", senhaCliente)
+      await p.getByRole("button", { name: "Entrar", exact: true }).click()
+      const recusa = await p.getByText("a área do cliente está desativada").last().waitFor({ timeout: 10000 }).then(() => true, () => false)
+      await p.goto(APP + "/minha-conta")
+      const saiu = (await p.getByRole("button", { name: "Sair da conta" }).count()) === 0
+      confere("conta de cliente existente (SEC-19): a entrada é recusada com aviso e nenhuma sessão fica aberta", recusa && saiu)
+    } finally {
+      sql(`DELETE FROM public.customers WHERE id IN (SELECT id FROM auth.users WHERE email = '${emailCliente}'); DELETE FROM auth.users WHERE email = '${emailCliente}'`)
+    }
     await ctx.close()
 
     // 5. Painel: o aviso da demonstração no lugar do "PIX com problema"

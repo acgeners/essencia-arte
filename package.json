@@ -28,6 +28,8 @@
     "test:fluxos": "node tests/e2e/painel-fluxos.mjs",
     "test:catalogo": "node tests/e2e/painel-catalogo.mjs",
     "test:conta": "node tests/e2e/loja-conta.mjs",
+    "test:montagem": "node tests/e2e/montagem.mjs",
+    "test:vitrine": "node tests/e2e/loja-vitrine.mjs",
     "test:backup-registros": "node tests/compat/backup-registros.mjs",
     "backup:dados": "node scripts/backup-dados.mjs",
     "backup:completo": "node scripts/backup-completo.mjs",

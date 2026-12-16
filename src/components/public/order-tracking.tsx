@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils"
 import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
 import { formatDateTime } from "@/lib/format"
 import { trackOrder, type TrackedOrder } from "@/app/(public)/pedido/acompanhar/actions"
+import { emDemonstracao } from "@/lib/demonstracao"
+import { PEDIDOS_DE_EXEMPLO } from "@/lib/acompanhamento-demonstracao"
 
 const STATUS_STEPS: { id: OrderStatus; icon: React.ElementType }[] = [
   { id: "pending_payment", icon: Clock },
@@ -24,7 +26,11 @@ export function OrderTracking() {
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault()
-    const code = orderCode.trim()
+    await buscar(orderCode)
+  }
+
+  const buscar = async (codigo: string) => {
+    const code = codigo.trim()
     if (!code) {
       setError("Por favor, digite o código do pedido")
       return
@@ -97,11 +103,40 @@ export function OrderTracking() {
             {isSearching ? "Buscando..." : "Buscar Pedido"}
           </button>
         </form>
+        {emDemonstracao() && (
+          <div data-testid="exemplos-acompanhamento" className="mt-6 border-t border-border pt-5">
+            <p className="text-sm text-muted-foreground">
+              Loja de demonstração: nenhum pedido é gravado. Veja a tela de acompanhamento com estes pedidos fictícios:
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {PEDIDOS_DE_EXEMPLO.map((p) => (
+                <button
+                  key={p.codigo}
+                  type="button"
+                  onClick={() => {
+                    setOrderCode(p.codigo)
+                    void buscar(p.codigo)
+                  }}
+                  className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:border-primary/40 hover:bg-primary/5"
+                >
+                  {p.rotulo}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Result */}
       {order && (
         <div className="mt-8 overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
+          {order.demonstracao && (
+            <p data-testid="pedido-ficticio" className="border-b border-border bg-primary/5 px-6 py-3 text-xs text-foreground sm:px-8">
+              {order.demonstracao === "simulacao"
+                ? "Compra simulada da demonstração: nada foi gravado. Na loja real, esta tela acompanha o pedido até a entrega."
+                : "Pedido fictício de demonstração: nada disso está gravado."}
+            </p>
+          )}
           {/* Order Header */}
           <div className="border-b border-border bg-muted/30 p-6 sm:p-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

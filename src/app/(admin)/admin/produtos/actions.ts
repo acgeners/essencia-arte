@@ -21,6 +21,19 @@ async function uploadProductImage(file: File): Promise<string | null> {
   return data.publicUrl
 }
 
+type Banco = NonNullable<Awaited<ReturnType<typeof requireAdmin>>>["supabase"]
+
+/**
+ * COE-34: opções fora da loja (embalagens, OPS-9) não aparecem no formulário.
+ * Separa as escolhidas que o formulário mostra (visíveis) das ocultas, cujos
+ * vínculos existentes o servidor preserva.
+ */
+async function separarOcultas(supabase: Banco, optionIds: string[]) {
+  const { data } = await supabase.from("options").select("id").eq("type", "packaging")
+  const ocultas = new Set((data ?? []).map((o: { id: string }) => o.id))
+  return { ocultas, visiveis: optionIds.filter((o) => !ocultas.has(o)) }
+}
+
 export async function createProduct(formData: FormData) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
@@ -57,6 +70,9 @@ export async function createProduct(formData: FormData) {
 
   const { supabase } = admin
 
+  // COE-34: produto novo não ganha vínculo com embalagem (fora da loja).
+  const { visiveis } = await separarOcultas(supabase, optionIds)
+
   // 1. Criar o produto
   const { data: product, error: productError } = await supabase
     .from("products")
@@ -67,7 +83,7 @@ export async function createProduct(formData: FormData) {
       production_days_max: productionDaysMax,
       category_id: categoryId,
       images,
-      option_ids: optionIds,
+      option_ids: visiveis,
     })
     .select()
     .single()
@@ -78,8 +94,8 @@ export async function createProduct(formData: FormData) {
 
   // 2. Criar vínculos de opções (junction table). A categoria é só
   //    products.category_id (COE-6), sem tabela de vínculos.
-  if (optionIds.length > 0) {
-    const optionLinks = optionIds.map(optId => ({
+  if (visiveis.length > 0) {
+    const optionLinks = visiveis.map(optId => ({
       product_id: product.id,
       option_id: optId
     }))
@@ -128,6 +144,11 @@ export async function updateProduct(id: string, formData: FormData) {
 
   const { supabase } = admin
 
+  // COE-34: embalagens ficam fora do formulário e preservadas no produto.
+  const { ocultas, visiveis } = await separarOcultas(supabase, optionIds)
+  const { data: atual } = await supabase.from("products").select("option_ids").eq("id", id).maybeSingle()
+  const preservadas = ((atual?.option_ids ?? []) as string[]).filter((o) => ocultas.has(o))
+
   // 1. Atualizar produto
   const { error: updateError } = await supabase
     .from("products")
@@ -138,7 +159,7 @@ export async function updateProduct(id: string, formData: FormData) {
       production_days_max: productionDaysMax,
       category_id: categoryId,
       images,
-      option_ids: optionIds,
+      option_ids: [...visiveis, ...preservadas],
     })
     .eq("id", id)
 
@@ -146,11 +167,17 @@ export async function updateProduct(id: string, formData: FormData) {
     return { success: false, error: mensagemDoCatalogo(updateError, "salvar_produto") }
   }
 
-  // 2. Atualizar opções (Limpar e Re-inserir). A categoria é só
-  //    products.category_id (COE-6), sem tabela de vínculos.
-  await supabase.from("product_options").delete().eq("product_id", id)
-  if (optionIds.length > 0) {
-    const optionLinks = optionIds.map(optId => ({
+  // 2. Atualizar opções (limpar e reinserir). A categoria é só
+  //    products.category_id (COE-6), sem tabela de vínculos. COE-34: os vínculos
+  //    das embalagens (fora da loja, fora do formulário) são preservados: só os
+  //    das opções que o formulário mostra são regravados.
+  if (ocultas.size > 0) {
+    await supabase.from("product_options").delete().eq("product_id", id).not("option_id", "in", `(${[...ocultas].join(",")})`)
+  } else {
+    await supabase.from("product_options").delete().eq("product_id", id)
+  }
+  if (visiveis.length > 0) {
+    const optionLinks = visiveis.map(optId => ({
       product_id: id,
       option_id: optId
     }))

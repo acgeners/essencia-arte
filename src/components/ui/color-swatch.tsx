@@ -66,6 +66,8 @@ interface ColorSwatchGroupProps {
   colors: Array<{
     id: string
     name: string
+    /** COE-35: false = esgotado (opção física sem estoque); aparece desabilitado. */
+    inStock?: boolean
   }>
   selectedId: string | null
   onSelect: (id: string) => void
@@ -92,16 +94,19 @@ export function ColorSwatchGroup({
         <div key={color.id} className="flex flex-col items-center gap-1">
           <ColorSwatch
             color={getHexColor(color.name)}
-            name={color.name}
+            name={color.inStock === false ? `${color.name} (sem estoque)` : color.name}
             selected={selectedId === color.id}
-            disabled={disabled}
+            disabled={disabled || color.inStock === false}
             size={size}
-            onClick={() => onSelect(color.id)}
+            onClick={() => color.inStock !== false && onSelect(color.id)}
           />
           {size !== "sm" && (
             <span className="text-[10px] text-muted-foreground">
               {color.name}
             </span>
+          )}
+          {color.inStock === false && (
+            <span className="text-[9px] font-medium text-destructive">Sem estoque</span>
           )}
         </div>
       ))}

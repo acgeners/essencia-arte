@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { LAST_STEP, useWizardStore } from "@/stores/wizard-store"
 import { useCartStore } from "@/stores/cart-store"
 import { CatalogProvider } from "@/components/public/wizard/catalog-context"
+import { escolhasIncompletas } from "@/lib/montagem/regras"
 import { Stepper } from "@/components/ui/stepper"
 import { OrderSummaryPanel } from "@/components/public/wizard/order-summary-panel"
 import { StepProduct } from "@/components/public/wizard/step-product"
@@ -37,8 +38,9 @@ function canProceed(state: ReturnType<typeof useWizardStore.getState>, step: num
   switch (step) {
     case 0: return !!state.categorySlug
     case 1: return !!state.productId
-    case 2: return !!state.colors.primaryId
-    case 3: return true
+    // COE-39: a peça só segue com as escolhas ligadas feitas (mesma regra do servidor).
+    case 2: return !!state.colors.primaryId && escolhasIncompletas(state).length === 0
+    case 3: return escolhasIncompletas(state).length === 0
     default: return false
   }
 }

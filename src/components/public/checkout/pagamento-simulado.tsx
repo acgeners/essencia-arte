@@ -56,7 +56,13 @@ export function PagamentoSimulado({ pedido, onFinish }: { pedido: PedidoDaCompra
             {pedido.codigo}
           </span>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">Na loja real, este código serve para acompanhar o pedido.</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Na loja real, este código serve para acompanhar o pedido.{" "}
+          <Link href="/pedido/acompanhar" data-testid="ver-acompanhamento" className="font-medium text-primary underline-offset-2 hover:underline">
+            Veja como fica o acompanhamento
+          </Link>
+          .
+        </p>
       </div>
 
       <Separator />

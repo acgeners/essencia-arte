@@ -155,7 +155,7 @@ export function OrderSummaryPanel({ pricing, productionLabel }: OrderSummaryPane
           <Separator className="my-4" />
           <div className="flex items-center justify-between pt-2">
             <span className="text-base font-semibold text-foreground">Valor da peça</span>
-            <span className="text-xl font-bold text-primary">{formatBRL(pricing.total)}</span>
+            <span data-testid="preco-montagem" className="text-xl font-bold text-primary">{formatBRL(pricing.total)}</span>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2">

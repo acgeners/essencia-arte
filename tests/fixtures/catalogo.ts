@@ -34,18 +34,17 @@ export const catalogo: FullCatalog = {
     { id: ID.chaveiro, name: "Chaveiro Teste", basePrice: 15.5, productionDaysMin: 4, productionDaysMax: 7, images: [], categorySlug: "chaveiros" },
   ],
   colors: [
-    { id: ID.corRosa, name: "Rosa", price: 0, allowedProducts: todos },
-    { id: ID.corAzul, name: "Azul", price: 0, allowedProducts: todos },
-    { id: ID.corSoChaveiro, name: "Dourado", price: 0, allowedProducts: [ID.chaveiro] },
+    { id: ID.corRosa, name: "Rosa", price: 0, allowedProducts: todos, inStock: true },
+    { id: ID.corAzul, name: "Azul", price: 0, allowedProducts: todos, inStock: true },
+    { id: ID.corSoChaveiro, name: "Dourado", price: 0, allowedProducts: [ID.chaveiro], inStock: true },
   ],
-  glitters: [{ id: ID.glitterPrata, name: "Prata", price: 0, allowedProducts: todos }],
-  tasselColors: [{ id: ID.tasselBranco, name: "Branco", price: 0, allowedProducts: todos }],
+  glitters: [{ id: ID.glitterPrata, name: "Prata", price: 0, allowedProducts: todos, inStock: true }],
+  tasselColors: [{ id: ID.tasselBranco, name: "Branco", price: 0, allowedProducts: todos, inStock: true }],
   extras: [
     { id: ID.pompom, name: "Pompom", price: 3, allowedProducts: todos, inStock: true },
     { id: ID.folhaOuro, name: "Folha de ouro", price: 4.25, allowedProducts: todos, inStock: true },
     { id: ID.extraSoChaveiro, name: "Argola extra", price: 2, allowedProducts: [ID.chaveiro], inStock: true },
   ],
-  packagingOptions: [],
   shippingOptions: [
     { id: ID.pac, name: "PAC", price: 0, allowedProducts: todos },
     { id: ID.sedex, name: "SEDEX", price: 0, allowedProducts: todos },

@@ -122,9 +122,9 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 - **HIG-8:** `pnpm lint` com 7 erros (conferido em 2026-12-15). Um avaliador que rode o lint vê isso.
 - **LAY-7, LAY-4 e LAY-5:** acessibilidade, SEO, legibilidade e consistência.
 - **UI-11:** as mensagens de "Minha conta". **Em produção desde 2026-12-15 (#62).**
-- **COE-36 e COE-37 (integridade, revisão de requisitos):** preço base sem validação e ajuste de estoque que sobrescreve reservas. Antes da conclusão do portfólio.
-- **SEC-19:** contas existentes gravam perfil, senha e endereços na demonstração. Junto com a anonimização dos dados atuais.
-- **HIG-25:** testes da montagem e dos endereços.
+- **COE-36 e COE-37 (integridade, revisão de requisitos):** preço base sem validação e ajuste de estoque que sobrescreve reservas. Antes da conclusão do portfólio. **Corrigidos no local (#65).**
+- **SEC-19:** contas existentes gravam perfil, senha e endereços na demonstração. **Corrigido no local (#66)**; o acesso direto ao Auth fecha com a neutralização da conta de cliente na anonimização.
+- **HIG-25:** testes da montagem e dos endereços. **Feito no local (#66).**
 - **Documentação para recrutadores** (§8).
 
 **P2: depois**

@@ -45,8 +45,10 @@ const templates: Record<OrderStatus, (name: string, code: string) => string> = {
   payment_confirmed: (name, code) =>
     `Olá ${name}! ✅ Seu pagamento do pedido *#${code}* foi confirmado. Em breve iniciaremos a produção com muito carinho. ❤️ Essência & Arte`,
 
+  // COE-38: sem número fixo. O prazo vale o que foi informado na compra (produção
+  // dos itens e envio); a previsão gravada no pedido fica para o portão comercial.
   in_production: (name, code) =>
-    `Olá ${name}! ✨ Seu pedido *#${code}* está em produção! Cuidaremos de cada detalhe. Prazo estimado: 3–5 dias úteis. ❤️ Essência & Arte`,
+    `Olá ${name}! ✨ Seu pedido *#${code}* está em produção! Cuidaremos de cada detalhe, dentro do prazo informado na compra. ❤️ Essência & Arte`,
 
   ready: (name, code) =>
     `Olá ${name}! 🎉 Seu pedido *#${code}* está pronto! Entre em contato para combinarmos a entrega ou retirada. ❤️ Essência & Arte`,

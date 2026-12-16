@@ -24,7 +24,9 @@ type Preview =
   | { src: string; isExisting: true }
   | { src: string; isExisting: false; file: File }
 
-const DELIVERY_TYPES = new Set(["shipping", "packaging"])
+const DELIVERY_TYPES = new Set(["shipping"])
+// COE-34: a embalagem está fora da loja (OPS-9); o servidor preserva os vínculos existentes.
+const FORA_DA_LOJA = new Set(["packaging"])
 
 const typeLabels: Record<string, string> = {
   color: "Cores",
@@ -233,7 +235,7 @@ export function ProductForm({
 
   // ── Agrupamento de opções ─────────────────────────────────────────────────
 
-  const commonOptions = options.filter((o) => !DELIVERY_TYPES.has(o.type))
+  const commonOptions = options.filter((o) => !DELIVERY_TYPES.has(o.type) && !FORA_DA_LOJA.has(o.type))
   const deliveryOptions = options.filter((o) => DELIVERY_TYPES.has(o.type))
 
   const groupByType = (opts: Option[]) =>

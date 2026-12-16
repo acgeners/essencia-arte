@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { isUF } from "@/lib/address"
-import { CADASTRO_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
+import { CADASTRO_EM_DEMONSTRACAO, CONTA_EM_DEMONSTRACAO, ehAdministracao, emDemonstracao } from "@/lib/demonstracao"
 
 export async function signup(formData: FormData) {
   // Modo demonstração: nenhuma conta nova, nenhum dado pessoal (a trava do Auth,
@@ -55,6 +55,8 @@ export async function updateProfile(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) return { error: "Não autenticado." }
+  // SEC-19: na demonstração, só a administração altera a conta (o banco também recusa).
+  if (emDemonstracao() && !ehAdministracao(user)) return { error: CONTA_EM_DEMONSTRACAO }
 
   const { error: authError } = await supabase.auth.updateUser({
     data: { full_name: name.trim() },
@@ -62,10 +64,12 @@ export async function updateProfile(formData: FormData) {
 
   if (authError) return { error: "Erro ao atualizar nome." }
 
-  await supabase
+  const { error: perfilError } = await supabase
     .from("customers")
     .update({ full_name: name.trim(), updated_at: new Date().toISOString() })
     .eq("id", user.id)
+  // Antes o erro daqui era ignorado: o nome mudava no Auth e a tela dizia "atualizado".
+  if (perfilError) return { error: "Erro ao atualizar nome." }
 
   return { success: true }
 }
@@ -91,6 +95,8 @@ export async function updatePassword(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user?.email) return { error: "Não autenticado." }
+  // SEC-19: na demonstração, só a administração altera a conta (o banco também recusa).
+  if (emDemonstracao() && !ehAdministracao(user)) return { error: CONTA_EM_DEMONSTRACAO }
 
   // Verifica senha atual fazendo login
   const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -128,6 +134,8 @@ export async function createAddress(formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) return { error: "Não autenticado." }
+  // SEC-19: na demonstração, só a administração altera a conta (o banco também recusa).
+  if (emDemonstracao() && !ehAdministracao(user)) return { error: CONTA_EM_DEMONSTRACAO }
 
   const state = String(formData.get("state") ?? "").trim().toUpperCase()
   if (!isUF(state)) return { error: "Escolha o estado (UF)." }
@@ -164,6 +172,8 @@ export async function updateAddress(id: string, formData: FormData) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) return { error: "Não autenticado." }
+  // SEC-19: na demonstração, só a administração altera a conta (o banco também recusa).
+  if (emDemonstracao() && !ehAdministracao(user)) return { error: CONTA_EM_DEMONSTRACAO }
 
   const state = String(formData.get("state") ?? "").trim().toUpperCase()
   if (!isUF(state)) return { error: "Escolha o estado (UF)." }
@@ -204,6 +214,8 @@ export async function deleteAddress(id: string) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) return { error: "Não autenticado." }
+  // SEC-19: na demonstração, só a administração altera a conta (o banco também recusa).
+  if (emDemonstracao() && !ehAdministracao(user)) return { error: CONTA_EM_DEMONSTRACAO }
 
   const { error } = await supabase
     .from("customer_addresses")
@@ -221,6 +233,8 @@ export async function setDefaultAddress(id: string) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) return { error: "Não autenticado." }
+  // SEC-19: na demonstração, só a administração altera a conta (o banco também recusa).
+  if (emDemonstracao() && !ehAdministracao(user)) return { error: CONTA_EM_DEMONSTRACAO }
 
   await supabase
     .from("customer_addresses")

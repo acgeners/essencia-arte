@@ -5,7 +5,7 @@ import { Eye, EyeOff } from "lucide-react"
 import { login } from "@/app/(auth)/login/actions"
 import { signup } from "@/app/(public)/minha-conta/actions"
 import { Button } from "@/components/ui/button"
-import { CADASTRO_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
+import { CADASTRO_EM_DEMONSTRACAO, ENTRADA_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 
 type AuthState = { error: string } | null
 
@@ -48,6 +48,11 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
       <p className="mb-8 text-sm text-muted-foreground">
         Entre na sua conta para continuar.
       </p>
+      {emDemonstracao() && (
+        <p data-testid="entrada-demonstracao" className="-mt-4 mb-6 rounded-lg bg-muted px-4 py-2.5 text-sm text-foreground">
+          {ENTRADA_EM_DEMONSTRACAO}
+        </p>
+      )}
 
       <form action={formAction} className="flex flex-col gap-4">
         <input type="hidden" name="next" value="/" />

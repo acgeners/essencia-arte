@@ -21,6 +21,34 @@ async function uploadProductImage(file: File): Promise<string | null> {
   return data.publicUrl
 }
 
+type Banco = NonNullable<Awaited<ReturnType<typeof requireAdmin>>>["supabase"]
+
+/** COE-34: sem conferir as embalagens, nada é gravado (nunca "nenhuma embalagem"). */
+const LEITURA_DE_OPCOES_FALHOU =
+  "Não foi possível conferir as opções do produto agora. Nada foi alterado; tente de novo em instantes."
+
+type Separacao = { ok: true; ocultas: Set<string>; visiveis: string[] } | { ok: false; erro: string }
+
+/**
+ * COE-34: opções fora da loja (embalagens, OPS-9) não aparecem no formulário.
+ * Separa as escolhidas que o formulário mostra (visíveis) das ocultas, cujos
+ * vínculos existentes o servidor preserva. Se a leitura falhar, recusa: tratar
+ * a falha como "nenhuma embalagem" apagaria os vínculos delas ao salvar.
+ */
+async function separarOcultas(supabase: Banco, optionIds: string[]): Promise<Separacao> {
+  const { data, error } = await supabase.from("options").select("id").eq("type", "packaging")
+  if (error || !Array.isArray(data)) {
+    console.error("catálogo (embalagens):", typeof error?.code === "string" ? error.code : "sem resposta")
+    return { ok: false, erro: LEITURA_DE_OPCOES_FALHOU }
+  }
+  const ocultas = new Set(data.map((o: { id: string }) => o.id))
+  return { ok: true, ocultas, visiveis: optionIds.filter((o) => !ocultas.has(o)) }
+}
+
+/** Os vínculos visíveis são regravados em duas etapas, sem transação: se a segunda falhar, avisa. */
+const VINCULOS_INCOMPLETOS =
+  "O produto foi salvo, mas as opções dele podem ter ficado incompletas. Abra o produto, confira as opções e salve de novo."
+
 export async function createProduct(formData: FormData) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
@@ -47,6 +75,11 @@ export async function createProduct(formData: FormData) {
     return { success: false, error: "Preencha nome, preço, prazo válido e a categoria." }
   }
 
+  // COE-34: as leituras vêm antes de qualquer gravação (inclusive das imagens).
+  const separacao = await separarOcultas(admin.supabase, optionIds)
+  if (!separacao.ok) return { success: false, error: separacao.erro }
+  const { visiveis } = separacao
+
   const images: string[] = []
   for (const file of imageFiles) {
     if (file && file.size > 0) {
@@ -67,7 +100,7 @@ export async function createProduct(formData: FormData) {
       production_days_max: productionDaysMax,
       category_id: categoryId,
       images,
-      option_ids: optionIds,
+      option_ids: visiveis,
     })
     .select()
     .single()
@@ -78,12 +111,13 @@ export async function createProduct(formData: FormData) {
 
   // 2. Criar vínculos de opções (junction table). A categoria é só
   //    products.category_id (COE-6), sem tabela de vínculos.
-  if (optionIds.length > 0) {
-    const optionLinks = optionIds.map(optId => ({
+  if (visiveis.length > 0) {
+    const optionLinks = visiveis.map(optId => ({
       product_id: product.id,
       option_id: optId
     }))
-    await supabase.from("product_options").insert(optionLinks)
+    const { error: vinculosError } = await supabase.from("product_options").insert(optionLinks)
+    if (vinculosError) return { success: false, error: VINCULOS_INCOMPLETOS }
   }
 
   revalidatePath("/")
@@ -118,6 +152,19 @@ export async function updateProduct(id: string, formData: FormData) {
     return { success: false, error: "Preencha nome, preço, prazo válido e a categoria." }
   }
 
+  // COE-34: as leituras vêm antes de qualquer gravação (inclusive das imagens).
+  // Falha de leitura recusa: nunca vira "nenhuma embalagem" nem "nenhum vínculo".
+  const separacao = await separarOcultas(admin.supabase, optionIds)
+  if (!separacao.ok) return { success: false, error: separacao.erro }
+  const { ocultas, visiveis } = separacao
+  const { data: atual, error: atualError } = await admin.supabase.from("products").select("option_ids").eq("id", id).maybeSingle()
+  if (atualError) {
+    console.error("catálogo (produto atual):", typeof atualError.code === "string" ? atualError.code : "sem código")
+    return { success: false, error: LEITURA_DE_OPCOES_FALHOU }
+  }
+  if (!atual) return { success: false, error: "Produto não encontrado (pode ter sido excluído). Nada foi alterado." }
+  const preservadas = ((atual.option_ids ?? []) as string[]).filter((o) => ocultas.has(o))
+
   const images: string[] = [...existingImageUrls]
   for (const file of imageFiles) {
     if (file && file.size > 0) {
@@ -138,7 +185,7 @@ export async function updateProduct(id: string, formData: FormData) {
       production_days_max: productionDaysMax,
       category_id: categoryId,
       images,
-      option_ids: optionIds,
+      option_ids: [...visiveis, ...preservadas],
     })
     .eq("id", id)
 
@@ -146,15 +193,22 @@ export async function updateProduct(id: string, formData: FormData) {
     return { success: false, error: mensagemDoCatalogo(updateError, "salvar_produto") }
   }
 
-  // 2. Atualizar opções (Limpar e Re-inserir). A categoria é só
-  //    products.category_id (COE-6), sem tabela de vínculos.
-  await supabase.from("product_options").delete().eq("product_id", id)
-  if (optionIds.length > 0) {
-    const optionLinks = optionIds.map(optId => ({
+  // 2. Atualizar opções (limpar e reinserir). A categoria é só
+  //    products.category_id (COE-6), sem tabela de vínculos. COE-34: os vínculos
+  //    das embalagens (fora da loja, fora do formulário) são preservados: só os
+  //    das opções que o formulário mostra são regravados.
+  const { error: limparError } =
+    ocultas.size > 0
+      ? await supabase.from("product_options").delete().eq("product_id", id).not("option_id", "in", `(${[...ocultas].join(",")})`)
+      : await supabase.from("product_options").delete().eq("product_id", id)
+  if (limparError) return { success: false, error: VINCULOS_INCOMPLETOS }
+  if (visiveis.length > 0) {
+    const optionLinks = visiveis.map(optId => ({
       product_id: id,
       option_id: optId
     }))
-    await supabase.from("product_options").insert(optionLinks)
+    const { error: vinculosError } = await supabase.from("product_options").insert(optionLinks)
+    if (vinculosError) return { success: false, error: VINCULOS_INCOMPLETOS }
   }
 
   revalidatePath("/")

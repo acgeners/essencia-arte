@@ -92,6 +92,11 @@ export function OptionsList({ options, products }: { options: Option[], products
           <div key={type} className="rounded-md border border-border bg-card overflow-hidden">
             <div className="bg-muted/50 px-4 py-3 border-b border-border sm:px-6">
               <h2 className="font-bold text-foreground uppercase tracking-wider text-sm">{TYPE_LABELS[type] ?? type}</h2>
+              {type === "packaging" && (
+                <p data-testid="embalagem-fora-da-loja" className="mt-1 text-xs text-muted-foreground">
+                  Não usadas na loja (OPS-9): a embalagem saiu da montagem. Os cadastros e os vínculos ficam guardados, sem efeito, até a decisão de voltar a oferecê-la.
+                </p>
+              )}
             </div>
             <div className="grid gap-3 p-3 md:hidden">
               {opts.map((opt) => (
@@ -123,13 +128,15 @@ export function OptionsList({ options, products }: { options: Option[], products
                       {opt.is_active ? "Ativa" : "Inativa"}
                     </span>
                   </div>
-                  <button
-                    onClick={() => openLinkModal(opt)}
-                    className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-primary hover:bg-primary/5"
-                  >
-                    <LinkIcon className="h-4 w-4" />
-                    {opt.product_options.length === 0 ? "Global (Todos)" : `${opt.product_options.length} produtos`}
-                  </button>
+                  {opt.type !== "packaging" && (
+                    <button
+                      onClick={() => openLinkModal(opt)}
+                      className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-primary hover:bg-primary/5"
+                    >
+                      <LinkIcon className="h-4 w-4" />
+                      {opt.product_options.length === 0 ? "Global (Todos)" : `${opt.product_options.length} produtos`}
+                    </button>
+                  )}
                 </article>
               ))}
             </div>
@@ -173,13 +180,17 @@ export function OptionsList({ options, products }: { options: Option[], products
                       </button>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => openLinkModal(opt)}
-                        className="inline-flex items-center gap-1.5 text-primary hover:text-primary-hover font-medium"
-                      >
-                        <LinkIcon className="h-4 w-4" />
-                        {opt.product_options.length === 0 ? "Global (Todos)" : `${opt.product_options.length} produtos`}
-                      </button>
+                      {opt.type === "packaging" ? (
+                        <span className="text-xs text-muted-foreground">Fora da loja</span>
+                      ) : (
+                        <button
+                          onClick={() => openLinkModal(opt)}
+                          className="inline-flex items-center gap-1.5 text-primary hover:text-primary-hover font-medium"
+                        >
+                          <LinkIcon className="h-4 w-4" />
+                          {opt.product_options.length === 0 ? "Global (Todos)" : `${opt.product_options.length} produtos`}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

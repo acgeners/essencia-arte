@@ -4,6 +4,7 @@
  * contra o catálogo. Tudo o que vem do navegador passa por aqui antes do banco.
  */
 
+import { ESCOLHA_INCOMPLETA, escolhasIncompletas } from "@/lib/montagem/regras"
 import { createHash, randomBytes } from "node:crypto"
 import type { DadosCliente, EntradaCompra } from "@/lib/checkout/tipos"
 import { DEFAULT_NAME_CHAR_LIMIT } from "@/lib/constants"
@@ -140,6 +141,8 @@ export function problemaDaPeca(state: WizardState | undefined, catalog: FullCata
     if (state.glitter.glitterId && !permitida(catalog.glitters, state.glitter.glitterId)) return ITEM_INDISPONIVEL
     if (state.glitter.tasselColorId && !permitida(catalog.tasselColors, state.glitter.tasselColorId)) return ITEM_INDISPONIVEL
   }
+  // COE-39: mesma regra da montagem (src/lib/montagem/regras.ts).
+  if (escolhasIncompletas(state).length > 0) return ESCOLHA_INCOMPLETA
   if (!Array.isArray(state.extras) || state.extras.some((id) => !permitida(catalog.extras, id))) return ITEM_INDISPONIVEL
   // COE-25: o wizard liga e desliga o adicional; repetido só vem de sacola alterada.
   if (new Set(state.extras).size !== state.extras.length) {

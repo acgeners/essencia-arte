@@ -72,6 +72,22 @@ export const CADASTRO_EM_DEMONSTRACAO =
   "O cadastro está desativado nesta loja de demonstração: nenhum dado pessoal é coletado."
 
 /**
+ * SEC-19: na demonstração, contas que já existem não alteram dados pessoais.
+ * O app recusa (aqui), o banco também (EA008, migration 20261221000000), e só a
+ * administração entra (o login de quem não é administração é desfeito).
+ */
+export const CONTA_EM_DEMONSTRACAO =
+  "Nesta loja de demonstração, os dados da conta não são alterados. Nada foi gravado."
+
+export const ENTRADA_EM_DEMONSTRACAO =
+  "Nesta loja de demonstração, a área do cliente está desativada: só a administração entra."
+
+/** Quem é administração, pelo app_metadata do Auth (o mesmo que o banco usa em is_admin()). */
+export function ehAdministracao(usuario: { app_metadata?: Record<string, unknown> | null } | null | undefined): boolean {
+  return usuario?.app_metadata?.role === "admin"
+}
+
+/**
  * Dados de exemplo do checkout na demonstração: o visitante não precisa digitar
  * os seus. O e-mail usa example.com, domínio reservado para exemplos (RFC 2606).
  * Nada disso é gravado nem enviado a ninguém.

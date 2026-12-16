@@ -69,14 +69,31 @@ try {
   confere(B, "VF-07 vitrine: o produto aparece com o preço e o prazo do cadastro",
     resp?.status() === 200 && texto.includes("TESTE") && texto.includes("20,00") && /2\s*(a|–|-)\s*4/.test(texto), texto.replace(/\s+/g, " ").slice(0, 160))
 
-  // 4. Edição: preço, prazo e imagem nova.
+  // 4. Edição: preço, prazo e imagem nova. COE-34: o produto TESTE ganha, por
+  // fora, um vínculo com uma embalagem (como os 12 da produção); salvar pela
+  // tela não pode apagá-lo, e o formulário não mostra embalagens.
+  const EMBALAGEM = um("SELECT id FROM options WHERE type = 'packaging' ORDER BY name LIMIT 1")
+  sql(`INSERT INTO product_options (product_id, option_id) VALUES ('${P}', '${EMBALAGEM}');
+       UPDATE products SET option_ids = array_append(option_ids, '${EMBALAGEM}') WHERE id = '${P}';`)
   await pa.goto(APP + "/admin/produtos")
   await pa.locator("tr", { hasText: "TESTE" }).getByTitle("Editar").first().click()
+  const grupoEmbalagem = await pa.getByRole("button", { name: "Embalagens", exact: true }).count()
   await pa.locator('input[name="basePrice"]').fill("25")
   await pa.locator('input[name="productionDaysMax"]').fill("5")
   await pa.locator('input[type="file"]').setInputFiles(IMG)
   await pa.getByRole("button", { name: "Salvar" }).click()
   for (let i = 0; i < 60 && um(`SELECT base_price FROM products WHERE id = '${P}'`) !== "25.00"; i++) await pa.waitForTimeout(250)
+  const vinculoEmbalagem = um(`SELECT count(*) FROM product_options WHERE product_id = '${P}' AND option_id = '${EMBALAGEM}'`) +
+    "|" + um(`SELECT ('${EMBALAGEM}' = ANY (option_ids))::text FROM products WHERE id = '${P}'`)
+  confere(B, "COE-34: o formulário não mostra embalagens, e salvar o produto preserva o vínculo existente com uma embalagem",
+    grupoEmbalagem === 0 && vinculoEmbalagem === "1|true", `grupo na tela: ${grupoEmbalagem}; vínculo|option_ids: ${vinculoEmbalagem}`)
+  await pa.goto(APP + "/admin/opcoes")
+  await pa.getByRole("button", { name: /Nova Opção/ }).first().click()
+  const tiposDeOpcao = await pa.locator("select#type option").allInnerTexts()
+  const avisoEmbalagem = await pa.getByTestId("embalagem-fora-da-loja").count()
+  confere(B, "COE-34: o cadastro de opção não oferece \"Embalagem\", e a lista avisa que as embalagens estão fora da loja",
+    !tiposDeOpcao.some((t) => /Embalagem/.test(t)) && avisoEmbalagem === 1, `tipos: ${tiposDeOpcao.join(", ")}; aviso: ${avisoEmbalagem}`)
+  await pa.keyboard.press("Escape")
   confere(B, "VF-07 edição: preço, prazo e imagem nova gravados; a imagem foi para o Storage",
     um(`SELECT base_price || '|' || production_days_max || '|' || cardinality(images) FROM products WHERE id = '${P}'`) === "25.00|5|1" && objetos() === objetosAntes + 1,
     `objetos no Storage ${objetosAntes} → ${objetos()}`)
@@ -198,7 +215,8 @@ try {
   confere(B, "VF-07 imagens: excluir o produto não apaga as imagens do Storage (observação)", objetos() === objetosComTeste,
     `objetos no Storage: antes ${objetosAntes}, com o TESTE ${objetosComTeste}, depois da exclusão ${objetos()}`)
 } catch (e) {
-  console.log("ERRO:", e instanceof Error ? e.message.split("\n").slice(0, 3).join(" / ") : e)
+  // Um erro no meio do roteiro conta como falha (antes, a saída podia ficar verde).
+  confere(B, "roteiro do navegador", false, e instanceof Error ? e.message.split("\n").slice(0, 3).join(" / ") : String(e))
 } finally {
   await sair()
   if (pedidoApoio) {

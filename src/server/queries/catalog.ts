@@ -1,3 +1,4 @@
+import { opcaoDisponivel } from "@/lib/montagem/regras"
 import { cache } from "react"
 import { createClient } from "@/lib/supabase/server"
 import type { ShippingOption } from "@/lib/delivery"
@@ -9,10 +10,7 @@ type CatalogOptionRow = {
   name: string
   price: number | null
   product_options?: ProductOptionLink[] | null
-}
-
-type ExtraOptionRow = CatalogOptionRow & {
-  is_tangible: boolean | null
+  is_tangible?: boolean | null
   // inventory.option_id é UNIQUE: o PostgREST devolve um objeto (ou null), não uma lista.
   inventory?: { quantity: number | null } | null
 }
@@ -101,7 +99,8 @@ export const getOptionsByType = cache(async (type: string) => {
 
 /**
  * Busca todo o catálogo de uma vez (para o wizard).
- * Retorna categorias, cores, glitters, tassel colors, extras (com estoque), embalagens e fretes.
+ * Retorna categorias, cores, glitters, tassel colors, extras (com estoque) e fretes.
+ * As embalagens ficam de fora: estão fora da loja (COE-34, OPS-9).
  */
 export const getFullCatalog = cache(async () => {
   const supabase = await createClient()
@@ -113,21 +112,19 @@ export const getFullCatalog = cache(async () => {
     glittersRes,
     tasselColorsRes,
     extrasRes,
-    packagingRes,
     shippingRes,
   ] = await Promise.all([
     supabase.from("categories").select("id, slug, name").order("name"),
     supabase.from("products").select("id, name, base_price, production_days_min, production_days_max, category_id, images, categories!products_category_id_fkey(slug)").order("name"),
-    supabase.from("options").select("id, name, price, product_options(product_id)").eq("type", "color").eq("is_active", true).order("name"),
-    supabase.from("options").select("id, name, price, product_options(product_id)").eq("type", "glitter").eq("is_active", true).order("name"),
-    supabase.from("options").select("id, name, price, product_options(product_id)").eq("type", "tassel_color").eq("is_active", true).order("name"),
+    supabase.from("options").select("id, name, price, is_tangible, inventory(quantity), product_options(product_id)").eq("type", "color").eq("is_active", true).order("name"),
+    supabase.from("options").select("id, name, price, is_tangible, inventory(quantity), product_options(product_id)").eq("type", "glitter").eq("is_active", true).order("name"),
+    supabase.from("options").select("id, name, price, is_tangible, inventory(quantity), product_options(product_id)").eq("type", "tassel_color").eq("is_active", true).order("name"),
     supabase
       .from("options")
       .select("id, name, price, is_tangible, inventory(quantity), product_options(product_id)")
       .eq("type", "extra")
       .eq("is_active", true)
       .order("name"),
-    supabase.from("options").select("id, name, price, product_options(product_id)").eq("type", "packaging").eq("is_active", true).order("name"),
     supabase.from("options").select("id, name, price, product_options(product_id)").eq("type", "shipping").eq("is_active", true).order("name"),
   ])
 
@@ -140,15 +137,11 @@ export const getFullCatalog = cache(async () => {
       ? opt.product_options.map((po) => po.product_id).filter(Boolean)
       : [],
   })
+  // COE-35: a disponibilidade de toda opção montável segue a regra do banco
+  // (física sem linha de estoque ou com zero = esgotada).
+  const comEstoque = (opt: CatalogOptionRow) => ({ ...mapOption(opt), inStock: opcaoDisponivel(opt) })
 
-  // Mapear extras com informação de estoque
-  const extras = ((extrasRes.data ?? []) as ExtraOptionRow[]).map((extra) => ({
-    ...mapOption(extra),
-    // Item físico sem linha de estoque continua disponível (como antes).
-    inStock:
-      !extra.is_tangible ||
-      (extra.inventory ? (extra.inventory.quantity ?? 0) > 0 : true),
-  }))
+  const extras = ((extrasRes.data ?? []) as CatalogOptionRow[]).map(comEstoque)
 
   const products = ((productsRes.data ?? []) as CatalogProductRow[]).map((p) => ({
       id: p.id,
@@ -164,11 +157,10 @@ export const getFullCatalog = cache(async () => {
     // Só categorias com produtos: o wizard não oferece uma categoria vazia (COE-6)
     categories: (categoriesRes.data ?? []).filter((c) => products.some((p) => p.categorySlug === c.slug)),
     products,
-    colors: ((colorsRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
-    glitters: ((glittersRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
-    tasselColors: ((tasselColorsRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
+    colors: ((colorsRes.data ?? []) as CatalogOptionRow[]).map(comEstoque),
+    glitters: ((glittersRes.data ?? []) as CatalogOptionRow[]).map(comEstoque),
+    tasselColors: ((tasselColorsRes.data ?? []) as CatalogOptionRow[]).map(comEstoque),
     extras,
-    packagingOptions: ((packagingRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
     shippingOptions: ((shippingRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
   }
 })

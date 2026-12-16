@@ -65,7 +65,6 @@ export function OptionForm({ onClose }: { onClose: () => void }) {
               <option value="glitter">Glitter</option>
               <option value="tassel_color">Cor do tassel</option>
               <option value="extra">Adicional</option>
-              <option value="packaging">Embalagem</option>
               <option value="shipping">Forma de envio</option>
             </select>
           </div>
@@ -103,7 +102,7 @@ export function OptionForm({ onClose }: { onClose: () => void }) {
             </label>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Marque caso precise controlar a quantidade dessa opção no inventário (ex: Tassel, Pingente, Embalagem).
+            Marque caso precise controlar a quantidade dessa opção no inventário (ex.: Tassel, Pingente).
           </p>
 
           <div className="flex justify-end gap-3 pt-4">

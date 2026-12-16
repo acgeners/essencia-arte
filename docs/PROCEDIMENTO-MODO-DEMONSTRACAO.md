@@ -70,7 +70,7 @@ Nada do fluxo comercial foi removido, e os testes locais continuam exercitando e
 
 - **Dados atuais:** 3 contas, 3 clientes e 14 pedidos de teste cancelados continuam no banco. Trocá-los por dados fictícios é outra decisão, com autorização própria (`PLANO-PORTFOLIO.md` §3).
 - **OPS-7:** sem o ping diário, a demonstração pausa em 7 dias.
-- **SEC-18:** contas e sessões de admin.
+- **SEC-18:** sessões de admin. As contas já estão decididas: a Ana confirmou a manutenção das duas contas de administração (2026-12-16).
 - **COE-30:** textos da vitrine.
 
 ## 5. Resultado da publicação (2026-12-15) [F]

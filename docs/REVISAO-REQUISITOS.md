@@ -157,7 +157,7 @@ Extraídos das decisões registradas, por área (`PLANO-REVISAO-REQUISITOS.md` �
 |---|---|---|---|---|---|---|
 | RV-32 | Acesso por RLS: o que visitante, cliente e administração leem e alteram | Fase S | Implementado | Parcial | Vigente | `test:db` (`rls.sql`). As políticas de `customer_addresses` não têm teste |
 | RV-33 | Administração marcada no banco (`app_metadata.role`), não por variável | SEC-1; README "Administradores" | Implementado | Integral | Vigente | `test:db` |
-| RV-34 | Sessões de administração antigas sob controle | SEC-18 | **Não implementado** | — | Vigente (depende da Ana) | Limite de sessão só no plano Pro; quem é a Admin B, a Ana confirma |
+| RV-34 | Sessões de administração antigas sob controle | SEC-18 | **Não implementado** | — | Vigente (depende da Ana) | Limite de sessão só no plano Pro. Contas: a Ana confirmou a manutenção das duas contas de administração (2026-12-16); falta o gerenciamento das sessões |
 | RV-35 | Nenhum segredo no repositório (hook e verificação em todo push) | SEC-16 | Implementado | Integral | Vigente | `pnpm segredos:verificar`; verificação `segredos` |
 | RV-36 | Backup completo e restauração conferida antes de mudanças no banco de produção | OPS-0; SEC-13; SEC-14 | Implementado | Integral | Vigente | 2026-12-15: restauração da estrutura 18/18 (VF-12) |
 | RV-37 | Ping diário para o plano gratuito não pausar | OPS-0; OPS-7 | Implementado | Nenhuma | Vigente (essencial no portfólio) | `/api/keep-alive`, `vercel.json`. A execução agendada só a Ana confere (OPS-7) |

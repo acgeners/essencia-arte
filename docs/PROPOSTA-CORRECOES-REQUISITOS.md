@@ -1,6 +1,6 @@
 # Proposta consolidada: correções da revisão de requisitos (2026-12-15)
 
-> **Situação:** aprovada em 2026-12-15, com ajustes (PR #64). **Blocos A (#65), B, D e E (#66) em produção desde 2026-12-16.** A anonimização (bloco C) foi executada em 2026-12-16 e dada por concluída pela Ana e pelos revisores ([`PROCEDIMENTO-ANONIMIZACAO.md`](PROCEDIMENTO-ANONIMIZACAO.md); limites na §6 de lá). O bloco F aguarda o alinhamento dos requisitos de personalização, feito diretamente entre a Ana e o ChatGPT; o [levantamento](LEVANTAMENTO-PERSONALIZACAO.md) serve de insumo. Fora da anonimização autorizada, nenhum dado de produção foi alterado. Nenhuma conta foi excluída. Base: [`REVISAO-REQUISITOS.md`](REVISAO-REQUISITOS.md) e as orientações dos revisores de 2026-12-15.
+> **Situação:** aprovada em 2026-12-15, com ajustes (PR #64). **Blocos A (#65), B, D e E (#66) em produção desde 2026-12-16.** A anonimização (bloco C) foi executada em 2026-12-16 e dada por concluída pela Ana e pelos revisores ([`PROCEDIMENTO-ANONIMIZACAO.md`](PROCEDIMENTO-ANONIMIZACAO.md); limites na §6 de lá). O bloco F teve os requisitos alinhados entre a Ana e o ChatGPT; a proposta técnica está em [`PROPOSTA-PERSONALIZACAO.md`](PROPOSTA-PERSONALIZACAO.md), em revisão (o [levantamento](LEVANTAMENTO-PERSONALIZACAO.md) foi o insumo). Fora da anonimização autorizada, nenhum dado de produção foi alterado. Nenhuma conta foi excluída. Base: [`REVISAO-REQUISITOS.md`](REVISAO-REQUISITOS.md) e as orientações dos revisores de 2026-12-15.
 >
 > Marcação: **[F]** fato verificado (código ou consulta só de leitura na produção, com contagens e sem ler dados pessoais) · **[I]** inferência · **[R]** recomendação.
 
@@ -155,7 +155,7 @@ Exemplo: a tela abre com 10. Um pedido reserva 1, e o banco fica com 9. A admini
 - **Autorização própria:** é escrita em dados de produção. Esta etapa não a inclui.
 
 **Decisões da Ana:**
-1. As **duas** contas de administração continuam necessárias? Liga-se ao SEC-18: quem é a Admin B.
+1. As **duas** contas de administração continuam necessárias? Liga-se ao SEC-18: quem é a Admin B. **Respondida:** sim, as duas ficam (decisão da Ana de 2026-12-15, confirmada em 2026-12-16). O SEC-18 segue pendente só quanto às sessões.
 2. Os perfis (`customers`) das contas de administração: manter os nomes reais ou trocar por fictícios?
 3. A conta de cliente: neutralizar (recomendado) ou, depois, excluir, com autorização própria?
 4. O PIX gravado no pedido de teste: manter (recomendado) ou regenerar com chave fictícia, usando a exceção já prevista no gatilho e registrando-a?

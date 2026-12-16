@@ -398,7 +398,7 @@ Até lá, a disciplina atual continua: nada sensível no Git.
 
 1. **Painel:** as conferências 1 a 3 da §9.3 (alerta do PIX, proteção, números; plano da Vercel e ping; WhatsApp).
 2. **Contas administrativas:**
-   - confirmar quem é a Admin A e quem é a Admin B, e se a B ainda deve ser admin;
+   - confirmar quem é a Admin A e quem é a Admin B, e se a B ainda deve ser admin. ✅ Decidido: a Ana confirmou a manutenção das duas contas de administração (2026-12-16);
    - reconhecer os aparelhos com sessões abertas (§10.3).
 3. **Vercel:** a "Login Connection" da conta é o GitHub `acgeners` (para o SEC-16).
 4. **Revisores:** ✅ respondido em 2026-12-14: o ChatGPT lê pelo conector autenticado do GitHub. Conferir o acesso depois da mudança de visibilidade.

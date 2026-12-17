@@ -900,3 +900,40 @@ Autorizada na etapa "Autorização de publicação de F1, F2a e F2b", depois da 
 - **Correção num roteiro existente:** em `test:catalogo`, a leitura da página do produto excluído às vezes pegava a tela de carregamento (reproduzido em 1 de 12; com espera, 12 de 12). O roteiro passou a esperar o texto: 6 rodadas seguidas com 15/15.
 
 **Capturas:** `docs/capturas/f3/15-salvando-travado.jpg` e `16-falha-de-comunicacao.jpg`.
+
+### 18.8 Publicação do F3 (2026-12-17)
+
+Autorizada na etapa "Autorização de publicação do F3", depois da revisão do PR #75 e da validação administrativa da versão anterior pela Ana. Nenhuma divergência; nenhuma condição de interrupção. Horários em UTC. Nenhum pedido criado.
+
+1. **Leitura (somente leitura, 05:58):**
+   - 31 migrations, a última do F1; o F3 ausente;
+   - `salvar_produto` do F1 (`08d1971f…`) e `vincular_opcao` (`2354071a…`);
+   - 6 produtos na configuração inicial (versão 1), com os vínculos de antes (37 em cinco, 25 na Placa); a Caneta Angel com as 12 cores;
+   - 14 pedidos cancelados; piso "qualquer".
+2. **Efeito das alterações da Ana** (comparado com a linha de base anterior):
+   - os vínculos estão idênticos: a remoção e a reposição da cor Verde se compensaram;
+   - mudaram só a versão do catálogo (de 3 para 20) e `products`: as funções do F1 recalcularam `option_ids` dos produtos ligados à Verde. A coluna agora acompanha os vínculos em todos, quando antes estava vazia em 5 de 6 (A2). Preços, prazos e imagens não mudaram.
+3. **Backup** `completo-producao-2026-12-17-05-58-57-eab9`: 52 tabelas e 433 linhas conferidas; restauração da estrutura 19/19. Linha de base `linha-de-base-2026-12-17-06-02-23`. Advisors registrados.
+4. **Ensaio local** (banco no estado da produção, 31 migrations):
+   - script com trava; migration lida do commit revisado `67f61fa` (md5 do arquivo `3d9ba277…`);
+   - aplicou em 34 ms;
+   - a segunda execução foi recusada;
+   - controle negativo (`salvar_produto` alterada): recusado, nada mudou.
+5. **Aplicação em produção às 06:04:21** (HTTP 201, 357 ms): 32 migrations.
+   - **Estrutura igual à do ensaio:** `salvar_produto` `db138c0a…`; `alterar_vinculos_da_opcao` só para usuários logados, com a verificação de administração dentro; o histórico guarda o md5 do arquivo.
+   - **Linha de base:** só o registro da migration, a função trocada e a nova, com as permissões. Nenhum dado mudou.
+   - **Advisors:** um aviso novo de função `SECURITY DEFINER` executável por usuário logado (a nova); nenhum para visitante.
+6. **Merge do #75:** squash `7d393d0` às 06:04:49, árvore idêntica à revisada (`67f61fa`), verificações verdes. Deploy às 06:05:23.
+7. **Conferências sem escrita** (12/12), com a guarda de rede (só leituras e a simulação; nada de POST ao Supabase):
+   - os 6 produtos com os campos e os preços de antes;
+   - sacola antiga convertida e simulada sem "novos valores" (R$ 129,50), no computador e no celular;
+   - peça nova da montagem à simulação;
+   - proteções da demonstração intactas.
+8. **Banco depois do deploy (06:06):**
+   - linha de base sem mudança;
+   - 6 produtos na configuração inicial; 210 vínculos; estoque intacto (151 unidades em 5 linhas); 14 pedidos cancelados, nenhum com instantâneo;
+   - o painel novo e os demais redirecionam quem não está logado para o login.
+
+**Piso de reversão vigente (06:06): "qualquer".** Na primeira configuração editada pelo painel (ou num produto criado com outra configuração), ele passa a F2b. Reversão: primeiro o app, depois a migration do F3; a do F1 recusa enquanto o F3 estiver aplicado.
+
+**Validação funcional pela Ana** (falta; sem login de administração, não foi feita aqui): o roteiro está no relatório da publicação.

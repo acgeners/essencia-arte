@@ -626,3 +626,10 @@ Testes:
 - demonstração 16/16 e hidratação 13/13.
 
 `docs/PROPOSTA-PERSONALIZACAO.md` §18.7. |
+| 2026-12-17 | **Bloco F, F3 em produção** (autorizado; sem pedidos de teste).
+- **Banco:** backup `completo-producao-2026-12-17-05-58-57-eab9`, restauração conferida (19/19) e linha de base. Migration `20261223000000` aplicada às 06:04:21 UTC, por script com trava ensaiado no local (segunda execução e controle negativo recusados); estrutura igual à do ensaio; 32 migrations.
+- **App:** #75 em squash `7d393d0`, árvore idêntica à revisada; deploy às 06:05:23.
+
+Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), estoque e pedidos preservados. Advisors só com o previsto.
+
+**Piso: "qualquer"** (passa a F2b na primeira configuração editada). Falta a validação funcional do painel pela Ana. `docs/PROPOSTA-PERSONALIZACAO.md` §18.8. |

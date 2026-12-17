@@ -10,7 +10,7 @@
 
 import type { OrderStatus } from "@/lib/constants"
 import type { Delivery } from "@/lib/delivery"
-import type { WizardState } from "@/stores/wizard-store"
+import type { PecaDaSacola } from "@/lib/montagem/peca"
 
 export interface DadosCliente {
   name: string
@@ -38,7 +38,7 @@ export type ValoresExibidos = Omit<ValoresCentavos, "saldo"> & { itens?: PrecoDa
 export interface ItemDaCompra {
   /** Id da linha da sacola: identifica a peça nesta compra. */
   linha: string
-  peca: WizardState
+  peca: PecaDaSacola
 }
 
 export interface EntradaCompra {
@@ -88,7 +88,8 @@ export type ResultadoCompra =
   /** `outros`: outros pedidos com linhas desta compra (compras sobrepostas), para nenhum ficar escondido. */
   | { estado: "ja_comprado"; pedido: PedidoDaCompra; outros: PedidoDaCompra[]; mensagem: string }
   | { estado: "valores_mudaram"; valores: ValoresCentavos; itens: PrecoDaLinha[]; mensagem: string }
-  | { estado: "recusado"; motivo: MotivoRecusa; mensagem: string }
+  /** `linha`: a peça da sacola a revisar (D2), quando a recusa é de uma peça. */
+  | { estado: "recusado"; motivo: MotivoRecusa; mensagem: string; linha?: string }
   | { estado: "incerto"; mensagem: string }
 
 /**

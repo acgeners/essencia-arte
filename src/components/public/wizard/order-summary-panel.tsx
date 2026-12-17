@@ -2,12 +2,11 @@
 
 import type { PriceCalculation } from "@/types/domain"
 import { formatBRL } from "@/lib/format"
-import { PERSONALIZATION_FEE } from "@/lib/constants"
 import { Separator } from "@/components/ui/separator"
 import { Heart, Truck, Package } from "lucide-react"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { useWizardStore } from "@/stores/wizard-store"
-import { nomePersonalizado } from "@/lib/personalizacao"
+import { avaliarPeca, linhasDoResumo } from "@/lib/montagem/peca"
 
 interface OrderSummaryPanelProps {
   pricing: PriceCalculation
@@ -22,72 +21,16 @@ export function OrderSummaryPanel({ pricing, productionLabel }: OrderSummaryPane
     ? catalog.products.find((item) => item.id === state.productId)
     : null
   const productImage = product?.images?.[0] ?? null
-  const primaryColor = state.colors.primaryId
-    ? catalog.colors.find((item) => item.id === state.colors.primaryId)
-    : null
-  const secondaryColor = state.colors.secondaryId
-    ? catalog.colors.find((item) => item.id === state.colors.secondaryId)
-    : null
-  const glitter = state.glitter.glitterId
-    ? catalog.glitters.find((item) => item.id === state.glitter.glitterId)
-    : null
-  const tassel = state.glitter.tasselColorId
-    ? catalog.tasselColors.find((item) => item.id === state.glitter.tasselColorId)
-    : null
-
+  // Bloco F: as linhas vêm da configuração do produto (motor), com o preço de cada campo.
+  const avaliacao = avaliarPeca(state, catalog)
   const rows: Array<{
     label: string
     detail?: string
     value: number
     included?: boolean
-  }> = []
-
-  if (state.colors.primaryId) {
-    rows.push({
-      label: "Cor principal",
-      detail: primaryColor?.name ?? "Selecionada",
-      value: 0,
-      included: true,
-    })
-  }
-  if (state.colors.secondaryEnabled && state.colors.secondaryId) {
-    rows.push({
-      label: "Cor secundária",
-      detail: secondaryColor?.name ?? "Selecionada",
-      value: 0,
-      included: true,
-    })
-  }
-  if (state.glitter.enabled && state.glitter.glitterId) {
-    rows.push({
-      label: "Glitter",
-      detail: glitter?.name ?? "Selecionado",
-      value: 0,
-      included: true,
-    })
-  }
-  if (state.glitter.enabled && state.glitter.tasselColorId) {
-    rows.push({
-      label: "Cor do tassel",
-      detail: tassel?.name ?? "Selecionada",
-      value: 0,
-      included: true,
-    })
-  }
-  const nome = nomePersonalizado(state)
-  if (nome) {
-    rows.push({
-      label: "Nome personalizado",
-      detail: nome,
-      value: PERSONALIZATION_FEE,
-    })
-  }
-  for (const extraId of state.extras) {
-    const extra = catalog.extras.find((item) => item.id === extraId)
-    if (extra) {
-      rows.push({ label: "Adicional", detail: extra.name, value: extra.price })
-    }
-  }
+  }> = avaliacao.ok
+    ? linhasDoResumo(avaliacao).map((l) => ({ label: l.rotulo, detail: l.detalhe, value: l.centavos / 100, included: l.centavos === 0 }))
+    : []
 
   return (
     <div className="rounded-[var(--radius-xl)] border border-border bg-card p-6 shadow-soft">

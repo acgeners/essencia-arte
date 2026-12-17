@@ -2,7 +2,7 @@
 
 import { create } from "zustand"
 import { persist, type PersistStorage, type StorageValue } from "zustand/middleware"
-import type { WizardState } from "@/stores/wizard-store"
+import type { PecaDaSacola } from "@/lib/montagem/peca"
 import { EMPTY_DELIVERY, type Delivery } from "@/lib/delivery"
 import type { ProductionDays } from "@/lib/pricing/deadlines"
 import { generateIdempotencyKey } from "@/lib/utils"
@@ -15,7 +15,11 @@ export interface CartItem {
    * identifica a peça na compra (item 38): a mesma linha nunca vira dois pedidos.
    */
   id: string
-  wizardState: WizardState
+  /**
+   * A peça montada: nova (respostas) ou de antes do bloco F (campos fixos). A de
+   * antes NÃO é reescrita aqui: é convertida na memória a cada uso (§4.5).
+   */
+  wizardState: PecaDaSacola
   displayName: string
   categoryName: string
   imageSrc?: string | null

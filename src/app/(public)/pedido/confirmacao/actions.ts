@@ -10,7 +10,7 @@ import { conferirConfiguracaoPix, gerarPix } from "@/lib/pix"
 import { deliveryAddress } from "@/lib/address"
 import { MAX_ITEMS_PER_ORDER, deliveryProblem, isCorreiosDelivery, shippingFee, type Delivery } from "@/lib/delivery"
 import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
-import { nomePersonalizado } from "@/lib/personalizacao"
+import { avaliarPeca, instantaneoDaPeca } from "@/lib/montagem/peca"
 import { prazoDePagamento } from "@/lib/pedidos/prazo"
 import { origemDaRequisicao } from "@/lib/checkout/origem"
 import { CLIENTE_DE_EXEMPLO, ENDERECO_DE_EXEMPLO, PEDIDOS_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
@@ -101,10 +101,11 @@ const LIMITE_ORIGEM =
 const JA_COMPRADO =
   "Estas peças já estavam num pedido registrado. Mostramos esse pedido; alterações feitas depois não foram aplicadas. Se precisar mudar algo, fale com a loja."
 
-const recusa = (motivo: Extract<ResultadoCompra, { estado: "recusado" }>["motivo"], mensagem: string): ResultadoCompra => ({
+const recusa = (motivo: Extract<ResultadoCompra, { estado: "recusado" }>["motivo"], mensagem: string, linha?: string): ResultadoCompra => ({
   estado: "recusado",
   motivo,
   mensagem,
+  ...(linha ? { linha } : {}),
 })
 
 /** Endereço para gravar no pedido: só nos envios pelos Correios (já validado). */
@@ -302,6 +303,13 @@ function pecasDaCompra(entrada: EntradaCompra): { itens: EntradaCompra["itens"];
   return { itens, linhas }
 }
 
+/** A avaliação de uma peça JÁ validada (problemaDaPeca passou): para montar o instantâneo. */
+function avaliacao(peca: unknown, catalog: FullCatalog) {
+  const a = avaliarPeca(peca, catalog, { estrito: true })
+  if (!a.ok || a.problemas.length > 0) throw new Error("peça validada ficou inválida")
+  return a
+}
+
 type CompraValidada = {
   catalog: FullCatalog
   delivery: Delivery
@@ -325,9 +333,10 @@ async function validarEValorar(
   const catalog = catalogoRelido ?? (await getFullCatalog())
   const problemaCliente = problemaDoCliente(entrada.cliente)
   if (problemaCliente) return recusa("dados", problemaCliente)
-  for (const { peca } of itens) {
+  for (const { linha, peca } of itens) {
+    // D2: a peça com problema é indicada na sacola, para revisão (nada é ajustado em silêncio).
     const problema = problemaDaPeca(peca, catalog)
-    if (problema) return recusa("dados", problema)
+    if (problema) return recusa("dados", problema, linha)
   }
   const delivery = entrada.entrega
   const problemaEntrega = deliveryProblem(delivery, catalog.shippingOptions)
@@ -389,6 +398,8 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
     // 4. Validação e valores do servidor
     let validada = await validarEValorar(entrada, itens, linhas)
     if ("estado" in validada) return validada
+    // Bloco F (§4.1): sem a versão do catálogo, o banco não aceita o instantâneo.
+    if (validada.catalog.versaoCatalogo === null) return recusa("temporario", TEMPORARIO)
 
     // Origem da conexão para os limites (item 39b): HMAC do IP, ou o motivo de não
     // haver. O IP em claro não sai de origemDaRequisicao; nem ele nem o HMAC vão para log.
@@ -415,17 +426,13 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
       p_balance: totais.balance,
       p_shipping_id: delivery.shippingOptionId,
       p_shipping_address: shippingAddressPayload(delivery, catalog),
+      // Bloco F (§5.7): cada peça vai com o instantâneo do contratado (o banco confere
+      // a versão do catálogo, o formato, a soma dos preços e os materiais).
       p_items: itens.map(({ peca }, i) => ({
         product_id: peca.productId,
-        personalization_name: nomePersonalizado(peca),
-        primary_color_id: peca.colors.primaryId || null,
-        secondary_color_id: peca.colors.secondaryEnabled ? peca.colors.secondaryId : null,
-        glitter_id: peca.glitter.enabled ? peca.glitter.glitterId : null,
-        tassel_color_id: peca.glitter.enabled ? peca.glitter.tasselColorId : null,
-        packaging_id: null,
         price: precos[i],
         linha_hash: linhaHash(linhas[i]!),
-        extras: peca.extras.map((id) => ({ id, price: catalog.extras.find((e) => e.id === id)?.price ?? 0 })),
+        personalizacao: instantaneoDaPeca(avaliacao(peca, catalog), catalog.versaoCatalogo!),
       })),
       p_conteudo_hash: conteudoHash,
       p_origem: origem.hash ? { situacao: origem.situacao, hash: origem.hash } : { situacao: origem.situacao },
@@ -512,6 +519,7 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         releuCatalogo = true
         const nova = await validarEValorar(entrada, itens, linhas, await lerCatalogo())
         if ("estado" in nova) return semResposta ? { estado: "incerto", mensagem: INCERTO } : nova
+        if (nova.catalog.versaoCatalogo === null) return recusaDepois("temporario", TEMPORARIO)
         validada = nova
         base = chamada(validada)
         continue

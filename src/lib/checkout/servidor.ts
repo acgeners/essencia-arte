@@ -4,14 +4,12 @@
  * contra o catálogo. Tudo o que vem do navegador passa por aqui antes do banco.
  */
 
-import { ESCOLHA_INCOMPLETA, escolhasIncompletas } from "@/lib/montagem/regras"
 import { createHash, randomBytes } from "node:crypto"
 import type { DadosCliente, EntradaCompra } from "@/lib/checkout/tipos"
-import { DEFAULT_NAME_CHAR_LIMIT } from "@/lib/constants"
 import { MAX_ITEMS_PER_ORDER } from "@/lib/delivery"
-import { nomePersonalizado } from "@/lib/personalizacao"
 import type { FullCatalog } from "@/server/queries/catalog"
-import type { WizardState } from "@/stores/wizard-store"
+import { conteudoDaCompra } from "@/lib/checkout/conteudo"
+import { avaliarPeca } from "@/lib/montagem/peca"
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
@@ -53,52 +51,8 @@ export function txidDoCodigo(codigo: string): string {
 
 const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "")
 const digitos = (v: unknown) => (typeof v === "string" ? v.replace(/\D/g, "") : "")
-const ref = (v: unknown) => (typeof v === "string" && v ? v : null)
 
-/**
- * O conteúdo da compra como o cliente escolheu, normalizado: peças (pela linha),
- * entrega e dados de contato. SEM preços e sem o total exibido: a repetição de
- * uma compra já registrada continua sendo a mesma compra mesmo que o preço tenha
- * mudado depois (a busca pelo pedido vem antes de recalcular).
- */
-export function conteudoDaCompra(entrada: Pick<EntradaCompra, "itens" | "entrega" | "cliente">): string {
-  const itens = entrada.itens
-    .map(({ linha, peca }) => ({
-      linha: String(linha).toLowerCase(),
-      produto: ref(peca?.productId),
-      nome: peca ? nomePersonalizado(peca) : null,
-      cor: ref(peca?.colors?.primaryId),
-      cor2: peca?.colors?.secondaryEnabled ? ref(peca.colors.secondaryId) : null,
-      glitter: peca?.glitter?.enabled ? ref(peca.glitter.glitterId) : null,
-      borla: peca?.glitter?.enabled ? ref(peca.glitter.tasselColorId) : null,
-      adicionais: (Array.isArray(peca?.extras) ? peca.extras : []).map(String).sort(),
-    }))
-    .sort((a, b) => (a.linha < b.linha ? -1 : a.linha > b.linha ? 1 : 0))
-  const e = entrada.entrega
-  const endereco = e?.address
-    ? {
-        rua: texto(e.address.street),
-        numero: texto(e.address.number),
-        complemento: texto(e.address.complement),
-        bairro: texto(e.address.district),
-        cidade: texto(e.address.city),
-        uf: texto(e.address.state).toUpperCase(),
-      }
-    : null
-  const c = entrada.cliente
-  return JSON.stringify({
-    v: 1,
-    itens,
-    entrega: { opcao: ref(e?.shippingOptionId), cep: digitos(e?.cep), endereco },
-    cliente: {
-      nome: texto(c?.name),
-      telefone: digitos(c?.phone),
-      email: texto(c?.email).toLowerCase(),
-      observacoes: texto(c?.notes),
-    },
-  })
-}
-
+/** O resumo da compra (orders.conteudo_hash): versão 1 para peças de antes, 2 para as novas (§4.5). */
 export function resumoDoConteudo(entrada: Pick<EntradaCompra, "itens" | "entrega" | "cliente">): string {
   return sha256(conteudoDaCompra(entrada))
 }
@@ -116,39 +70,14 @@ export function problemaDoCliente(c: DadosCliente | undefined): string | null {
 export const ITEM_INDISPONIVEL = "Um item da sacola não está mais disponível. Remova-o e monte de novo."
 
 /**
- * Confere uma peça contra o catálogo do banco. O servidor é o único caminho
- * para criar pedidos (S3): nada do navegador é aceito sem passar por aqui.
+ * Confere uma peça contra o catálogo e a configuração do produto (bloco F; motor
+ * estrito). O servidor é o único caminho para criar pedidos (S3): nada do
+ * navegador é aceito sem passar por aqui. Peça de antes do bloco F é convertida
+ * na memória. Devolve a mensagem do problema (a peça é indicada para revisão, D2), ou null.
  */
-export function problemaDaPeca(state: WizardState | undefined, catalog: FullCatalog): string | null {
-  const productId = state?.productId
-  if (!productId || !catalog.products.some((p) => p.id === productId)) return "Produto não encontrado."
-  if (!state.colors || !state.glitter || !state.personalization) return ITEM_INDISPONIVEL
-
-  // Mesma regra do wizard: opção sem produtos vinculados vale para todos.
-  type Opt = { id: string; allowedProducts: (string | null)[] }
-  const permitida = (lista: Opt[], id: string | null | undefined) => {
-    const opt = lista.find((o) => o.id === id)
-    return !!opt && (opt.allowedProducts.length === 0 || opt.allowedProducts.includes(productId))
-  }
-
-  // COE-24: o wizard sempre exige a cor principal; o servidor também.
-  if (!state.colors.primaryId) return "Uma peça da sacola está sem a cor principal. Remova-a e monte de novo."
-  if (!permitida(catalog.colors, state.colors.primaryId)) return ITEM_INDISPONIVEL
-  if (state.colors.secondaryEnabled && state.colors.secondaryId && !permitida(catalog.colors, state.colors.secondaryId)) {
-    return ITEM_INDISPONIVEL
-  }
-  if (state.glitter.enabled) {
-    if (state.glitter.glitterId && !permitida(catalog.glitters, state.glitter.glitterId)) return ITEM_INDISPONIVEL
-    if (state.glitter.tasselColorId && !permitida(catalog.tasselColors, state.glitter.tasselColorId)) return ITEM_INDISPONIVEL
-  }
-  // COE-39: mesma regra da montagem (src/lib/montagem/regras.ts).
-  if (escolhasIncompletas(state).length > 0) return ESCOLHA_INCOMPLETA
-  if (!Array.isArray(state.extras) || state.extras.some((id) => !permitida(catalog.extras, id))) return ITEM_INDISPONIVEL
-  // COE-25: o wizard liga e desliga o adicional; repetido só vem de sacola alterada.
-  if (new Set(state.extras).size !== state.extras.length) {
-    return "Uma peça da sacola tem um adicional repetido. Remova-a e monte de novo."
-  }
-  // COE-23: o limite vale para o nome que será gravado (sem espaços nas pontas).
-  if ((nomePersonalizado(state)?.length ?? 0) > DEFAULT_NAME_CHAR_LIMIT) return "Nome da personalização longo demais."
-  return null
+export function problemaDaPeca(peca: unknown, catalog: FullCatalog): string | null {
+  const a = avaliarPeca(peca, catalog, { estrito: true })
+  if (!a.ok) return a.mensagem
+  const p = a.problemas[0]
+  return p ? `Uma peça da sacola precisa de revisão: ${p.mensagem}` : null
 }

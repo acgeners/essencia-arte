@@ -7,7 +7,7 @@ import { calculatePrice } from "@/lib/pricing/calculate"
 import { productionDays } from "@/lib/pricing/deadlines"
 import { useWizardStore } from "@/stores/wizard-store"
 import { formatBRL } from "@/lib/format"
-import { nomePersonalizado } from "@/lib/personalizacao"
+import { avaliarPeca, linhasDoResumo } from "@/lib/montagem/peca"
 
 const TRUST_ITEMS = [
   { icon: Heart, label: "Feito", strong: "com amor" },
@@ -25,26 +25,14 @@ export function StepReview() {
   const product = catalog.products.find((p) => p.id === state.productId)
   const productName = product?.name ?? "—"
   const productImage = product?.images?.[0] ?? null
-  const primaryColor =
-    catalog.colors.find((c) => c.id === state.colors.primaryId)?.name ?? "—"
-  const secondaryColor = state.colors.secondaryEnabled
-    ? catalog.colors.find((c) => c.id === state.colors.secondaryId)?.name
-    : null
-  const glitterName = state.glitter.enabled
-    ? catalog.glitters.find((g) => g.id === state.glitter.glitterId)?.name
-    : null
-  const tasselColor = state.glitter.enabled
-    ? catalog.tasselColors.find((t) => t.id === state.glitter.tasselColorId)?.name
-    : null
-  const extras = state.extras
-    .map((id) => catalog.extras.find((e) => e.id === id)?.name)
-    .filter(Boolean) as string[]
+  // Bloco F: a ficha e a conferência vêm da configuração do produto (motor).
+  const avaliacao = avaliarPeca(state, catalog, { conferirEstoque: true })
+  const ficha = avaliacao.ok ? linhasDoResumo(avaliacao) : []
+  const textos = avaliacao.ok ? ficha.filter((l) => avaliacao.config.campos.find((c) => c.id === l.campo)?.tipo === "texto") : []
+  const pendencias = avaliacao.ok ? avaliacao.problemas : []
   const checklist = [
-    {
-      label: "Nome escrito corretamente",
-      ok: !state.personalization.enabled || !!nomePersonalizado(state),
-    },
-    { label: "Cores e detalhes escolhidos", ok: !!state.colors.primaryId },
+    ...(textos.length > 0 ? [{ label: "Texto escrito corretamente", ok: true }] : []),
+    { label: "Personalização completa", ok: avaliacao.ok && pendencias.length === 0 },
     { label: "Valor da peça", ok: pricing.total > 0 },
   ]
 
@@ -100,12 +88,9 @@ export function StepReview() {
             </div>
             <dl className="space-y-1.5 text-sm">
               <FichaRow label="Modelo" value={productName} />
-              <FichaRow label="Cor" value={primaryColor} />
-              {secondaryColor && <FichaRow label="2ª cor" value={secondaryColor} />}
-              {glitterName && <FichaRow label="Glitter" value={glitterName} />}
-              {tasselColor && <FichaRow label="Tassel" value={tasselColor} />}
-              {nomePersonalizado(state) && <FichaRow label="Nome" value={nomePersonalizado(state)!} />}
-              {extras.length > 0 && <FichaRow label="Adicionais" value={extras.join(", ")} />}
+              {ficha.map((l) => (
+                <FichaRow key={l.campo} label={l.rotulo} value={l.detalhe} />
+              ))}
             </dl>
           </div>
           <p className="mt-3 text-[10px] italic text-muted-foreground">

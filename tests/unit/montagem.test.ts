@@ -87,7 +87,7 @@ describe("COE-39: escolha ligada tem de ser feita, na tela e no servidor", () =>
 
   it("o servidor recusa a peça incompleta (sacola antiga ou alterada) e aceita a completa", () => {
     const semSegunda = peca()
-    semSegunda.colors.secondaryEnabled = true
+    ;(semSegunda.colors as { secondaryEnabled: boolean }).secondaryEnabled = true
     expect(problemaDaPeca(semSegunda, catalogo)).toBe(ESCOLHA_INCOMPLETA)
     const semGlitter = peca({ tasselColorId: ID.tasselBranco }) // glitter ligado pela cor do tassel, sem o glitter
     expect(problemaDaPeca(semGlitter, catalogo)).toBe(ESCOLHA_INCOMPLETA)

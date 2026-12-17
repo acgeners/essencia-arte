@@ -31,7 +31,7 @@
 import { create } from "zustand"
 import type { DadosCliente, PedidoDaCompra, ValoresExibidos } from "@/lib/checkout/tipos"
 import type { Delivery } from "@/lib/delivery"
-import type { WizardState } from "@/stores/wizard-store"
+import type { PecaDaSacola } from "@/lib/montagem/peca"
 
 export const CHAVE_COMPRAS = "essencia-arte-compras"
 const VERSAO = 1
@@ -53,7 +53,7 @@ export const PRAZO_INCERTO_MS = 15 * 60 * 1000
 export type EstadoCompra = "enviando" | "incerto" | "criado"
 
 export interface EnvioCompra {
-  itens: { linha: string; peca: WizardState }[]
+  itens: { linha: string; peca: PecaDaSacola }[]
   entrega: Delivery
   cliente: DadosCliente
   exibido: ValoresExibidos

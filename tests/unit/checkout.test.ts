@@ -300,9 +300,10 @@ describe("finalizarCompra: o que é recusado antes do banco", () => {
     ["produto inexistente", { itens: [{ linha: L1, peca: peca({ productId: "nao-existe" }) }] }, "Produto não encontrado."],
     ["adicional de outro produto", { itens: [{ linha: L1, peca: peca({ extras: [ID.extraSoChaveiro] }) }] }, "não está mais disponível"],
     ["cor de outro produto", { itens: [{ linha: L1, peca: peca({ primaryId: ID.corSoChaveiro }) }] }, "não está mais disponível"],
-    ["COE-24: sem cor principal", { itens: [{ linha: L1, peca: peca({ primaryId: null }) }] }, "sem a cor principal"],
-    ["COE-25: adicional repetido", { itens: [{ linha: L1, peca: peca({ extras: [ID.pompom, ID.pompom] }) }] }, "adicional repetido"],
-    ["nome acima do limite", { itens: [{ linha: L1, peca: peca({ nome: "N".repeat(16) }) }] }, "longo demais"],
+    // Bloco F: as mensagens vêm do motor, pela configuração do produto (e a peça é indicada para revisão).
+    ["COE-24: sem cor principal", { itens: [{ linha: L1, peca: peca({ primaryId: null }) }] }, "Escolha Cores."],
+    ["COE-25: adicional repetido", { itens: [{ linha: L1, peca: peca({ extras: [ID.pompom, ID.pompom] }) }] }, "a mesma opção foi escolhida duas vezes"],
+    ["nome acima do limite", { itens: [{ linha: L1, peca: peca({ nome: "N".repeat(16) }) }] }, "até 15 caracteres"],
     ["mais de 20 peças", { itens: Array.from({ length: 21 }, (_, i) => ({ linha: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, peca: peca() })) }, "até 20 peças"],
     ["sem forma de entrega", { entrega: { ...retirada, shippingOptionId: null } }, "Escolha a forma de entrega."],
     ["Correios sem número", { entrega: entregaCorreios({ numero: "" }) }, "Informe o número"],
@@ -316,15 +317,22 @@ describe("finalizarCompra: o que é recusado antes do banco", () => {
     expect(banco.rpc).not.toHaveBeenCalled()
   })
 
+  // Bloco F: o nome vai no instantâneo do contratado (campo de texto "Nome personalizado").
+  const textoGravado = () =>
+    (chamadas()[0]!.p_items[0] as unknown as { personalizacao: { campos: { tipo: string; texto?: string; preco: number }[] } })
+      .personalizacao.campos.find((c) => c.tipo === "texto")
+
   it("COE-23 (regressão): nome só com espaços não cobra a taxa nem é gravado", async () => {
     const r = await finalizarCompra(compra({ itens: [{ linha: L1, peca: peca({ nome: "   " }) }] }))
     expect(r).toMatchObject({ estado: "criado", pedido: { valores: { total: 1200 } } })
-    expect(chamadas()[0]!.p_items[0]).toMatchObject({ personalization_name: null, price: 12 })
+    expect(chamadas()[0]!.p_items[0]).toMatchObject({ price: 12 })
+    expect(textoGravado()).toBeUndefined()
   })
 
   it("nome com espaços nas pontas: gravado sem eles, com a taxa", async () => {
     await finalizarCompra(compra({ itens: [{ linha: L1, peca: peca({ nome: "  Ana " }) }] }, { subtotal: 1400, frete: 0, total: 1400, entrada: 700 }))
-    expect(chamadas()[0]!.p_items[0]).toMatchObject({ personalization_name: "Ana", price: 14 })
+    expect(chamadas()[0]!.p_items[0]).toMatchObject({ price: 14 })
+    expect(textoGravado()).toMatchObject({ texto: "Ana", preco: 2 })
   })
 })
 

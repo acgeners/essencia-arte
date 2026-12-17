@@ -647,3 +647,47 @@ Nenhuma mudança visível na loja. O que muda:
 - **Unidade:** 450/450. Inclui EA010 com nova tentativa ou com "valores mudaram", segundo EA010, preços que se compensam no total, envio sem preço por peça, as especificações contratadas e a guarda contra separadores de linha Unicode literais.
 - **Navegador, app do F2a:** as 12 suítes comuns, a demonstração (16/16) e o roteiro novo `test:instantaneo` (5/5), que mostra o contratado no detalhe, na lista e no acompanhamento mesmo depois de renomear o produto e o material, mudar o preço e a configuração.
 - **`test:catalogo`:** 15/15 com a gravação atômica.
+
+### 18.3 F2b: motor e gravação do instantâneo (PR próprio, sobre o F2a)
+
+**Motor e peças:**
+- **Motor** (`src/lib/montagem/motor.ts`): aplicabilidade campo a campo, com as condições sobre as respostas já podadas; problemas; preço em centavos; instantâneo.
+- **Ponte com o catálogo** (`peca.ts`): avalia uma peça nova ou de antes.
+- **Conversão das peças de antes** (`legado.ts`): na memória, sem reescrever nada, com as regras de antes (COE-23, COE-24 e COE-39).
+- **Resumo da compra** (`src/lib/checkout/conteudo.ts`): versão 1 idêntica à de antes, para envios só com peças de antes; versão 2 sem depender da configuração.
+
+**Catálogo:**
+- uma lista única da biblioteca (com tipo, estoque, `cor_hex` e vínculos) e a configuração de cada produto;
+- sem a regra implícita (T4): opção sem vínculo não aparece.
+
+**Montagem:**
+- os campos vêm da configuração (`campos-personalizacao.tsx`);
+- cores como amostras numeradas na ordem (D1);
+- escolha única opcional com "Sem ...";
+- lista suspensa a partir de 12 escolhas;
+- texto com contador por caractere Unicode, cortado no limite;
+- o que deixa de se aplicar é retirado, com aviso;
+- "Continuar" exige o que o motor exige e diz o que falta.
+
+**Rascunhos:** os da aba passam à versão 4.
+
+**Sacola:**
+- as peças de antes ficam como estão e são convertidas na memória;
+- a peça recusada pelo servidor é indicada com "Revisar esta peça" (D2);
+- a revisão de uma peça antiga converte as escolhas na montagem.
+
+**Checkout:**
+- o servidor valida pelo motor (estrito) e envia o instantâneo;
+- sem a versão do catálogo, recusa sem gravar.
+
+**Diferença de comportamento, admitida e coberta por teste:** antes, a mesma cor como principal e 2ª passava no servidor (a tela não deixava). Agora a escolha repetida é recusada.
+
+**Testes:**
+- **Unidade:** 465/465.
+  - **Equivalência:** mais de 20 mil combinações do catálogo de teste, com as regras e os preços de antes (cópia congelada) contra o caminho novo. Aceita, recusa e cobra igual, salvo a diferença admitida.
+  - **Motor:** condições em cascata, obrigatórios, texto por caractere Unicode, repetidas, esgotadas, modo estrito, preço exato (0,1 + 0,2), instantâneo com a ordem das cores e o material repetido.
+  - **Resumo da compra:** versão 1 igual à cópia congelada de antes; versão 2 independente da configuração e determinística em sacola mista.
+- **Navegador:**
+  - `test:montagem` reescrito (9/9), com o produto da configuração inicial e um produto de teste com lista obrigatória, texto condicionado e escolha paga;
+  - `test:checkout` passa a conferir o instantâneo gravado de uma peça de antes;
+  - as demais suítes ficam como estão: elas injetam peças no formato de antes e provam a conversão.

@@ -3,32 +3,19 @@
 import { create } from "zustand"
 import { persist, createJSONStorage } from "zustand/middleware"
 import { generateIdempotencyKey } from "@/lib/utils"
+import type { Respostas } from "@/lib/montagem/motor"
 
 export interface WizardState {
   step: number
   categorySlug: string | null
   productId: string | null
   modelId: string | null
-  personalization: {
-    enabled: boolean
-    name: string
-  }
-  colors: {
-    primaryId: string | null
-    secondaryEnabled: boolean
-    secondaryId: string | null
-  }
-  glitter: {
-    enabled: boolean
-    glitterId: string | null
-    tasselColorId: string | null
-  }
-  extras: string[]
-  packaging: {
-    type: "self" | "gift"
-    optionId: string | null
-    message: string
-  }
+  /**
+   * Bloco F: as respostas aos campos da personalização do produto, por id do
+   * campo (texto ou escolhas, na ordem: a 1ª cor é a principal). Os campos vêm da
+   * configuração do produto (products.personalizacao), não do código.
+   */
+  respostas: Respostas
   idempotencyKey: string
   productDrafts: Record<string, WizardDraft>
   hasHydrated: boolean
@@ -45,11 +32,7 @@ interface WizardActions {
   setCategorySlug: (slug: string) => void
   setProductId: (id: string) => void
   setModelId: (id: string) => void
-  setPersonalization: (data: Partial<WizardState["personalization"]>) => void
-  setColors: (data: Partial<WizardState["colors"]>) => void
-  setGlitter: (data: Partial<WizardState["glitter"]>) => void
-  toggleExtra: (id: string) => void
-  setPackaging: (data: Partial<WizardState["packaging"]>) => void
+  setRespostas: (respostas: Respostas) => void
   reset: () => void
 }
 
@@ -66,26 +49,7 @@ const initialState: WizardState = {
   categorySlug: null,
   productId: null,
   modelId: null,
-  personalization: {
-    enabled: false,
-    name: "",
-  },
-  colors: {
-    primaryId: null,
-    secondaryEnabled: false,
-    secondaryId: null,
-  },
-  glitter: {
-    enabled: false,
-    glitterId: null,
-    tasselColorId: null,
-  },
-  extras: [],
-  packaging: {
-    type: "self",
-    optionId: null,
-    message: "",
-  },
+  respostas: {},
   idempotencyKey: generateIdempotencyKey(),
   productDrafts: {},
   hasHydrated: false,
@@ -175,24 +139,7 @@ export const useWizardStore = create<WizardState & WizardActions>()(
 
       setModelId: (id) => set({ modelId: id }),
 
-      setPersonalization: (data) =>
-        set((s) => ({ personalization: { ...s.personalization, ...data } })),
-
-      setColors: (data) =>
-        set((s) => ({ colors: { ...s.colors, ...data } })),
-
-      setGlitter: (data) =>
-        set((s) => ({ glitter: { ...s.glitter, ...data } })),
-
-      toggleExtra: (id) =>
-        set((s) => ({
-          extras: s.extras.includes(id)
-            ? s.extras.filter((e) => e !== id)
-            : [...s.extras, id],
-        })),
-
-      setPackaging: (data) =>
-        set((s) => ({ packaging: { ...s.packaging, ...data } })),
+      setRespostas: (respostas) => set({ respostas }),
 
       reset: () =>
         set((s) => ({
@@ -204,15 +151,17 @@ export const useWizardStore = create<WizardState & WizardActions>()(
     {
       name: "essencia-arte-wizard",
       // v3 (COE-13): a entrega saiu do wizard e o Resumo passou a ser o passo 3.
-      // Rascunhos antigos são descartados (só valem na aba aberta).
-      version: 3,
+      // v4 (bloco F): as respostas da personalização substituem os campos fixos.
+      // Rascunhos antigos são descartados (só valem na aba aberta). As peças já
+      // na SACOLA não: são convertidas na memória (src/lib/montagem/legado.ts).
+      version: 4,
       storage: createJSONStorage(() => sessionStorage),
       partialize: ({ hasHydrated: _hasHydrated, ...state }) => {
         void _hasHydrated
         return state
       },
       migrate: (_persisted, version) => {
-        if (version < 3) {
+        if (version < 4) {
           return {
             ...initialState,
             idempotencyKey: generateIdempotencyKey(),

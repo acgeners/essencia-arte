@@ -544,3 +544,28 @@ Achado: HIG-17 (a linha de base sobrescrita no mesmo minuto). 39c: proposta em `
 - tipo e "físico" imutáveis (EA011).
 
 Script de reversão com travas. Testes: banco 412/412 (57 novos); corridas 5/5, com o laço sem impasse; paridade do validador app × banco em 699 documentos (e 5.000 variações); reversão 5/5; compatibilidade das camadas 38 e 39b com o F1 retirado e recolocado; unidade 440/440; navegador com o app atual sobre o esquema novo: as 12 suítes comuns e a demonstração 16/16. Os testes acharam e foram corrigidos três defeitos antes do commit: auxiliares devolvendo NULL (um CHECK aceitaria instantâneo sem produto); guarda dos itens que não disparava no instantâneo; piso aceitando qualquer papel. `docs/PROPOSTA-PERSONALIZACAO.md` §18. |
+| 2026-12-16 | **Bloco F: F2a e F2b implementados só no local** (nada publicado; nenhuma migration em produção). PRs empilhados: #71 (F1) ← #72 (F2a) ← F2b.
+
+**F2a** (sem mudança visível):
+- versão do catálogo enviada na criação do pedido; no EA010, validação de novo contra o que o cliente viu e uma nova tentativa;
+- preço de cada peça confirmado peça a peça;
+- painel e acompanhamento mostram o contratado (instantâneo);
+- painel atual com `salvar_produto` e `vincular_opcao`;
+- tipos do banco regenerados;
+- guarda contra separadores de linha Unicode literais.
+
+**F2b:**
+- motor da personalização, catálogo com a biblioteca e a configuração de cada produto, sem a regra implícita (T4);
+- montagem desenhada pela configuração (cores numeradas na ordem, "Sem ...", condições com poda e aviso);
+- sacola com as peças de antes convertidas na memória e a peça a revisar indicada (D2);
+- checkout com o instantâneo;
+- resumo da compra: versão 1 idêntica para envios antigos, versão 2 independente da configuração.
+
+Equivalência com as regras e preços de antes em mais de 20 mil combinações. Única diferença, admitida: a mesma cor duas vezes, que a tela já impedia, agora também é recusada pelo servidor.
+
+Testes:
+- unidade 465/465;
+- navegador com o app do F2b: as 12 suítes comuns, montagem reescrita 9/9, checkout 21/21 conferindo o instantâneo, instantâneo 5/5 e demonstração 16/16;
+- montagem também no modo demonstração.
+
+`docs/PROPOSTA-PERSONALIZACAO.md` §18. |

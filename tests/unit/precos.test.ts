@@ -36,7 +36,12 @@ describe("calculatePrice (preço de uma peça, sem frete)", () => {
   it("adicionais somam o preço do catálogo", () => {
     const p = calculatePrice(peca({ extras: [ID.pompom, ID.folhaOuro] }), catalogo)
     expect(p.subtotal).toBe(12 + 3 + 4.25)
-    expect(p.breakdown.map((b) => b.label)).toEqual(["Caneta Teste", "Cor principal", "Pompom", "Folha de ouro"])
+    // Bloco F: o detalhamento é por campo da configuração (cores grátis; adicionais somados).
+    expect(p.breakdown).toEqual([
+      { label: "Caneta Teste", value: 12 },
+      { label: "Cores", value: 0 },
+      { label: "Adicionais", value: 7.25 },
+    ])
   })
 
   it("tudo junto: modelo + nome + adicionais", () => {

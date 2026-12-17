@@ -1,6 +1,6 @@
 # Proposta: personalização configurável por produto (bloco F: RO-16 e RO-28)
 
-> **Situação: revisada em 2026-12-16; aguarda a revisão final.**
+> **Situação: aprovada em 2026-12-16, com os ajustes do §17**, que valem sobre o texto anterior quando houver diferença. Autorizada a implementação local do F1, do F2a e do F2b; publicação só com autorização própria.
 > - **Aprovado:** as decisões de produto D1 a D8, pela Ana, e as confirmações técnicas T1 e T3 a T6, pelos revisores. A T2 foi aprovada conceitualmente: o servidor responde pelas regras, o banco pelas garantias de integridade.
 > - **Esta versão:** registra as decisões (§1) e responde aos cinco pontos técnicos da revisão (§4). A arquitetura e as etapas foram ajustadas.
 > - **Nada implementado:** nenhuma migration, nenhum código funcional e nada em produção. A implementação espera a revisão final.
@@ -561,3 +561,38 @@ Cada escrita em produção tem autorização própria. O F3 é publicado depois;
    - a migration do F1 em produção;
    - cada merge e publicação;
    - o F4.
+
+## 17. Ajustes da aprovação (2026-12-16)
+
+Aprovados a arquitetura e as confirmações C1 a C6, com os ajustes abaixo, incorporados à implementação.
+
+1. **Gravação atômica já no F2a.**
+   - **Lacuna apontada pela revisão:** a versão do catálogo não impede que o servidor leia um estado intermediário **já gravado** pelos passos separados do painel atual (A5).
+   - **Ajuste:** `salvar_produto` (produto e vínculos) e `vincular_opcao` (os vínculos de uma opção) entram no F2a, usados pela interface atual do painel, que não muda.
+   - **Fora:** a criação de opção continua em dois passos, porque o estado intermediário (opção física ainda sem linha de estoque) é só "indisponível" e nunca aceita nada indevido.
+2. **Ordem das travas, inclusive as de gatilhos e chaves estrangeiras.**
+   - **Mudanças do catálogo:** a versão sobe por gatilhos `BEFORE` por comando. A trava exclusiva da versão vem **antes** de qualquer trava de linha do catálogo, e `salvar_produto` e `vincular_opcao` a pegam primeiro.
+   - **Pedido:** a função de pedido pega a trava compartilhada da versão **antes** das travas `FOR KEY SHARE` que as chaves estrangeiras de `order_items` põem em `products` e `options`. Depois vêm as do estoque.
+   - **Sem ciclo:** `UPDATE` comum (`FOR NO KEY UPDATE`) não conflita com `FOR KEY SHARE`, e excluir um produto passa antes pela versão.
+   - **Teste:** um teste de concorrência em laço procura impasses (40P01).
+3. **Chaves diferidas:** `RESTRICT` não pode ser diferido no PostgreSQL. A chave (produto, opção) → `product_options` usa `NO ACTION DEFERRABLE INITIALLY DEFERRED`; a chave para `options` usa `NO ACTION`.
+4. **Permissões**, no padrão das migrations atuais:
+   - **Tabelas novas:** RLS ligado e `REVOKE ALL` de `PUBLIC`, `anon`, `authenticated` e `service_role`.
+   - **Leitura:** a versão do catálogo é lida por todos; as referências e o histórico, só pela administração.
+   - **Escrita:** só pelos gatilhos e pelas funções `SECURITY DEFINER` com `search_path` vazio. `salvar_produto` e `vincular_opcao` conferem `is_admin()`.
+   - **Advisors:** devem continuar iguais.
+5. **Piso de reversão pelos formatos em uso**, e não só pelos pedidos:
+
+| Situação nos dados | Piso do app |
+|---|---|
+| Configurações só na forma inicial (versão 1) e nenhum pedido com instantâneo | Qualquer versão |
+| Algum pedido com instantâneo | F2a |
+| Alguma configuração alterada (versão acima de 1), por exemplo pelo F3 | F2b, porque versões sem o motor ignorariam campos e regras |
+| Depois do F4 | A versão publicada com o F4 (sem caminho antigo nem `option_ids`) |
+
+   - **Função de apoio:** `piso_de_reversao()`, só para a administração, calcula o piso a partir dos dados, e o procedimento de publicação a consulta antes de qualquer reversão.
+   - **Formato da configuração:** o documento leva `"formato": 1`. O motor trata um formato desconhecido como produto indisponível e nunca o interpreta pela metade.
+6. **Confirmação de preços em toda finalização.**
+   - **[F] Hoje:** o servidor já compara, em **toda** finalização, os valores calculados com os exibidos ao cliente, mas só os totais (subtotal, frete, total e entrada).
+   - **Ajuste:** o envio passa a levar o preço **de cada peça** exibido, comparado peça a peça. Envio sem esses preços, como o de uma sacola antiga, recebe "valores mudaram" e é confirmado de novo.
+   - **Depois do EA010:** a comparação é sempre com o que o cliente viu, nunca com a primeira leitura do servidor. Uma mudança de preço anterior à leitura inicial também é mostrada ao cliente.

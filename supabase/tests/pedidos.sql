@@ -252,6 +252,14 @@ BEGIN
     pg_temp.status(p) || '|' || pg_temp.estoque(a));
 
   -- 12. Devolução = baixa, mesmo se algo mudar depois (estoque_reservado) ---
+  -- Desde o bloco F, tipo e "físico" são imutáveis (gatilho options_imutaveis,
+  -- EA011). A devolução continua sem depender deles: 12a e 12b desligam a guarda
+  -- só nesta transação desfeita, para provar isso mesmo num banco alterado à mão.
+  PERFORM pg_temp.registra('admin', 'o "físico" de uma opção não muda depois de criada (EA011)', 'erro EA011',
+    pg_temp.executa('admin', adm, format('UPDATE public.options SET is_tangible = NOT is_tangible WHERE id = %L', a)));
+  PERFORM pg_temp.registra('admin', 'o tipo de uma opção não muda depois de criada (EA011)', 'erro EA011',
+    pg_temp.executa('admin', adm, format($$UPDATE public.options SET type = 'glitter' WHERE id = %L$$, a)));
+  ALTER TABLE public.options DISABLE TRIGGER options_imutaveis;
   -- 12a. A opção deixa de ser física no painel depois do pedido.
   qa := pg_temp.estoque(a);
   p := pg_temp.novo_pedido(ARRAY[a]);
@@ -270,6 +278,7 @@ BEGIN
     pg_temp.estoque(c)::text);
   DELETE FROM public.inventory WHERE option_id = c;
   UPDATE public.options SET is_tangible = false WHERE id = c;
+  ALTER TABLE public.options ENABLE TRIGGER options_imutaveis;
 
   -- 12c. A linha de estoque é apagada depois do pedido.
   p := pg_temp.novo_pedido(ARRAY[b]);

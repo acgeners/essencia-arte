@@ -16,10 +16,13 @@
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
+import { recolocarPersonalizacao, retirarPersonalizacao } from "../helpers/camada-personalizacao.mjs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, brCode, codigo, hash, sleep, telefoneAleatorio } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
+// Bloco F: a camada do F1 sai antes e volta no fim (tests/helpers/camada-personalizacao.mjs).
+const tirouPersonalizacao = retirarPersonalizacao()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
 if (new URL(status.API_URL).hostname !== "127.0.0.1") throw new Error("Só no Supabase local.")
 
@@ -148,6 +151,7 @@ try {
 } finally {
   apagarPedidos(NOME)
   if (naHistoria() !== "1") console.error("\nATENÇÃO: o banco local não está no estado do branch. Rode `pnpm db:reset`.")
+  if (tirouPersonalizacao) recolocarPersonalizacao()
 }
 
 const ok = resultados.filter(Boolean).length

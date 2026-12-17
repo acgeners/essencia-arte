@@ -596,3 +596,33 @@ Aprovados a arquitetura e as confirmações C1 a C6, com os ajustes abaixo, inco
    - **[F] Hoje:** o servidor já compara, em **toda** finalização, os valores calculados com os exibidos ao cliente, mas só os totais (subtotal, frete, total e entrada).
    - **Ajuste:** o envio passa a levar o preço **de cada peça** exibido, comparado peça a peça. Envio sem esses preços, como o de uma sacola antiga, recebe "valores mudaram" e é confirmado de novo.
    - **Depois do EA010:** a comparação é sempre com o que o cliente viu, nunca com a primeira leitura do servidor. Uma mudança de preço anterior à leitura inicial também é mostrada ao cliente.
+
+## 18. Implementação (local; nada publicado)
+
+### 18.1 F1: banco (PR próprio)
+
+**O que entrou:**
+- **Migration** `supabase/migrations/20261222000000_personalizacao.sql`, com todo o esquema do §4.3 e os ajustes do §17.
+- **Reversão** `supabase/rollbacks/20261222000000_personalizacao_down.sql`, com as travas do §4.4.
+- **Validador do app** `src/lib/montagem/configuracao.ts`, espelho de `personalizacao_problemas`. O app ainda não o usa; a montagem passa a usá-lo no F2b.
+
+**Testes:**
+- **Banco:** `supabase/tests/personalizacao.sql`, com 57 verificações.
+- **Concorrência:** `tests/concorrencia/personalizacao.mjs`, com 5 corridas, entre elas um laço de 12 rodadas em ordem aleatória, sem impasse.
+- **Paridade:** `tests/compat/personalizacao-paridade.mjs`, que roda os 99 casos compartilhados de `tests/fixtures/personalizacao/casos.mjs` e 600 variações aleatórias de semente fixa (também com 5.000) no banco e no app, com os mesmos códigos e o mesmo tamanho.
+- **Reversão:** `tests/compat/personalizacao-reversao.mjs`, com 5 verificações.
+- **Unidade:** `tests/unit/personalizacao-configuracao.test.ts`, com 103 casos.
+
+**Defeitos achados pelos próprios testes e corrigidos antes do commit:**
+1. As funções auxiliares devolviam NULL para valor ausente. Um `IF NOT NULL` não dispara, e um CHECK com NULL **passa**: um instantâneo sem `produto` seria aceito. Agora elas devolvem `false`, e as conversões ficam protegidas por CASE, porque o AND do Postgres não garante a ordem de avaliação.
+2. O gatilho de guarda dos itens só disparava com `linha_hash` na lista do UPDATE, e o instantâneo podia ser alterado. Agora dispara também com `personalizacao`.
+3. O piso de reversão aceitava qualquer papel numa conexão `postgres`. Agora confere o papel da requisição.
+
+**Ajustes em testes existentes:**
+- **Tipo e "físico" imutáveis:** `supabase/tests/pedidos.sql` alternava o "físico" de uma opção. Agora confere a recusa (EA011) e desliga a guarda só na transação desfeita, para manter a prova de que a devolução não depende dela. `tests/e2e/montagem.mjs` cria uma cor física só para o teste.
+- **Testes históricos do item 38 e do 39b:** eles revertem e reaplicam a própria camada. Agora tiram o F1 antes e o recolocam depois (`tests/helpers/camada-personalizacao.mjs`).
+- **Contagem de parâmetros:** a função de pedido passou de 18 para 19.
+
+**Tipos do banco:** `src/types/database.ts` é regenerado no F2a.
+- O arquivo atual já estava desatualizado: faltam tabelas de etapas anteriores.
+- Regenerado agora, ele exigiria `personalizacao` na inserção direta de produto, que só sai com o `salvar_produto` do F2a.

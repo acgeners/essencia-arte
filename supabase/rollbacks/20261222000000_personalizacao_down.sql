@@ -7,10 +7,12 @@
 -- RECUSA (sem confirmação que libere; a recuperação é a correção para a frente):
 --   - se algum item de pedido tiver instantâneo (o contratado se perderia e o
 --     app anterior não o leria: docs/PROPOSTA-PERSONALIZACAO.md §4.4);
---   - se alguma configuração tiver sido alterada (versão acima de 1), a menos
---     que a sessão declare a exportação prévia:
+--   - se algum produto tiver configuração diferente da inicial (pelo conteúdo,
+--     em qualquer versão: personalizacao_e_inicial), ou se o histórico tiver
+--     alguma edição (versão acima de 1), a menos que a sessão declare a
+--     exportação prévia:
 --       SET essencia.personalizacao_exportada = 'sim';
---     (a configuração alterada se perderia; o histórico vai junto).
+--     (a configuração própria e o histórico se perderiam).
 --
 -- ANTES: o app no ar tem de ser anterior ao F2a (o F2a/F2b chamam funções e
 -- leem colunas que saem aqui). Tudo numa transação; as tabelas são travadas
@@ -26,9 +28,10 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.order_items WHERE personalizacao IS NOT NULL) THEN
     RAISE EXCEPTION 'Há pedidos com o instantâneo da personalização. Reverter apagaria o contratado: faça uma correção para a frente.';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.products WHERE (personalizacao->>'versao')::int > 1)
+  IF (EXISTS (SELECT 1 FROM public.products WHERE NOT public.personalizacao_e_inicial(personalizacao))
+      OR EXISTS (SELECT 1 FROM public.personalizacao_historico WHERE versao > 1))
      AND coalesce(current_setting('essencia.personalizacao_exportada', true), '') <> 'sim' THEN
-    RAISE EXCEPTION 'Há configurações de personalização alteradas. Exporte-as (backup) e declare: SET essencia.personalizacao_exportada = ''sim''.';
+    RAISE EXCEPTION 'Há configurações de personalização próprias ou alteradas. Exporte-as (backup) e declare: SET essencia.personalizacao_exportada = ''sim''.';
   END IF;
 END
 $$;
@@ -377,7 +380,9 @@ DROP FUNCTION public.products_personalizacao_guarda();
 DROP TABLE public.personalizacao_historico;
 DROP TABLE public.personalizacao_referencias;
 ALTER TABLE public.products DROP COLUMN personalizacao;
+DROP FUNCTION public.personalizacao_e_inicial(jsonb);
 DROP FUNCTION public.personalizacao_padrao();
+DROP FUNCTION public.personalizacao_modelo(text[]);
 DROP FUNCTION public.personalizacao_problemas(jsonb);
 DROP FUNCTION public.personalizacao_condicao_problemas(jsonb, jsonb, text);
 DROP FUNCTION public.personalizacao_uuid(jsonb);

@@ -1024,10 +1024,12 @@ export type Database = {
         Args: { p_cond: Json; p_onde: string; p_vistos: Json }
         Returns: string[]
       }
+      personalizacao_e_inicial: { Args: { p: Json }; Returns: boolean }
       personalizacao_inteiro: {
         Args: { j: Json; maximo: number; minimo: number }
         Returns: boolean
       }
+      personalizacao_modelo: { Args: { p_ids: string[] }; Returns: Json }
       personalizacao_padrao: { Args: never; Returns: Json }
       personalizacao_preco: { Args: { j: Json }; Returns: boolean }
       personalizacao_problemas: { Args: { p_doc: Json }; Returns: string[] }

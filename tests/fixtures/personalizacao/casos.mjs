@@ -84,7 +84,7 @@ export const CASOS = [
   ["rótulo só com espaços", com(padrao(), (d) => (C(0)(d).rotulo = "   ")), ["rotulo@0"]],
   ["rótulo com quebra de linha", com(padrao(), (d) => (C(0)(d).rotulo = "Co\nres")), ["rotulo@0"]],
   ["rótulo com tabulação", com(padrao(), (d) => (C(0)(d).rotulo = "Co\tres")), ["rotulo@0"]],
-  ["rótulo com separador de linha Unicode", com(padrao(), (d) => (C(0)(d).rotulo = "Co res")), ["rotulo@0"]],
+  ["rótulo com separador de linha Unicode", com(padrao(), (d) => (C(0)(d).rotulo = "Co\u2028res")), ["rotulo@0"]],
   ["rótulo com 61 caracteres", com(padrao(), (d) => (C(0)(d).rotulo = "x".repeat(61))), ["rotulo@0"]],
   ["rótulo com 60 caracteres acentuados", com(padrao(), (d) => (C(0)(d).rotulo = "é".repeat(60))), []],
   ["rótulo com emoji conta como 1", com(padrao(), (d) => (C(0)(d).rotulo = "🎨".repeat(60))), []],

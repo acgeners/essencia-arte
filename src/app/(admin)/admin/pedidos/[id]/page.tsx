@@ -1,3 +1,4 @@
+import { especificacoesDoItem, nomeDoItem } from "@/lib/pedidos/itens"
 import Link from "next/link"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { formatBRL, formatDateTime } from "@/lib/format"
@@ -145,7 +146,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                     <div className="flex items-start justify-between">
                       <div>
                         <h3 className="font-semibold text-foreground">
-                          {item.products?.name || "Produto"}
+                          {nomeDoItem(item)}
                         </h3>
                       </div>
                       <p className="font-semibold text-foreground">
@@ -153,56 +154,15 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                       </p>
                     </div>
 
-                    {/* Especificações */}
-                    <div className="mt-4 grid grid-cols-2 gap-y-2 text-sm">
-                      {item.personalization_name && (
-                        <div>
-                          <span className="text-muted-foreground">Nome:</span>{" "}
-                          <span className="font-medium text-foreground">
-                            {item.personalization_name}
-                          </span>
+                    {/* Especificações: as contratadas (instantâneo) ou, nos pedidos antigos, as colunas de antes */}
+                    <div className="mt-4 grid grid-cols-2 gap-y-2 text-sm" data-testid="especificacoes-do-item">
+                      {especificacoesDoItem(item).map((e) => (
+                        <div key={e.rotulo} className={e.valor.length > 28 ? "col-span-2" : undefined}>
+                          <span className="text-muted-foreground">{e.rotulo}:</span>{" "}
+                          <span className="font-medium text-foreground">{e.valor}</span>
+                          {e.preco !== null && <span className="text-muted-foreground"> (+{formatBRL(e.preco)})</span>}
                         </div>
-                      )}
-                      {item.primary_color?.name && (
-                        <div>
-                          <span className="text-muted-foreground">Cor principal:</span>{" "}
-                          <span className="font-medium text-foreground">
-                            {item.primary_color.name}
-                          </span>
-                        </div>
-                      )}
-                      {item.secondary_color?.name && (
-                        <div>
-                          <span className="text-muted-foreground">2ª cor:</span>{" "}
-                          <span className="font-medium text-foreground">
-                            {item.secondary_color.name}
-                          </span>
-                        </div>
-                      )}
-                      {item.glitter?.name && (
-                        <div>
-                          <span className="text-muted-foreground">Glitter:</span>{" "}
-                          <span className="font-medium text-foreground">
-                            {item.glitter.name}
-                          </span>
-                        </div>
-                      )}
-                      {item.tassel_color?.name && (
-                        <div>
-                          <span className="text-muted-foreground">Tassel:</span>{" "}
-                          <span className="font-medium text-foreground">
-                            {item.tassel_color.name}
-                          </span>
-                        </div>
-                      )}
-                      {item.order_item_extras && item.order_item_extras.length > 0 && (
-                        <div className="col-span-2">
-                          <span className="text-muted-foreground">Adicionais:</span>{" "}
-                          <span className="font-medium text-foreground">
-                            {item.order_item_extras.map((e: any) => e.extra?.name).join(", ")}
-                          </span>
-                        </div>
-                      )}
+                      ))}
                     </div>
                   </div>
                 </div>

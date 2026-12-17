@@ -341,7 +341,8 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       entrega: delivery,
       // Demonstração: nenhum dado pessoal sai do navegador, só os de exemplo.
       cliente: demonstracao ? { ...CLIENTE_DE_EXEMPLO } : customerData,
-      exibido: exibidos(valores),
+      // O preço de cada peça como a tela mostra (§17.6): o servidor confere peça a peça.
+      exibido: { ...exibidos(valores), itens: items.map((i) => ({ linha: i.id, precoCentavos: precoDe(i) })) },
     }
     if (demonstracao) {
       await simular(envio)

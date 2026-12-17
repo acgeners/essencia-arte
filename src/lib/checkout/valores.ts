@@ -1,4 +1,4 @@
-import type { ValoresCentavos, ValoresExibidos } from "@/lib/checkout/tipos"
+import type { PrecoDaLinha, ValoresCentavos, ValoresExibidos } from "@/lib/checkout/tipos"
 
 /** Reais (com no máximo 2 casas) em centavos inteiros. */
 export function centavos(reais: number): number {
@@ -30,4 +30,16 @@ export function exibidos(v: ValoresCentavos): ValoresExibidos {
 /** As condições mostradas ao cliente batem com as calculadas pelo servidor? */
 export function mesmosValores(a: ValoresExibidos, b: ValoresExibidos): boolean {
   return a.subtotal === b.subtotal && a.frete === b.frete && a.total === b.total && a.entrada === b.entrada
+}
+
+/**
+ * O preço de cada peça mostrado ao cliente é o calculado pelo servidor? Exige um
+ * preço por linha da compra, sem faltar nem sobrar (§17.6: mudanças que se
+ * compensam no total também são mostradas ao cliente).
+ */
+export function mesmosPrecosPorLinha(exibido: ValoresExibidos, calculados: PrecoDaLinha[]): boolean {
+  const itens = exibido.itens
+  if (!Array.isArray(itens) || itens.length !== calculados.length) return false
+  const porLinha = new Map(itens.map((i) => [i?.linha, i?.precoCentavos]))
+  return porLinha.size === calculados.length && calculados.every((c) => porLinha.get(c.linha) === c.precoCentavos)
 }

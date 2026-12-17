@@ -21,49 +21,31 @@ async function uploadProductImage(file: File): Promise<string | null> {
   return data.publicUrl
 }
 
-type Banco = NonNullable<Awaited<ReturnType<typeof requireAdmin>>>["supabase"]
-
-/** COE-34: sem conferir as embalagens, nada é gravado (nunca "nenhuma embalagem"). */
-const LEITURA_DE_OPCOES_FALHOU =
-  "Não foi possível conferir as opções do produto agora. Nada foi alterado; tente de novo em instantes."
-
-type Separacao = { ok: true; ocultas: Set<string>; visiveis: string[] } | { ok: false; erro: string }
-
 /**
- * COE-34: opções fora da loja (embalagens, OPS-9) não aparecem no formulário.
- * Separa as escolhidas que o formulário mostra (visíveis) das ocultas, cujos
- * vínculos existentes o servidor preserva. Se a leitura falhar, recusa: tratar
- * a falha como "nenhuma embalagem" apagaria os vínculos delas ao salvar.
+ * Tipos de opção que o formulário de produto mostra e edita. Os vínculos dos
+ * demais (embalagens, fora da loja: COE-34, OPS-9) o banco preserva: nem cria nem
+ * apaga (salvar_produto).
  */
-async function separarOcultas(supabase: Banco, optionIds: string[]): Promise<Separacao> {
-  const { data, error } = await supabase.from("options").select("id").eq("type", "packaging")
-  if (error || !Array.isArray(data)) {
-    console.error("catálogo (embalagens):", typeof error?.code === "string" ? error.code : "sem resposta")
-    return { ok: false, erro: LEITURA_DE_OPCOES_FALHOU }
-  }
-  const ocultas = new Set(data.map((o: { id: string }) => o.id))
-  return { ok: true, ocultas, visiveis: optionIds.filter((o) => !ocultas.has(o)) }
+const TIPOS_DO_FORMULARIO = ["color", "glitter", "tassel_color", "extra", "shipping"]
+
+type DadosDoProduto = {
+  name: string
+  base_price: number
+  production_days_min: number
+  production_days_max: number
+  category_id: string
+  images: string[]
+  vinculos: string[]
 }
 
-/** Os vínculos visíveis são regravados em duas etapas, sem transação: se a segunda falhar, avisa. */
-const VINCULOS_INCOMPLETOS =
-  "O produto foi salvo, mas as opções dele podem ter ficado incompletas. Abra o produto, confira as opções e salve de novo."
-
-export async function createProduct(formData: FormData) {
-  const admin = await requireAdmin()
-  if (!admin) return NAO_AUTORIZADO
-
-  const name = formData.get("name") as string
-  // COE-36: preço lido do mesmo jeito que na tela; nulo, vazio, negativo, zero e "12abc" são recusados.
+/** Campos do formulário, validados como antes (COE-36: preço lido do mesmo jeito que na tela). */
+function lerFormulario(formData: FormData): { ok: true; dados: Omit<DadosDoProduto, "images"> } | { ok: false; erro: string } {
+  const name = String(formData.get("name") ?? "")
   const preco = lerPreco(formData.get("basePrice"), { permiteZero: false })
-  if (!preco.ok) return { success: false, error: preco.erro }
-  const basePrice = preco.valor
+  if (!preco.ok) return { ok: false, erro: preco.erro }
   const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
   const productionDaysMax = parseInt(String(formData.get("productionDaysMax") ?? "5"), 10)
   const categoryId = String(formData.get("categoryId") ?? "")
-  const optionIds = formData.getAll("optionIds") as string[]
-  const imageFiles = formData.getAll("imageFiles") as File[]
-
   if (
     !name ||
     isNaN(productionDaysMin) ||
@@ -72,53 +54,54 @@ export async function createProduct(formData: FormData) {
     productionDaysMax < productionDaysMin ||
     !categoryId
   ) {
-    return { success: false, error: "Preencha nome, preço, prazo válido e a categoria." }
+    return { ok: false, erro: "Preencha nome, preço, prazo válido e a categoria." }
   }
-
-  // COE-34: as leituras vêm antes de qualquer gravação (inclusive das imagens).
-  const separacao = await separarOcultas(admin.supabase, optionIds)
-  if (!separacao.ok) return { success: false, error: separacao.erro }
-  const { visiveis } = separacao
-
-  const images: string[] = []
-  for (const file of imageFiles) {
-    if (file && file.size > 0) {
-      const url = await uploadProductImage(file)
-      if (url) images.push(url)
-    }
-  }
-
-  const { supabase } = admin
-
-  // 1. Criar o produto
-  const { data: product, error: productError } = await supabase
-    .from("products")
-    .insert({
+  return {
+    ok: true,
+    dados: {
       name,
-      base_price: basePrice,
+      base_price: preco.valor,
       production_days_min: productionDaysMin,
       production_days_max: productionDaysMax,
       category_id: categoryId,
-      images,
-      option_ids: visiveis,
-    })
-    .select()
-    .single()
-
-  if (productError || !product) {
-    return { success: false, error: mensagemDoCatalogo(productError, "salvar_produto") }
+      vinculos: (formData.getAll("optionIds") as string[]).filter(Boolean),
+    },
   }
+}
 
-  // 2. Criar vínculos de opções (junction table). A categoria é só
-  //    products.category_id (COE-6), sem tabela de vínculos.
-  if (visiveis.length > 0) {
-    const optionLinks = visiveis.map(optId => ({
-      product_id: product.id,
-      option_id: optId
-    }))
-    const { error: vinculosError } = await supabase.from("product_options").insert(optionLinks)
-    if (vinculosError) return { success: false, error: VINCULOS_INCOMPLETOS }
+async function enviarImagens(files: File[]): Promise<string[]> {
+  const urls: string[] = []
+  for (const file of files) {
+    if (file && file.size > 0) {
+      const url = await uploadProductImage(file)
+      if (url) urls.push(url)
+    }
   }
+  return urls
+}
+
+/**
+ * Bloco F (§17.1): produto e vínculos numa transação só (salvar_produto), em vez
+ * das três gravações separadas de antes (A5). Uma leitura da loja nunca vê o
+ * produto pela metade, e uma falha não deixa vínculos incompletos.
+ */
+async function salvar(supabase: NonNullable<Awaited<ReturnType<typeof requireAdmin>>>["supabase"], id: string | null, dados: DadosDoProduto) {
+  return supabase.rpc("salvar_produto", {
+    p_produto: id as string,
+    p_dados: dados,
+    p_tipos_editados: TIPOS_DO_FORMULARIO,
+  })
+}
+
+export async function createProduct(formData: FormData) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+  const lido = lerFormulario(formData)
+  if (!lido.ok) return { success: false, error: lido.erro }
+
+  const images = await enviarImagens(formData.getAll("imageFiles") as File[])
+  const { error } = await salvar(admin.supabase, null, { ...lido.dados, images })
+  if (error) return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }
 
   revalidatePath("/")
   revalidatePath("/admin/produtos")
@@ -128,88 +111,13 @@ export async function createProduct(formData: FormData) {
 export async function updateProduct(id: string, formData: FormData) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
+  const lido = lerFormulario(formData)
+  if (!lido.ok) return { success: false, error: lido.erro }
 
-  const name = formData.get("name") as string
-  // COE-36: preço lido do mesmo jeito que na tela; nulo, vazio, negativo, zero e "12abc" são recusados.
-  const preco = lerPreco(formData.get("basePrice"), { permiteZero: false })
-  if (!preco.ok) return { success: false, error: preco.erro }
-  const basePrice = preco.valor
-  const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
-  const productionDaysMax = parseInt(String(formData.get("productionDaysMax") ?? "5"), 10)
-  const categoryId = String(formData.get("categoryId") ?? "")
-  const optionIds = formData.getAll("optionIds") as string[]
-  const imageFiles = formData.getAll("imageFiles") as File[]
-  const existingImageUrls = (formData.getAll("existingImageUrls") as string[]).filter(Boolean)
-
-  if (
-    !name ||
-    isNaN(productionDaysMin) ||
-    isNaN(productionDaysMax) ||
-    productionDaysMin <= 0 ||
-    productionDaysMax < productionDaysMin ||
-    !categoryId
-  ) {
-    return { success: false, error: "Preencha nome, preço, prazo válido e a categoria." }
-  }
-
-  // COE-34: as leituras vêm antes de qualquer gravação (inclusive das imagens).
-  // Falha de leitura recusa: nunca vira "nenhuma embalagem" nem "nenhum vínculo".
-  const separacao = await separarOcultas(admin.supabase, optionIds)
-  if (!separacao.ok) return { success: false, error: separacao.erro }
-  const { ocultas, visiveis } = separacao
-  const { data: atual, error: atualError } = await admin.supabase.from("products").select("option_ids").eq("id", id).maybeSingle()
-  if (atualError) {
-    console.error("catálogo (produto atual):", typeof atualError.code === "string" ? atualError.code : "sem código")
-    return { success: false, error: LEITURA_DE_OPCOES_FALHOU }
-  }
-  if (!atual) return { success: false, error: "Produto não encontrado (pode ter sido excluído). Nada foi alterado." }
-  const preservadas = ((atual.option_ids ?? []) as string[]).filter((o) => ocultas.has(o))
-
-  const images: string[] = [...existingImageUrls]
-  for (const file of imageFiles) {
-    if (file && file.size > 0) {
-      const url = await uploadProductImage(file)
-      if (url) images.push(url)
-    }
-  }
-
-  const { supabase } = admin
-
-  // 1. Atualizar produto
-  const { error: updateError } = await supabase
-    .from("products")
-    .update({
-      name,
-      base_price: basePrice,
-      production_days_min: productionDaysMin,
-      production_days_max: productionDaysMax,
-      category_id: categoryId,
-      images,
-      option_ids: [...visiveis, ...preservadas],
-    })
-    .eq("id", id)
-
-  if (updateError) {
-    return { success: false, error: mensagemDoCatalogo(updateError, "salvar_produto") }
-  }
-
-  // 2. Atualizar opções (limpar e reinserir). A categoria é só
-  //    products.category_id (COE-6), sem tabela de vínculos. COE-34: os vínculos
-  //    das embalagens (fora da loja, fora do formulário) são preservados: só os
-  //    das opções que o formulário mostra são regravados.
-  const { error: limparError } =
-    ocultas.size > 0
-      ? await supabase.from("product_options").delete().eq("product_id", id).not("option_id", "in", `(${[...ocultas].join(",")})`)
-      : await supabase.from("product_options").delete().eq("product_id", id)
-  if (limparError) return { success: false, error: VINCULOS_INCOMPLETOS }
-  if (visiveis.length > 0) {
-    const optionLinks = visiveis.map(optId => ({
-      product_id: id,
-      option_id: optId
-    }))
-    const { error: vinculosError } = await supabase.from("product_options").insert(optionLinks)
-    if (vinculosError) return { success: false, error: VINCULOS_INCOMPLETOS }
-  }
+  const existentes = (formData.getAll("existingImageUrls") as string[]).filter(Boolean)
+  const images = [...existentes, ...(await enviarImagens(formData.getAll("imageFiles") as File[]))]
+  const { error } = await salvar(admin.supabase, id, { ...lido.dados, images })
+  if (error) return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }
 
   revalidatePath("/")
   revalidatePath("/admin/produtos")

@@ -39,9 +39,14 @@ function PrazoNaLista({ status, createdAt, agora }: { status: string; createdAt:
 const destacar = (status: string, createdAt: string | null, agora: Date) =>
   status === "pending_payment" && !!createdAt && precisaRevisao(situacaoDoPrazo(createdAt, agora))
 
-/** "Caneta Angel" ou, com várias peças (COE-13), "Caneta Angel + 2 itens". */
-function itemsLabel(items: { products: { name: string } | null }[] | null | undefined): string {
-  const first = items?.[0]?.products?.name || "Produto"
+/**
+ * "Caneta Angel" ou, com várias peças (COE-13), "Caneta Angel + 2 itens". O nome
+ * é o contratado (bloco F: o do instantâneo); nos pedidos antigos, o atual.
+ */
+function itemsLabel(
+  items: { products: { name: string } | null; nome_contratado?: string | null }[] | null | undefined
+): string {
+  const first = items?.[0]?.nome_contratado || items?.[0]?.products?.name || "Produto"
   const more = (items?.length ?? 0) - 1
   return more > 0 ? `${first} + ${more} ${more === 1 ? "item" : "itens"}` : first
 }

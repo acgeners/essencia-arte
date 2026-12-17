@@ -181,6 +181,14 @@ try {
       pedidos(n1) === "1" && estoque() === e1 - 1 && ped1.txid === ped1.code.replace("-", "") &&
         (await copiaECola(p1)) === ped1.pix && (await sacolaGravada(p1)).length === 0,
       `${ped1.code}, estoque ${estoque() - e1}`)
+    // Bloco F: a peça da sacola estava no formato de antes (campos fixos); o servidor
+    // a converteu e gravou o instantâneo do contratado, sem os campos fixos.
+    const inst1 = um(`SELECT (i.personalizacao->'produto'->>'nome') || '|' || (SELECT string_agg(c->>'rotulo', ',' ORDER BY n)
+        FROM jsonb_array_elements(i.personalizacao->'campos') WITH ORDINALITY x(c, n)) || '|' || (i.primary_color_id IS NULL)::text
+        || '|' || (SELECT count(*) FROM order_item_extras e WHERE e.order_item_id = i.id)
+      FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.code = '${ped1.code}'`)
+    confere("bloco F: peça de antes convertida; o pedido grava o instantâneo (produto, cores e adicionais), sem os campos fixos",
+      inst1 === `${NOME_PRODUTO}|Cores,Adicionais|true|0`, inst1)
 
     // 2. WhatsApp: peças da compra e valores do servidor, sem dados pessoais
     etapa = "WhatsApp"

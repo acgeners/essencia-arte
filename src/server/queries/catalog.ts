@@ -1,4 +1,6 @@
 import { opcaoDisponivel } from "@/lib/montagem/regras"
+import { TIPOS_BIBLIOTECA } from "@/lib/montagem/configuracao"
+import type { OpcaoDoCatalogo } from "@/lib/montagem/motor"
 import { cache } from "react"
 import { createClient } from "@/lib/supabase/server"
 import type { ShippingOption } from "@/lib/delivery"
@@ -9,6 +11,8 @@ type CatalogOptionRow = {
   id: string
   name: string
   price: number | null
+  type?: string | null
+  cor_hex?: string | null
   product_options?: ProductOptionLink[] | null
   is_tangible?: boolean | null
   // inventory.option_id é UNIQUE: o PostgREST devolve um objeto (ou null), não uma lista.
@@ -22,6 +26,7 @@ type CatalogProductRow = {
   production_days_min?: number | null
   production_days_max?: number | null
   images?: string[] | null
+  personalizacao?: unknown
   categories?: { slug: string | null } | null
 }
 
@@ -99,7 +104,8 @@ export const getOptionsByType = cache(async (type: string) => {
 
 /**
  * Lê todo o catálogo de uma vez (para o wizard e para a validação da compra).
- * Retorna categorias, cores, glitters, tassel colors, extras (com estoque) e fretes.
+ * Retorna categorias, produtos (com a configuração da personalização), a
+ * biblioteca de opções ativas (com estoque, cor e vínculos) e as formas de envio.
  * As embalagens ficam de fora: estão fora da loja (COE-34, OPS-9).
  *
  * Bloco F (docs/PROPOSTA-PERSONALIZACAO.md §4.1): a versão do catálogo é lida
@@ -115,64 +121,64 @@ export async function lerCatalogo() {
   const versaoRes = await supabase.from("catalogo_versao").select("versao").maybeSingle()
   const versaoCatalogo = !versaoRes.error && versaoRes.data ? Number(versaoRes.data.versao) : null
 
-  const [
-    categoriesRes,
-    productsRes,
-    colorsRes,
-    glittersRes,
-    tasselColorsRes,
-    extrasRes,
-    shippingRes,
-  ] = await Promise.all([
+  const [categoriesRes, productsRes, opcoesRes, shippingRes] = await Promise.all([
     supabase.from("categories").select("id, slug, name").order("name"),
-    supabase.from("products").select("id, name, base_price, production_days_min, production_days_max, category_id, images, categories!products_category_id_fkey(slug)").order("name"),
-    supabase.from("options").select("id, name, price, is_tangible, inventory(quantity), product_options(product_id)").eq("type", "color").eq("is_active", true).order("name"),
-    supabase.from("options").select("id, name, price, is_tangible, inventory(quantity), product_options(product_id)").eq("type", "glitter").eq("is_active", true).order("name"),
-    supabase.from("options").select("id, name, price, is_tangible, inventory(quantity), product_options(product_id)").eq("type", "tassel_color").eq("is_active", true).order("name"),
+    supabase
+      .from("products")
+      .select("id, name, base_price, production_days_min, production_days_max, category_id, images, personalizacao, categories!products_category_id_fkey(slug)")
+      .order("name"),
+    // A biblioteca de opções que a personalização usa (bloco F), só as ativas,
+    // com o estoque (COE-35), a cor da amostra e os produtos vinculados.
     supabase
       .from("options")
-      .select("id, name, price, is_tangible, inventory(quantity), product_options(product_id)")
-      .eq("type", "extra")
+      .select("id, name, price, type, is_tangible, cor_hex, inventory(quantity), product_options(product_id)")
+      .in("type", [...TIPOS_BIBLIOTECA])
       .eq("is_active", true)
       .order("name"),
     supabase.from("options").select("id, name, price, product_options(product_id)").eq("type", "shipping").eq("is_active", true).order("name"),
   ])
 
-  // Helper para mapear opções e seus produtos permitidos
-  const mapOption = (opt: CatalogOptionRow) => ({
-    id: opt.id,
-    name: opt.name,
-    price: opt.price ?? 0,
-    allowedProducts: Array.isArray(opt.product_options)
-      ? opt.product_options.map((po) => po.product_id).filter(Boolean)
-      : [],
-  })
-  // COE-35: a disponibilidade de toda opção montável segue a regra do banco
-  // (física sem linha de estoque ou com zero = esgotada).
-  const comEstoque = (opt: CatalogOptionRow) => ({ ...mapOption(opt), inStock: opcaoDisponivel(opt) })
+  const vinculados = (opt: CatalogOptionRow) =>
+    Array.isArray(opt.product_options) ? opt.product_options.map((po) => po.product_id).filter((x): x is string => !!x) : []
 
-  const extras = ((extrasRes.data ?? []) as CatalogOptionRow[]).map(comEstoque)
+  // T4: sem a regra implícita de antes (opção sem vínculo valia para todos os
+  // produtos). Sem vínculo, a opção não aparece em nenhum produto.
+  const opcoes: OpcaoDoCatalogo[] = ((opcoesRes.data ?? []) as CatalogOptionRow[]).map((o) => ({
+    id: o.id,
+    name: o.name,
+    price: o.price ?? 0,
+    type: o.type ?? "",
+    isTangible: !!o.is_tangible,
+    // COE-35: a mesma regra da criação do pedido no banco.
+    inStock: opcaoDisponivel(o),
+    corHex: o.cor_hex ?? null,
+    allowedProducts: vinculados(o),
+  }))
 
   const products = ((productsRes.data ?? []) as CatalogProductRow[]).map((p) => ({
-      id: p.id,
-      name: p.name,
-      basePrice: p.base_price,
-      productionDaysMin: p.production_days_min ?? 3,
-      productionDaysMax: p.production_days_max ?? 5,
-      images: p.images ?? [],
-      categorySlug: p.categories?.slug ?? "",
-    }))
+    id: p.id,
+    name: p.name,
+    basePrice: p.base_price,
+    productionDaysMin: p.production_days_min ?? 3,
+    productionDaysMax: p.production_days_max ?? 5,
+    images: p.images ?? [],
+    categorySlug: p.categories?.slug ?? "",
+    /** A configuração da personalização (validada no banco; o motor confere o formato). */
+    personalizacao: p.personalizacao ?? null,
+  }))
 
   return {
     versaoCatalogo,
     // Só categorias com produtos: o wizard não oferece uma categoria vazia (COE-6)
     categories: (categoriesRes.data ?? []).filter((c) => products.some((p) => p.categorySlug === c.slug)),
     products,
-    colors: ((colorsRes.data ?? []) as CatalogOptionRow[]).map(comEstoque),
-    glitters: ((glittersRes.data ?? []) as CatalogOptionRow[]).map(comEstoque),
-    tasselColors: ((tasselColorsRes.data ?? []) as CatalogOptionRow[]).map(comEstoque),
-    extras,
-    shippingOptions: ((shippingRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
+    opcoes,
+    shippingOptions: ((shippingRes.data ?? []) as CatalogOptionRow[]).map((opt) => ({
+      id: opt.id,
+      name: opt.name,
+      price: opt.price ?? 0,
+      allowedProducts: vinculados(opt),
+    })),
   }
 }
 

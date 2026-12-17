@@ -7,9 +7,9 @@
  * - COE-39: escolha ligada tem de ser feita ("2 cores" com a 2ª cor; glitter
  *   com o glitter).
  *
- * É aqui que a configuração por produto do RO-28 (nome obrigatório, limite e
- * número de cores por produto) deve entrar, quando for decidida: a tela e o
- * servidor já leem estas funções.
+ * Bloco F: a configuração por produto (RO-16, RO-28) está no motor
+ * (src/lib/montagem/motor.ts). Daqui ficam opcaoDisponivel (usada pelo catálogo)
+ * e escolhasIncompletas (usada na conversão das peças de antes, legado.ts).
  */
 
 /**

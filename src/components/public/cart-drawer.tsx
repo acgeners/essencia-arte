@@ -42,6 +42,7 @@ import {
   type PedidoGuardado,
 } from "@/stores/compras-store"
 import { LAST_STEP, useWizardStore } from "@/stores/wizard-store"
+import type { Respostas } from "@/lib/montagem/motor"
 import {
   consultarCompra,
   finalizarCompra,
@@ -140,6 +141,9 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
   const [hasLoadedCustomerData, setHasLoadedCustomerData] = useState(false)
   const [productImages, setProductImages] = useState<Record<string, string | null>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
+  // D2 (bloco F): a peça que o servidor recusou, para o cliente revisar. Nada é ajustado em silêncio.
+  const [revisar, setRevisar] = useState<{ linha: string; mensagem: string } | null>(null)
+  const linhaARevisar = revisar && items.some((i) => i.id === revisar.linha) ? revisar : null
   /** Compra que ESTA aba está enviando (o botão fica travado e o clique duplo não envia de novo). */
   const [enviandoId, setEnviandoId] = useState<string | null>(null)
   const enviandoRef = useRef<string | null>(null)
@@ -395,6 +399,10 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
         break
       case "recusado":
         setSubmitError(r.mensagem)
+        if (r.linha) {
+          setRevisar({ linha: r.linha, mensagem: r.mensagem })
+          setView("items")
+        }
         break
     }
   }
@@ -449,7 +457,10 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       case "recusado":
         resolverRecusa(compra, r.mensagem)
         setSubmitError(r.mensagem)
-        if (useCartStore.getState().view === "payment") setView("checkout")
+        if (r.linha) {
+          setRevisar({ linha: r.linha, mensagem: r.mensagem })
+          setView("items")
+        } else if (useCartStore.getState().view === "payment") setView("checkout")
         break
     }
   }
@@ -475,6 +486,8 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     const current = useWizardStore.getState()
     useWizardStore.setState({
       ...item.wizardState,
+      // Peça de antes do bloco F não tem respostas: a montagem a converte (legado.ts).
+      respostas: (item.wizardState as { respostas?: Respostas }).respostas ?? undefined,
       step: LAST_STEP,
       hasHydrated: current.hasHydrated,
       productDrafts: current.productDrafts,
@@ -565,6 +578,7 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
                     onContinueShopping={handleContinueShopping}
                     onCustomize={handleCustomize}
                     onReviewItem={handleReviewItem}
+                    revisar={linhaARevisar}
                   />
                 </>
               )}
@@ -686,7 +700,9 @@ function ItemsView({
   onContinueShopping,
   onCustomize,
   onReviewItem,
+  revisar,
 }: {
+  revisar: { linha: string; mensagem: string } | null
   items: CartItem[]
   itemsSubtotal: number
   productImages: Record<string, string | null>
@@ -760,6 +776,18 @@ function ItemsView({
               <p className="mt-1 text-sm font-semibold text-primary">
                 {formatBRL(item.totalPrice)}
               </p>
+              {revisar?.linha === item.id && (
+                <div className="mt-2 rounded-[var(--radius-md)] bg-destructive/10 px-3 py-2" data-testid="peca-a-revisar">
+                  <p className="text-xs text-destructive">{revisar.mensagem}</p>
+                  <button
+                    type="button"
+                    onClick={() => onReviewItem(item)}
+                    className="mt-1 text-xs font-semibold text-destructive underline"
+                  >
+                    Revisar esta peça
+                  </button>
+                </div>
+              )}
             </div>
             <button
               type="button"

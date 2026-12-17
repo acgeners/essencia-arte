@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation"
 import { LAST_STEP, useWizardStore } from "@/stores/wizard-store"
 import { useCartStore } from "@/stores/cart-store"
 import { CatalogProvider } from "@/components/public/wizard/catalog-context"
-import { escolhasIncompletas } from "@/lib/montagem/regras"
+import { avaliarPeca } from "@/lib/montagem/peca"
+import { ehPecaLegada, respostasDoLegado } from "@/lib/montagem/legado"
+import { formatoConhecido } from "@/lib/montagem/motor"
 import { Stepper } from "@/components/ui/stepper"
 import { OrderSummaryPanel } from "@/components/public/wizard/order-summary-panel"
 import { StepProduct } from "@/components/public/wizard/step-product"
@@ -34,13 +36,22 @@ const STEP_COMPONENTS = [
   StepReview,
 ]
 
-function canProceed(state: ReturnType<typeof useWizardStore.getState>, step: number): boolean {
+/**
+ * O que ainda falta na peça (bloco F): os problemas do motor, pela configuração do
+ * produto. A peça só segue com os obrigatórios aplicáveis preenchidos e nada
+ * esgotado (mesmas regras do servidor, que ainda confere o estoque no banco).
+ */
+function pendencias(state: ReturnType<typeof useWizardStore.getState>, catalog: FullCatalog): string[] {
+  const a = avaliarPeca(state, catalog, { conferirEstoque: true })
+  return a.ok ? a.problemas.map((p) => p.mensagem) : [a.mensagem]
+}
+
+function canProceed(state: ReturnType<typeof useWizardStore.getState>, step: number, catalog: FullCatalog): boolean {
   switch (step) {
     case 0: return !!state.categorySlug
     case 1: return !!state.productId
-    // COE-39: a peça só segue com as escolhas ligadas feitas (mesma regra do servidor).
-    case 2: return !!state.colors.primaryId && escolhasIncompletas(state).length === 0
-    case 3: return escolhasIncompletas(state).length === 0
+    case 2:
+    case 3: return pendencias(state, catalog).length === 0
     default: return false
   }
 }
@@ -124,13 +135,29 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
     applyEntry()
   })
 
+  // Peça de antes do bloco F trazida da sacola para revisão (campos fixos, sem
+  // respostas): converte pela configuração atual, na memória (legado.ts). Sem
+  // conversão possível, começa sem respostas (o cliente monta de novo).
+  useEffect(() => {
+    const s = useWizardStore.getState()
+    if (!s.hasHydrated || (s.respostas && typeof s.respostas === "object")) return
+    const produto = catalog.products.find((p) => p.id === s.productId)
+    let respostas = {}
+    if (produto && formatoConhecido(produto.personalizacao) && ehPecaLegada(s)) {
+      const conv = respostasDoLegado(s, produto.personalizacao)
+      if (conv.ok) respostas = conv.respostas
+    }
+    useWizardStore.setState({ respostas, colors: undefined, glitter: undefined, personalization: undefined, extras: undefined, packaging: undefined } as never)
+  }, [state.hasHydrated, state.respostas, state.productId, catalog])
+
   const pricing = calculatePrice(state, catalog)
   const production = productionDays(state, catalog)
   const summaryProductionLabel = productionLabel(production)
   const StepComponent = STEP_COMPONENTS[step]
   const isLastStep = step === STEPS.length - 1
   const isFirstStep = step === 0
-  const ok = canProceed(state, step)
+  const ok = canProceed(state, step, catalog)
+  const faltando = step >= 2 && state.productId ? pendencias(state, catalog) : []
   const isPreparingEntry = !state.hasHydrated
 
   function addCurrentToCart() {
@@ -261,6 +288,15 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
                 </button>
               )}
             </div>
+
+            {/* Bloco F: o que ainda falta, pela configuração do produto */}
+            {faltando.length > 0 && (
+              <ul className="mt-3 space-y-1 text-right text-xs text-muted-foreground" data-testid="pendencias-da-peca" aria-live="polite">
+                {faltando.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            )}
 
             {/* Mobile: price summary below navigation */}
             {!isLastStep && (

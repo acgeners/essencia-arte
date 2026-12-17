@@ -305,10 +305,17 @@ BEGIN
     || EXISTS (SELECT 1 FROM public.product_options WHERE product_id = pid AND option_id = emb)::text || '|'
     || EXISTS (SELECT 1 FROM public.product_options WHERE product_id = pid AND option_id = glit)::text || '|'
     || (SELECT personalizacao->>'versao' FROM public.products WHERE id = pid));
-  PERFORM pg_temp.registra('admin', 'vínculo fora dos tipos do formulário: recusa e nada muda', 'erro 22023|Produto F2a editado|2',
+  r := pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color'])::text$$, pid,
+      jsonb_build_object('name', 'Produto F2a editado', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
+        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor, glit, emb))));
+  PERFORM pg_temp.registra('admin', 'vínculo de tipo fora do formulário (ex.: embalagem antiga) é ignorado: nem criado nem apagado', 'false|true|2',
+    EXISTS (SELECT 1 FROM public.product_options WHERE product_id = pid AND option_id = glit)::text
+    || '|' || EXISTS (SELECT 1 FROM public.product_options WHERE product_id = pid AND option_id = emb)::text
+    || '|' || (SELECT count(*) FROM public.product_options WHERE product_id = pid)::text);
+  PERFORM pg_temp.registra('admin', 'vínculo com opção inexistente: recusa e nada muda', 'erro 22023|Produto F2a editado|2',
     pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color'])::text$$, pid,
       jsonb_build_object('name', 'Não deveria gravar', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
-        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor, glit))))
+        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor, gen_random_uuid()))))
     || '|' || (SELECT name FROM public.products WHERE id = pid)
     || '|' || (SELECT count(*) FROM public.product_options WHERE product_id = pid)::text);
   doc := (SELECT personalizacao FROM public.products WHERE id = pid);

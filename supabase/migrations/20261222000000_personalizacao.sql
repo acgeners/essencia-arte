@@ -1063,12 +1063,16 @@ BEGIN
 
   UPDATE public.catalogo_versao SET versao = versao + 1, alterado_em = now() WHERE id;
 
-  SELECT coalesce(array_agg(DISTINCT x::uuid), '{}') INTO v_vinculos
-    FROM jsonb_array_elements_text(p_dados->'vinculos') x;
-  IF EXISTS (SELECT 1 FROM unnest(v_vinculos) v
-              WHERE NOT EXISTS (SELECT 1 FROM public.options o WHERE o.id = v AND o.type = ANY (p_tipos_editados))) THEN
-    RAISE EXCEPTION 'Vínculo com opção inexistente ou fora dos tipos do formulário' USING ERRCODE = '22023', HINT = 'vinculo_invalido';
+  -- Opção inexistente: recusa. Opção de um tipo que o formulário não edita (ex.:
+  -- embalagem vinda de um formulário antigo, COE-34): ignorada, nem criada nem
+  -- apagada, como fazia o painel.
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(p_dados->'vinculos') x
+              WHERE NOT EXISTS (SELECT 1 FROM public.options o WHERE o.id::text = x)) THEN
+    RAISE EXCEPTION 'Vínculo com opção inexistente' USING ERRCODE = '22023', HINT = 'vinculo_invalido';
   END IF;
+  SELECT coalesce(array_agg(DISTINCT o.id), '{}') INTO v_vinculos
+    FROM jsonb_array_elements_text(p_dados->'vinculos') x
+    JOIN public.options o ON o.id::text = x AND o.type = ANY (p_tipos_editados);
 
   IF v_id IS NULL THEN
     INSERT INTO public.products (name, base_price, production_days_min, production_days_max, category_id, images, personalizacao)

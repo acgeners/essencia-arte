@@ -46,7 +46,11 @@ export interface EscolhaResolvida {
 
 export interface CampoResolvido {
   campo: Campo
-  /** Ativo, condição cumprida e (texto, ou escolha com pelo menos uma opção). */
+  /**
+   * Ativo e com a condição cumprida. Escolha opcional (min 0) sem nenhuma opção
+   * fica oculta, como a seção vazia de antes; escolha OBRIGATÓRIA sem opções
+   * continua aplicável (aparece, diz que não há opção e impede a conclusão).
+   */
   aplicavel: boolean
   /** As escolhas que se aplicam agora (ativas e com a condição cumprida). */
   escolhas: EscolhaResolvida[]
@@ -169,7 +173,10 @@ export function resolver(
   for (const campo of config.campos) {
     const condicaoOk = condicaoCumprida(campo.condicao, efetivas)
     const escolhas = campo.tipo === "escolha" && campo.ativo && condicaoOk ? escolhasDoCampo(campo, produtoId, opcoes, efetivas) : []
-    const aplicavel = campo.ativo && condicaoOk && (campo.tipo === "texto" || escolhas.length > 0)
+    // Três casos distintos: oculto por configuração ou condição (não se aplica);
+    // opcional sem opções (oculto, não se aplica); obrigatório sem opções (aplica-se
+    // e fica pendente: "sem_opcao" em problemasDaPeca, na tela e no servidor).
+    const aplicavel = campo.ativo && condicaoOk && (campo.tipo === "texto" || escolhas.length > 0 || campo.min >= 1)
     const resposta = respostas[campo.id]
     if (aplicavel) {
       if (campo.tipo === "texto") {
@@ -274,10 +281,14 @@ export function problemasDaPeca(
     const escolhidas = efetivas[c.id]?.escolhas ?? []
     const n = escolhidas.length
     if (n < c.min) {
-      const algumaDisponivel = rc.escolhas.some((e) => e.disponivel)
+      // Sem vínculo, tudo inativo, tudo esgotado ou menos opções disponíveis que o
+      // mínimo: a peça não tem como ser concluída agora (não é falta do cliente).
+      const disponiveis = rc.escolhas.filter((e) => e.disponivel).length
       p.push(
-        !algumaDisponivel
+        disponiveis === 0
           ? { campo: c.id, codigo: "sem_opcao", mensagem: `Nenhuma opção de ${nomeDoCampo(c)} está disponível no momento.` }
+          : disponiveis < c.min
+          ? { campo: c.id, codigo: "sem_opcao", mensagem: `${nomeDoCampo(c)}: não há opções disponíveis suficientes no momento (são necessárias ${c.min}).` }
           : n === 0
             ? { campo: c.id, codigo: "obrigatorio", mensagem: c.min === 1 ? `Escolha ${nomeDoCampo(c)}.` : `Escolha ${c.min} opções em ${nomeDoCampo(c)}.` }
             : { campo: c.id, codigo: "poucas", mensagem: `${nomeDoCampo(c)}: escolha pelo menos ${c.min}.` }

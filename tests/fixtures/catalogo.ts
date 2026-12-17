@@ -11,6 +11,8 @@ import { EMPTY_DELIVERY, type Delivery } from "@/lib/delivery"
 export const ID = {
   caneta: "00000000-0000-4000-8000-000000000001",
   chaveiro: "00000000-0000-4000-8000-000000000002",
+  /** Produto sem nenhum vínculo (nem cores): a configuração inicial não se conclui nele. */
+  semVinculos: "00000000-0000-4000-8000-000000000003",
   corRosa: "00000000-0000-4000-8000-000000000011",
   corAzul: "00000000-0000-4000-8000-000000000012",
   corSoChaveiro: "00000000-0000-4000-8000-000000000013",
@@ -65,6 +67,8 @@ export const catalogo: FullCatalog = {
       personalizacao: configuracaoPadrao("cccccccc") },
     { id: ID.chaveiro, name: "Chaveiro Teste", basePrice: 15.5, productionDaysMin: 4, productionDaysMax: 7, images: [], categorySlug: "chaveiros",
       personalizacao: configuracaoPadrao("dddddddd") },
+    { id: ID.semVinculos, name: "Marcador Teste", basePrice: 8, productionDaysMin: 2, productionDaysMax: 3, images: [], categorySlug: "chaveiros",
+      personalizacao: configuracaoPadrao("aaaaaaaa") },
   ],
   opcoes: [
     opcao(ID.corRosa, "Rosa", "color", 0, todos),

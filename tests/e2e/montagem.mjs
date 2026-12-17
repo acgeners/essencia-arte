@@ -8,7 +8,9 @@
 //      com aviso se o glitter sai), nome no limite de 15 caracteres com a taxa,
 //      adicional esgotado desabilitado, preço a cada passo, resumo e sacola;
 //   B. produto de teste com campos novos (lista obrigatória, texto condicionado,
-//      escolha paga): a loja segue a configuração, sem código.
+//      escolha paga): a loja segue a configuração, sem código; depois, campo
+//      obrigatório sem opções (lista toda inativa, biblioteca sem vínculo): aparece,
+//      avisa e não avança.
 // Funciona nos dois modos (comum e demonstração): a montagem é a mesma.
 //
 // Muda o catálogo local por instantes (um adicional zerado, uma cor física sem
@@ -44,7 +46,7 @@ const campoId = (legado) => um(`SELECT c->>'id' FROM products p, jsonb_array_ele
 const RODADA = randomUUID().slice(0, 6)
 const CAT_B = randomUUID()
 const PROD_B = randomUUID()
-const [F_PROF, F_FRASE, F_ACAB, E_PROF1, E_PROF2, E_ACAB] = Array.from({ length: 6 }, () => randomUUID())
+const [F_PROF, F_FRASE, F_ACAB, E_PROF1, E_PROF2, E_ACAB, F_COR_B] = Array.from({ length: 7 }, () => randomUUID())
 
 let codigo = 1
 try {
@@ -158,6 +160,32 @@ try {
   confere(B, "produto com outra configuração: só os campos dele; lista obrigatória; texto condicionado aparece e é exigido só com a escolha; preço com texto e escolha pagos",
     semCoresB && travado && semFrase && pedeFrase && (await continuar.isEnabled()) && fraseDigitada.length === 20 && precoB === reais(20 + 3 + 1.5),
     `cores/glitter ausentes: ${semCoresB}; travado sem profissão: ${travado}; sem frase com Enfermeira: ${semFrase}; pede frase: ${pedeFrase}; "${fraseDigitada}"; preço ${precoB}`)
+
+  // Campo obrigatório sem opções (revisão dos PRs #71 a #73, achado 1): a lista
+  // toda desativada e um campo de cores sem nenhum vínculo ao produto. Aparecem,
+  // dizem que não há opção e a peça não avança; o opcional sem opções fica oculto.
+  sql(`UPDATE products SET personalizacao = jsonb_build_object('formato', 1, 'versao', 3, 'campos', jsonb_build_array(
+         jsonb_build_object('id', '${F_PROF}', 'tipo', 'escolha', 'rotulo', 'Profissão', 'min', 1, 'max', 1, 'ativo', true,
+           'origem', jsonb_build_object('lista', jsonb_build_array(
+             jsonb_build_object('id', '${E_PROF1}', 'rotulo', 'Professora', 'preco', 0, 'ativo', false),
+             jsonb_build_object('id', '${E_PROF2}', 'rotulo', 'Enfermeira', 'preco', 0, 'ativo', false)))),
+         jsonb_build_object('id', '${F_COR_B}', 'tipo', 'escolha', 'rotulo', 'Cor do chaveiro', 'min', 1, 'max', 1, 'ativo', true,
+           'origem', jsonb_build_object('biblioteca', 'color')),
+         jsonb_build_object('id', '${F_ACAB}', 'tipo', 'escolha', 'rotulo', 'Glitter do chaveiro', 'min', 0, 'max', 1, 'ativo', true,
+           'origem', jsonb_build_object('biblioteca', 'glitter'))))
+       WHERE id = '${PROD_B}';`)
+  await p.goto(`${APP}/pedido/novo?product=${PROD_B}`)
+  await grupo("Cor do chaveiro").waitFor()
+  const problemasB = await p.getByTestId("problema-campo").allInnerTexts()
+  const pendenciasB = await p.getByTestId("pendencias-da-peca").innerText().catch(() => "")
+  const semOpcaoOk =
+    (await grupo("Profissão").count()) === 1 && (await grupo("Profissão").getByRole("button").count()) === 0 &&
+    (await grupo("Glitter do chaveiro").count()) === 0 && (await continuar.isDisabled()) &&
+    problemasB.includes("Nenhuma opção de Profissão está disponível no momento.") &&
+    problemasB.includes("Nenhuma opção de Cor do chaveiro está disponível no momento.") &&
+    pendenciasB.includes("Nenhuma opção de Profissão") && pendenciasB.includes("Nenhuma opção de Cor do chaveiro")
+  confere(B, "obrigatório sem opções (lista toda inativa; biblioteca sem vínculo): aparece, diz que não há opção e não avança; o opcional sem opções fica oculto",
+    semOpcaoOk, `problemas: ${JSON.stringify(problemasB)}; continuar desabilitado: ${await continuar.isDisabled()}`)
   await ctx.close()
   codigo = c.resumo()
 } catch (e) {

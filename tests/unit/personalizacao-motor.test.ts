@@ -7,6 +7,7 @@ import { problemasDaPeca, resolver, type OpcaoDoCatalogo, type Respostas } from 
 import { avaliarPeca, instantaneoDaPeca, linhasDoResumo, opcoesDoCatalogo } from "@/lib/montagem/peca"
 import { respostasDoLegado } from "@/lib/montagem/legado"
 import { conteudoDaCompra } from "@/lib/checkout/conteudo"
+import { problemaDaPeca } from "@/lib/checkout/servidor"
 import { calculatePrice } from "@/lib/pricing/calculate"
 import { CAMPO, ID, catalogo, configuracaoPadrao, peca, pecaNova, retirada } from "../fixtures/catalogo"
 
@@ -85,6 +86,92 @@ describe("motor: aplicabilidade, condições e poda", () => {
 
   it("formato desconhecido: produto indisponível", () => {
     expect(problemasDaPeca({ ...config, formato: 2 }, ID.caneta, opcoes, {}).map((p) => p.codigo)).toEqual(["formato"])
+  })
+})
+
+// Revisão dos PRs #71 a #73, achado 1: campo obrigatório sem opções não pode ser
+// tratado como "não se aplica" (a obrigatoriedade sumiria). Três casos distintos.
+describe("motor: campo obrigatório sem opções disponíveis", () => {
+  const SEM_VINCULO = u(500) // produto sem nenhum vínculo
+  const MAT_INATIVO = u(902) // material fora do catálogo da loja (inativo)
+  const config: Configuracao = {
+    formato: 1,
+    versao: 2,
+    campos: [
+      { id: u(61), tipo: "escolha", rotulo: "Cores", origem: { biblioteca: "color" }, min: 1, max: 2, ativo: true },
+      { id: u(62), tipo: "escolha", rotulo: "Glitter", origem: { biblioteca: "glitter" }, min: 0, max: 1, ativo: true },
+      { id: u(63), tipo: "escolha", rotulo: "Profissão", min: 1, max: 1, ativo: true, origem: { lista: [
+        { id: u(631), rotulo: "Professora", preco: 0, ativo: false },
+        { id: u(632), material: MAT_INATIVO, ativo: true },
+      ] } },
+      { id: u(64), tipo: "escolha", rotulo: "Só com glitter", origem: { biblioteca: "tassel_color" }, min: 1, max: 1, ativo: true,
+        condicao: { campo: u(62), operador: "preenchido" } },
+      { id: u(65), tipo: "escolha", rotulo: "Desativado", origem: { biblioteca: "extra" }, min: 1, max: null, ativo: false },
+    ],
+  }
+  const opcoes = new Map(opcoesDoCatalogo(catalogo))
+  const cods = (produto: string, ops: ReadonlyMap<string, OpcaoDoCatalogo>, r: Respostas = {}, o = {}) =>
+    problemasDaPeca(config, produto, ops, r, o).map((p) => `${p.campo === null ? "-" : config.campos.find((c) => c.id === p.campo)?.rotulo}:${p.codigo}`)
+  const semCores = (ops: ReadonlyMap<string, OpcaoDoCatalogo>) => new Map([...ops].filter(([, o]) => o.type !== "color"))
+  const coresEsgotadas = (ops: ReadonlyMap<string, OpcaoDoCatalogo>) =>
+    new Map([...ops].map(([id, o]) => [id, o.type === "color" ? { ...o, inStock: false } : o]))
+
+  it("ausência de vínculos: o obrigatório aparece e fica pendente; o opcional, o condicionado e o desativado ficam ocultos", () => {
+    const r = resolver(config, SEM_VINCULO, opcoes, {})
+    expect(r.campos.map((c) => [c.campo.rotulo, c.aplicavel, c.obrigatorio, c.escolhas.length])).toEqual([
+      ["Cores", true, true, 0],
+      ["Glitter", false, false, 0],
+      ["Profissão", true, true, 0], // a única ativa tem material inativo
+      ["Só com glitter", false, false, 0],
+      ["Desativado", false, false, 0],
+    ])
+    for (const o of [{}, { conferirEstoque: true }, { estrito: true }]) {
+      expect(cods(SEM_VINCULO, opcoes, {}, o)).toEqual(["Cores:sem_opcao", "Profissão:sem_opcao"])
+    }
+  })
+
+  it("desativação de todas as opções (fora do catálogo da loja): obrigatório pendente, na tela e no servidor", () => {
+    const ops = semCores(opcoes)
+    expect(cods(ID.caneta, ops, {}, { conferirEstoque: true })).toContain("Cores:sem_opcao")
+    expect(cods(ID.caneta, ops, {}, { estrito: true })).toContain("Cores:sem_opcao")
+    // A escolha feita antes da desativação é retirada, e o campo continua pendente.
+    const r = resolver(config, ID.caneta, ops, { [u(61)]: { escolhas: [ID.corRosa] } })
+    expect(r.retiradas).toContain(u(61))
+    expect(cods(ID.caneta, ops, { [u(61)]: { escolhas: [ID.corRosa] } }, { estrito: true })).toContain("Cores:fora_da_lista")
+  })
+
+  it("falta de estoque de todas as opções: obrigatório pendente (sem_opcao), na tela e no servidor", () => {
+    const ops = coresEsgotadas(opcoes)
+    const cores = resolver(config, ID.caneta, ops, {}).campos[0]!
+    expect([cores.aplicavel, cores.escolhas.length, cores.escolhas.some((e) => e.disponivel)]).toEqual([true, 2, false])
+    expect(cods(ID.caneta, ops, {}, { conferirEstoque: true })).toContain("Cores:sem_opcao")
+    expect(cods(ID.caneta, ops, {}, { estrito: true })).toContain("Cores:sem_opcao")
+    // Escolhida a esgotada: a tela avisa; o servidor deixa o estoque para o banco (EA002).
+    expect(cods(ID.caneta, ops, { [u(61)]: { escolhas: [ID.corRosa] } }, { conferirEstoque: true })).toContain("Cores:esgotada")
+  })
+
+  it("quantidade disponível menor que o mínimo: pendente mesmo depois de escolher a única disponível", () => {
+    const doisNoMinimo: Configuracao = { ...config, campos: [{ ...config.campos[0]!, min: 2, max: 2 } as Configuracao["campos"][number]] }
+    const ops = new Map(opcoes)
+    ops.set(ID.corAzul, { ...ops.get(ID.corAzul)!, inStock: false })
+    const p = (r: Respostas, o = {}) => problemasDaPeca(doisNoMinimo, ID.caneta, ops, r, o)
+    expect(p({}, { conferirEstoque: true }).map((x) => x.codigo)).toEqual(["sem_opcao"])
+    expect(p({ [u(61)]: { escolhas: [ID.corRosa] } }, { estrito: true })[0]?.mensagem).toBe(
+      "Cores: não há opções disponíveis suficientes no momento (são necessárias 2)."
+    )
+    // Com as duas disponíveis, volta a ser só a falta da escolha.
+    expect(problemasDaPeca(doisNoMinimo, ID.caneta, opcoes, { [u(61)]: { escolhas: [ID.corRosa] } }).map((x) => x.codigo)).toEqual(["poucas"])
+  })
+
+  it("pela peça (tela) e pelo servidor (problemaDaPeca): a configuração inicial num produto sem cores não conclui", () => {
+    const semCoresNoCatalogo = { ...catalogo, opcoes: catalogo.opcoes.filter((o) => o.type !== "color") }
+    const tela = avaliarPeca(pecaNova({}), semCoresNoCatalogo, { conferirEstoque: true })
+    expect(tela.ok && tela.problemas.map((x) => x.mensagem)).toEqual(["Nenhuma opção de Cores está disponível no momento."])
+    expect(problemaDaPeca(pecaNova({ [CAMPO.nome]: { texto: "Ana" } }), semCoresNoCatalogo)).toBe(
+      "Uma peça da sacola precisa de revisão: Nenhuma opção de Cores está disponível no momento."
+    )
+    // Peça de antes sem a cor principal: continua recusada (COE-24), agora por este caminho.
+    expect(problemaDaPeca(peca({ primaryId: null }), semCoresNoCatalogo)).not.toBeNull()
   })
 })
 

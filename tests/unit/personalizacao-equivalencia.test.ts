@@ -64,7 +64,8 @@ function* combinacoes(): Generator<PecaAntiga> {
     { enabled: true, glitterId: ID.glitterPrata, tasselColorId: ID.tasselBranco },
     { enabled: true, glitterId: null, tasselColorId: ID.tasselBranco },
   ]
-  for (const productId of [ID.caneta, ID.chaveiro])
+  // O produto sem vínculos: antes, sem cor permitida, nada passava (COE-24); agora também não.
+  for (const productId of [ID.caneta, ID.chaveiro, ID.semVinculos])
     for (const primaryId of cores)
       for (const secondaryId of cores)
         for (const secondaryEnabled of [false, true])

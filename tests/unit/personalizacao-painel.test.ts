@@ -60,47 +60,54 @@ const config = (): Configuracao => ({
       condicao: { campo: u(101), operador: "inclui", escolhas: [COR_A] } },
   ],
 })
-type Args = { p_produto: string; p_dados: Record<string, unknown> & { vinculos: string[]; personalizacao: Configuracao }; p_tipos_editados: string[]; p_versao_esperada: number }
+type Args = { p_produto: string; p_dados: Record<string, unknown> & { personalizacao: Configuracao }; p_tipos_editados: string[]; p_versao_esperada: number }
 
 describe("F3: gravação do editor da personalização", () => {
   beforeEach(() => {
     banco.admin = true
     banco.chamadas = []
-    banco.versao = 3
+    banco.versao = 4 // como fica no banco depois da gravação (a releitura devolve)
     banco.erroRpc = null
     banco.opcoes = [
       { id: COR_A, type: "color", name: "Rosa" }, { id: COR_B, type: "color", name: "Azul" }, { id: COR_C, type: "color", name: "Verde" },
       { id: ENVIO, type: "shipping", name: "Retirada" }, { id: FITA, type: "material", name: "Fita" },
     ]
-    // No banco: A e B (o editor leu), C (outra tela vinculou depois) e o envio.
-    banco.vinculos = [COR_A, COR_B, COR_C].map((id) => ({ option_id: id, options: { type: "color" } })).concat({ option_id: ENVIO, options: { type: "shipping" } })
+    // Como o banco ficou depois da gravação: A e C (C gravado por outra tela) e o envio.
+    banco.vinculos = [COR_A, COR_C].map((id) => ({ option_id: id, options: { type: "color" } })).concat({ option_id: ENVIO, options: { type: "shipping" } })
   })
   const envio = (over: Partial<Parameters<typeof salvarPersonalizacao>[0]> = {}) => ({
     produtoId: PRODUTO, versaoCarregada: 3, configuracao: config(), vinculosAntes: [COR_A, COR_B, ENVIO], vinculosDepois: [COR_A, ENVIO], ...over,
   })
 
-  it("uma chamada a salvar_produto: dados do produto como estão, configuração limpa com a versão + 1, vínculos da biblioteca como diferença, versão esperada", async () => {
+  it("uma chamada a salvar_produto: só a configuração limpa (versão + 1) e a diferença dos vínculos da biblioteca, com a versão esperada; nada lido antes", async () => {
     const r = await salvarPersonalizacao(envio())
-    expect(r).toEqual({ ok: true, versao: 4 })
+    expect(r.ok).toBe(true)
     expect(banco.chamadas).toHaveLength(1)
     const [, funcao, args] = banco.chamadas[0] as [string, string, Args]
     expect(funcao).toBe("salvar_produto")
     expect(args.p_versao_esperada).toBe(3)
     expect(args.p_tipos_editados).toEqual(["color", "glitter", "tassel_color", "extra", "material"])
-    expect(args.p_dados).toMatchObject({ name: "Caneta", base_price: 12, category_id: "cat1", images: ["a.jpg"] })
-    // B saiu (o editor desmarcou); C ficou (outra tela); o envio não é desta tela.
-    expect(args.p_dados.vinculos).toEqual([COR_A, COR_C].sort())
+    // Nem nome, nem preço, nem imagens: o banco mantém. B saiu (o editor desmarcou); o envio não é desta tela.
+    expect(Object.keys(args.p_dados).sort()).toEqual(["personalizacao", "vinculos_adicionar", "vinculos_remover"])
+    expect(args.p_dados).toMatchObject({ vinculos_adicionar: [], vinculos_remover: [COR_B] })
     expect(args.p_dados.personalizacao.versao).toBe(4)
     expect(args.p_dados.personalizacao.campos[0]!.rotulo).toBe("Cores")
   })
 
-  it("outra tela gravou o produto depois que o editor o abriu → conflito, nada gravado", async () => {
-    banco.versao = 4
+  it("devolve o produto como ficou no banco (com o que outras telas gravaram), para o editor seguir dele sem remontar", async () => {
+    const r = await salvarPersonalizacao(envio())
+    expect(r).toEqual({ ok: true, versao: 4, gravado: { configuracao: { formato: 1, versao: 4, campos: [] }, vinculos: [COR_A, COR_C, ENVIO] } })
+  })
+
+  it("outra tela gravou o produto depois que o editor o abriu → o banco recusa (EA009) e a resposta é de conflito", async () => {
+    banco.erroRpc = { code: "EA009", message: "alterado" }
     expect(await salvarPersonalizacao(envio())).toMatchObject({ ok: false, conflito: true, erro: expect.stringMatching(/outra tela/) })
-    expect(banco.chamadas).toEqual([])
-    banco.versao = 3
-    banco.erroRpc = { code: "EA009", message: "alterado" } // a corrida entre a leitura e a gravação: o banco recusa
-    expect(await salvarPersonalizacao(envio())).toMatchObject({ ok: false, conflito: true })
+  })
+
+  it("condição cita uma opção que outra tela desvinculou → o banco recusa (chave do índice) e a resposta é de conflito", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    banco.erroRpc = { code: "23503", message: 'violates foreign key constraint "personalizacao_referencias_vinculo_fkey"' }
+    expect(await salvarPersonalizacao(envio())).toMatchObject({ ok: false, conflito: true, erro: expect.stringMatching(/não oferece mais/) })
   })
 
   it("configuração inválida → mensagens no campo, nada gravado", async () => {
@@ -112,13 +119,6 @@ describe("F3: gravação do editor da personalização", () => {
       { campo: u(102), escolha: null, mensagem: "Dê um nome ao campo: de 1 a 60 caracteres, numa linha." },
       { campo: u(102), escolha: null, mensagem: "Marque pelo menos uma opção na condição." },
     ]))
-    expect(banco.chamadas).toEqual([])
-  })
-
-  it("condição cita uma opção que outra tela desvinculou no meio tempo → recusa com o nome, nada gravado", async () => {
-    banco.vinculos = banco.vinculos.filter((v) => v.option_id !== COR_A)
-    const r = await salvarPersonalizacao(envio({ vinculosAntes: [COR_A], vinculosDepois: [COR_A] }))
-    expect(r).toMatchObject({ ok: false, erro: expect.stringContaining('"Rosa"') })
     expect(banco.chamadas).toEqual([])
   })
 

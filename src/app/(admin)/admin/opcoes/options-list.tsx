@@ -69,11 +69,15 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
       const texto = lista.map((u) => `• ${u.produto}: ${u.onde.join("; ")}`).join("\n")
       if (!window.confirm(`Desativar "${nome}"? Ela some da loja nestes produtos:\n\n${texto}\n\nNum campo obrigatório que ficar sem opção, a loja não deixa concluir a peça.`)) return
     }
-    const result = await toggleOptionActive(id, currentStatus)
-    if (result.success) {
-      toast.success(currentStatus ? "Opção desativada" : "Opção ativada")
-    } else {
-      toast.error(result.error || "Erro ao alterar status")
+    try {
+      const result = await toggleOptionActive(id, currentStatus)
+      if (result.success) {
+        toast.success(currentStatus ? "Opção desativada" : "Opção ativada")
+      } else {
+        toast.error(result.error || "Erro ao alterar status")
+      }
+    } catch {
+      toast.error("Falha de comunicação: não deu para confirmar. Recarregue a página para ver a situação atual.")
     }
   }
 
@@ -82,14 +86,23 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
     setSelectedProducts(new Set(option.product_options.map(p => p.product_id)))
   }
 
+  const [gravandoVinculos, setGravandoVinculos] = useState(false)
   const saveLinks = async () => {
     if (!linkingOption) return
-    const result = await updateOptionProducts(linkingOption.id, Array.from(selectedProducts))
-    if (result.success) {
-      toast.success("Vínculos atualizados!")
-      setLinkingOption(null)
-    } else {
-      toast.error(result.error || "Erro ao salvar vínculos")
+    setGravandoVinculos(true)
+    try {
+      // Só a diferença em relação ao que a tela leu: o banco a aplica sobre os vínculos de agora.
+      const result = await updateOptionProducts(linkingOption.id, linkingOption.product_options.map((p) => p.product_id), Array.from(selectedProducts))
+      if (result.success) {
+        toast.success("Vínculos atualizados!")
+        setLinkingOption(null)
+      } else {
+        toast.error(result.error || "Erro ao salvar vínculos")
+      }
+    } catch {
+      toast.error("Falha de comunicação: não deu para confirmar. Recarregue a página para ver os vínculos atuais.")
+    } finally {
+      setGravandoVinculos(false)
     }
   }
 
@@ -322,9 +335,10 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
               <button
                 type="button"
                 onClick={saveLinks}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+                disabled={gravandoVinculos}
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
               >
-                Salvar Vínculos
+                {gravandoVinculos ? "Salvando..." : "Salvar Vínculos"}
               </button>
             </div>
           </div>

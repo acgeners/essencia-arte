@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { lerPreco } from "@/lib/catalogo/preco"
+import { ehUuid } from "@/lib/montagem/configuracao"
+import { diferenca } from "@/lib/montagem/editor"
 
 /**
  * Tipos que o painel cadastra. "packaging" fica de fora enquanto a embalagem estiver
@@ -101,9 +103,16 @@ export async function toggleOptionActive(id: string, currentStatus: boolean) {
   return { success: true }
 }
 
-export async function updateOptionProducts(optionId: string, productIds: string[]) {
+/**
+ * Os produtos de uma opção. F3 (migration 20261223000000): vai só a diferença em
+ * relação ao que a tela leu (`antes`), e o banco a aplica sobre os vínculos de
+ * agora: uma tela aberta há tempo não desfaz o que outra gravou depois.
+ */
+export async function updateOptionProducts(optionId: string, antes: string[], depois: string[]) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
+  const ids = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 1000 && v.every(ehUuid)
+  if (!ids(antes) || !ids(depois)) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
 
   const { supabase } = admin
 
@@ -116,9 +125,10 @@ export async function updateOptionProducts(optionId: string, productIds: string[
     return { success: false, error: "A embalagem está fora da loja (OPS-9): os vínculos ficam guardados como estão. Nada foi alterado." }
   }
 
-  // Bloco F (§17.1): todos os vínculos da opção numa transação só (antes, apagar e
-  // inserir eram duas gravações: no meio, a opção ficava sem nenhum produto).
-  const { error } = await supabase.rpc("vincular_opcao", { p_opcao: optionId, p_produtos: productIds })
+  // Bloco F: numa transação só, como diferença aplicada no banco.
+  const { adicionar, remover } = diferenca(antes, depois)
+  if (adicionar.length === 0 && remover.length === 0) return { success: true }
+  const { error } = await supabase.rpc("alterar_vinculos_da_opcao", { p_opcao: optionId, p_adicionar: adicionar, p_remover: remover })
   if (error) return { success: false, error: mensagemDoCatalogo(error, "vincular_opcoes") }
 
   revalidatePath("/")

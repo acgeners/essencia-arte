@@ -10,8 +10,8 @@
  *   - cópia de outro produto, com ids novos e as condições remapeadas;
  *   - os códigos do validador em mensagens para quem não é técnico;
  *   - avisos que não bloqueiam (§5.6);
- *   - vínculos gravados como diferença sobre os atuais (sem desfazer o que outra
- *     tela gravou no meio tempo);
+ *   - vínculos enviados como diferença (o banco a aplica sobre os atuais, sob a
+ *     trava da versão do catálogo: nada que outra tela gravou é desfeito);
  *   - o catálogo da pré-visualização, com os vínculos do rascunho.
  */
 
@@ -250,21 +250,33 @@ export function vinculosDaCopia(
 }
 
 // ---------------------------------------------------------------------------
-// Vínculos: gravados como diferença
+// Vínculos: enviados como diferença
 // ---------------------------------------------------------------------------
 
 /**
- * Os vínculos a gravar: os ATUAIS do banco, mais o que o editor marcou e menos o
- * que desmarcou (em relação ao que ele leu). Uma mudança feita por outra tela no
- * meio tempo (ex.: "Vincular produtos" de uma opção) não é desfeita.
+ * O que a tela marcou e desmarcou em relação ao que ela leu. O BANCO aplica a
+ * diferença sobre os vínculos de agora (salvar_produto e alterar_vinculos_da_opcao,
+ * migration 20261223000000), sob a trava da versão do catálogo: uma mudança feita
+ * por outra tela, a qualquer momento, não é desfeita.
  */
-export function mesclarVinculos(atuais: Iterable<string>, antes: Iterable<string>, depois: Iterable<string>): string[] {
+export function diferenca(antes: Iterable<string>, depois: Iterable<string>): { adicionar: string[]; remover: string[] } {
   const a = new Set(antes)
   const d = new Set(depois)
-  const final = new Set(atuais)
-  for (const id of a) if (!d.has(id)) final.delete(id)
-  for (const id of d) if (!a.has(id)) final.add(id)
-  return [...final].sort()
+  return { adicionar: [...d].filter((id) => !a.has(id)).sort(), remover: [...a].filter((id) => !d.has(id)).sort() }
+}
+
+/**
+ * A promessa, ou recusa com Error("prazo") depois de `ms`: a tela nunca fica
+ * presa esperando uma resposta que não vem (o resultado que chegar depois é ignorado).
+ */
+export function comPrazo<T>(promessa: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((ok, falha) => {
+    const t = setTimeout(() => falha(new Error("prazo")), ms)
+    promessa.then(
+      (v) => { clearTimeout(t); ok(v) },
+      (e) => { clearTimeout(t); falha(e) }
+    )
+  })
 }
 
 // ---------------------------------------------------------------------------

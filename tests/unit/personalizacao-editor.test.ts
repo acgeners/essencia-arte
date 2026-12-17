@@ -1,16 +1,17 @@
 // Bloco F, F3: regras do editor da personalização no painel (src/lib/montagem/editor.ts).
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { problemasDaConfiguracao, type CampoEscolha, type Configuracao } from "@/lib/montagem/configuracao"
 import {
   avisosDaConfiguracao,
   campoDeEscolha,
   campoDeTexto,
   catalogoDaPrevia,
+  comPrazo,
   configuracaoVazia,
   copiarConfiguracao,
   dependentes,
   explicarProblemas,
-  mesclarVinculos,
+  diferenca,
   moverCampo,
   moverEscolha,
   paraGravar,
@@ -135,11 +136,11 @@ function tiposUsados2() {
   return new Set(["color", "glitter"] as const)
 }
 
-describe("editor: vínculos gravados como diferença", () => {
-  it("o que outra tela vinculou no meio tempo fica; o que o editor desmarcou sai; o que marcou entra", () => {
-    // Leu {A, B}; desmarcou B, marcou C. No meio tempo, outra tela vinculou D.
-    expect(mesclarVinculos(["A", "B", "D"], ["A", "B"], ["A", "C"])).toEqual(["A", "C", "D"])
-    expect(mesclarVinculos(["A"], ["A"], ["A"])).toEqual(["A"])
+describe("editor: vínculos enviados como diferença (o banco a aplica)", () => {
+  it("só o que a tela marcou e desmarcou em relação ao que leu; nada muda, nada vai", () => {
+    // Leu {A, B}; desmarcou B, marcou C.
+    expect(diferenca(["A", "B"], ["A", "C"])).toEqual({ adicionar: ["C"], remover: ["B"] })
+    expect(diferenca(["A"], ["A"])).toEqual({ adicionar: [], remover: [] })
   })
 })
 
@@ -201,5 +202,24 @@ describe("editor: pré-visualização com o motor da loja", () => {
     expect(g.versao).toBe(5)
     expect(g.campos[0]!.rotulo).toBe("Nome")
     expect("ajuda" in g.campos[0]!).toBe(false)
+  })
+})
+
+describe("editor: a tela nunca fica presa esperando a gravação", () => {
+  it("comPrazo: resposta a tempo passa; sem resposta, recusa com \"prazo\"; o que chegar depois é ignorado", async () => {
+    vi.useFakeTimers()
+    try {
+      await expect(comPrazo(Promise.resolve("gravado"), 1000)).resolves.toBe("gravado")
+      let resolver: (v: string) => void = () => {}
+      const lenta = new Promise<string>((r) => { resolver = r })
+      const p = comPrazo(lenta, 1000)
+      const verificacao = expect(p).rejects.toThrow("prazo")
+      await vi.advanceTimersByTimeAsync(1000)
+      await verificacao
+      resolver("tarde demais") // não muda nada: a promessa da tela já terminou
+      await expect(comPrazo(Promise.reject(new Error("rede")), 1000)).rejects.toThrow("rede")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -14,6 +14,11 @@
 //     usada"; edição de nome, preço e cor; aviso ao desativar;
 //   - gravações concorrentes (duas abas do editor; formulário do produto aberto
 //     antes): a segunda é recusada e a primeira fica intacta;
+//   - vínculos pela página de opções com o editor aberto, e por uma página de
+//     opções desatualizada: nenhuma tela desfaz o que outra gravou (o banco aplica
+//     a diferença, migration 20261223000000);
+//   - gravação lenta: a edição fica travada e nada se perde depois; falha de
+//     comunicação: a tela destrava, com o rascunho intacto;
 //   - produto novo começa vazio (D3) e copia a personalização de outro, com ids
 //     novos e as condições valendo; o piso de reversão passa a F2b.
 //
@@ -276,6 +281,90 @@ try {
     `limite ${limite}; versão ${vAntes} → ${versao(P)}; C: ${recusaC}`)
   await abaB.close()
   await abaC.close()
+
+  // --- O. Vínculos pela página de opções com o editor aberto ----------------
+  const NOME_COR_B = `${NOME_COR} b`
+  const S = c.PRODUTO
+  const NOME_S = um(`SELECT name FROM products WHERE id = '${S}'`)
+  const abaE = await c.aba(pa.context()) // página de opções aberta ANTES de tudo (vai ficar desatualizada)
+  await abaE.goto(`${APP}/admin/opcoes`)
+  await abaE.getByRole("button", { name: `Editar ${NOME_COR_B}` }).waitFor()
+  await pa.goto(`${APP}/admin/produtos/${P}/personalizacao`) // editor aberto
+  await cartoes.nth(6).waitFor()
+  const abaD = await c.aba(pa.context())
+  await abaD.goto(`${APP}/admin/opcoes`)
+  const vincularNa = async (aba, produto) => {
+    await aba.locator("tr", { hasText: NOME_COR_B }).getByRole("button", { name: /Nenhum produto|produtos/ }).click()
+    await aba.locator("label", { hasText: produto }).getByRole("checkbox").check()
+    await aba.getByRole("button", { name: "Salvar Vínculos" }).click()
+    await esperaToast(aba, "Vínculos atualizados")
+  }
+  await vincularNa(abaD, NOME_P) // outra tela vincula a cor nova a P, com o editor aberto
+  const vinculo = () => um(`SELECT count(*) FROM product_options WHERE product_id = '${P}' AND option_id = '${COR_T}'`)
+  const vinculadoAntes = vinculo()
+  await cartao("Frase da professora").getByRole("button", { name: "Editar" }).click()
+  await cartao("Frase da professora").getByLabel("Limite de caracteres").fill("40")
+  await salvar.click()
+  await situacao.filter({ hasText: "Tudo salvo" }).waitFor()
+  await cartao("Cores").getByRole("button", { name: "Editar" }).click()
+  const marcadaNoEditor = await cartao("Cores").getByTestId("opcoes-da-biblioteca").getByRole("checkbox", { name: new RegExp(`^${NOME_COR_B}`) }).isChecked()
+  // A página de opções desatualizada (aberta antes) marca outro produto na mesma cor.
+  await vincularNa(abaE, NOME_S)
+  confere(B, "vínculos: a página de opções vincula com o editor aberto, e salvar o editor não desfaz; o editor passa a mostrá-lo; uma página de opções desatualizada também não desfaz nada",
+    vinculadoAntes === "1" && vinculo() === "1" && marcadaNoEditor &&
+      um(`SELECT count(*) FROM product_options WHERE product_id = '${S}' AND option_id = '${COR_T}'`) === "1" &&
+      um(`SELECT c->>'limite' FROM products p, jsonb_array_elements(p.personalizacao->'campos') c WHERE p.id = '${P}' AND c->>'rotulo' = 'Frase da professora'`) === "40",
+    `P×cor: ${vinculo()}; marcada no editor: ${marcadaNoEditor}`)
+  await abaD.close()
+  await abaE.close()
+
+  // --- P. Gravação lenta: edição travada; nada se perde depois ---------------
+  const acaoDoEditor = (req) => req.method() === "POST" && !!req.headers()["next-action"] && req.url().includes(`/admin/produtos/${P}/personalizacao`)
+  await pa.route(`**/admin/produtos/${P}/personalizacao`, async (route) => {
+    if (!acaoDoEditor(route.request())) return route.continue()
+    const resposta = await route.fetch()
+    await pa.waitForTimeout(2500)
+    await route.fulfill({ response: resposta })
+  })
+  const limiteFrase = cartao("Frase da professora").getByLabel("Limite de caracteres")
+  await limiteFrase.fill("41")
+  await salvar.click()
+  await situacao.filter({ hasText: "Salvando" }).waitFor()
+  const area = pa.getByTestId("area-de-edicao")
+  const travado = {
+    area: (await area.getAttribute("disabled")) !== null && (await area.getAttribute("aria-busy")) === "true",
+    campo: await limiteFrase.isDisabled(),
+    adicionar: await pa.getByRole("button", { name: "Texto", exact: true }).isDisabled(),
+    remover: await cartao("Profissão").getByRole("button", { name: "Remover campo" }).isDisabled(),
+    mover: await cartao("Frase da professora").getByRole("button", { name: "Mover para cima" }).isDisabled(),
+    copiar: await pa.getByRole("button", { name: "Copiar de outro produto" }).isDisabled(),
+    descartar: await pa.getByRole("button", { name: "Descartar" }).isDisabled(),
+  }
+  await print(pa, "10-salvando-travado", { fullPage: false })
+  await situacao.filter({ hasText: "Tudo salvo" }).waitFor()
+  await pa.unroute(`**/admin/produtos/${P}/personalizacao`)
+  // Depois de salvar, segue editando: nada é apagado por uma remontagem.
+  await limiteFrase.fill("42")
+  await pa.waitForTimeout(1500)
+  confere(B, "gravação lenta: campos, inclusão, remoção, ordem, cópia e descarte travados até terminar; depois, a edição continua sem perder nada",
+    Object.values(travado).every(Boolean) && (await limiteFrase.inputValue()) === "42" && (await situacao.innerText()) === "Alterações não salvas" &&
+      um(`SELECT c->>'limite' FROM products p, jsonb_array_elements(p.personalizacao->'campos') c WHERE p.id = '${P}' AND c->>'rotulo' = 'Frase da professora'`) === "41",
+    JSON.stringify(travado))
+
+  // --- Q. Falha de comunicação: a tela destrava, o rascunho fica -----------
+  const vFalha = versao(P)
+  await pa.route(`**/admin/produtos/${P}/personalizacao`, (route) => (acaoDoEditor(route.request()) ? route.abort("failed") : route.continue()))
+  await salvar.click()
+  const falha = await pa.getByTestId("conflito-editor").innerText({ timeout: 15000 }).catch(() => "")
+  const destravado = !(await limiteFrase.isDisabled()) && (await limiteFrase.inputValue()) === "42"
+  await print(pa, "11-falha-de-comunicacao", { fullPage: false })
+  await pa.unroute(`**/admin/produtos/${P}/personalizacao`)
+  await salvar.click()
+  await situacao.filter({ hasText: "Tudo salvo" }).waitFor()
+  confere(B, "falha de comunicação: aviso de conferir, a tela destrava com o rascunho intacto, nada gravado; tentar de novo grava",
+    /Falha de comunicação/.test(falha) && destravado && versao(P) === vFalha + 1 &&
+      um(`SELECT c->>'limite' FROM products p, jsonb_array_elements(p.personalizacao->'campos') c WHERE p.id = '${P}' AND c->>'rotulo' = 'Frase da professora'`) === "42",
+    falha.split("\n")[0])
 
   // --- N. Produto novo vazio (D3) e cópia ------------------------------------
   await pa.goto(`${APP}/admin/produtos`)

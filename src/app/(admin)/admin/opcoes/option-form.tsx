@@ -38,7 +38,14 @@ export function OptionForm({ opcao, onClose }: { opcao?: OpcaoEditavel; onClose:
     setIsLoading(true)
 
     const formData = new FormData(e.currentTarget)
-    const result = opcao ? await updateOption(opcao.id, formData) : await createOption(formData)
+    let result: Awaited<ReturnType<typeof createOption>>
+    try {
+      result = opcao ? await updateOption(opcao.id, formData) : await createOption(formData)
+    } catch {
+      toast.error("Falha de comunicação: não deu para confirmar. Recarregue a página para conferir antes de tentar de novo.")
+      setIsLoading(false)
+      return
+    }
 
     if (result.success) {
       toast.success(opcao ? "Opção atualizada!" : "Opção criada!")

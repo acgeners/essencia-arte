@@ -230,12 +230,18 @@ export function ProductForm({
 
     formData.append("categoryId", selectedCategoryId)
 
-    const result = product
-      ? await updateProduct(product.id, formData)
-      : await createProduct(formData)
+    let result: { success: boolean; error?: string; id?: string | null }
+    try {
+      result = product ? await updateProduct(product.id, formData) : await createProduct(formData)
+    } catch {
+      // Falha de comunicação: o botão destrava; a gravação pode ter acontecido.
+      toast.error("Falha de comunicação: não deu para confirmar a gravação. Recarregue a página para conferir antes de tentar de novo.")
+      setIsLoading(false)
+      return
+    }
 
     if (result.success) {
-      if (!product && "id" in result && result.id) {
+      if (!product && result.id) {
         // D3: o produto novo começa sem personalização; segue para configurá-la.
         toast.success("Produto criado! Agora configure a personalização (ou copie de outro produto).")
         router.push(`/admin/produtos/${result.id}/personalizacao`)

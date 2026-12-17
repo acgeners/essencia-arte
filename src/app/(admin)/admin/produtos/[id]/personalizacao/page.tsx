@@ -16,6 +16,7 @@ export default async function PersonalizacaoDoProdutoPage({ params }: PageProps)
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) notFound()
   const dados = await getDadosDoEditor(id)
   if (!dados) notFound()
-  // Depois de salvar, a versão sobe e o editor remonta com o que está no banco.
-  return <EditorDaPersonalizacao key={dados.produto.personalizacao.versao} dados={dados} />
+  // O editor guarda o próprio estado: depois de salvar, ele passa a partir do que a
+  // gravação devolveu, sem remontar (nada digitado se perde numa nova renderização).
+  return <EditorDaPersonalizacao dados={dados} />
 }

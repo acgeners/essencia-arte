@@ -6,8 +6,8 @@ import { lerPreco } from "@/lib/catalogo/preco"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { createAdminClient } from "@/lib/supabase/admin"
 import type { Json } from "@/types/database"
-import { configuracaoVazia, mesclarVinculos } from "@/lib/montagem/editor"
-import { lerProdutoAtual, PRODUTO_ALTERADO_EM_OUTRA_TELA, versaoLida } from "@/server/catalogo/produto-atual"
+import { configuracaoVazia, diferenca } from "@/lib/montagem/editor"
+import { PRODUTO_ALTERADO_EM_OUTRA_TELA, versaoLida } from "@/server/catalogo/produto-atual"
 
 async function uploadProductImage(file: File): Promise<string | null> {
   const adminSupabase = createAdminClient()
@@ -39,12 +39,17 @@ type DadosDoProduto = {
   production_days_max: number
   category_id: string
   images: string[]
-  vinculos: string[]
-  personalizacao: Json
+  /** Diferença dos vínculos de envio (o banco a aplica sobre os de agora). */
+  vinculos_adicionar: string[]
+  vinculos_remover: string[]
+  /** Só no produto novo (D3: vazia). Na edição, o banco mantém a atual e sobe a versão. */
+  personalizacao?: Json
 }
 
 /** Campos do formulário, validados como antes (COE-36: preço lido do mesmo jeito que na tela). */
-function lerFormulario(formData: FormData): { ok: true; dados: Omit<DadosDoProduto, "images" | "personalizacao"> } | { ok: false; erro: string } {
+type DoFormulario = Omit<DadosDoProduto, "images" | "personalizacao" | "vinculos_adicionar" | "vinculos_remover"> & { vinculos: string[] }
+
+function lerFormulario(formData: FormData): { ok: true; dados: DoFormulario } | { ok: false; erro: string } {
   const name = String(formData.get("name") ?? "")
   const preco = lerPreco(formData.get("basePrice"), { permiteZero: false })
   if (!preco.ok) return { ok: false, erro: preco.erro }
@@ -90,8 +95,9 @@ async function enviarImagens(files: File[]): Promise<string[]> {
  * das três gravações separadas de antes (A5). Uma leitura da loja nunca vê o
  * produto pela metade, e uma falha não deixa vínculos incompletos.
  *
- * F3: na edição, a versão que a tela leu vai junto (EA009 se outra tela gravou
- * depois), e a configuração atual vai com a versão + 1 (src/server/catalogo/produto-atual.ts).
+ * F3 (migration 20261223000000): os vínculos vão como diferença, aplicada no
+ * banco; na edição, a versão que a tela leu vai junto (EA009 se outra tela gravou
+ * depois) e o banco sobe a versão da configuração (src/server/catalogo/produto-atual.ts).
  */
 async function salvar(
   supabase: NonNullable<Awaited<ReturnType<typeof requireAdmin>>>["supabase"],
@@ -114,8 +120,11 @@ export async function createProduct(formData: FormData) {
   if (!lido.ok) return { success: false, error: lido.erro }
 
   const images = await enviarImagens(formData.getAll("imageFiles") as File[])
+  const { vinculos, ...dados } = lido.dados
   // D3: produto novo começa sem personalização (o editor oferece copiar de outro).
-  const { data, error } = await salvar(admin.supabase, null, { ...lido.dados, images, personalizacao: configuracaoVazia() as unknown as Json })
+  const { data, error } = await salvar(admin.supabase, null, {
+    ...dados, images, personalizacao: configuracaoVazia() as unknown as Json, vinculos_adicionar: vinculos, vinculos_remover: [],
+  })
   if (error) return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }
 
   revalidatePath("/")
@@ -131,20 +140,13 @@ export async function updateProduct(id: string, formData: FormData) {
 
   const versao = versaoLida(formData.get("versaoPersonalizacao"))
   if (versao === null) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
-  const atual = await lerProdutoAtual(admin.supabase, id)
-  if (!atual.ok) return { success: false, error: atual.erro }
-  if (atual.produto.personalizacao?.versao !== versao) return { success: false, error: PRODUTO_ALTERADO_EM_OUTRA_TELA }
 
-  // Vínculos de envio como diferença sobre os atuais (outra tela pode ter mudado no meio tempo).
-  const vinculos = mesclarVinculos(
-    atual.produto.vinculos.filter((v) => TIPOS_DO_FORMULARIO.includes(v.type)).map((v) => v.id),
-    (formData.getAll("vinculosAntes") as string[]).filter(Boolean),
-    lido.dados.vinculos
-  )
+  // Vínculos de envio como diferença: o banco a aplica sobre os de agora.
+  const { vinculos, ...dados } = lido.dados
+  const { adicionar, remover } = diferenca((formData.getAll("vinculosAntes") as string[]).filter(Boolean), vinculos)
   const existentes = (formData.getAll("existingImageUrls") as string[]).filter(Boolean)
   const images = [...existentes, ...(await enviarImagens(formData.getAll("imageFiles") as File[]))]
-  const personalizacao = { ...atual.produto.personalizacao, versao: versao + 1 } as unknown as Json
-  const { error } = await salvar(admin.supabase, id, { ...lido.dados, vinculos, images, personalizacao }, versao)
+  const { error } = await salvar(admin.supabase, id, { ...dados, images, vinculos_adicionar: adicionar, vinculos_remover: remover }, versao)
   if (error) {
     if (error.code === "EA009") return { success: false, error: PRODUTO_ALTERADO_EM_OUTRA_TELA }
     return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }

@@ -776,7 +776,7 @@ Autorizada na etapa "Autorização de publicação de F1, F2a e F2b", depois da 
 - lista e detalhe de pedidos, que leem o instantâneo e, sem ele, as colunas antigas;
 - edição de produto e de vínculos de opção, que agora gravam numa transação (`salvar_produto` e `vincular_opcao`). Gravar um produto sobe a versão do catálogo; a configuração e o histórico só mudam quando a configuração muda.
 
-### 18.6 F3: painel da personalização (local; PR próprio, sem migration)
+### 18.6 F3: painel da personalização (local; PR próprio)
 
 **O que entrou:**
 - **Editor por produto** (`/admin/produtos/<id>/personalizacao`), aberto pelo botão "Personalização" na lista de produtos:
@@ -808,10 +808,11 @@ Autorizada na etapa "Autorização de publicação de F1, F2a e F2b", depois da 
 **Decisões técnicas tomadas na implementação** (reversíveis, só no app):
 1. **Gravação concorrente em qualquer tela.**
    - **[F] Problema:** `salvar_produto` regrava todos os dados do produto e só recusa a segunda gravação (EA009) quando a versão da configuração mudou. Três telas gravam o mesmo produto: o formulário, os vínculos da opção e o editor. Sem ajuste, uma gravação desfaria a outra sem aviso.
-   - **Ajuste, sem migration:**
-     - toda gravação de produto sobe a versão da configuração e passa a versão que a tela leu: o formulário do produto manda a configuração atual com a versão + 1;
-     - os vínculos são gravados como diferença sobre os atuais (`mesclarVinculos`);
+   - **Ajuste:**
+     - toda gravação de produto sobe a versão da configuração e passa a versão que a tela leu;
+     - os vínculos vão como diferença;
      - cada tipo de opção é editado num lugar só: envio no formulário do produto; cores, glitters, cores do tassel, adicionais e materiais na Personalização.
+   - Na primeira versão, a mescla dos vínculos era feita no app. A revisão mostrou que isso não bastava, e ela passou para o banco (§18.7).
    - **Efeito colateral:** o histórico ganha uma versão a cada gravação do produto, mesmo sem mudança na configuração.
 2. **Cópia:**
    - ids novos para os campos e as opções de lista, com as condições remapeadas;
@@ -821,7 +822,7 @@ Autorizada na etapa "Autorização de publicação de F1, F2a e F2b", depois da 
 4. **Texto corrigido:** a tela de vínculos de uma opção ainda dizia "sem produto marcado, aparece em todos" e "Global (Todos)", o que deixou de valer no F2b (T4).
 
 **Compatibilidade e reversão (§18.4):**
-- o F3 não muda o formato aceito pelo banco nem o instantâneo; não há migration, e o piso não muda de regra;
+- o F3 não muda o formato aceito pelo banco nem o instantâneo, e o piso não muda de regra. A migration da §18.7 só troca funções;
 - publicado, a primeira configuração editada leva o piso a F2b (já previsto na §17.5).
 
 **Testes:**
@@ -835,8 +836,67 @@ Autorizada na etapa "Autorização de publicação de F1, F2a e F2b", depois da 
 
 **Limitações:**
 - **Vínculos por produto:** as opções marcadas valem para todos os campos do mesmo tipo do produto (o modelo é por produto). Para conjuntos diferentes por campo, use uma lista própria com materiais.
-- **Concorrência com a página de opções:** "Vincular produtos" de uma opção não sobe a versão dos produtos. A gravação por diferença preserva o que ela fez, salvo numa disputa no mesmo instante, que é o comportamento de antes.
+- **Página de opções:** "Vincular produtos" de uma opção não sobe a versão dos produtos. Desde a §18.7, as duas telas gravam diferenças aplicadas no banco, e nada se perde.
 - **Exclusão de opção:** o painel não exclui opções (não foi pedido). O banco continua recusando a exclusão de opção em uso.
 - **`option_ids`:** a função do banco continua preenchendo; a coluna sai no F4.
 
 **Capturas da interface** (banco local, dados de teste): `docs/capturas/f3/`. Mostram o editor, a validação, a prévia, a lista com material, "onde é usada", a edição de opção, o conflito, o produto novo vazio, a cópia, o celular, a biblioteca e a lista de produtos.
+
+### 18.7 Revisão do PR #75 (2026-12-17): gravações sem perda
+
+**1. Concorrência dos vínculos.**
+- **[F] Procede, e era maior que o apontado.**
+  - O app lia os vínculos, mesclava as mudanças da tela e mandava o conjunto pronto, e entre a leitura e a gravação outra tela podia ser desfeita.
+  - Pior: a página de opções gravava o conjunto inteiro de produtos de uma opção, montado com o que ela carregou. Aberta há algum tempo, desfazia o que o editor gravou depois, sem janela nenhuma.
+  - O controle negativo das corridas reproduz a perda.
+- **Solução** (migration `20261223000000_painel_personalizacao`, só funções):
+  - **Diferença aplicada no banco.** As três telas mandam só o que marcaram e desmarcaram em relação ao que leram. O banco aplica a diferença sob a trava exclusiva da versão do catálogo, que todas já pegam primeiro.
+    - Mudanças em pares diferentes se somam.
+    - No mesmo par, vale a última, como numa fila.
+    - Não há versionamento novo.
+  - **`salvar_produto`, com a mesma assinatura:**
+    - `vinculos_adicionar` e `vinculos_remover`;
+    - na edição, muda só o que foi enviado (o editor não manda nome nem preço);
+    - toda edição sobe a versão da configuração pelo próprio banco, e com `p_versao_esperada` a segunda de duas gravações concorrentes é recusada (EA009) em qualquer tela, sem leitura prévia no app;
+    - o modo antigo (`vinculos`, o conjunto inteiro) continua aceito para o app publicado antes do F3.
+  - **`alterar_vinculos_da_opcao(p_opcao, p_adicionar, p_remover)`** para a página de opções. `vincular_opcao` fica para o app anterior ao F3.
+  - **F4:** o modo antigo de `salvar_produto` e `vincular_opcao` saem.
+- **O que deixou de existir no app:** a leitura prévia do produto, a mescla dos vínculos e o envio da configuração pelo formulário do produto.
+
+**2. Salvamento do editor.**
+- **[F] Procede:**
+  - o que se digitava durante a gravação se perdia, porque a página remontava o editor ao mudar a versão;
+  - uma falha de comunicação deixava o botão preso em "Salvando...". O mesmo valia para os formulários do produto e de opção.
+- **Solução:**
+  - durante a gravação, a área de edição fica desabilitada (campos, inclusão, remoção, ordem) e também "Copiar" e "Descartar". A prévia continua utilizável;
+  - o editor não remonta: passa a partir do produto como ficou no banco, que a gravação devolve, inclusive com o que outras telas gravaram;
+  - falha de comunicação ou demora (prazo de 30 s): a tela destrava, com o rascunho intacto e o aviso de conferir o que ficou gravado. Se a gravação tiver acontecido, a próxima tentativa recebe "alterado em outra tela" e nada é aplicado duas vezes;
+  - os formulários do produto e de opção, e os vínculos de opção, também destravam numa falha.
+
+**Publicação:**
+- a migration `20261223000000` vai antes do app do F3;
+- o app publicado hoje (F2b) continua funcionando com ela, pelo modo antigo;
+- reversão: primeiro o app, depois a migration (`supabase/rollbacks/20261223000000_painel_personalizacao_down.sql`, que volta a `salvar_produto` do F1);
+- a reversão do F1 agora recusa enquanto o F3 estiver aplicado.
+
+**Testes:**
+- **Banco:** `supabase/tests/painel.sql` (12): diferença, edição parcial, versão, modo antigo, entradas inválidas, condição protegida nas duas telas, produto novo e permissões. Dois testes do F1 foram atualizados para a regra de que toda edição sobe a versão. Total: 436/436.
+- **Concorrência:** `tests/concorrencia/painel.mjs` (6), com sessões reais:
+  - controle negativo do jeito antigo;
+  - editor × página de opções, nas duas ordens;
+  - remoções simultâneas;
+  - o mesmo par, marcar × desmarcar;
+  - formulário × editor com a mesma versão (EA009);
+  - laço de 10 rodadas com 6 sessões e edição do nome, conferindo par a par.
+- **Compatibilidade:**
+  - `tests/compat/painel-reversao.mjs` (4): reversão e reaplicação idênticas, e o app anterior gravando nos dois estados;
+  - o auxiliar de camadas tira e recoloca F3 e F1 na ordem certa;
+  - a reversão do F1: 7/7.
+- **Unidade:** 498/498 (diferença e prazo; ações sem leitura prévia).
+- **Navegador:** `test:personalizacao` 15/15 nos dois modos, com três cenários novos:
+  - vínculo pela página de opções com o editor aberto e por uma página desatualizada;
+  - gravação lenta com a edição travada;
+  - falha de comunicação.
+- **Correção num roteiro existente:** em `test:catalogo`, a leitura da página do produto excluído às vezes pegava a tela de carregamento (reproduzido em 1 de 12; com espera, 12 de 12). O roteiro passou a esperar o texto: 6 rodadas seguidas com 15/15.
+
+**Capturas:** `docs/capturas/f3/15-salvando-travado.jpg` e `16-falha-de-comunicacao.jpg`.

@@ -25,6 +25,10 @@ LOCK TABLE public.order_items, public.products, public.options, public.product_o
 
 DO $$
 BEGIN
+  -- O F3 (20261223000000) troca salvar_produto e acrescenta uma função: sai antes.
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261223000000') THEN
+    RAISE EXCEPTION 'A migration do F3 (20261223000000) está aplicada: reverta-a antes (supabase/rollbacks/20261223000000_painel_personalizacao_down.sql).';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.order_items WHERE personalizacao IS NOT NULL) THEN
     RAISE EXCEPTION 'Há pedidos com o instantâneo da personalização. Reverter apagaria o contratado: faça uma correção para a frente.';
   END IF;

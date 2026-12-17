@@ -8,19 +8,26 @@
  * As regras de edição ficam em src/lib/montagem/editor.ts; a validação é a mesma do
  * banco (configuracao.ts), mostrada no campo enquanto se edita, e o banco confere
  * de novo ao gravar.
+ *
+ * Gravação (revisão do PR #75): durante o envio, a edição fica travada (campos,
+ * inclusão, remoção, ordem, cópia e descarte), então nada digitado se perde. O
+ * editor não remonta depois de salvar: passa a partir do produto como ficou no
+ * banco (devolvido pela gravação). Falha de comunicação ou demora (prazo): a
+ * edição destrava, com o aviso de conferir o que ficou gravado.
  */
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { ArrowLeft, Copy, Plus, Save, Undo2, CircleAlert, RefreshCw } from "lucide-react"
 import { formatBRL } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { LIMITES, TIPOS_BIBLIOTECA, problemasDaConfiguracao, type Campo, type Configuracao, type TipoBiblioteca } from "@/lib/montagem/configuracao"
 import {
   NOMES_DA_BIBLIOTECA,
   avisosDaConfiguracao,
   campoDeEscolha,
   campoDeTexto,
+  comPrazo,
   catalogoDaPrevia,
   copiarConfiguracao,
   explicarProblemas,
@@ -39,29 +46,34 @@ import {
   type Resultado,
 } from "@/lib/montagem/editor"
 import type { DadosDoEditor, ProdutoParaCopia } from "@/server/queries/admin/personalizacao"
-import { salvarPersonalizacao } from "./actions"
+import { salvarPersonalizacao, type ResultadoDaGravacao } from "./actions"
 import { CartaoDoCampo, type AcoesDoCampo } from "./campo"
 import { DialogoDeCopia } from "./copiar"
 import { Previa } from "./previa"
 
 const mesmoConjunto = (a: ReadonlySet<string>, b: readonly string[]) => a.size === new Set(b).size && b.every((x) => a.has(x))
+/** Quanto a tela espera a gravação antes de destravar (a gravação em si leva menos de 1 s). */
+export const PRAZO_DA_GRAVACAO = 30_000
+const INCERTO = "Ela pode ter sido feita ou não: recarregue a página para conferir antes de continuar."
 
 export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
-  const router = useRouter()
   const { produto, opcoes, outros } = dados
-  const gravada = produto.personalizacao
   const tipos = useMemo(() => tiposDasOpcoes(opcoes), [opcoes])
   const nomes = useMemo(() => new Map(opcoes.map((o) => [o.id, o.name])), [opcoes])
 
-  const [config, setConfig] = useState<Configuracao>(gravada)
+  /** O produto como está gravado (no início, o que a página leu; depois, o que a gravação devolveu). */
+  const [base, setBase] = useState<{ config: Configuracao; vinculos: string[] }>(() => ({ config: produto.personalizacao, vinculos: dados.vinculos }))
+  const gravada = base.config
+  const [config, setConfig] = useState<Configuracao>(produto.personalizacao)
   const [vinculos, setVinculos] = useState<Set<string>>(() => new Set(dados.vinculos))
-  /** Muda quando a configuração vem de fora (cópia, descartar): as entradas remontam. */
+  /** Muda quando a configuração vem de fora (cópia, descartar, gravação): as entradas remontam. */
   const [geracao, setGeracao] = useState(0)
+  /** Só cópia e descarte zeram a prévia (depois de gravar, ela continua como estava). */
+  const [geracaoDaPrevia, setGeracaoDaPrevia] = useState(0)
   const [abertos, setAbertos] = useState<Set<string>>(new Set())
   const [invalidos, setInvalidos] = useState<Set<string>>(new Set())
   const [estado, setEstado] = useState<{ conflito: boolean; mensagem: string; problemas?: Apontamento[] } | null>(null)
   const [salvando, setSalvando] = useState(false)
-  const [salvo, setSalvo] = useState(false)
   const [copiando, setCopiando] = useState(false)
   /** Recarregar de propósito (conflito): sem a pergunta de sair com alterações. */
   const sairSemPerguntar = useRef(false)
@@ -69,7 +81,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
   const problemas = explicarProblemas(problemasDaConfiguracao(paraGravar(config, gravada.versao + 1), tipos), config)
   const avisos = avisosDaConfiguracao(config, opcoes, vinculos)
   const entradasInvalidas = [...invalidos].filter((k) => config.campos.some((c) => k.startsWith(`${c.id}:`)))
-  const mudou = !salvo && (JSON.stringify(config) !== JSON.stringify(gravada) || !mesmoConjunto(vinculos, dados.vinculos))
+  const mudou = JSON.stringify(config) !== JSON.stringify(gravada) || !mesmoConjunto(vinculos, base.vinculos)
   const catalogo = useMemo(() => catalogoDaPrevia(opcoes, vinculos, produto.id), [opcoes, vinculos, produto.id])
 
   // Sair com alterações não salvas: o navegador pergunta.
@@ -129,6 +141,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
     setInvalidos(new Set())
     setAbertos(new Set())
     setGeracao((g) => g + 1)
+    setGeracaoDaPrevia((g) => g + 1)
     setCopiando(false)
     toast.success(`Personalização de "${p.name}" copiada. Confira e clique em Salvar.`)
   }
@@ -136,29 +149,54 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
   function descartar() {
     if (!window.confirm("Descartar as alterações que ainda não foram salvas?")) return
     setConfig(gravada)
-    setVinculos(new Set(dados.vinculos))
+    setVinculos(new Set(base.vinculos))
     setInvalidos(new Set())
     setGeracao((g) => g + 1)
+    setGeracaoDaPrevia((g) => g + 1)
     setEstado(null)
   }
 
   async function salvar() {
     setSalvando(true)
     setEstado(null)
-    const r = await salvarPersonalizacao({
-      produtoId: produto.id,
-      versaoCarregada: gravada.versao,
-      configuracao: config,
-      vinculosAntes: dados.vinculos,
-      vinculosDepois: [...vinculos],
-    })
-    if (r.ok) {
-      setSalvo(true)
-      toast.success("Personalização salva. A loja já mostra a nova versão.")
-      router.refresh() // a página remonta o editor com o que está no banco (key = versão)
-      return
+    let r: ResultadoDaGravacao
+    try {
+      r = await comPrazo(
+        salvarPersonalizacao({
+          produtoId: produto.id,
+          versaoCarregada: gravada.versao,
+          configuracao: config,
+          vinculosAntes: base.vinculos,
+          vinculosDepois: [...vinculos],
+        }),
+        PRAZO_DA_GRAVACAO
+      )
+    } catch (e) {
+      // Sem resposta (rede, servidor) ou demora: a tela destrava. A gravação pode ter
+      // acontecido; se aconteceu, a próxima tentativa recebe "alterado em outra tela".
+      const prazo = e instanceof Error && e.message === "prazo"
+      r = {
+        ok: false,
+        conflito: true,
+        erro: prazo ? `A gravação não respondeu a tempo. ${INCERTO}` : `Falha de comunicação: não deu para confirmar a gravação. ${INCERTO}`,
+      }
     }
     setSalvando(false)
+    if (r.ok) {
+      if (!r.gravado) {
+        // Gravado, mas a releitura falhou: recarrega (a edição estava travada; nada pendente).
+        sairSemPerguntar.current = true
+        window.location.reload()
+        return
+      }
+      setBase({ config: r.gravado.configuracao, vinculos: r.gravado.vinculos })
+      setConfig(r.gravado.configuracao)
+      setVinculos(new Set(r.gravado.vinculos))
+      setInvalidos(new Set())
+      setGeracao((g) => g + 1)
+      toast.success("Personalização salva. A loja já mostra a nova versão.")
+      return
+    }
     setEstado({ conflito: !!r.conflito, mensagem: r.erro, problemas: r.problemas })
     toast.error(r.erro, { duration: 8000 })
   }
@@ -178,11 +216,11 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
       </div>
 
       <div className="sticky top-0 z-20 -mx-1 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-border bg-card/95 p-3 backdrop-blur">
-        <button type="button" onClick={() => setCopiando(true)} className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted">
+        <button type="button" onClick={() => setCopiando(true)} disabled={salvando} className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-40">
           <Copy className="h-4 w-4" /> Copiar de outro produto
         </button>
         <span className="ml-auto text-xs text-muted-foreground" data-testid="situacao-editor">
-          {salvando ? "Salvando..." : mudou ? "Alterações não salvas" : "Tudo salvo"}
+          {salvando ? "Salvando... (a edição fica travada até terminar)" : mudou ? "Alterações não salvas" : "Tudo salvo"}
         </span>
         <button type="button" onClick={descartar} disabled={!mudou || salvando} className="flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted disabled:opacity-40">
           <Undo2 className="h-4 w-4" /> Descartar
@@ -210,7 +248,13 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="space-y-3">
+        {/* Durante a gravação, tudo o que edita fica desabilitado (fieldset): nada se perde. */}
+        <fieldset
+          disabled={salvando}
+          aria-busy={salvando}
+          data-testid="area-de-edicao"
+          className={cn("m-0 min-w-0 space-y-3 border-0 p-0", salvando && "cursor-wait opacity-60")}
+        >
           {config.campos.length === 0 && (
             <div className="rounded-[var(--radius-lg)] border border-dashed border-border p-6 text-center text-sm text-muted-foreground" data-testid="sem-campos">
               Este produto ainda não tem personalização: na loja, o cliente compra só o produto.
@@ -251,9 +295,9 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
               {TIPOS_BIBLIOTECA.map((t) => <option key={t} value={t}>{NOMES_DA_BIBLIOTECA[t].plural}</option>)}
             </select>
           </div>
-        </div>
+        </fieldset>
         <div className="lg:sticky lg:top-20">
-          <Previa key={geracao} config={config} valida={problemas.length === 0} produtoId={produto.id} precoBase={produto.base_price} opcoes={catalogo} />
+          <Previa key={geracaoDaPrevia} config={config} valida={problemas.length === 0} produtoId={produto.id} precoBase={produto.base_price} opcoes={catalogo} />
         </div>
       </div>
 

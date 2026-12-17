@@ -209,6 +209,9 @@ try {
     for (let i = 0; i < 40 && produtoPorNome(nome); i++) await pa.waitForTimeout(250)
   }
   const fora = await loja.goto(`${APP}/produto/${P}`)
+  // A tela de carregamento da loja vem antes do conteúdo: espera o "não encontrado"
+  // aparecer (lido no evento load, às vezes ainda era o esqueleto; 1 em 12 no teste).
+  await loja.getByText("Página não encontrada").waitFor({ timeout: 10000 }).catch(() => {})
   const foraTexto = await loja.locator("body").innerText()
   await pa.goto(APP + "/admin/categorias")
   for (const nome of ["TESTE COE31", "TESTE"]) {
@@ -218,7 +221,8 @@ try {
   }
   confere(B, "VF-07 exclusão: o produto sai da vitrine (\"Página não encontrada\"), a categoria vazia sai, e nada \"TESTE\" sobra",
     !produtoPorNome("TESTE") && !categoriaPorNome("TESTE") && !produtoPorNome("TESTE COE31") && !categoriaPorNome("TESTE COE31") && /Página não encontrada/.test(foraTexto),
-    `página do produto excluído: HTTP ${fora?.status()} (soft 404, com noindex)`)
+    `página do produto excluído: HTTP ${fora?.status()} (soft 404, com noindex); "Página não encontrada": ${/Página não encontrada/.test(foraTexto)} (início da página: "${foraTexto.replace(/\s+/g, " ").slice(0, 100)}"); ` +
+      `sobra: produto TESTE ${!!produtoPorNome("TESTE")}, categoria TESTE ${!!categoriaPorNome("TESTE")}, produto COE31 ${!!produtoPorNome("TESTE COE31")}, categoria COE31 ${!!categoriaPorNome("TESTE COE31")}`)
   confere(B, "VF-07 imagens: excluir o produto não apaga as imagens do Storage (observação)", objetos() === objetosComTeste,
     `objetos no Storage: antes ${objetosAntes}, com o TESTE ${objetosComTeste}, depois da exclusão ${objetos()}`)
 } catch (e) {

@@ -613,3 +613,16 @@ Testes:
 - demonstração 16/16 e hidratação 13/13.
 
 `docs/PROPOSTA-PERSONALIZACAO.md` §18.6. |
+| 2026-12-17 | **Bloco F, F3: revisão do PR #75 atendida** (só local; sem merge). Os dois achados procedem.
+- **Vínculos:** a mescla no app deixava uma janela, e a página de opções desfazia o que o editor gravou depois. Agora as três telas mandam a diferença, e o banco a aplica sob a trava da versão do catálogo (migration `20261223000000`, só funções: `salvar_produto` com diferença, edição parcial e versão subida pelo banco, mais `alterar_vinculos_da_opcao`). O modo antigo continua para o app publicado.
+- **Editor:** a edição fica travada durante a gravação; o editor não remonta (segue do estado devolvido); falha de comunicação ou demora destravam.
+
+Testes:
+- banco 436/436;
+- concorrência 53/53 (6 novas, com controle negativo);
+- compatibilidade com as reversões do F1 e do F3;
+- unidade 498/498;
+- navegador: `test:personalizacao` 15/15 nos dois modos e as suítes comuns;
+- demonstração 16/16 e hidratação 13/13.
+
+`docs/PROPOSTA-PERSONALIZACAO.md` §18.7. |

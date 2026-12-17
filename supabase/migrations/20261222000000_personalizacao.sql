@@ -11,7 +11,8 @@
 --      atual (§4.3);
 --   4. order_items.personalizacao: o instantâneo do contratado, imutável (§5.7);
 --   5. create_order_from_cart: confere a versão do catálogo (EA010), o
---      instantâneo, a soma dos preços e os materiais; estoque por contagem;
+--      instantâneo, a soma dos preços e os materiais (existentes e ativos,
+--      depois da repetição); estoque por contagem;
 --   6. track_order com o nome guardado no instantâneo;
 --   7. salvar_produto e vincular_opcao: gravação atômica do painel (§17.1);
 --   8. piso_de_reversao (§17.5).
@@ -394,31 +395,62 @@ REVOKE ALL ON FUNCTION public.personalizacao_condicao_problemas(jsonb, jsonb, te
 
 -- A configuração inicial, igual para todos os produtos (§4.3): os campos de hoje,
 -- sem nenhum id de opção (o que cada produto oferece continua em product_options).
+-- O modelo recebe os ids dos 5 campos; personalizacao_padrao() os sorteia.
+--
+-- NÃO MUDAR o modelo: ele é a configuração que um app anterior ao motor (F2a ou
+-- antes) reproduz sem ler a configuração, e o piso de reversão o usa para dizer
+-- quais produtos têm configuração própria (revisão dos PRs #71 a #73, achado 3).
+CREATE FUNCTION public.personalizacao_modelo(p_ids text[])
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT jsonb_build_object('formato', 1, 'versao', 1, 'campos', jsonb_build_array(
+    jsonb_build_object('id', p_ids[1], 'tipo', 'escolha', 'rotulo', 'Cores',
+      'origem', jsonb_build_object('biblioteca', 'color'), 'min', 1, 'max', 2, 'ativo', true, 'legado', 'cores'),
+    jsonb_build_object('id', p_ids[2], 'tipo', 'escolha', 'rotulo', 'Glitter',
+      'origem', jsonb_build_object('biblioteca', 'glitter'), 'min', 0, 'max', 1, 'ativo', true, 'legado', 'glitter'),
+    jsonb_build_object('id', p_ids[3], 'tipo', 'escolha', 'rotulo', 'Cor do tassel',
+      'origem', jsonb_build_object('biblioteca', 'tassel_color'), 'min', 0, 'max', 1, 'ativo', true, 'legado', 'cor_tassel',
+      'condicao', jsonb_build_object('campo', p_ids[2], 'operador', 'preenchido')),
+    jsonb_build_object('id', p_ids[4], 'tipo', 'texto', 'rotulo', 'Nome personalizado',
+      'obrigatorio', false, 'limite', 15, 'preco', 2, 'ativo', true, 'legado', 'nome'),
+    jsonb_build_object('id', p_ids[5], 'tipo', 'escolha', 'rotulo', 'Adicionais',
+      'origem', jsonb_build_object('biblioteca', 'extra'), 'min', 0, 'max', null, 'ativo', true, 'legado', 'adicionais')
+  ))
+$$;
+REVOKE ALL ON FUNCTION public.personalizacao_modelo(text[]) FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE FUNCTION public.personalizacao_padrao()
 RETURNS jsonb
-LANGUAGE plpgsql
+LANGUAGE sql
 VOLATILE
 SET search_path = ''
 AS $$
-DECLARE
-  v_glitter text := gen_random_uuid()::text;
-BEGIN
-  RETURN jsonb_build_object('formato', 1, 'versao', 1, 'campos', jsonb_build_array(
-    jsonb_build_object('id', gen_random_uuid(), 'tipo', 'escolha', 'rotulo', 'Cores',
-      'origem', jsonb_build_object('biblioteca', 'color'), 'min', 1, 'max', 2, 'ativo', true, 'legado', 'cores'),
-    jsonb_build_object('id', v_glitter, 'tipo', 'escolha', 'rotulo', 'Glitter',
-      'origem', jsonb_build_object('biblioteca', 'glitter'), 'min', 0, 'max', 1, 'ativo', true, 'legado', 'glitter'),
-    jsonb_build_object('id', gen_random_uuid(), 'tipo', 'escolha', 'rotulo', 'Cor do tassel',
-      'origem', jsonb_build_object('biblioteca', 'tassel_color'), 'min', 0, 'max', 1, 'ativo', true, 'legado', 'cor_tassel',
-      'condicao', jsonb_build_object('campo', v_glitter, 'operador', 'preenchido')),
-    jsonb_build_object('id', gen_random_uuid(), 'tipo', 'texto', 'rotulo', 'Nome personalizado',
-      'obrigatorio', false, 'limite', 15, 'preco', 2, 'ativo', true, 'legado', 'nome'),
-    jsonb_build_object('id', gen_random_uuid(), 'tipo', 'escolha', 'rotulo', 'Adicionais',
-      'origem', jsonb_build_object('biblioteca', 'extra'), 'min', 0, 'max', null, 'ativo', true, 'legado', 'adicionais')
-  ));
-END
+  SELECT public.personalizacao_modelo(ARRAY(SELECT gen_random_uuid()::text FROM generate_series(1, 5)))
 $$;
 REVOKE ALL ON FUNCTION public.personalizacao_padrao() FROM PUBLIC, anon, authenticated, service_role;
+
+-- A configuração é a inicial, com os próprios ids, QUALQUER QUE SEJA A VERSÃO?
+-- (O conteúdo decide, não o número de revisões: um produto criado já com outra
+-- configuração na versão 1 não é "inicial"; um editado e devolvido ao modelo é.)
+-- Nunca devolve NULL. Comparação de jsonb: ordem das chaves e escrita dos números
+-- (2 e 2.00) não contam; qualquer outra diferença, inclusive um texto de ajuda, conta.
+CREATE FUNCTION public.personalizacao_e_inicial(p jsonb)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT CASE
+    WHEN jsonb_typeof(p) IS DISTINCT FROM 'object' OR jsonb_typeof(p->'campos') IS DISTINCT FROM 'array' THEN false
+    WHEN jsonb_array_length(p->'campos') <> 5 THEN false
+    ELSE coalesce((p - 'versao') = (public.personalizacao_modelo(ARRAY(
+           SELECT c->>'id' FROM jsonb_array_elements(p->'campos') WITH ORDINALITY AS x(c, n) ORDER BY n)) - 'versao'), false)
+  END
+$$;
+REVOKE ALL ON FUNCTION public.personalizacao_e_inicial(jsonb) FROM PUBLIC, anon, authenticated, service_role;
 
 -- ==========================================================================
 -- 4. A configuração no produto, o índice de referências e o histórico
@@ -730,8 +762,9 @@ BEGIN
 
   -- Bloco F: item com o instantâneo do contratado. Só com a versão do catálogo
   -- (a garantia de que ele foi montado sobre o catálogo atual), sem os campos
-  -- fixos (senão o estoque contaria duas vezes), do mesmo produto, com materiais
-  -- existentes e com o preço igual à soma.
+  -- fixos (senão o estoque contaria duas vezes), do mesmo produto e com o preço
+  -- igual à soma. Aqui só o que depende da entrada; o que depende do catálogo de
+  -- agora (materiais existentes e ativos) fica para 2b''.
   v_personalizados := EXISTS (SELECT 1 FROM jsonb_array_elements(p_items) i WHERE i ? 'personalizacao');
   IF v_personalizados THEN
     IF p_catalogo_versao IS NULL THEN
@@ -753,15 +786,7 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'Personalização da peça inválida' USING ERRCODE = '22023', HINT = 'personalizacao_invalida';
     END IF;
-    IF EXISTS (
-      SELECT 1 FROM jsonb_array_elements(p_items) i,
-                    jsonb_array_elements(i->'personalizacao'->'campos') c,
-                    jsonb_array_elements(coalesce(c->'escolhas', '[]'::jsonb)) x
-       WHERE jsonb_typeof(x->'opcao') = 'string'
-         AND NOT EXISTS (SELECT 1 FROM public.options o WHERE o.id = (x->>'opcao')::uuid)
-    ) THEN
-      RAISE EXCEPTION 'Material inexistente na personalização' USING ERRCODE = '22023', HINT = 'material_inexistente';
-    END IF;
+    -- Materiais: conferidos em 2b'' (depois da repetição, sob a versão).
   END IF;
 
   -- Caminho anterior fechado: sem a identificação da compra (o app publicado
@@ -825,6 +850,28 @@ BEGIN
   IF p_catalogo_versao IS NOT NULL AND v_catalogo IS DISTINCT FROM p_catalogo_versao THEN
     RAISE EXCEPTION 'O catálogo mudou desde a validação da compra'
       USING ERRCODE = 'EA010', DETAIL = v_catalogo::text, HINT = 'catalogo_mudou';
+  END IF;
+
+  -- 2b''. Peças com instantâneo: materiais existentes e ATIVOS (revisão dos PRs
+  --       #71 a #73, achado 2; ativo como a loja o lê: is_active = true). O
+  --       produto não tem "ativo" (a loja mostra todos); a chave estrangeira do
+  --       item garante que existe.
+  --       Depois da repetição (2b): uma compra já registrada continua reconhecida
+  --       mesmo que um material tenha sido desativado ou removido depois. Sob a
+  --       trava da versão do catálogo (2b'): nada disto muda até a gravação. Com
+  --       a versão conferida, o app já não ofereceria nada inativo; isto fecha a
+  --       chamada direta e um defeito do app. Só para pedidos novos: o CHECK do
+  --       instantâneo (instantaneo_valido) não depende do catálogo de agora.
+  IF v_personalizados THEN
+    IF EXISTS (
+      SELECT 1 FROM jsonb_array_elements(p_items) i,
+                    jsonb_array_elements(i->'personalizacao'->'campos') c,
+                    jsonb_array_elements(coalesce(c->'escolhas', '[]'::jsonb)) x
+       WHERE jsonb_typeof(x->'opcao') = 'string'
+         AND NOT EXISTS (SELECT 1 FROM public.options o WHERE o.id = (x->>'opcao')::uuid AND o.is_active IS TRUE)
+    ) THEN
+      RAISE EXCEPTION 'Material inexistente ou inativo na personalização' USING ERRCODE = '22023', HINT = 'material_indisponivel';
+    END IF;
   END IF;
 
   -- 2c. Travas por telefone e por origem, nessa ordem e sempre depois das
@@ -1157,6 +1204,12 @@ GRANT EXECUTE ON FUNCTION public.vincular_opcao(uuid, uuid[]) TO authenticated;
 
 -- ==========================================================================
 -- 9. Piso de reversão (§17.5): até onde o app pode voltar, pelos dados
+--    - configuração diferente da inicial (personalizacao_e_inicial): F2b;
+--    - pedido com instantâneo: F2a (o painel e o acompanhamento o leem);
+--    - nenhum dos dois: qualquer versão.
+--    Condição para publicar o F3 e o F4: uma mudança no formato aceito pelo
+--    banco (personalizacao_problemas) ou no instantâneo atualiza esta função e o
+--    seu teste no mesmo PR (docs/PROPOSTA-PERSONALIZACAO.md §18.4).
 -- ==========================================================================
 
 CREATE FUNCTION public.piso_de_reversao()
@@ -1177,10 +1230,13 @@ BEGIN
     RAISE EXCEPTION 'Só a administração consulta o piso de reversão' USING ERRCODE = '42501';
   END IF;
   SELECT count(*) INTO v_pedidos FROM public.order_items WHERE personalizacao IS NOT NULL;
-  SELECT count(*) INTO v_configuracoes FROM public.products WHERE (personalizacao->>'versao')::int > 1;
+  -- Pelo conteúdo, não pela versão (revisão dos PRs #71 a #73, achado 3): um app
+  -- sem o motor (F2a ou antes) só reproduz a configuração inicial. Qualquer outra,
+  -- criada já assim na versão 1 (como o F3 fará) ou editada, exige o F2b.
+  SELECT count(*) INTO v_configuracoes FROM public.products WHERE NOT public.personalizacao_e_inicial(personalizacao);
   RETURN jsonb_build_object(
     'pedidos_com_instantaneo', v_pedidos,
-    'configuracoes_alteradas', v_configuracoes,
+    'configuracoes_proprias', v_configuracoes,
     'piso', CASE WHEN v_configuracoes > 0 THEN 'F2b' WHEN v_pedidos > 0 THEN 'F2a' ELSE 'qualquer' END);
 END
 $$;

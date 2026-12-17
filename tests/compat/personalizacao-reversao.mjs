@@ -29,8 +29,12 @@ const corpo = (arquivo) => {
   return arquivo.slice(i, arquivo.indexOf("$function$;", i))
 }
 const funcao = () => sql(`SELECT md5(prosrc) || '|' || pronargs || '|' || proacl::text FROM pg_proc WHERE proname = 'create_order_from_cart'`)
+// Tabela da versão | colunas novas | funções do F1 (nenhuma pode sobrar depois da reversão).
 const objetosF1 = () => sql(`SELECT (to_regclass('public.catalogo_versao') IS NOT NULL)::text || '|'
-  || (SELECT count(*) FROM information_schema.columns WHERE table_name IN ('products', 'order_items', 'options') AND column_name IN ('personalizacao', 'cor_hex'))`)
+  || (SELECT count(*) FROM information_schema.columns WHERE table_name IN ('products', 'order_items', 'options') AND column_name IN ('personalizacao', 'cor_hex')) || '|'
+  || (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+        AND (proname LIKE 'personalizacao%' OR proname IN ('piso_de_reversao', 'salvar_produto', 'vincular_opcao', 'instantaneo_valido',
+             'catalogo_subir_versao', 'catalogo_versao_guarda', 'options_imutaveis', 'products_personalizacao_guarda', 'products_personalizacao_registro')))`)
 
 function psql(texto) {
   try {
@@ -68,7 +72,20 @@ try {
     `pedido ${pid.slice(0, 8)} | ${r1.saida.split("\n").find((l) => /ERROR/.test(l))?.slice(0, 110) ?? "(sem erro)"}`)
   apagarPedidos(NOME)
 
-  // 2. Configuração alterada: recusa sem a declaração.
+  // 2a. Produto criado JÁ com configuração própria, na versão 1 (como o F3 fará):
+  //     recusa sem a declaração, pelo conteúdo e não pela versão (revisão, achado 3).
+  const cat = sql("SELECT category_id FROM public.products ORDER BY name LIMIT 1")
+  const proprio = sql(`INSERT INTO public.products (category_id, name, base_price, personalizacao) VALUES ('${cat}', 'Reversão: configuração própria', 10,
+    jsonb_build_object('formato', 1, 'versao', 1, 'campos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'tipo', 'texto',
+      'rotulo', 'Frase', 'obrigatorio', true, 'limite', 20, 'preco', 0, 'ativo', true)))) RETURNING id`).split("\n")[0]
+  const r2a = psql(REVERSAO)
+  confere("com produto criado já com configuração própria (versão 1) e sem declarar a exportação: recusada e nada muda",
+    !r2a.ok && /próprias/.test(r2a.saida) && funcao() === antes.funcao && personalizacaoNaHistoria() &&
+      sql(`SELECT personalizacao->>'versao' FROM public.products WHERE id = '${proprio}'`) === "1",
+    r2a.saida.split("\n").find((l) => /ERROR/.test(l))?.slice(0, 110))
+  sql(`DELETE FROM public.products WHERE id = '${proprio}'`)
+
+  // 2. Configuração editada (mesmo conteúdo, versão 2: o histórico tem a edição): recusa sem a declaração.
   const prod = sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
   sql(`UPDATE public.products SET personalizacao = jsonb_set(personalizacao, '{versao}', '2') WHERE id = '${prod}'`)
   const r2 = psql(REVERSAO)
@@ -82,7 +99,7 @@ try {
   const gatilho = sql("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgname = 'order_items_linha_guard'")
   confere("declarada a exportação: a função de pedido do 39b volta idêntica (md5, 18 parâmetros, só service role), sem os objetos do F1, fora do histórico",
     r3.ok && m === md5(corpo(M39B)) && n === "18" && acl === "{postgres=X/postgres,service_role=X/postgres}" &&
-      objetosF1() === "false|0" && !personalizacaoNaHistoria() && /UPDATE OF linha_hash ON/.test(gatilho),
+      objetosF1() === "false|0|0" && !personalizacaoNaHistoria() && /UPDATE OF linha_hash ON/.test(gatilho),
     `${m} (39b ${md5(corpo(M39B))}) | ${n} | objetos ${objetosF1()}` + (r3.ok ? "" : ` | ${r3.saida.slice(0, 200)}`))
   const code = codigo()
   const legado = sql(`SELECT public.create_order_from_cart('${NOME}', '${telefoneAleatorio()}', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,

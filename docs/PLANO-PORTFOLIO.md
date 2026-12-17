@@ -83,7 +83,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 
 - **[R] A e D agora.**
 - **B** só se a Ana quiser o painel ao vivo, como etapa própria e depois do modo demonstrativo.
-- **SEC-18 (contas e sessões de admin) continua relevante:** quem entra no painel real altera a vitrine pública.
+- **SEC-18 (sessões de admin) continua relevante:** quem entra no painel real altera a vitrine pública. As contas já estão decididas: a Ana confirmou a manutenção das duas contas de administração (2026-12-16).
 
 ## 5. Repositório público
 
@@ -110,7 +110,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 **P0: antes de divulgar a demonstração**
 - Modo demonstrativo (§3) ou, até ele existir, a medida provisória (§2).
 - **OPS-7:** confirmar na Vercel que o ping diário roda. Sem ele, a demonstração pausa em 7 dias e mostra erro.
-- **SEC-18:** quem é a Admin B e quais sessões ficam ativas.
+- **SEC-18:** gerenciamento das sessões administrativas. As contas já estão decididas: a Ana confirmou a manutenção das duas contas de administração (2026-12-16).
 - **SEC-5:** cadastro aberto com autoconfirmação. Fica resolvido com o cadastro desligado (§3).
 - **COE-30:** a vitrine promete o que não existe ("Dia das Mães" em dezembro, "Promoção", "Mais vendido", kits e porta-alianças). Afeta a credibilidade da peça de portfólio.
 - **Dados pessoais atuais:** substituir por dados fictícios (§3). **Feito e concluído em 2026-12-16** (`PROCEDIMENTO-ANONIMIZACAO.md`, decisões da Ana de 2026-12-15): pedidos de teste anonimizados, conta de cliente neutralizada e bloqueada (sem exclusão), administração, PIX, hashes e backups preservados. Os limites estão na §6 do procedimento, e o prazo de guarda dos backups anteriores continua com a Ana.
@@ -177,7 +177,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 1. **Agora, sem código:**
    - a Ana decide a medida provisória (§2);
    - confirma o OPS-7;
-   - confirma as contas de admin (SEC-18).
+   - confirma as contas de admin (SEC-18). ✅ Feito: a Ana confirmou a manutenção das duas contas de administração (2026-12-16); as sessões continuam pendentes.
 2. **Etapa A: modo demonstrativo**, com dados fictícios e a página "Sobre esta demonstração". Implementação com alinhamento; a escrita em produção tem autorização própria.
 3. **Etapa B: acabamento.** COE-30, COE-31 (com o VF-07), HIG-8 e LAY-7.
 4. **Etapa C: documentação para recrutadores**, com as capturas e o workflow de CI.

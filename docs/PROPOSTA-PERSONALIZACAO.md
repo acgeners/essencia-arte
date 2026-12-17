@@ -1,0 +1,598 @@
+# Proposta: personalização configurável por produto (bloco F: RO-16 e RO-28)
+
+> **Situação: aprovada em 2026-12-16, com os ajustes do §17**, que valem sobre o texto anterior quando houver diferença. Autorizada a implementação local do F1, do F2a e do F2b; publicação só com autorização própria.
+> - **Aprovado:** as decisões de produto D1 a D8, pela Ana, e as confirmações técnicas T1 e T3 a T6, pelos revisores. A T2 foi aprovada conceitualmente: o servidor responde pelas regras, o banco pelas garantias de integridade.
+> - **Esta versão:** registra as decisões (§1) e responde aos cinco pontos técnicos da revisão (§4). A arquitetura e as etapas foram ajustadas.
+> - **Nada implementado:** nenhuma migration, nenhum código funcional e nada em produção. A implementação espera a revisão final.
+> - **Base:** leitura do código, banco local (30 migrations, igual à produção) e consultas só de leitura na produção, apenas com contagens e sem dado pessoal.
+>
+> Marcação: **[F]** fato verificado · **[I]** inferência · **[R]** recomendação.
+
+## 0. Resumo
+
+**Arquitetura (mantida):**
+- **Configuração:** um documento `jsonb` por produto, com campos de **texto** e de **escolha** sobre a biblioteca de opções que já existe (preço, estoque, ativação).
+- **Condições:** só sobre campo anterior, sem ciclos por construção.
+- **Regras:** um motor único, usado pela montagem, pelo servidor e pela pré-visualização.
+- **Pedido:** cada item guarda um **instantâneo** imutável do que foi contratado.
+
+**Ajustes desta versão (§4):**
+1. **Versão única do catálogo** (§4.1). O banco confere se o catálogo usado na validação ainda é o atual e recusa a gravação se mudou. O servidor valida de novo e repete uma vez. Fecha uma janela de inconsistência que **já existe hoje** (A11) e não duplica as regras no banco.
+2. **Índice de referências** (§4.2), mantido por gatilho, com chaves estrangeiras reais:
+   - opção usada não se exclui;
+   - opção usada numa condição não se desvincula;
+   - tipo e "físico" ficam imutáveis.
+
+   O estoque conta cada escolha, inclusive referências repetidas ao mesmo material.
+3. **Todo o esquema no F1** (§4.3), inclusive `cor_hex` e a gravação do painel. A configuração inicial é **uniforme** e não cita ids de opções, de modo que o painel atual, até o F3, só mexe no que a loja já lê: produto, vínculos, opções e estoque.
+4. **Leitores antes de escritores** (§4.4). O F2 é dividido em F2a (lê o instantâneo) e F2b (grava). Uma vez gravado um pedido com instantâneo, o app só volta até o F2a. Reversão do app, reversão da migration e recuperação de dados passam a ter regras próprias, e há histórico das configurações.
+5. **Repetição de compras** (§4.5). [F] O que impede pedido duplicado é a linha da sacola, não o resumo. O resumo antigo é mantido para as sacolas antigas, e o novo não depende da configuração, então a repetição continua reconhecida.
+
+Pedidas na revisão final: as confirmações C1 a C6 (§14).
+
+## 1. Decisões aprovadas e o efeito no desenho
+
+| # | Decisão | No desenho |
+|---|---|---|
+| D1 | Cores: campo único, mínimo e máximo configuráveis; a 1ª é a principal, preservando a ordem | Campo de escolha com `min` e `max`. A ordem das escolhas fica nas respostas e no instantâneo; a tela mostra "1ª cor (principal)" |
+| D2 | Sacola desatualizada: indicar a peça e pedir revisão; nada muda em silêncio | O servidor devolve **qual** linha falhou, e a sacola marca "revise esta peça". Nenhuma escolha ou preço é ajustado sozinho |
+| D3 | Produto novo começa sem personalização, com cópia de outro produto | No painel novo (F3). Exceção temporária, entre o F2 e o F3, para o painel atual: confirmação C5 |
+| D4 | Preço padrão global na biblioteca; preço por produto via lista própria, sem duplicar material ou estoque | A escolha de lista aponta o **mesmo** material (mesmo estoque), com preço próprio |
+| D5 | Uma unidade por escolha | Cada escolha ligada a material físico consome 1 unidade |
+| D6 | Texto livre: uma linha, caracteres imprimíveis | Sem quebras de linha nem caracteres de controle; normalizado (NFC); limite por caractere Unicode |
+| D7 | Produtos demonstrativos depois do painel | Cadastro da Ana, depois do F3 |
+| D8 | Bloco F antes do acabamento visual e da documentação definitiva | Sequência do §10 |
+| T1 | Documento `jsonb` por produto | Mantido |
+| T2 | Regras no servidor; integridade no banco (conceitual) | O banco passa a garantir também a versão do catálogo, as referências e o estoque por escolha (§4) |
+| T3 | Uma condição por elemento, só sobre campo anterior, quatro operadores | Mantido |
+| T4 | Remover a regra implícita (A3) e `option_ids` (A2) | A regra implícita no F2b; `option_ids` deixa de ser usado no F3 e sai no F4 |
+| T5 | Pedidos antigos sem instantâneo retroativo | Mantido |
+| T6 | Limites: 30 campos, 100 escolhas por lista, 200 caracteres, rótulos de até 60 | Mantido |
+
+## 2. O que existe hoje [F]
+
+| Estrutura | O que faz | Aproveitamento |
+|---|---|---|
+| `options` (`type`, `price`, `is_tangible`, `is_active`) | Biblioteca de cores, glitters, cores de tassel, adicionais, embalagens e envios | Mantida: é a biblioteca das escolhas |
+| `inventory` | Estoque (`quantity >= 0`, COE-37) | Mantido |
+| `product_options` (chave primária produto + opção) | Opções da biblioteca que cada produto oferece | Mantida: define as escolhas dos campos de biblioteca |
+| `products.option_ids` | Cópia dos vínculos em vetor | Divergente (A2) |
+| `src/lib/montagem/regras.ts` | `opcaoDisponivel` (COE-35) e `escolhasIncompletas` (COE-39) | Vira o motor |
+| `calculatePrice` / `problemaDaPeca` | Preço e validação da peça | Generalizados pelo motor |
+| `create_order_from_cart` | Grava o pedido; trava, confere e baixa o estoque; registra a reserva | Recebe o instantâneo e a versão do catálogo |
+| `cancelar_pedido` e `estoque_reservado` | Devolução por material (chave = id da opção) | Sem mudança |
+| `order_items` (colunas fixas) e `order_item_extras` | Ids escolhidos, o nome e os preços | Lidos nos pedidos antigos |
+
+Na produção [F]:
+- **Catálogo:** 6 produtos e 37 opções (12 cores, 8 glitters, 6 cores de tassel, 5 adicionais, 2 embalagens e 4 envios). Só os adicionais e uma embalagem são físicos.
+- **Pedidos:** 14, todos de teste e cancelados, com 15 itens.
+- **Modo:** demonstração. Nenhum pedido é gravado (EA008).
+
+### Achados
+
+| # | Achado [F] | Evidência | Consequência |
+|---|---|---|---|
+| A1 | O preço de cor, glitter e cor do tassel é ignorado pelo cálculo, embora o painel deixe preenchê-lo | `calculate.ts:30,38`; `option-form.tsx:79`. Na produção, todos custam R$ 0 | Com a D4, toda escolha cobra o próprio preço (C4) |
+| A2 | `products.option_ids` está vazio em 5 dos 6 produtos, que têm 37 vínculos cada; só a Placa coincide (25). A loja não o lê | Consulta só de leitura | Sai (T4) |
+| A3 | Opção sem vínculo vale para todos os produtos | `step-customization.tsx:22-33`; `servidor.ts:131` | Sai (T4). Na produção não há opção sem vínculo |
+| A4 | O pedido não guarda os nomes: o painel os busca na hora de exibir | `orders.ts:68-81` | Instantâneo (§5.7) |
+| A5 | Salvar um produto são três gravações separadas, sem transação | `produtos/actions.ts:178-212` | `salvar_produto` (§5.8); até o F3, coberto pela versão do catálogo (§4.1) |
+| A6 | O painel não edita nome nem preço de opção | `opcoes/actions.ts` | F3 |
+| A7 | A cor da amostra está numa tabela do código, pelo nome | `src/lib/colors.ts` | `options.cor_hex` (§4.3) |
+| A8 | A função de pedido não recalcula os preços. Só o servidor a chama (permissão `service_role`) | Função e permissões | Mantido; §4.1 |
+| A9 | O resumo da compra é a versão 1 dos campos fixos | `servidor.ts:90` | §4.5 |
+| A10 | A cor do tassel só aparece com o glitter ligado | Levantamento §3 | Migrada como está; a Ana corrige pelo painel |
+| A11 | **Janela de inconsistência já existente:** o catálogo da validação são 7 consultas paralelas, cada uma na sua transação, sem retrato único; e a função de pedido grava os preços recebidos | `catalog.ts` (`getFullCatalog`); A8 | Uma mudança de preço, vínculo ou ativação entre a validação e a gravação passa para o pedido. §4.1 |
+| A12 | O painel define tipo e "físico" de uma opção só na criação; depois, muda apenas `is_active` | `opcoes/actions.ts` (`createOption`, `toggleOptionActive`) | Torná-los imutáveis no banco não muda nada no uso atual (§4.2) |
+| A13 | O pedido duplicado é impedido pela linha da sacola (`linha_hash` único e travas por linha), não pelo resumo. O resumo só separa "mesma compra" de "compra sobreposta" (EA001) | `create_order_from_cart` (passos 2a e 2b); `compra_existente` | §4.5 |
+
+## 3. Avaliação crítica dos requisitos
+
+| Requisito | Avaliação | No desenho |
+|---|---|---|
+| Nome, limite, cores, glitter e adicionais | São casos dos dois tipos de campo | Nome = texto; os demais = escolha de biblioteca |
+| Dependências condicionais | Sem limite, viram um motor de regras | Uma condição por elemento, só sobre campo anterior, quatro operadores (T3) |
+| Preços gratuitos ou pagos | Preço da biblioteca hoje ignorado fora dos adicionais (A1) | Preço por escolha e por texto preenchido (D4) |
+| Estoque de materiais físicos | Já existe | 1 unidade por escolha (D5), contando referências repetidas (§4.2) |
+| Ativação manual | Existe nas opções | Também em campos e escolhas de lista |
+| Impedir esgotados | A montagem usa o estoque lido ao abrir a página | O banco continua sendo a autoridade (EA002); sem estoque ao vivo |
+| Validar no servidor | Repetir as regras em SQL duplicaria o motor | Regras no servidor; o banco confere versão do catálogo, formato, soma, referências e estoque (T2, §4.1) |
+| Preservar o contratado | Não atendido hoje para os nomes (A4) | Instantâneo |
+| Não ampliar o escopo | A versão anterior propunha um selo "indisponível" na vitrine, que nenhum requisito pede | **Retirado.** O campo obrigatório sem escolha disponível mostra a mensagem na montagem e impede o avanço, como hoje (sem cores, a montagem não avança) |
+
+## 4. Respostas à revisão técnica
+
+### 4.1 Concorrência entre a validação e a criação do pedido
+
+**Problema [F]:** a janela já existe (A11) e o bloco F a amplia, porque configuração, vínculos e preços passam a pesar mais na validação.
+- **Leitura sem retrato único:** o servidor lê o catálogo em 7 consultas independentes.
+- **Gravação parcial:** o painel salva em 3 passos (A5).
+- **Preços sem conferência:** a função de pedido grava os preços sem compará-los.
+- **O que já é seguro:** o estoque. A função trava as linhas e confere (EA002).
+
+**Solução [R]: versão única do catálogo.**
+1. **Contador:** uma tabela de uma linha, `catalogo_versao`. Gatilhos por comando em `products`, `options` e `product_options` somam 1 a cada mudança: configuração, preço, nome, vínculo, ativação e envio.
+   - `inventory` **não** entra: muda a cada pedido e já é conferido sob trava.
+2. **Leitura:** o servidor lê a versão **antes** do catálogo, na primeira consulta de `getFullCatalog`, e a devolve junto com ele.
+   - Qualquer mudança gravada depois dessa leitura, inclusive durante ela, muda a versão.
+3. **Envio:** a versão vai para a função de pedido como parâmetro novo com valor padrão (`p_catalogo_versao`), no padrão do `p_origem` da 39b.
+4. **Conferência:** a função compara a versão **depois** de reconhecer uma repetição, que não depende do catálogo, e **antes** dos limites e do estoque. Ela lê a versão com `FOR SHARE`:
+   - uma mudança de catálogo espera o pedido em andamento terminar, e o pedido espera a mudança;
+   - nada muda entre a conferência e a gravação;
+   - versão diferente: **EA010**, e nada é gravado.
+5. **Resposta ao EA010:** o servidor relê o catálogo e valida de novo.
+   - Se as peças continuam válidas e os valores iguais aos mostrados, repete **uma vez**, sem intervenção. É seguro, porque a idempotência vem das linhas (A13).
+   - Senão, devolve "valores mudaram" ou indica a peça a revisar (D2).
+
+**Por que não duplica o motor:** o banco compara um número; as regras continuam só no servidor. O que o banco garante é que **o catálogo usado na validação é o atual no momento da gravação**.
+
+**Ordem das travas:** versão (compartilhada), depois estoque (por opção), igual em todo pedido. As mudanças de catálogo não travam estoque na mesma transação, então não há ciclo. O teste de concorrência confirma (§12).
+
+**Chamadas sem a versão:** só o app anterior ao F2a. Ficam como hoje, sem conferência, e só ocorrem nos minutos entre a migration e o F2a, ou numa reversão abaixo do piso, que é proibida (§4.4).
+
+**Alternativas:**
+- *Versão por produto e por opção:* mais fina, mas exige travas em várias linhas e cria risco de impasse.
+- *Repetir as regras no banco:* é a duplicação que a revisão pede para evitar.
+- *Recomendada:* a versão global, porque o catálogo muda raramente e a repetição automática absorve as mudanças sem relação com a compra.
+
+### 4.2 Integridade das referências
+
+**Onde a configuração cita opções:**
+- **Campo de biblioteca:** cita o tipo, sem id. As escolhas vêm dos vínculos do produto.
+- **Escolha de lista:** cita o material (id de opção).
+- **Condição sobre escolhas de um campo de biblioteca:** cita ids de opção, que precisam estar vinculadas ao produto.
+- **Condição sobre lista ou campo:** cita ids internos do documento, conferidos pelo validador.
+
+**Solução [R]: índice de referências derivado.** A tabela `personalizacao_referencias` (produto, opção, uso, campo) é reescrita por gatilho a cada gravação da configuração e não aceita escrita direta. As chaves estrangeiras reais são:
+- opção → `options`, `ON DELETE RESTRICT`;
+- (produto, opção) → `product_options`, `RESTRICT`, verificada no fim da transação (`DEFERRABLE`), só para as condições sobre escolhas da biblioteca;
+- produto → `products`, `ON DELETE CASCADE`.
+
+O próprio Postgres recusa, pelo painel, pelo SQL ou pelo `service_role`. O índice também permite ao painel dizer **onde** uma opção é usada.
+
+| Evento na opção | Efeito |
+|---|---|
+| Nome, preço ou cor alterados | Permitido. A loja usa o novo valor; os pedidos guardam o contratado; a versão do catálogo muda |
+| Tipo ou "físico" alterados | **Imutáveis depois da criação** (gatilho). Sem impacto no uso atual (A12). Evita uma condição apontar para escolha de outro tipo e reservas desencontradas |
+| Removida | **Recusado** se a configuração a usa (23503; a mensagem do catálogo já trata esse código). Pedidos com instantâneo não impedem: o instantâneo é autossuficiente, e a devolução de material removido já é tratada (informar 0) |
+| Desativada | Permitido, porque é o controle de disponibilidade. A escolha some, e uma condição sobre ela deixa de se cumprir. Num campo obrigatório que fica sem escolha disponível, a montagem avisa e não avança. Antes de desativar, o painel mostra onde a opção é usada |
+| Desvinculada do produto | **Recusado** se a opção é usada numa condição daquele produto, venha do formulário do produto ou do da opção. Sem condição, a escolha some do campo, como hoje |
+
+**Referências repetidas ao mesmo material:**
+- **Registro:** cada escolha feita grava no instantâneo a opção que dá o estoque (`opcao`).
+- **Necessidade:** é **`count(*)` por opção**, somando todos os campos e todos os itens, **sem `DISTINCT`**. É a mesma agregação que a função de pedido usa hoje [F].
+- **Reserva e devolução:** a reserva grava a contagem, e a devolução vai até ela.
+- **Validação:** uma escolha não se repete no mesmo campo. Escolhas diferentes com o mesmo material consomem uma unidade cada (D5).
+- **Exemplo:** o adicional "Tassel" e uma escolha de lista ligada ao mesmo material, feitos na mesma peça, consomem 2 unidades.
+
+### 4.3 Compatibilidade entre as etapas
+
+**Todo o esquema entra no F1:**
+- a configuração e a sua validação;
+- o índice de referências e o histórico;
+- a versão do catálogo;
+- o instantâneo;
+- `salvar_produto`;
+- `cor_hex`;
+- a imutabilidade de tipo e "físico".
+
+O F2 e o F3 são só app, e não há migration entre eles.
+
+**Configuração inicial uniforme:**
+- todos os produtos recebem os mesmos 5 campos de biblioteca (Cores 1 a 2, Glitter, Cor do tassel condicionada ao glitter, Nome com 15 caracteres e R$ 2, Adicionais);
+- **nenhum id de opção** é citado;
+- o que cada produto oferece continua vindo de `product_options`, que o painel atual já gerencia;
+- campo sem opção vinculada fica oculto, como hoje a seção vazia, e a Placa continua sem tassel e sem adicionais [F].
+
+Produto criado sem configuração (painel atual ou SQL) recebe essa configuração por gatilho, até o F4 (C5).
+
+| Ação do painel atual entre o F2 e o F3 | Efeito na loja | Diverge? |
+|---|---|---|
+| Criar produto | Configuração padrão; os vínculos gravados em seguida definem as escolhas | Não |
+| Editar produto (dados, vínculos, `option_ids`) | A configuração não é tocada; os vínculos aparecem nos campos. Gravação parcial (A5) coberta pela versão do catálogo | Não |
+| Vincular uma opção a produtos | Aparece ou some nos campos | Não. A configuração padrão não cita ids, então o índice não bloqueia nada |
+| Criar opção | Aparece onde for vinculada. Um preço posto numa cor passa a ser cobrado | Mudança aprovada pela D4 (C4) |
+| Ativar ou desativar opção | Disponibilidade | Não |
+| Ajustar estoque | Disponibilidade (EA002 no banco) | Não |
+| Excluir produto | Configuração, referências e histórico saem junto | Não |
+
+**`cor_hex`:**
+- é criada no F1, sem valor obrigatório e com formato conferido;
+- é preenchida a partir do `COLOR_MAP` para os nomes atuais;
+- o F2b desenha `cor_hex`, ou o `COLOR_MAP` pelo nome quando estiver vazia;
+- o painel atual não preenche a coluna, então uma cor nova sai cinza, como hoje;
+- o F3 passa a editá-la.
+
+**Motor completo desde o F2b:** o F2b já entende texto, listas e condições. O F3 não muda formato nenhum, e voltar do F3 para o F2b é seguro.
+
+### 4.4 Reversão segura
+
+**Correção da versão anterior desta proposta:** ela dizia que o app anterior poderia voltar sem mexer no banco. **Não pode.**
+- O app anterior ao bloco lê só as colunas fixas.
+- Um pedido com instantâneo apareceria no painel sem cores, nome ou adicionais.
+- O risco é produzir a peça errada.
+
+**Solução [R]: leitores antes de escritores, com piso de reversão.**
+
+1. **F2a (leitura):**
+   - o painel (detalhe e lista) e o acompanhamento leem o instantâneo, quando existe;
+   - o servidor envia a versão do catálogo;
+   - a gravação continua no formato antigo;
+   - nada muda para quem usa.
+2. **F2b (gravação):** os pedidos passam a ter instantâneo.
+3. **Piso:**
+   - depois do primeiro pedido com instantâneo, o app só volta até o F2a;
+   - a conferência é `count(*)` de `order_items` com `personalizacao`;
+   - **na produção em demonstração, nenhum pedido é gravado, então o piso só sobe com uma reativação comercial** [F].
+4. **Sem gravação dupla:** gravar também as colunas fixas criaria duas fontes para o mesmo pedido e o risco de reservar o estoque duas vezes. A leitura antes da escrita resolve a reversão sem isso.
+
+| Tipo | Quando | Como | Limite |
+|---|---|---|---|
+| **Reversão da aplicação** | Defeito do app | A Ana volta o deployment na Vercel | Nunca abaixo do piso. O procedimento de publicação registra o piso vigente |
+| **Reversão da migration** | Defeito do esquema antes do uso | Script em `supabase/rollbacks/`, com trava. Recusa se houver pedido com instantâneo, ou configuração editada (versão acima de 1) sem exportação prévia | Depois do uso, só correção para a frente |
+| **Recuperação de dados** | Configuração errada salva, ou dado corrompido | **Configuração:** o histórico (`personalizacao_historico`, gravado por gatilho a cada versão) permite regravar uma versão anterior, que vira versão nova, sem restaurar o banco. **Banco:** backup completo antes do F1 e antes de cada publicação. **Pedido:** instantâneo imutável; corrigir exige procedimento próprio, com autorização e registro | — |
+
+### 4.5 Repetição de compras e formatos do resumo
+
+**Fatos:**
+- [F] **O que impede o pedido duplicado** é a linha da sacola: `linha_hash` único e travas por linha (A13). Isso não depende do resumo, que só separa "a mesma compra" (devolve o pedido) de "compra sobreposta" (EA001 e "já comprado").
+- [F] A compra cujo resultado ficou incerto é repetida com o **envio exato** guardado no aparelho (`compras-store`, campo `envio`).
+
+**Regras:**
+1. **Sem reescrita:** nem a tela nem o servidor reescrevem peças guardadas. A conversão das peças antigas acontece na memória e no servidor. Assim a repetição chega no mesmo formato da primeira tentativa.
+2. **Formato do resumo:**
+   - todas as peças no formato antigo: **versão 1, idêntica à de hoje** (função congelada);
+   - senão, versão 2, com cada peça **no próprio formato** (campos antigos ou respostas). Não depende da configuração atual, então uma mudança na configuração entre as tentativas não altera o resumo.
+3. **Repetição antes de tudo:** a busca pela repetição vem antes da validação e da conferência da versão do catálogo, como hoje. Mudanças no catálogo não impedem reconhecer uma repetição.
+4. **Conversão restrita:**
+   - usa só os campos marcados como `legado` e só as escolhas enviadas, com a mesma normalização da versão 1;
+   - toda escolha convertida tem de pertencer ao campo atual;
+   - se não pertencer, a peça é indicada para revisão (D2);
+   - nunca associa a outro campo nem cria resposta.
+
+**Resultado:** a mesma compra devolve o mesmo pedido; uma compra sobreposta mostra o pedido existente; em nenhuma combinação nasce um segundo pedido com a mesma linha. O §12 lista os testes.
+
+## 5. Arquitetura
+
+### 5.1 Visão geral
+
+```
+options + inventory (biblioteca)   product_options (oferta por produto)
+        │                                   │
+        ▼                                   ▼
+products.personalizacao (jsonb) ── gatilho: valida; reescreve personalizacao_referencias
+        │                                   (chaves reais); grava personalizacao_historico
+        │   catalogo_versao  ◄── gatilhos em products, options, product_options
+        ▼
+src/lib/montagem/ (motor único) ── montagem, pré-visualização, servidor
+        ▼
+create_order_from_cart ── confere versão do catálogo (FOR SHARE), formato,
+        │                  soma, materiais e estoque; grava
+        ▼
+order_items.personalizacao (instantâneo imutável)
+```
+
+### 5.2 Configuração de um produto
+
+```json
+{
+  "versao": 1,
+  "campos": [
+    { "id": "f-cores", "tipo": "escolha", "rotulo": "Cores", "origem": { "biblioteca": "color" },
+      "min": 1, "max": 2, "ativo": true, "legado": "cores" },
+    { "id": "f-glitter", "tipo": "escolha", "rotulo": "Glitter", "origem": { "biblioteca": "glitter" },
+      "min": 0, "max": 1, "ativo": true, "legado": "glitter" },
+    { "id": "f-tassel", "tipo": "escolha", "rotulo": "Cor do tassel", "origem": { "biblioteca": "tassel_color" },
+      "min": 0, "max": 1, "ativo": true, "legado": "cor_tassel",
+      "condicao": { "campo": "f-glitter", "operador": "preenchido" } },
+    { "id": "f-nome", "tipo": "texto", "rotulo": "Nome personalizado", "obrigatorio": false,
+      "limite": 15, "preco": 2.00, "ativo": true, "legado": "nome" },
+    { "id": "f-adic", "tipo": "escolha", "rotulo": "Adicionais", "origem": { "biblioteca": "extra" },
+      "min": 0, "max": null, "ativo": true, "legado": "adicionais" }
+  ]
+}
+```
+
+Essa é a configuração inicial, a mesma para todos os produtos. Os ids reais são UUIDs.
+
+**Campo de lista própria**, como o painel poderá criar. Exemplo:
+
+```json
+{ "id": "f-prof", "tipo": "escolha", "rotulo": "Profissão", "min": 1, "max": 1, "ativo": true,
+  "origem": { "lista": [
+    { "id": "e-1", "rotulo": "Professora", "preco": 0, "ativo": true },
+    { "id": "e-2", "material": "<id de opção física>", "preco": 5.00, "ativo": true,
+      "condicao": { "campo": "f-glitter", "operador": "vazio" } } ] } }
+```
+
+- **Texto:** `obrigatorio`, `limite` de 1 a 200 e `preco` cobrado se preenchido (D6).
+- **Escolha de biblioteca:** as opções daquele tipo vinculadas ao produto.
+- **Escolha de lista:** cada escolha tem rótulo, `material` opcional (com rótulo e preço vazios, usa os do material), `preco` (D4), `ativo` e `condicao`.
+- **`min` e `max`:** `min` 0 é opcional; `max` nulo é sem limite. A ordem fica guardada (D1).
+- **`legado`:** marca só os 5 campos iniciais e serve só para converter peças antigas (§4.5). O painel preserva a marca, mas não a cria.
+- **`versao`:** sobe a cada gravação. Serve para a gravação concorrente (§5.8) e fica registrada no histórico e no instantâneo.
+
+### 5.3 Condições
+
+Formato: `{ campo, operador, escolhas? }`. Os operadores são `preenchido`, `vazio`, `inclui` e `nao_inclui`.
+- **Onde:** em campos e em escolhas de lista. A condição só aponta para um campo **anterior**.
+- **Fora de aplicação:** fica oculto e não é obrigatório. Uma resposta que deixa de se aplicar é retirada, com aviso.
+- **Esgotado e inativo:** o esgotado aparece desabilitado; o inativo fica oculto.
+
+### 5.4 Preço
+
+- **Cálculo:** base + texto preenchido + Σ das escolhas, em centavos inteiros, no motor. É o mesmo na tela, no servidor e na simulação.
+- **Constantes:** `PERSONALIZATION_FEE` e `DEFAULT_NAME_CHAR_LIMIT` passam a ser valores do campo "Nome" da configuração inicial.
+
+### 5.5 Estoque e disponibilidade
+
+- **Consumo:** 1 unidade por escolha com material físico (D5), contando as repetições (§4.2).
+- **Regras mantidas:** `opcaoDisponivel`, a trava, a baixa, a reserva e a devolução.
+
+### 5.6 Onde cada regra é conferida
+
+| Camada | Confere |
+|---|---|
+| **Painel** | O mesmo que o banco, com a mensagem no campo. Avisos que não bloqueiam: campo obrigatório sem escolha disponível agora; condição sobre escolha inativa; opção sem vínculo num campo |
+| **Banco: gatilho de `products`** | Formato e limites (T6); ids únicos; condição só sobre campo anterior, com escolhas daquele campo; materiais existentes e de tipo permitido (não envio nem embalagem); `versao` de 1 em 1. Reescreve o índice de referências e o histórico |
+| **Banco: chaves do índice** | Opção usada não se exclui; opção de condição não se desvincula |
+| **Banco: gatilho de `options`** | Tipo e "físico" imutáveis |
+| **Motor** (montagem e servidor) | Aplicabilidade, obrigatoriedade, limites, quantidades, disponibilidade e preço |
+| **Servidor** | O motor contra o catálogo e a configuração atuais, com a versão lida antes. Recusa o que viola a configuração e monta o instantâneo |
+| **Banco: função de pedido** | Versão do catálogo; formato do instantâneo; soma dos preços igual ao preço do item; materiais existentes; estoque por contagem |
+
+O validador da aplicação e a função do banco executam os mesmos casos de configuração, guardados em arquivos JSON compartilhados.
+
+### 5.7 Instantâneo no pedido
+
+`order_items.personalizacao` é gravado só pela criação do pedido e é imutável depois, como `linha_hash`:
+
+```json
+{ "v": 1, "config_versao": 4, "catalogo_versao": 118,
+  "produto": { "nome": "Caneta Nome", "preco_base": 12.00 },
+  "campos": [
+    { "id": "f-nome", "rotulo": "Nome personalizado", "tipo": "texto", "texto": "Maria", "preco": 2.00 },
+    { "id": "f-cores", "rotulo": "Cores", "tipo": "escolha",
+      "escolhas": [ { "id": "<opção>", "rotulo": "Rosa", "opcao": "<opção>", "preco": 0 } ] } ] }
+```
+
+- **Colunas antigas:** os pedidos novos não as preenchem, nem a `order_item_extras` (§4.4).
+- **Reserva:** é calculada pelos `opcao` do instantâneo.
+- **`track_order`:** a função do acompanhamento passa a usar o nome do produto guardado no instantâneo, quando existe. A mudança é no banco, no F1.
+
+### 5.8 Gravação no painel e histórico
+
+`salvar_produto(p_produto, p_versao_esperada, p_dados)` grava numa transação:
+- os dados do produto;
+- a configuração;
+- os vínculos.
+
+Ela é exclusiva da administração. Se a versão gravada não for a esperada, nada é gravado (**EA009**), e o histórico guarda cada versão da configuração.
+
+Ela fica no F1, mas só o painel do F3 a usa.
+
+## 6. Alternativas consideradas
+
+| Tema | Alternativa | Avaliação |
+|---|---|---|
+| Modelo | Colunas fixas no produto | Não cobre campos novos nem condições |
+| Modelo | Tabelas normalizadas | Viável, com mais tabelas, políticas e gatilhos entre linhas para o mesmo resultado (T1) |
+| Modelo | Motor de regras genérico | Contraria a orientação da etapa |
+| Concorrência | Repetir as regras no banco | Duplica o motor (rejeitada na revisão) |
+| Concorrência | Versão por produto e por opção | Mais fina; mais travas e risco de impasse |
+| Concorrência | **Versão global do catálogo** | Recomendada (§4.1) |
+| Referências | Gatilho que procura dentro do `jsonb` ao excluir ou desvincular | Funciona, mas cada regra vira código. Sem "onde é usada" |
+| Referências | **Índice derivado com chaves reais** | Recomendada (§4.2) |
+| Reversão | Gravar também as colunas antigas | Duas fontes por pedido; risco de reserva dobrada |
+| Reversão | **Leitores antes de escritores, com piso** | Recomendada (§4.4) |
+
+## 7. Funcionamento
+
+### 7.1 Painel (F3)
+
+**Produto › Personalização:** lista ordenada de campos com o resumo de cada um.
+- **Adicionar campo:** texto ou escolha.
+- **Condição:** só sobre campos anteriores. Mover um campo para antes daquele de que depende, ou remover um campo usado numa condição, é recusado com o nome do dependente.
+- **Pré-visualização:** o mesmo componente da loja, com o preço.
+- **Copiar:** "copiar de outro produto".
+- **Produto novo:** começa vazio (D3).
+- **Salvar:** um envio, tudo ou nada.
+
+**Biblioteca:**
+- edição de nome, preço e cor;
+- tipo **Material**, para as listas;
+- "onde é usada" (índice), mostrado antes de desativar ou desvincular.
+
+O tipo e o "físico" continuam definidos só na criação.
+
+### 7.2 Montagem (F2b)
+
+- **Campos:** os aplicáveis, na ordem. As cores aparecem como amostras (`cor_hex`, ou o `COLOR_MAP` pelo nome); as demais escolhas, como botões, ou lista suspensa a partir de 12. O texto tem contador.
+- **Avanço:** "Continuar" e "Adicionar à sacola" exigem os obrigatórios aplicáveis.
+- **Preço:** atualizado a cada escolha, com o detalhamento por campo.
+- **Sacola:** indica a peça a revisar (D2).
+
+**Mudanças de apresentação**, com regras e preços iguais aos de hoje (C1):
+- as cores passam a ser um campo de 1 a 2 (D1);
+- o glitter vira uma escolha opcional, com "sem glitter", em vez de chave liga/desliga;
+- o nome vira um campo opcional, sem chave;
+- os adicionais ficam visíveis quando o produto os tem.
+
+### 7.3 Modos
+
+- **Demonstrativo:** `simularCompra` usa o mesmo motor e nada grava. A trava recusa pedidos (EA008) em qualquer formato. O painel é mostrado por capturas e na execução local.
+- **Comercial:** como descrito.
+
+## 8. Impactos
+
+| Área | Impacto |
+|---|---|
+| Montagem | Desenhada a partir da configuração (F2b). Os rascunhos da aba passam à versão 4, e os antigos são descartados, como na versão 3 |
+| Preço | Pelo motor; cobra o preço de toda escolha (C4) |
+| Sacola | Peças antigas convertidas na memória, sem reescrita (§4.5); peça a revisar indicada |
+| Checkout | Versão do catálogo (F2a); validação pelo motor, instantâneo e resumo v1/v2 (F2b); uma repetição automática no EA010 |
+| Função de pedido | Dois formatos; versão do catálogo; soma; materiais; estoque por contagem |
+| Estoque e cancelamento | Sem mudança de regra |
+| Detalhes do pedido e acompanhamento | Leem o instantâneo (F2a; `track_order` no F1) |
+| WhatsApp | Sem impacto [F]: as mensagens listam o nome e o preço da peça, não a personalização |
+| Painel atual (até o F3) | Sem mudança de código; coerente por construção (§4.3) |
+| Anonimização | Os textos do instantâneo podem ter dados pessoais. Uma operação futura como a do RV-42 precisa incluí-los |
+| Backup e restauração | `backup:completo` leva os objetos novos [I]. A conferência de restauração ganha a verificação dos gatilhos de validação e de referências |
+| Tipos | `src/types/database.ts` regenerado |
+
+## 9. Migração dos dados
+
+1. **Configuração:** os 6 produtos recebem a configuração uniforme (§4.3). Equivalência provada por:
+   - teste das regras e preços antigos (cópia congelada) contra o motor, em todas as combinações do catálogo de teste e em amostras;
+   - o mesmo sobre o catálogo de produção restaurado no local.
+2. **Pedidos antigos:** sem instantâneo retroativo (T5); lidos pelas colunas antigas. Na produção, os 14 de teste.
+3. **Sacolas e compras guardadas no aparelho:** convertidas na memória (§4.5).
+4. **`cor_hex`:** preenchida a partir do `COLOR_MAP` para os nomes existentes.
+5. **Regra implícita (A3):** sai no F2b. **`option_ids` (A2):** sai do código no F3 e da tabela no F4.
+
+## 10. Etapas, dependências e publicação
+
+| Etapa | Conteúdo | Depende de | Tamanho |
+|---|---|---|---|
+| **F1. Banco** | Uma migration aditiva com todo o esquema (§4.3), mais o script de reversão com trava. Testes de banco, de concorrência e de compatibilidade (o app atual contra o esquema novo) | Revisão final | Médio a grande |
+| **F2a. Leitura** | Painel e acompanhamento leem o instantâneo; o servidor envia a versão do catálogo. Nenhuma mudança visível | F1 | Pequeno |
+| **F2b. Motor e gravação** | Motor, montagem, preço, sacola, checkout, instantâneo, resumo v2, repetição no EA010, peça a revisar, fim da regra implícita | F2a publicado | Grande |
+| **F3. Painel** (só app) | Editor, pré-visualização, cópia, biblioteca, `salvar_produto`, "onde é usada", fim do uso de `option_ids` | F2b | Grande |
+| **F4. Limpeza** | Fim do formato antigo na função de pedido, de `option_ids`, da configuração padrão automática e do recurso ao `COLOR_MAP` | F3 publicado; piso no F2a ou acima; sem sacolas antigas | Pequeno |
+
+**Publicação do F1, F2a e F2b**, no mesmo dia, em sequência:
+1. Backup completo, restauração conferida e linha de base.
+2. Migration por script com trava, ensaiado no local com controles negativos.
+3. Deploy do F2a e conferência: leitura, versão do catálogo, loja igual.
+4. Deploy do F2b e conferências sem escrita:
+   - cada produto mostra os mesmos campos;
+   - os preços simulados são iguais aos registrados antes;
+   - nenhuma regressão nas conferências existentes.
+5. Registro do piso de reversão.
+
+Cada escrita em produção tem autorização própria. O F3 é publicado depois; o F4, com autorização própria.
+
+**Prioridade (D8):** o bloco F inteiro antes do acabamento visual e da documentação definitiva.
+
+## 11. Critérios de aceite
+
+**Configuração**
+1. Por produto, a administração cria, edita, reordena, desativa e remove campos de texto e de escolha, sem código.
+2. Texto: obrigatório ou opcional, limite de 1 a 200, uma linha, caracteres imprimíveis e preço quando preenchido.
+3. Escolha: biblioteca ou lista própria; mínimo e máximo; preço por escolha; escolha de lista com preço próprio usa o mesmo material e o mesmo estoque.
+4. Cores: um campo com mínimo e máximo, em que a 1ª escolhida é a principal, e a ordem é preservada até o pedido.
+5. Condições sobre campos anteriores, pelos quatro operadores.
+6. Configuração inválida, contraditória ou circular é recusada pelo painel **e** pelo banco; nada é gravado em parte.
+7. Gravações concorrentes do mesmo produto: a segunda é recusada (EA009), e a primeira fica intacta.
+8. Opção usada na configuração não pode ser excluída; usada numa condição, não pode ser desvinculada daquele produto. Tipo e "físico" ficam imutáveis. Desativar é permitido, com aviso de onde é usada.
+9. Produto novo começa vazio, e copiar de outro produto funciona.
+
+**Loja**
+
+10. Mostra só o aplicável. O que deixa de se aplicar é retirado, com aviso.
+11. Os obrigatórios aplicáveis são exigidos.
+12. Esgotado não se escolhe; inativo não aparece.
+13. O preço se atualiza a cada escolha e é igual na tela, no servidor e na simulação.
+14. O servidor recusa a peça que viola a configuração e indica qual peça da sacola revisar, sem ajustar nada.
+
+**Pedidos e concorrência**
+
+15. Uma mudança no catálogo entre a validação e a gravação nunca produz pedido com dados antigos. O banco recusa (EA010), e o servidor valida de novo: se nada mudou para a compra, grava; se mudou, informa.
+16. O pedido guarda o contratado; mudanças posteriores não o alteram, nem o que o painel mostra dele.
+17. Referências repetidas ao mesmo material reservam e devolvem a quantidade certa; faltando estoque, nada é gravado (EA002).
+18. O banco recusa um instantâneo cuja soma não feche com o preço, ou que traga material inexistente.
+
+**Compatibilidade, reversão e repetição**
+
+19. Depois da migração, sem nenhuma ação da administração, cada produto tem os mesmos campos, regras e preços de antes. As diferenças são só as de apresentação aprovadas (C1).
+20. Até o F3, nenhuma ação do painel atual faz a configuração, os vínculos e a loja divergirem (roteiros do painel atual rodando sobre F1 e F2).
+21. Com o F2a no ar, os pedidos com instantâneo aparecem completos. O script de reversão da migration recusa quando existe pedido com instantâneo.
+22. A repetição de uma compra enviada antes da publicação devolve o mesmo pedido. Sacolas mistas têm resumo determinístico. Nenhuma combinação grava um segundo pedido com a mesma linha.
+23. Na demonstração: mesmas regras e preços na simulação, nada gravado, trava ativa.
+
+## 12. Plano de testes
+
+| Camada | O que entra |
+|---|---|
+| Unidade | Validador, com os casos compartilhados; motor (visibilidade, obrigatoriedade, disponibilidade, poda, preço em centavos, Unicode, ordem das cores); conversão restrita das peças antigas; resumo v1 (igual ao congelado) e v2 (independente da configuração); instantâneo; **equivalência** |
+| Banco (`personalizacao.sql`) | Gatilhos (formato, ordem, ciclo, tipo de material, versão); índice e chaves (excluir, desvincular, cascata do produto); imutabilidade de tipo e "físico"; versão do catálogo (cada tabela soma; estoque não soma); função de pedido nos dois formatos (EA010, soma, material, estoque por contagem com repetições, imutabilidade do instantâneo); cancelamento com repetições; `salvar_produto` (só administração, EA009, tudo ou nada); histórico; trava da demonstração; script de reversão recusando com instantâneo |
+| Concorrência | Mudança de preço, vínculo ou ativação entre a validação e a gravação (pausa controlada), com EA010 e repetição; salvar × pedido × ajuste de estoque em laço, sem impasse; salvar × salvar |
+| Compatibilidade | O app atual (sem versão, formato antigo) grava contra o esquema do F1; o F2a lê pedidos do F2b |
+| Navegador | `test:montagem` ampliado; `test:checkout` (instantâneo no painel; mudança posterior não altera); compra incerta guardada antes e repetida depois; sacola antiga e peça a revisar; roteiros do painel atual sobre F1+F2 (`test:catalogo`); `painel-personalizacao` novo; `test:demonstracao` e `test:hidratacao` |
+| Regressão | Todas as suítes existentes |
+| Produção (sem escrita) | Conferências da publicação; preços simulados iguais aos de antes; linha de base; advisors |
+
+## 13. Riscos e limitações remanescentes
+
+- **Versão global:** uma mudança em outro produto durante uma compra também causa o EA010. A repetição automática absorve isso. Duas mudanças seguidas podem levar à mensagem "valores mudaram" sem mudança real para aquela compra (raro).
+- **Regras só no servidor:** um defeito no motor pode aceitar uma resposta indevida. O banco garante versão, formato, soma, referências e estoque, mas não as regras. Mitigação: casos compartilhados, equivalência e testes de navegador.
+- **Chamadas sem versão:** possíveis nos minutos entre a migration e o F2a, como hoje.
+- **Piso de reversão:** a partir do primeiro pedido com instantâneo, voltar o app abaixo do F2a é proibido. A regra é do procedimento: a Vercel não a impede.
+- **Validação na produção:** em demonstração, a gravação de pedidos com instantâneo só é exercitada no local.
+- **Dados pessoais no instantâneo:** os textos livres entram na conta de uma anonimização futura.
+- **Tamanho:** é o maior bloco do portfólio. A divisão em F1, F2a, F2b, F3 e F4 limita o risco de cada publicação.
+
+## 14. Confirmações pedidas na revisão final
+
+| # | Confirmação |
+|---|---|
+| C1 | Mudanças de apresentação da montagem no F2b, com regras e preços iguais (§7.2) |
+| C2 | Versão global do catálogo, com uma repetição automática (§4.1) |
+| C3 | Divisão F2a/F2b e o piso de reversão (§4.4) |
+| C4 | Cobrança do preço da biblioteca para cor, glitter e cor do tassel a partir do F2b. É consequência da D4; hoje todos estão em R$ 0, então nada muda até a Ana definir um preço |
+| C5 | Produto criado pelo painel atual entre o F2 e o F3 recebe a configuração padrão, como exceção temporária à D3 (§4.3) |
+| C6 | Histórico de configurações (tabela nova), para recuperar uma versão sem restaurar o banco (§4.4) |
+
+## 15. Fora do escopo, de propósito
+
+- **Regras:** E/OU entre condições; exclusões no mesmo campo (viram escolha única); fórmulas e preço condicional.
+- **Escolhas:** mais de uma unidade por escolha (D5); modelos compartilhados entre produtos.
+- **Campos:** tipos data, número e arquivo; texto em várias linhas (D6); prévia visual da peça.
+- **Loja:** estoque ao vivo na montagem; selo "indisponível" na vitrine.
+- **Já tratados em outros itens:** embalagem (COE-34, OPS-9); envio por produto (COE-13); ativação de produto.
+
+## 16. O que esta proposta pede
+
+1. **Revisão final** dos ajustes (§4), das etapas (§10), dos critérios (§11) e dos testes (§12).
+2. **As confirmações C1 a C6.**
+3. **Autorizações separadas, quando chegar a hora:**
+   - o merge desta proposta;
+   - a implementação local de cada etapa;
+   - a migration do F1 em produção;
+   - cada merge e publicação;
+   - o F4.
+
+## 17. Ajustes da aprovação (2026-12-16)
+
+Aprovados a arquitetura e as confirmações C1 a C6, com os ajustes abaixo, incorporados à implementação.
+
+1. **Gravação atômica já no F2a.**
+   - **Lacuna apontada pela revisão:** a versão do catálogo não impede que o servidor leia um estado intermediário **já gravado** pelos passos separados do painel atual (A5).
+   - **Ajuste:** `salvar_produto` (produto e vínculos) e `vincular_opcao` (os vínculos de uma opção) entram no F2a, usados pela interface atual do painel, que não muda.
+   - **Fora:** a criação de opção continua em dois passos, porque o estado intermediário (opção física ainda sem linha de estoque) é só "indisponível" e nunca aceita nada indevido.
+2. **Ordem das travas, inclusive as de gatilhos e chaves estrangeiras.**
+   - **Mudanças do catálogo:** a versão sobe por gatilhos `BEFORE` por comando. A trava exclusiva da versão vem **antes** de qualquer trava de linha do catálogo, e `salvar_produto` e `vincular_opcao` a pegam primeiro.
+   - **Pedido:** a função de pedido pega a trava compartilhada da versão **antes** das travas `FOR KEY SHARE` que as chaves estrangeiras de `order_items` põem em `products` e `options`. Depois vêm as do estoque.
+   - **Sem ciclo:** `UPDATE` comum (`FOR NO KEY UPDATE`) não conflita com `FOR KEY SHARE`, e excluir um produto passa antes pela versão.
+   - **Teste:** um teste de concorrência em laço procura impasses (40P01).
+3. **Chaves diferidas:** `RESTRICT` não pode ser diferido no PostgreSQL. A chave (produto, opção) → `product_options` usa `NO ACTION DEFERRABLE INITIALLY DEFERRED`; a chave para `options` usa `NO ACTION`.
+4. **Permissões**, no padrão das migrations atuais:
+   - **Tabelas novas:** RLS ligado e `REVOKE ALL` de `PUBLIC`, `anon`, `authenticated` e `service_role`.
+   - **Leitura:** a versão do catálogo é lida por todos; as referências e o histórico, só pela administração.
+   - **Escrita:** só pelos gatilhos e pelas funções `SECURITY DEFINER` com `search_path` vazio. `salvar_produto` e `vincular_opcao` conferem `is_admin()`.
+   - **Advisors:** devem continuar iguais.
+5. **Piso de reversão pelos formatos em uso**, e não só pelos pedidos:
+
+| Situação nos dados | Piso do app |
+|---|---|
+| Configurações só na forma inicial (versão 1) e nenhum pedido com instantâneo | Qualquer versão |
+| Algum pedido com instantâneo | F2a |
+| Alguma configuração alterada (versão acima de 1), por exemplo pelo F3 | F2b, porque versões sem o motor ignorariam campos e regras |
+| Depois do F4 | A versão publicada com o F4 (sem caminho antigo nem `option_ids`) |
+
+   - **Função de apoio:** `piso_de_reversao()`, só para a administração, calcula o piso a partir dos dados, e o procedimento de publicação a consulta antes de qualquer reversão.
+   - **Formato da configuração:** o documento leva `"formato": 1`. O motor trata um formato desconhecido como produto indisponível e nunca o interpreta pela metade.
+6. **Confirmação de preços em toda finalização.**
+   - **[F] Hoje:** o servidor já compara, em **toda** finalização, os valores calculados com os exibidos ao cliente, mas só os totais (subtotal, frete, total e entrada).
+   - **Ajuste:** o envio passa a levar o preço **de cada peça** exibido, comparado peça a peça. Envio sem esses preços, como o de uma sacola antiga, recebe "valores mudaram" e é confirmado de novo.
+   - **Depois do EA010:** a comparação é sempre com o que o cliente viu, nunca com a primeira leitura do servidor. Uma mudança de preço anterior à leitura inicial também é mostrada ao cliente.

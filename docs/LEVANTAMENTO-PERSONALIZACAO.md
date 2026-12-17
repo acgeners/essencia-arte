@@ -2,7 +2,7 @@
 
 > **Situação:** levantamento para a Ana definir os requisitos (2026-12-15). **Nada foi implementado** do bloco F: as regras do ateliê não foram presumidas.
 >
-> **Desde 2026-12-16,** o bloco F aguarda o alinhamento dos requisitos de personalização, feito diretamente entre a Ana e o ChatGPT. Este levantamento serve de insumo. Nada será implementado antes desse alinhamento e de uma autorização própria.
+> **Desde 2026-12-16,** os requisitos foram alinhados entre a Ana e o ChatGPT, e a proposta técnica está em [`PROPOSTA-PERSONALIZACAO.md`](PROPOSTA-PERSONALIZACAO.md), em revisão. Este levantamento foi o insumo. Nada será implementado antes da aprovação da proposta e de uma autorização própria.
 >
 > Marcação: **[F]** fato (código ou catálogo de produção, lido só por consulta, sem dado pessoal) · **[H]** hipótese, para a Ana confirmar ou descartar.
 

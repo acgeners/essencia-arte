@@ -569,3 +569,18 @@ Testes:
 - montagem também no modo demonstração.
 
 `docs/PROPOSTA-PERSONALIZACAO.md` §18. |
+| 2026-12-16 | **Bloco F: revisão dos PRs #71 a #73, três achados corrigidos** (só local; nada publicado; sem merge). Os três procedem:
+
+1. **Campo obrigatório sem opções** (motor, #73): era tratado como "não se aplica", e a obrigatoriedade sumia. Agora aparece, avisa e impede a conclusão, na montagem e no servidor, inclusive com menos opções disponíveis que o mínimo. Sem a correção, a equivalência com as regras de antes falhava num produto sem vínculos.
+2. **Materiais ativos** (função de pedido, #71): a conferência exigia só a existência e vinha antes do reconhecimento da repetição. Agora vem depois da repetição e da trava da versão, e exige material ativo. A repetição com o material excluído, recusada com a migration anterior (reproduzido), devolve o pedido.
+3. **Piso de reversão** (#71): passou a reconhecer pelo conteúdo, e não pela versão, a configuração diferente da inicial, inclusive a criada já assim na versão 1. A reversão do F1 recusa configuração própria sem a exportação declarada. Condição para o F3 e o F4: mudança de formato atualiza o piso no mesmo PR.
+
+Testes:
+- banco 424/424 (11 novos);
+- reversão 6/6;
+- concorrência 47/47;
+- compatibilidade e paridade 699/699;
+- unidade 471/471;
+- navegador com o app do F2b: as 12 suítes comuns, montagem 10/10 nos dois modos, checkout 21/21, instantâneo 5/5, trava 4/4, demonstração 16/16 e hidratação 13/13.
+
+`docs/PROPOSTA-PERSONALIZACAO.md` §18.4. |

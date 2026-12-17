@@ -229,7 +229,7 @@ Produto criado sem configuração (painel atual ou SQL) recebe essa configuraç�
 | Tipo | Quando | Como | Limite |
 |---|---|---|---|
 | **Reversão da aplicação** | Defeito do app | A Ana volta o deployment na Vercel | Nunca abaixo do piso. O procedimento de publicação registra o piso vigente |
-| **Reversão da migration** | Defeito do esquema antes do uso | Script em `supabase/rollbacks/`, com trava. Recusa se houver pedido com instantâneo, ou configuração editada (versão acima de 1) sem exportação prévia | Depois do uso, só correção para a frente |
+| **Reversão da migration** | Defeito do esquema antes do uso | Script em `supabase/rollbacks/`, com trava. Recusa se houver pedido com instantâneo, ou configuração própria ou editada (pelo conteúdo, em qualquer versão, ou histórico com edição) sem exportação prévia (§18.4) | Depois do uso, só correção para a frente |
 | **Recuperação de dados** | Configuração errada salva, ou dado corrompido | **Configuração:** o histórico (`personalizacao_historico`, gravado por gatilho a cada versão) permite regravar uma versão anterior, que vira versão nova, sem restaurar o banco. **Banco:** backup completo antes do F1 e antes de cada publicação. **Pedido:** instantâneo imutável; corrigir exige procedimento próprio, com autorização e registro | — |
 
 ### 4.5 Repetição de compras e formatos do resumo
@@ -585,9 +585,9 @@ Aprovados a arquitetura e as confirmações C1 a C6, com os ajustes abaixo, inco
 
 | Situação nos dados | Piso do app |
 |---|---|
-| Configurações só na forma inicial (versão 1) e nenhum pedido com instantâneo | Qualquer versão |
+| Configurações só na forma inicial (pelo conteúdo, em qualquer versão) e nenhum pedido com instantâneo | Qualquer versão |
 | Algum pedido com instantâneo | F2a |
-| Alguma configuração alterada (versão acima de 1), por exemplo pelo F3 | F2b, porque versões sem o motor ignorariam campos e regras |
+| Alguma configuração diferente da inicial, criada já assim (como o F3 fará) ou editada | F2b, porque versões sem o motor ignorariam campos e regras |
 | Depois do F4 | A versão publicada com o F4 (sem caminho antigo nem `option_ids`) |
 
    - **Função de apoio:** `piso_de_reversao()`, só para a administração, calcula o piso a partir dos dados, e o procedimento de publicação a consulta antes de qualquer reversão.
@@ -607,10 +607,10 @@ Aprovados a arquitetura e as confirmações C1 a C6, com os ajustes abaixo, inco
 - **Validador do app** `src/lib/montagem/configuracao.ts`, espelho de `personalizacao_problemas`. O app ainda não o usa; a montagem passa a usá-lo no F2b.
 
 **Testes:**
-- **Banco:** `supabase/tests/personalizacao.sql`, com 57 verificações.
+- **Banco:** `supabase/tests/personalizacao.sql`, com 57 verificações (69 depois da revisão, §18.4).
 - **Concorrência:** `tests/concorrencia/personalizacao.mjs`, com 5 corridas, entre elas um laço de 12 rodadas em ordem aleatória, sem impasse.
 - **Paridade:** `tests/compat/personalizacao-paridade.mjs`, que roda os 99 casos compartilhados de `tests/fixtures/personalizacao/casos.mjs` e 600 variações aleatórias de semente fixa (também com 5.000) no banco e no app, com os mesmos códigos e o mesmo tamanho.
-- **Reversão:** `tests/compat/personalizacao-reversao.mjs`, com 5 verificações.
+- **Reversão:** `tests/compat/personalizacao-reversao.mjs`, com 5 verificações (6 depois da revisão, §18.4).
 - **Unidade:** `tests/unit/personalizacao-configuracao.test.ts`, com 103 casos.
 
 **Defeitos achados pelos próprios testes e corrigidos antes do commit:**
@@ -626,3 +626,38 @@ Aprovados a arquitetura e as confirmações C1 a C6, com os ajustes abaixo, inco
 **Tipos do banco:** `src/types/database.ts` é regenerado no F2a.
 - O arquivo atual já estava desatualizado: faltam tabelas de etapas anteriores.
 - Regenerado agora, ele exigiria `personalizacao` na inserção direta de produto, que só sai com o `salvar_produto` do F2a.
+
+### 18.4 Revisão dos PRs #71 a #73 (2026-12-16)
+
+Os três achados da revisão procedem. Foram corrigidos nos PRs de cada etapa, com testes que falham sem a correção.
+
+**1. Campo obrigatório sem opções (motor, PR #73).**
+- **[F] Problema:** o motor só considerava aplicável a escolha com ao menos uma opção. Sem vínculo, com todas as opções inativas ou com a lista toda desativada, a obrigatoriedade sumia. Também contrariava o §4.2 ("num campo obrigatório que fica sem escolha disponível, a montagem avisa e não avança") e o comportamento de antes, em que o servidor sempre exigia a cor principal (COE-24).
+- **Correção:** três casos distintos:
+  - oculto por configuração ou condição: não se aplica;
+  - opcional sem opções: oculto, como a seção vazia de antes;
+  - obrigatório sem opções: aparece, diz que não há opção (`sem_opcao`) e impede a conclusão, na montagem e no servidor.
+- **Mínimo maior que o disponível:** também fica pendente, por exemplo quando há uma só opção com estoque e o mínimo é 2.
+- **Testes:**
+  - unidade, para ausência de vínculos, desativação de todas as opções, falta de estoque e disponíveis abaixo do mínimo;
+  - equivalência com um produto sem vínculos: sem a correção, peças sem cor eram aceitas nele, e antes eram recusadas;
+  - navegador: lista toda inativa e campo de cores sem vínculo.
+
+**2. Materiais ativos no banco (função de pedido, PR #71).**
+- **[F] Problema:** a função conferia só a existência dos materiais do instantâneo. Além disso, a conferência vinha **antes** do reconhecimento da repetição (2b). A nova tentativa automática de uma chamada já gravada, cuja resposta se perdeu, seria recusada se o material tivesse sido excluído nesse meio-tempo. Isso foi reproduzido no banco local com a migration anterior.
+- **Correção:**
+  - a conferência passou para depois da repetição e da trava da versão do catálogo (2b'');
+  - exige material existente e **ativo**, como a loja o lê (`is_active = true`); dica `material_indisponivel`.
+- **Pedidos já gravados:** continuam reconhecidos, qualquer que seja o estado atual dos materiais. O CHECK do instantâneo não depende do catálogo.
+- **[F] Alcance:** com a versão conferida, o app já não ofereceria material inativo. A conferência fecha a chamada direta e um eventual defeito do app.
+- **Produto:** não tem "ativo" (a loja mostra todos), e a chave estrangeira do item garante que existe.
+
+**3. Piso de reversão pelo conteúdo (PR #71).**
+- **[F] Problema:** o piso contava como "alterada" só a configuração com versão acima de 1. Um produto criado já com outra configuração, na versão 1, não era reconhecido. O F3 fará isso, e `salvar_produto` já aceita uma configuração na criação.
+- **Correção:**
+  - `personalizacao_modelo(ids)`: a configuração inicial com os ids dados, base de `personalizacao_padrao()`;
+  - `personalizacao_e_inicial(doc)`: diz se a configuração é a inicial, com os próprios ids, em qualquer versão;
+  - o piso conta `configuracoes_proprias` por essa comparação;
+  - na comparação, a ordem das chaves e a escrita dos números (2 e 2.00) não contam; um texto de ajuda conta.
+- **Reversão do F1:** recusa, sem a declaração de exportação, configuração própria (pelo conteúdo) ou histórico com edição.
+- **Condição para publicar o F3 e o F4:** uma mudança no formato aceito pelo banco (`personalizacao_problemas`) ou no instantâneo atualiza `piso_de_reversao` e o seu teste no mesmo PR. O modelo da configuração inicial não muda.

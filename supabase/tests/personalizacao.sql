@@ -16,13 +16,16 @@ VALUES
    '{"provider":"email"}', '{"full_name":"Cliente Personalização"}');
 
 -- Executa p_sql no papel indicado e MANTÉM os efeitos. Devolve o número de
--- linhas, o valor lido (SELECT de um valor) ou 'erro SQLSTATE'.
+-- linhas, o valor lido (SELECT de um valor) ou 'erro SQLSTATE'; a dica (HINT)
+-- da recusa fica em pg_temp.dica() até a próxima chamada.
 CREATE FUNCTION pg_temp.executa(p_papel text, p_usuario uuid, p_sql text)
 RETURNS text LANGUAGE plpgsql AS $f$
 DECLARE
   n bigint;
   v text;
+  d text;
 BEGIN
+  PERFORM set_config('teste.dica', '', false);
   BEGIN
     PERFORM set_config('request.jwt.claims',
       CASE WHEN p_papel = 'servidor' THEN '{"role":"service_role"}'
@@ -43,10 +46,16 @@ BEGIN
     PERFORM set_config('request.jwt.claims', '', true);
     RETURN coalesce(v, 'null');
   EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS d = PG_EXCEPTION_HINT;
     RESET ROLE;
+    PERFORM set_config('teste.dica', coalesce(d, ''), false);
     RETURN 'erro ' || SQLSTATE;
   END;
 END
+$f$;
+
+CREATE FUNCTION pg_temp.dica() RETURNS text LANGUAGE sql AS $f$
+  SELECT current_setting('teste.dica', true)
 $f$;
 
 CREATE FUNCTION pg_temp.registra(p_papel text, p_verificacao text, p_esperado text, p_obtido text)
@@ -109,6 +118,13 @@ DECLARE
   pid uuid;
   conteudo text := encode(extensions.digest('conteudo-personalizacao', 'sha256'), 'hex');
   linha text := encode(extensions.digest('linha:personalizacao-repeticao', 'sha256'), 'hex');
+  conteudo2 text := encode(extensions.digest('conteudo-personalizacao-removivel', 'sha256'), 'hex');
+  linha2 text := encode(extensions.digest('linha:personalizacao-removivel', 'sha256'), 'hex');
+  mat_rem uuid;
+  item2 jsonb;
+  pid2 uuid;
+  prod_f3 uuid;
+  modelo jsonb;
 BEGIN
   SELECT id INTO prod FROM public.products ORDER BY name LIMIT 1;
   SELECT id INTO prod2 FROM public.products ORDER BY name OFFSET 1 LIMIT 1;
@@ -137,6 +153,35 @@ BEGIN
   INSERT INTO public.products (category_id, name, base_price) VALUES (cat, 'Produto F1 sem config', 10)
     RETURNING (personalizacao->'campos'->0->>'rotulo') || '|' || (personalizacao->>'versao') INTO r;
   PERFORM pg_temp.registra('banco', 'produto inserido sem configuração recebe a padrão (até o F4)', 'Cores|1', r);
+
+  -- Piso de reversão pelo CONTEÚDO, não pela versão (revisão dos PRs #71 a #73, achado 3).
+  PERFORM pg_temp.registra('banco', 'todo produto migrado (e o inserido sem configuração) tem a configuração inicial', '0',
+    (SELECT count(*)::text FROM public.products WHERE NOT public.personalizacao_e_inicial(personalizacao)));
+  SELECT personalizacao INTO modelo FROM public.products WHERE name = 'Produto F1 sem config';
+  PERFORM pg_temp.registra('banco', 'inicial: ordem das chaves e escrita dos números (2 e 2.00) não contam; versão também não', 'true|true|true',
+    public.personalizacao_e_inicial(jsonb_set(modelo, '{versao}', '7'))::text || '|' ||
+    public.personalizacao_e_inicial(jsonb_set(modelo, '{campos,3,preco}', '2.00'::jsonb))::text || '|' ||
+    public.personalizacao_e_inicial((SELECT jsonb_object_agg(k, v) FROM (SELECT k, v FROM jsonb_each(modelo) AS e(k, v) ORDER BY k DESC) o))::text);
+  PERFORM pg_temp.registra('banco', 'não inicial: texto de ajuda, limite, condição em outro campo, campo a menos, nulo e não objeto', 'false|false|false|false|false|false',
+    public.personalizacao_e_inicial(jsonb_set(modelo, '{campos,0,ajuda}', '"Escolha bem"'))::text || '|' ||
+    public.personalizacao_e_inicial(jsonb_set(modelo, '{campos,3,limite}', '16'))::text || '|' ||
+    public.personalizacao_e_inicial(jsonb_set(modelo, '{campos,2,condicao,campo}', modelo->'campos'->0->'id'))::text || '|' ||
+    public.personalizacao_e_inicial(modelo #- '{campos,4}')::text || '|' ||
+    public.personalizacao_e_inicial(NULL)::text || '|' ||
+    public.personalizacao_e_inicial('[1]'::jsonb)::text);
+  UPDATE public.products SET personalizacao = jsonb_set(personalizacao, '{versao}', '2') WHERE name = 'Produto F1 sem config';
+  PERFORM pg_temp.registra('banco', 'editada e ainda igual à inicial (versão 2): o piso continua "qualquer"', 'qualquer|0',
+    (public.piso_de_reversao()->>'piso') || '|' || (public.piso_de_reversao()->>'configuracoes_proprias'));
+  -- Como o F3 fará: produto criado JÁ com outra configuração, na versão 1.
+  INSERT INTO public.products (category_id, name, base_price, personalizacao) VALUES (cat, 'Produto F1 criado configurado', 10,
+    jsonb_build_object('formato', 1, 'versao', 1, 'campos', jsonb_build_array(
+      jsonb_build_object('id', gen_random_uuid(), 'tipo', 'texto', 'rotulo', 'Frase', 'obrigatorio', true, 'limite', 20, 'preco', 0, 'ativo', true))))
+    RETURNING id INTO prod_f3;
+  PERFORM pg_temp.registra('banco', 'produto criado já com configuração própria na versão 1: piso F2b', '1|F2b|1',
+    (SELECT personalizacao->>'versao' FROM public.products WHERE id = prod_f3) || '|' ||
+    (public.piso_de_reversao()->>'piso') || '|' || (public.piso_de_reversao()->>'configuracoes_proprias'));
+  DELETE FROM public.products WHERE id = prod_f3;
+  PERFORM pg_temp.registra('banco', 'sem ele, o piso volta a "qualquer"', 'qualquer', public.piso_de_reversao()->>'piso');
 
   -- 2. Versão do catálogo ----------------------------------------------------
   v0 := pg_temp.versao_catalogo();
@@ -242,8 +287,17 @@ BEGIN
     pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(item || jsonb_build_object('primary_color_id', cor))), pg_temp.versao_catalogo()));
   PERFORM pg_temp.registra('servidor', 'instantâneo de outro produto é recusado', 'erro 22023',
     pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(jsonb_set(item, '{product_id}', to_jsonb(prod2::text)))), pg_temp.versao_catalogo()));
-  PERFORM pg_temp.registra('servidor', 'material inexistente no instantâneo é recusado', 'erro 22023',
-    pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(jsonb_set(item, '{personalizacao,campos,1,escolhas,0,opcao}', to_jsonb(gen_random_uuid()::text)))), pg_temp.versao_catalogo()));
+  r := pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(jsonb_set(item, '{personalizacao,campos,1,escolhas,0,opcao}', to_jsonb(gen_random_uuid()::text)))), pg_temp.versao_catalogo());
+  PERFORM pg_temp.registra('servidor', 'material inexistente no instantâneo é recusado', 'erro 22023|material_indisponivel', r || '|' || pg_temp.dica());
+
+  -- Materiais ATIVOS, sob a versão do catálogo (revisão dos PRs #71 a #73, achado 2).
+  UPDATE public.options SET is_active = false WHERE id = mat;
+  PERFORM pg_temp.registra('servidor', 'material desativado depois da validação: EA010 primeiro (o app valida de novo)', 'erro EA010',
+    pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(item)), pg_temp.versao_catalogo() - 1));
+  r := pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(item)), pg_temp.versao_catalogo());
+  PERFORM pg_temp.registra('servidor', 'material inativo com a versão atual (chamada direta ou defeito do app): recusado', 'erro 22023|material_indisponivel',
+    r || '|' || pg_temp.dica());
+  UPDATE public.options SET is_active = true WHERE id = mat;
   PERFORM pg_temp.registra('servidor', 'instantâneo malformado (texto com quebra de linha) é recusado', 'erro 22023',
     pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(jsonb_set(item, '{personalizacao,campos,0,texto}', '"A\nB"'))), pg_temp.versao_catalogo()));
 
@@ -268,6 +322,26 @@ BEGIN
   UPDATE public.products SET name = 'Produto renomeado depois do pedido' WHERE id = prod;
   PERFORM pg_temp.registra('servidor', 'repetição com o catálogo mudado devolve o mesmo pedido (sem EA010)', pid::text,
     pg_temp.pedido(jsonb_build_array(item), pg_temp.versao_catalogo() - 1, 10, conteudo));
+  -- Achado 2: a repetição vem antes da conferência dos materiais.
+  UPDATE public.options SET is_active = false WHERE id = mat;
+  PERFORM pg_temp.registra('servidor', 'repetição com o material desativado depois devolve o mesmo pedido', pid::text,
+    pg_temp.pedido(jsonb_build_array(item), pg_temp.versao_catalogo(), 10, conteudo));
+  UPDATE public.options SET is_active = true WHERE id = mat;
+  -- Material só do pedido (nenhuma configuração o usa: pode ser excluído; o instantâneo é autossuficiente).
+  INSERT INTO public.options (type, name, price, is_tangible) VALUES ('material', 'Material removível F1', 1, true) RETURNING id INTO mat_rem;
+  INSERT INTO public.inventory (option_id, quantity) VALUES (mat_rem, 3);
+  item2 := jsonb_build_object('product_id', prod, 'linha_hash', linha2,
+    'personalizacao', pg_temp.instantaneo(prod, jsonb_build_array(
+      jsonb_build_object('id', campo_lista, 'rotulo', 'Acabamento', 'tipo', 'escolha', 'preco', 1, 'escolhas', jsonb_build_array(
+        jsonb_build_object('id', esc1, 'rotulo', 'Removível', 'opcao', mat_rem, 'preco', 1))))));
+  item2 := item2 || jsonb_build_object('price', (SELECT base_price FROM public.products WHERE id = prod) + 1);
+  r := pg_temp.pedido(jsonb_build_array(item2), pg_temp.versao_catalogo(), 10, conteudo2);
+  pid2 := CASE WHEN r ~ '^[0-9a-f-]{36}$' THEN r::uuid END;
+  DELETE FROM public.options WHERE id = mat_rem;
+  r := pg_temp.pedido(jsonb_build_array(item2), pg_temp.versao_catalogo(), 10, conteudo2);
+  PERFORM pg_temp.registra('servidor', 'repetição com o material EXCLUÍDO depois devolve o mesmo pedido (antes da correção: material inexistente)',
+    'gravado e reconhecido', CASE WHEN pid2 IS NULL THEN 'não gravado' WHEN r = pid2::text THEN 'gravado e reconhecido' ELSE r || ' ' || pg_temp.dica() END);
+
   PERFORM pg_temp.registra('visitante', 'o acompanhamento mostra o nome contratado, não o renomeado', 'false',
     pg_temp.executa('visitante', NULL, format($$SELECT (product_name LIKE 'Produto renomeado%%')::text FROM public.track_order(%L)$$,
       (SELECT code FROM public.orders WHERE id = pid))));
@@ -353,5 +427,8 @@ BEGIN
     pg_temp.executa('admin', adm, 'DELETE FROM public.personalizacao_historico'));
   PERFORM pg_temp.registra('servidor', 'service role não chama a validação interna', 'erro 42501',
     pg_temp.executa('servidor', NULL, $$SELECT public.personalizacao_problemas('{}'::jsonb)::text$$));
+  PERFORM pg_temp.registra('admin', 'nem a administração chama o modelo e a comparação com a inicial (só o piso, por dentro)', 'erro 42501|erro 42501',
+    pg_temp.executa('admin', adm, $$SELECT public.personalizacao_modelo(ARRAY['a'])::text$$) || '|' ||
+    pg_temp.executa('admin', adm, $$SELECT public.personalizacao_e_inicial('{}'::jsonb)::text$$));
 END
 $t$;

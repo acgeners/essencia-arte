@@ -36,7 +36,8 @@
     "backup:restaurar-local": "node scripts/backup-restaurar-local.mjs",
     "linha-de-base": "node scripts/linha-de-base.mjs",
     "segredos:verificar": "sh scripts/verificar-segredos.sh",
-    "test:instantaneo": "node tests/e2e/painel-instantaneo.mjs"
+    "test:instantaneo": "node tests/e2e/painel-instantaneo.mjs",
+    "test:personalizacao": "node tests/e2e/painel-personalizacao.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

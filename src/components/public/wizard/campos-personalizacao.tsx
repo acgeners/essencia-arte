@@ -73,7 +73,9 @@ export function CamposDaPersonalizacao({
   }
 
   return (
-    <div className="space-y-8">
+    // @container: as colunas seguem a largura do espaço, não a da janela (a mesma
+    // montagem serve à loja e à pré-visualização estreita do painel, F3).
+    <div className="@container space-y-8">
       {aviso && (
         <p role="status" className="rounded-[var(--radius-md)] bg-warning/10 px-3 py-2 text-xs text-warning" data-testid="aviso-retirada">
           {aviso}
@@ -218,7 +220,7 @@ function CampoDeEscolha({ c, escolhidas, onChange }: { c: CampoResolvido; escolh
           ))}
         </div>
       ) : (
-        <div className={cn("grid gap-3", unica ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-1")}>
+        <div className={cn("grid gap-3", unica ? "grid-cols-2 @lg:grid-cols-4" : "grid-cols-1")}>
           {unica && min === 0 && (
             <Botao selecionado={escolhidas.length === 0} onClick={() => onChange([])} rotulo={`Sem ${c.campo.rotulo.toLowerCase()}`} />
           )}

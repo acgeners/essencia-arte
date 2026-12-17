@@ -775,3 +775,68 @@ Autorizada na etapa "Autorização de publicação de F1, F2a e F2b", depois da 
 **A Ana confere no painel publicado** (sem login de administração, isto não foi conferido aqui):
 - lista e detalhe de pedidos, que leem o instantâneo e, sem ele, as colunas antigas;
 - edição de produto e de vínculos de opção, que agora gravam numa transação (`salvar_produto` e `vincular_opcao`). Gravar um produto sobe a versão do catálogo; a configuração e o histórico só mudam quando a configuração muda.
+
+### 18.6 F3: painel da personalização (local; PR próprio, sem migration)
+
+**O que entrou:**
+- **Editor por produto** (`/admin/produtos/<id>/personalizacao`), aberto pelo botão "Personalização" na lista de produtos:
+  - lista ordenada de campos, cada um com o resumo e a edição;
+  - campos de texto (obrigatório, limite e preço) e de escolha (de uma lista própria ou da biblioteca, com mínimo e máximo);
+  - condições nos campos e nas opções de lista, só sobre campos anteriores, com os quatro operadores;
+  - ativar e desativar campos e opções;
+  - preço por opção; materiais nas opções de lista;
+  - "Copiar de outro produto";
+  - "Salvar", tudo ou nada; "Descartar".
+- **Validação enquanto se edita:** a mesma do banco (`configuracao.ts`), com mensagens no campo e na opção, para quem não é técnico. O banco confere de novo ao gravar.
+- **Recusas com o nome do dependente** (`src/lib/montagem/editor.ts`):
+  - mover um campo para antes daquele de que depende;
+  - remover um campo ou uma opção usados numa condição;
+  - desmarcar uma opção citada numa condição;
+  - trocar a origem de um campo citado.
+- **Avisos que não bloqueiam (§5.6):**
+  - campo sem opção marcada: obrigatório não deixa concluir a peça, opcional some da loja;
+  - menos opções disponíveis que o mínimo;
+  - condição que cita opção desativada.
+- **Pré-visualização:** o mesmo componente e o mesmo motor da loja, sobre o rascunho, com o preço e o que falta.
+- **Biblioteca (Opções):**
+  - edição de nome, preço e cor da amostra; o tipo e o "físico" continuam fixos (EA011);
+  - tipo **Material**, para as listas;
+  - "Onde é usada": pelos vínculos e pelo índice do banco;
+  - aviso antes de desativar uma opção em uso.
+- **Produto novo começa vazio (D3)** e o formulário segue para o editor. A exceção C5 acaba para o painel; o gatilho continua dando a configuração inicial a quem cria produto sem ela (SQL), até o F4.
+
+**Decisões técnicas tomadas na implementação** (reversíveis, só no app):
+1. **Gravação concorrente em qualquer tela.**
+   - **[F] Problema:** `salvar_produto` regrava todos os dados do produto e só recusa a segunda gravação (EA009) quando a versão da configuração mudou. Três telas gravam o mesmo produto: o formulário, os vínculos da opção e o editor. Sem ajuste, uma gravação desfaria a outra sem aviso.
+   - **Ajuste, sem migration:**
+     - toda gravação de produto sobe a versão da configuração e passa a versão que a tela leu: o formulário do produto manda a configuração atual com a versão + 1;
+     - os vínculos são gravados como diferença sobre os atuais (`mesclarVinculos`);
+     - cada tipo de opção é editado num lugar só: envio no formulário do produto; cores, glitters, cores do tassel, adicionais e materiais na Personalização.
+   - **Efeito colateral:** o histórico ganha uma versão a cada gravação do produto, mesmo sem mudança na configuração.
+2. **Cópia:**
+   - ids novos para os campos e as opções de lista, com as condições remapeadas;
+   - as opções da biblioteca e as marcas `legado` ficam;
+   - nos tipos usados pelos campos copiados, os vínculos passam a ser os do produto de origem, então o que as condições citam continua vinculado.
+3. **Colunas na montagem:** os botões de escolha única passaram a seguir a largura do espaço (consulta de contêiner), e não a da janela, para caber na prévia. A loja fica igual nas larguras medidas (390, 640, 768, 1024 e 1366 px); entre 610 e 639 px de janela, passa a 4 colunas onde elas já cabem.
+4. **Texto corrigido:** a tela de vínculos de uma opção ainda dizia "sem produto marcado, aparece em todos" e "Global (Todos)", o que deixou de valer no F2b (T4).
+
+**Compatibilidade e reversão (§18.4):**
+- o F3 não muda o formato aceito pelo banco nem o instantâneo; não há migration, e o piso não muda de regra;
+- publicado, a primeira configuração editada leva o piso a F2b (já previsto na §17.5).
+
+**Testes:**
+- **Unidade:**
+  - `personalizacao-editor.test.ts` (14): criação, dependências, cópia, mensagens, avisos, vínculos e prévia;
+  - `personalizacao-painel.test.ts` (8): gravação do editor e edição de opções;
+  - os testes do formulário do produto em `montagem.test.ts` foram atualizados.
+- **Navegador:**
+  - `test:personalizacao` (12), nos dois modos;
+  - `test:catalogo` adaptado: o produto novo segue para o editor.
+
+**Limitações:**
+- **Vínculos por produto:** as opções marcadas valem para todos os campos do mesmo tipo do produto (o modelo é por produto). Para conjuntos diferentes por campo, use uma lista própria com materiais.
+- **Concorrência com a página de opções:** "Vincular produtos" de uma opção não sobe a versão dos produtos. A gravação por diferença preserva o que ela fez, salvo numa disputa no mesmo instante, que é o comportamento de antes.
+- **Exclusão de opção:** o painel não exclui opções (não foi pedido). O banco continua recusando a exclusão de opção em uso.
+- **`option_ids`:** a função do banco continua preenchendo; a coluna sai no F4.
+
+**Capturas da interface** (banco local, dados de teste): `docs/capturas/f3/`. Mostram o editor, a validação, a prévia, a lista com material, "onde é usada", a edição de opção, o conflito, o produto novo vazio, a cópia, o celular, a biblioteca e a lista de produtos.

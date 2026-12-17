@@ -1,4 +1,4 @@
-import { getAdminOptions, getBasicProducts } from "@/server/queries/admin/options"
+import { getAdminOptions, getBasicProducts, getUsosDasOpcoes } from "@/server/queries/admin/options"
 import { OptionsList } from "./options-list"
 
 export const metadata = {
@@ -6,14 +6,15 @@ export const metadata = {
 }
 
 export default async function AdminOptionsPage() {
-  const [options, products] = await Promise.all([
+  const [options, products, usos] = await Promise.all([
     getAdminOptions(),
-    getBasicProducts()
+    getBasicProducts(),
+    getUsosDasOpcoes(),
   ])
 
   return (
     <div className="mx-auto max-w-6xl p-0 sm:p-6">
-      <OptionsList options={options} products={products} />
+      <OptionsList options={options} products={products} usos={usos} />
     </div>
   )
 }

@@ -599,3 +599,17 @@ Conferências na produção sem escrita:
 Equivalência sobre o catálogo da produção: 1.080.352 combinações, sem diferença fora da admitida. Pedidos preservados (14 cancelados). Advisors só com o previsto.
 
 **Piso de reversão vigente: "qualquer".** Falta a conferência do painel pela Ana. `docs/PROPOSTA-PERSONALIZACAO.md` §18.5. |
+| 2026-12-17 | **Bloco F, F3: painel da personalização implementado só no local** (sem migration; nada publicado). Itens:
+- editor por produto, com campos de texto e de escolha (lista própria ou biblioteca), condições, preços, materiais, ordem, ativação, prévia com o motor da loja, cópia de outro produto e gravação tudo ou nada;
+- biblioteca com edição de nome, preço e cor, tipo Material, "onde é usada" e aviso antes de desativar;
+- produto novo vazio (D3).
+
+Gravação concorrente coberta em todas as telas: toda gravação de produto sobe a versão; os vínculos vão como diferença; cada tipo de opção é editado num lugar só.
+
+Testes:
+- unidade 495/495 (22 novos);
+- banco 424/424;
+- navegador: `test:personalizacao` 12/12 nos dois modos e as suítes comuns, com `test:catalogo` adaptado;
+- demonstração 16/16 e hidratação 13/13.
+
+`docs/PROPOSTA-PERSONALIZACAO.md` §18.6. |

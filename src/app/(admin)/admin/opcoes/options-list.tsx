@@ -1,11 +1,13 @@
 "use client"
 
 import { useState } from "react"
-import { Plus, Power, Link as LinkIcon, X } from "lucide-react"
+import { Plus, Power, Link as LinkIcon, X, Pencil, MapPin } from "lucide-react"
 import { formatBRL } from "@/lib/format"
+import { getHexColor } from "@/lib/colors"
 import { toggleOptionActive, updateOptionProducts } from "./actions"
 import { toast } from "sonner"
 import { OptionForm } from "./option-form"
+import type { UsoDaOpcao } from "@/server/queries/admin/options"
 
 type Option = {
   id: string
@@ -14,6 +16,7 @@ type Option = {
   price: number | null
   is_tangible: boolean | null
   is_active: boolean | null
+  cor_hex: string | null
   product_options: { product_id: string }[]
 }
 
@@ -22,8 +25,21 @@ type Product = {
   name: string
 }
 
-export function OptionsList({ options, products }: { options: Option[], products: Product[] }) {
+const COM_COR = new Set(["color", "tassel_color"])
+
+/** Amostra de cor ao lado do nome (cores e cores do tassel). */
+function Amostra({ opt }: { opt: Option }) {
+  if (!COM_COR.has(opt.type)) return null
+  return <span className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-border align-middle" style={{ backgroundColor: opt.cor_hex ?? getHexColor(opt.name) }} />
+}
+
+export function OptionsList({ options, products, usos }: { options: Option[], products: Product[], usos: Record<string, UsoDaOpcao[]> }) {
   const [isFormOpen, setIsFormOpen] = useState(false)
+  const [editando, setEditando] = useState<Option | null>(null)
+  const [vendoUsos, setVendoUsos] = useState<Option | null>(null)
+  const usosDe = (id: string) => usos[id] ?? []
+  /** Produtos em que a opção está numa condição: não pode ser desvinculada deles. */
+  const presaEm = (id: string) => new Set(usosDe(id).filter((u) => u.onde.some((o) => o.startsWith("condição"))).map((u) => u.produtoId))
   const [linkingOption, setLinkingOption] = useState<Option | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set())
 
@@ -33,6 +49,7 @@ export function OptionsList({ options, products }: { options: Option[], products
     glitter: "Glitters",
     tassel_color: "Cores do tassel",
     extra: "Adicionais",
+    material: "Materiais",
     packaging: "Embalagens",
     shipping: "Formas de envio",
     outros: "Outros",
@@ -45,6 +62,13 @@ export function OptionsList({ options, products }: { options: Option[], products
   }, {} as Record<string, Option[]>)
 
   const handleToggle = async (id: string, currentStatus: boolean) => {
+    // Desativar: a opção some da loja. Mostra antes onde ela é usada (§4.2).
+    const lista = usosDe(id).filter((u) => u.onde.some((o) => !o.startsWith("forma de envio") && !o.startsWith("marcada, mas")))
+    if (currentStatus && lista.length > 0) {
+      const nome = options.find((o) => o.id === id)?.name ?? ""
+      const texto = lista.map((u) => `• ${u.produto}: ${u.onde.join("; ")}`).join("\n")
+      if (!window.confirm(`Desativar "${nome}"? Ela some da loja nestes produtos:\n\n${texto}\n\nNum campo obrigatório que ficar sem opção, a loja não deixa concluir a peça.`)) return
+    }
     const result = await toggleOptionActive(id, currentStatus)
     if (result.success) {
       toast.success(currentStatus ? "Opção desativada" : "Opção ativada")
@@ -103,7 +127,7 @@ export function OptionsList({ options, products }: { options: Option[], products
                 <article key={opt.id} className="rounded-[var(--radius-lg)] border border-border bg-background p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="truncate text-sm font-semibold text-foreground">{opt.name}</h3>
+                      <h3 className="flex items-center gap-2 truncate text-sm font-semibold text-foreground"><Amostra opt={opt} />{opt.name}</h3>
                       <p className="mt-1 text-sm text-muted-foreground">
                         {opt.price ? formatBRL(opt.price) : "Sem adicional"}
                       </p>
@@ -128,13 +152,21 @@ export function OptionsList({ options, products }: { options: Option[], products
                       {opt.is_active ? "Ativa" : "Inativa"}
                     </span>
                   </div>
+                  <div className="mt-3 flex gap-2">
+                    <button onClick={() => setEditando(opt)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted" title="Editar">
+                      <Pencil className="h-4 w-4" /> Editar
+                    </button>
+                    <button onClick={() => setVendoUsos(opt)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted" title="Onde é usada">
+                      <MapPin className="h-4 w-4" /> Onde é usada
+                    </button>
+                  </div>
                   {opt.type !== "packaging" && (
                     <button
                       onClick={() => openLinkModal(opt)}
-                      className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-primary hover:bg-primary/5"
+                      className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-primary hover:bg-primary/5"
                     >
                       <LinkIcon className="h-4 w-4" />
-                      {opt.product_options.length === 0 ? "Global (Todos)" : `${opt.product_options.length} produtos`}
+                      {opt.product_options.length === 0 ? "Nenhum produto" : `${opt.product_options.length} produtos`}
                     </button>
                   )}
                 </article>
@@ -148,13 +180,14 @@ export function OptionsList({ options, products }: { options: Option[], products
                   <th className="px-6 py-3 font-semibold text-center">Controle Estoque?</th>
                   <th className="px-6 py-3 font-semibold text-center">Status</th>
                   <th className="px-6 py-3 font-semibold text-right">Vínculo de Produto</th>
+                  <th className="px-6 py-3 font-semibold text-right"><span className="sr-only">Ações</span></th>
                 </tr>
               </thead>
               <tbody>
                 {opts.map((opt) => (
                   <tr key={opt.id} className="border-b border-border last:border-0 hover:bg-muted/20">
                     <td className="px-6 py-4 font-medium text-foreground">
-                      {opt.name}
+                      <span className="flex items-center gap-2"><Amostra opt={opt} />{opt.name}</span>
                     </td>
                     <td className="px-6 py-4">
                       {opt.price ? formatBRL(opt.price) : "-"}
@@ -188,9 +221,19 @@ export function OptionsList({ options, products }: { options: Option[], products
                           className="inline-flex items-center gap-1.5 text-primary hover:text-primary-hover font-medium"
                         >
                           <LinkIcon className="h-4 w-4" />
-                          {opt.product_options.length === 0 ? "Global (Todos)" : `${opt.product_options.length} produtos`}
+                          {opt.product_options.length === 0 ? "Nenhum produto" : `${opt.product_options.length} produtos`}
                         </button>
                       )}
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      <div className="flex justify-end gap-1">
+                        <button onClick={() => setVendoUsos(opt)} className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" title="Onde é usada" aria-label={`Onde ${opt.name} é usada`}>
+                          <MapPin className="h-4 w-4" />
+                        </button>
+                        <button onClick={() => setEditando(opt)} className="rounded-md p-1.5 text-muted-foreground hover:bg-primary/10 hover:text-primary" title="Editar" aria-label={`Editar ${opt.name}`}>
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -201,6 +244,34 @@ export function OptionsList({ options, products }: { options: Option[], products
       </div>
 
       {isFormOpen && <OptionForm onClose={() => setIsFormOpen(false)} />}
+      {editando && <OptionForm opcao={editando} onClose={() => setEditando(null)} />}
+
+      {/* Onde é usada (bloco F, F3): vínculos e o índice de referências da personalização. */}
+      {vendoUsos && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-xl bg-card p-6 shadow-xl border border-border" role="dialog" aria-modal="true" aria-label="Onde é usada" data-testid="onde-e-usada">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold text-foreground">Onde &quot;{vendoUsos.name}&quot; é usada</h2>
+              <button onClick={() => setVendoUsos(null)} className="text-muted-foreground hover:text-foreground" aria-label="Fechar"><X className="h-5 w-5" /></button>
+            </div>
+            {usosDe(vendoUsos.id).length === 0 ? (
+              <p className="text-sm text-muted-foreground">Não é usada em nenhum produto.</p>
+            ) : (
+              <ul className="max-h-[50vh] space-y-3 overflow-y-auto">
+                {usosDe(vendoUsos.id).map((u) => (
+                  <li key={u.produtoId} className="text-sm">
+                    <span className="font-semibold text-foreground">{u.produto}</span>
+                    <ul className="mt-0.5 list-disc pl-5 text-xs text-muted-foreground">{u.onde.map((o) => <li key={o}>{o}</li>)}</ul>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-4 text-xs text-muted-foreground">
+              Usada como material ou numa condição, a opção não pode ser excluída; numa condição, também não pode ser desvinculada daquele produto. Desativar é permitido: ela some da loja.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Link Modal */}
       {linkingOption && (
@@ -215,7 +286,7 @@ export function OptionsList({ options, products }: { options: Option[], products
               </button>
             </div>
             <p className="text-sm text-muted-foreground mb-6">
-              Se nenhum produto for selecionado, esta opção aparecerá em <strong>todos</strong> os produtos do site.
+              Marque os produtos que oferecem esta opção. Sem nenhum produto marcado, ela não aparece em nenhum.
             </p>
 
             <div className="max-h-[300px] overflow-y-auto space-y-2 border border-border rounded-md p-2">
@@ -233,6 +304,9 @@ export function OptionsList({ options, products }: { options: Option[], products
                     className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
                   />
                   <span className="text-sm font-medium text-foreground">{p.name}</span>
+                  {presaEm(linkingOption.id).has(p.id) && (
+                    <span className="ml-auto text-[11px] text-warning">usada numa condição: não pode ser desmarcada</span>
+                  )}
                 </label>
               ))}
             </div>

@@ -50,17 +50,24 @@ try {
   await pa.locator('input[name="productionDaysMin"]').fill("2")
   await pa.locator('input[name="productionDaysMax"]').fill("4")
   await pa.locator("#product-category").selectOption({ label: "TESTE" })
-  // Os grupos de opções começam recolhidos: abre "Cores" e "Adicionais".
-  for (const [grupo, nome] of [["Cores", COR_NOME], ["Adicionais", EXTRA_NOME]]) {
-    await pa.getByRole("button", { name: grupo, exact: true }).click()
-    await pa.locator("label", { hasText: new RegExp(`^\\s*${nome}\\s*$`) }).locator('input[type="checkbox"]').first().check()
-  }
+  // F3: o formulário do produto não marca cores nem adicionais (só envio); o
+  // produto novo começa sem personalização (D3) e a tela segue para o editor.
+  const semGrupos = (await pa.getByRole("button", { name: "Cores", exact: true }).count()) === 0
   await pa.getByRole("button", { name: "Salvar" }).click()
-  for (let i = 0; i < 60 && !produtoPorNome("TESTE"); i++) await pa.waitForTimeout(250)
+  await pa.waitForURL(/\/admin\/produtos\/[0-9a-f-]{36}\/personalizacao/)
   const P = produtoPorNome("TESTE")
-  const dados = sql(`SELECT base_price || '|' || production_days_min || '|' || production_days_max || '|' || cardinality(images) || '|' || (SELECT count(*) FROM product_options WHERE product_id = '${P}') FROM products WHERE id = '${P}'`)
-  confere(B, "VF-07 cadastro: produto na categoria TESTE, com preço, prazo e 2 opções (uma cor e um adicional)",
-    !!P && dados === "20.00|2|4|0|2", dados)
+  const vazio = um(`SELECT jsonb_array_length(personalizacao->'campos') FROM products WHERE id = '${P}'`)
+  // Na Personalização: um campo de cores e um de adicionais, com uma opção marcada em cada.
+  for (const [tipo, nome] of [["color", COR_NOME], ["extra", EXTRA_NOME]]) {
+    await pa.getByLabel("Escolha da biblioteca").selectOption(tipo)
+    await pa.getByTestId("campo-editor").last().getByTestId("opcoes-da-biblioteca").getByRole("checkbox", { name: new RegExp(`^${nome}`) }).check()
+  }
+  await pa.getByRole("button", { name: "Salvar", exact: true }).click()
+  await pa.getByTestId("situacao-editor").filter({ hasText: "Tudo salvo" }).waitFor()
+  await pa.getByTestId("campo-editor").nth(1).waitFor()
+  const dados = sql(`SELECT base_price || '|' || production_days_min || '|' || production_days_max || '|' || cardinality(images) || '|' || (SELECT count(*) FROM product_options WHERE product_id = '${P}') || '|' || jsonb_array_length(personalizacao->'campos') FROM products WHERE id = '${P}'`)
+  confere(B, "VF-07 cadastro: produto na categoria TESTE, com preço e prazo, sem personalização (D3); na Personalização, uma cor e um adicional",
+    !!P && semGrupos && vazio === "0" && dados === "20.00|2|4|0|2|2", `${dados}; campos ao criar: ${vazio}`)
 
   // 3. Vitrine: a página do produto e a imagem.
   const loja = await c.aba(await c.contexto({ viewport: { width: 1280, height: 860 } }))
@@ -202,6 +209,9 @@ try {
     for (let i = 0; i < 40 && produtoPorNome(nome); i++) await pa.waitForTimeout(250)
   }
   const fora = await loja.goto(`${APP}/produto/${P}`)
+  // A tela de carregamento da loja vem antes do conteúdo: espera o "não encontrado"
+  // aparecer (lido no evento load, às vezes ainda era o esqueleto; 1 em 12 no teste).
+  await loja.getByText("Página não encontrada").waitFor({ timeout: 10000 }).catch(() => {})
   const foraTexto = await loja.locator("body").innerText()
   await pa.goto(APP + "/admin/categorias")
   for (const nome of ["TESTE COE31", "TESTE"]) {
@@ -211,7 +221,8 @@ try {
   }
   confere(B, "VF-07 exclusão: o produto sai da vitrine (\"Página não encontrada\"), a categoria vazia sai, e nada \"TESTE\" sobra",
     !produtoPorNome("TESTE") && !categoriaPorNome("TESTE") && !produtoPorNome("TESTE COE31") && !categoriaPorNome("TESTE COE31") && /Página não encontrada/.test(foraTexto),
-    `página do produto excluído: HTTP ${fora?.status()} (soft 404, com noindex)`)
+    `página do produto excluído: HTTP ${fora?.status()} (soft 404, com noindex); "Página não encontrada": ${/Página não encontrada/.test(foraTexto)} (início da página: "${foraTexto.replace(/\s+/g, " ").slice(0, 100)}"); ` +
+      `sobra: produto TESTE ${!!produtoPorNome("TESTE")}, categoria TESTE ${!!categoriaPorNome("TESTE")}, produto COE31 ${!!produtoPorNome("TESTE COE31")}, categoria COE31 ${!!categoriaPorNome("TESTE COE31")}`)
   confere(B, "VF-07 imagens: excluir o produto não apaga as imagens do Storage (observação)", objetos() === objetosComTeste,
     `objetos no Storage: antes ${objetosAntes}, com o TESTE ${objetosComTeste}, depois da exclusão ${objetos()}`)
 } catch (e) {

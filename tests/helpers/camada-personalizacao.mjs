@@ -1,15 +1,23 @@
 // Os testes de compatibilidade de camadas anteriores (item 38, 39b) revertem e
 // reaplicam a sua migration; desde o bloco F, a função de pedido é a do F1
-// (20261222000000), então eles precisam tirar a camada do F1 antes e recolocá-la
-// depois. Usa o próprio script de reversão (com as travas dele) e reaplica a
+// (20261222000000), então eles precisam tirar as camadas do bloco F antes e
+// recolocá-las depois: o F3 (20261223000000) sai antes do F1 e volta depois dele.
+// Usa os próprios scripts de reversão (com as travas deles) e reaplica cada
 // migration numa transação, registrando-a no histórico como a CLI faz.
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { ambienteLimpo, psqlArgs, sql } from "../../scripts/banco-local.mjs"
 
-const VERSAO = "20261222000000"
-const MIGRATION = readFileSync(`supabase/migrations/${VERSAO}_personalizacao.sql`, "utf8")
-const REVERSAO = readFileSync(`supabase/rollbacks/${VERSAO}_personalizacao_down.sql`, "utf8")
+/** As camadas do bloco F, na ordem em que são aplicadas. */
+export const CAMADAS = [
+  { versao: "20261222000000", nome: "personalizacao" },
+  { versao: "20261223000000", nome: "painel_personalizacao" },
+].map((c) => ({
+  ...c,
+  migration: readFileSync(`supabase/migrations/${c.versao}_${c.nome}.sql`, "utf8"),
+  reversao: readFileSync(`supabase/rollbacks/${c.versao}_${c.nome}_down.sql`, "utf8"),
+}))
+const F1 = CAMADAS[0]
 
 function psql(texto) {
   try {
@@ -19,20 +27,34 @@ function psql(texto) {
   }
 }
 
-export const personalizacaoNaHistoria = () =>
-  sql(`SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '${VERSAO}'`) === "1"
+export const naHistoria = (versao) =>
+  sql(`SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version = '${versao}'`) === "1"
+/** O F1 (a camada de baixo do bloco F) está aplicado? */
+export const personalizacaoNaHistoria = () => naHistoria(F1.versao)
 
-/** Tira a camada do F1 (se estiver aplicada). Falha alto se a reversão recusar. */
-export function retirarPersonalizacao() {
-  if (!personalizacaoNaHistoria()) return false
-  const r = psql(`\\set ON_ERROR_STOP on\n${REVERSAO}`)
-  if (!r.ok) throw new Error(`reversão do F1 recusada: ${r.saida.slice(0, 300)}`)
+/** Tira uma camada (se estiver aplicada). Falha alto se a reversão recusar. */
+export function retirarCamada(c) {
+  if (!naHistoria(c.versao)) return false
+  const r = psql(`\\set ON_ERROR_STOP on\n${c.reversao}`)
+  if (!r.ok) throw new Error(`reversão de ${c.versao} recusada: ${r.saida.slice(0, 300)}`)
   return true
 }
 
-/** Recoloca a camada do F1 (se não estiver). */
+/** Recoloca uma camada (se não estiver). */
+export function recolocarCamada(c) {
+  if (naHistoria(c.versao)) return
+  const r = psql(`\\set ON_ERROR_STOP on\nBEGIN;\n${c.migration}\nINSERT INTO supabase_migrations.schema_migrations (version, name, statements) VALUES ('${c.versao}', '${c.nome}', ARRAY[${"$m$" + c.migration + "$m$"}]);\nCOMMIT;\n`)
+  if (!r.ok) throw new Error(`reaplicação de ${c.versao} falhou: ${r.saida.slice(0, 300)}; rode pnpm db:reset`)
+}
+
+/** Tira as camadas do bloco F, da de cima para a de baixo. */
+export function retirarPersonalizacao() {
+  let tirou = false
+  for (const c of [...CAMADAS].reverse()) tirou = retirarCamada(c) || tirou
+  return tirou
+}
+
+/** Recoloca as camadas do bloco F, da de baixo para a de cima. */
 export function recolocarPersonalizacao() {
-  if (personalizacaoNaHistoria()) return
-  const r = psql(`\\set ON_ERROR_STOP on\nBEGIN;\n${MIGRATION}\nINSERT INTO supabase_migrations.schema_migrations (version, name, statements) VALUES ('${VERSAO}', 'personalizacao', ARRAY[${"$m$" + MIGRATION + "$m$"}]);\nCOMMIT;\n`)
-  if (!r.ok) throw new Error(`reaplicação do F1 falhou: ${r.saida.slice(0, 300)}; rode pnpm db:reset`)
+  for (const c of CAMADAS) recolocarCamada(c)
 }

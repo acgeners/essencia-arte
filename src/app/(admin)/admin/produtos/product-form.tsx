@@ -2,9 +2,11 @@
 
 import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
 import { useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { createProduct, updateProduct, createCategory } from "./actions"
 import { toast } from "sonner"
-import { X, Plus, ChevronDown, ChevronRight, ChevronLeft, Star } from "lucide-react"
+import { X, Plus, ChevronDown, ChevronRight, ChevronLeft, Star, SlidersHorizontal } from "lucide-react"
 
 type Product = {
   id: string
@@ -15,6 +17,8 @@ type Product = {
   category_id: string | null
   images: string[] | null
   product_options: { option_id: string }[]
+  /** Só a versão: vai junto na gravação (EA009 se outra tela gravou depois). */
+  personalizacao: { versao: number } | null
 }
 
 type Category = { id: string; name: string }
@@ -24,9 +28,10 @@ type Preview =
   | { src: string; isExisting: true }
   | { src: string; isExisting: false; file: File }
 
-const DELIVERY_TYPES = new Set(["shipping"])
+// F3: o formulário do produto só vincula formas de envio. Cores, glitters, cores do
+// tassel, adicionais e materiais ficam na Personalização (cada tipo num lugar só).
 // COE-34: a embalagem está fora da loja (OPS-9); o servidor preserva os vínculos existentes.
-const FORA_DA_LOJA = new Set(["packaging"])
+const DELIVERY_TYPES = new Set(["shipping"])
 
 const typeLabels: Record<string, string> = {
   color: "Cores",
@@ -109,6 +114,7 @@ export function ProductForm({
   options: Option[]
   onClose: () => void
 }) {
+  const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
   const [previews, setPreviews] = useState<Preview[]>(
     (product?.images ?? []).filter(Boolean).map((src) => ({ src, isExisting: true }))
@@ -215,16 +221,32 @@ export function ProductForm({
       }
     })
 
-    // Opções selecionadas (controlled — não vêm do form HTML)
-    selectedOptionIds.forEach((id) => formData.append("optionIds", id))
+    // Formas de envio marcadas (controlled — não vêm do form HTML), e as que a tela leu.
+    deliveryOptions.forEach((o) => {
+      if (selectedOptionIds.has(o.id)) formData.append("optionIds", o.id)
+      if (product?.product_options.some((l) => l.option_id === o.id)) formData.append("vinculosAntes", o.id)
+    })
+    if (product) formData.append("versaoPersonalizacao", String(product.personalizacao?.versao ?? ""))
 
     formData.append("categoryId", selectedCategoryId)
 
-    const result = product
-      ? await updateProduct(product.id, formData)
-      : await createProduct(formData)
+    let result: { success: boolean; error?: string; id?: string | null }
+    try {
+      result = product ? await updateProduct(product.id, formData) : await createProduct(formData)
+    } catch {
+      // Falha de comunicação: o botão destrava; a gravação pode ter acontecido.
+      toast.error("Falha de comunicação: não deu para confirmar a gravação. Recarregue a página para conferir antes de tentar de novo.")
+      setIsLoading(false)
+      return
+    }
 
     if (result.success) {
+      if (!product && result.id) {
+        // D3: o produto novo começa sem personalização; segue para configurá-la.
+        toast.success("Produto criado! Agora configure a personalização (ou copie de outro produto).")
+        router.push(`/admin/produtos/${result.id}/personalizacao`)
+        return
+      }
       toast.success(product ? "Produto atualizado!" : "Produto criado!")
       onClose()
     } else {
@@ -235,7 +257,6 @@ export function ProductForm({
 
   // ── Agrupamento de opções ─────────────────────────────────────────────────
 
-  const commonOptions = options.filter((o) => !DELIVERY_TYPES.has(o.type) && !FORA_DA_LOJA.has(o.type))
   const deliveryOptions = options.filter((o) => DELIVERY_TYPES.has(o.type))
 
   const groupByType = (opts: Option[]) =>
@@ -245,7 +266,6 @@ export function ProductForm({
       return acc
     }, {} as Record<string, Option[]>)
 
-  const commonGroups = groupByType(commonOptions)
   const deliveryGroups = groupByType(deliveryOptions)
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -482,23 +502,20 @@ export function ProductForm({
 
             {/* Coluna direita */}
             <div className="space-y-4">
-              {/* Opções Disponíveis */}
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">
-                  Opções Disponíveis
-                </label>
-                <div className="space-y-2">
-                  {Object.entries(commonGroups).map(([type, opts]) => (
-                    <OptionsGroup
-                      key={type}
-                      label={typeLabels[type] ?? type}
-                      options={opts}
-                      selectedIds={selectedOptionIds}
-                      onToggle={toggleOption}
-                      onToggleAll={toggleAllOptions}
-                    />
-                  ))}
-                </div>
+              {/* Personalização (F3): cores, glitters, adicionais e os demais campos. */}
+              <div className="rounded-md border border-border bg-muted/30 p-3" data-testid="aviso-personalizacao">
+                <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  <SlidersHorizontal className="h-4 w-4" /> Personalização
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Cores, glitters, adicionais, nome e os demais campos que o cliente escolhe ficam na Personalização do produto.
+                  {product ? "" : " Depois de criar o produto, você segue direto para ela."}
+                </p>
+                {product && (
+                  <Link href={`/admin/produtos/${product.id}/personalizacao`} className="mt-2 inline-block text-xs font-medium text-primary hover:underline">
+                    Abrir a personalização deste produto
+                  </Link>
+                )}
               </div>
 
               {/* Opções de Entrega */}

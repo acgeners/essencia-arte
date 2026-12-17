@@ -17,6 +17,9 @@ const banco = vi.hoisted(() => ({
   /** Falha de leitura simulada: "embalagens", "produto" ou "opcao". */
   falha: null as null | "embalagens" | "produto" | "opcao",
   produtoExiste: true,
+  /** O produto como está no banco (F3: a gravação confere a versão e mescla os vínculos). */
+  versaoAtual: 3,
+  vinculosAtuais: [] as { option_id: string; options: { type: string } }[],
   /** Erro devolvido pelas funções do banco (salvar_produto, vincular_opcao). */
   erroRpc: null as null | { code: string; message: string; details?: string; hint?: string },
 }))
@@ -44,7 +47,17 @@ vi.mock("@/server/auth", () => ({
               return { data: null, error: { code: "57014", message: "canceling statement due to statement timeout" } }
             }
             return {
-              data: tabela === "options" ? { type: banco.tipoDaOpcao } : tabela === "products" ? (banco.produtoExiste ? { option_ids: banco.optionIdsAtuais } : null) : null,
+              data: tabela === "options"
+                ? { type: banco.tipoDaOpcao }
+                : tabela === "products"
+                  ? banco.produtoExiste
+                    ? {
+                        option_ids: banco.optionIdsAtuais, name: "Caneta", base_price: 12, production_days_min: 3, production_days_max: 5,
+                        category_id: "cat1", images: [], personalizacao: { formato: 1, versao: banco.versaoAtual, campos: [] },
+                        product_options: banco.vinculosAtuais,
+                      }
+                    : null
+                  : null,
               error: null,
             }
           },
@@ -64,6 +77,8 @@ vi.mock("@/server/auth", () => ({
 }))
 
 const { createOption, updateOptionProducts } = await import("@/app/(admin)/admin/opcoes/actions")
+const uid = (n: number) => `cccccccc-1111-4000-8000-${String(n).padStart(12, "0")}`
+const [O1, E1, P1, P2, P3] = [uid(1), uid(2), uid(11), uid(12), uid(13)]
 const { createProduct, updateProduct } = await import("@/app/(admin)/admin/produtos/actions")
 
 describe("COE-35: disponibilidade igual à do banco, para todo tipo de opção", () => {
@@ -145,6 +160,8 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
     banco.optionIdsAtuais = []
     banco.falha = null
     banco.produtoExiste = true
+    banco.versaoAtual = 3
+    banco.vinculosAtuais = []
     banco.erroRpc = null
   })
   const form = (campos: Record<string, string | string[]>) => {
@@ -161,34 +178,54 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
 
   it("não muda os vínculos de uma embalagem", async () => {
     banco.tipoDaOpcao = "packaging"
-    expect((await updateOptionProducts("e1", ["p1"])).success).toBe(false)
+    expect((await updateOptionProducts(E1, [], [P1])).success).toBe(false)
     expect(banco.chamadas).toEqual([])
   })
 
   // Bloco F (§17.1): produto e vínculos numa transação só, no banco (salvar_produto).
   // A preservação das embalagens (COE-34) passou para o banco: os vínculos de tipos
   // que o formulário não edita não são criados nem apagados (supabase/tests/personalizacao.sql).
-  const produto = () => form({
+  // F3 (migration 20261223000000): o formulário edita só os vínculos de envio (o
+  // resto fica na Personalização) e manda só a DIFERENÇA em relação ao que leu,
+  // com a versão lida; o banco aplica a diferença e sobe a versão. Nada é lido antes.
+  const produto = (extra: Record<string, string | string[]> = {}) => form({
     name: "Caneta", basePrice: "12", productionDaysMin: "3", productionDaysMax: "5", categoryId: "cat1",
-    optionIds: ["cor1", "extra1", "emb2"], // emb2 viria de um formulário antigo: o banco a ignora
+    optionIds: ["envio2"], vinculosAntes: ["envio1"], versaoPersonalizacao: "3", ...extra,
   })
   const silenciar = () => vi.spyOn(console, "error").mockImplementation(() => {})
+  type ArgsSalvar = { p_produto: string; p_dados: Record<string, unknown>; p_tipos_editados: string[]; p_versao_esperada?: number }
 
-  it("salvar produto: uma chamada só a salvar_produto, com os tipos do formulário (sem embalagem) e nenhuma gravação direta", async () => {
+  it("salvar produto: uma chamada a salvar_produto, só com envio, como diferença, com a versão lida; sem ler o produto nem mandar a configuração", async () => {
     const r = await updateProduct("prod1", produto())
     expect(r.success).toBe(true)
     expect(banco.chamadas).toHaveLength(1)
-    const [tipo, funcao, args] = banco.chamadas[0] as [string, string, { p_produto: string; p_dados: { vinculos: string[]; base_price: number }; p_tipos_editados: string[] }]
+    const [tipo, funcao, args] = banco.chamadas[0] as [string, string, ArgsSalvar]
     expect([tipo, funcao, args.p_produto]).toEqual(["rpc", "salvar_produto", "prod1"])
-    expect(args.p_tipos_editados).toEqual(["color", "glitter", "tassel_color", "extra", "shipping"])
-    expect(args.p_tipos_editados).not.toContain("packaging")
-    expect(args.p_dados).toMatchObject({ vinculos: ["cor1", "extra1", "emb2"], base_price: 12, images: [] })
+    expect(args.p_tipos_editados).toEqual(["shipping"])
+    expect(args.p_versao_esperada).toBe(3)
+    expect(args.p_dados).toEqual({
+      name: "Caneta", base_price: 12, production_days_min: 3, production_days_max: 5, category_id: "cat1", images: [],
+      vinculos_adicionar: ["envio2"], vinculos_remover: ["envio1"],
+    })
   })
 
-  it("criar produto: a mesma chamada, sem id", async () => {
-    expect((await createProduct(produto())).success).toBe(true)
+  it("salvar produto: sem a versão lida → recusa antes do banco; outra tela gravou depois → o banco recusa (EA009) e a mensagem diz", async () => {
+    expect(await updateProduct("prod1", produto({ versaoPersonalizacao: "" }))).toMatchObject({ success: false, error: expect.stringMatching(/Recarregue/) })
+    expect(banco.chamadas).toEqual([])
+    silenciar()
+    banco.erroRpc = { code: "EA009", message: "alterado em outra tela" }
+    expect(await updateProduct("prod1", produto())).toMatchObject({ success: false, error: expect.stringMatching(/outra tela.*Nada foi gravado/) })
+  })
+
+  it("criar produto: sem id, sem personalização (D3), envio como diferença, sem versão esperada; devolve o id", async () => {
+    const r = await createProduct(produto())
+    expect(r).toMatchObject({ success: true, id: "id-do-produto" })
     expect(banco.chamadas).toHaveLength(1)
-    expect((banco.chamadas[0] as [string, string, { p_produto: unknown }])[2].p_produto).toBeNull()
+    const args = (banco.chamadas[0] as [string, string, ArgsSalvar])[2]
+    expect(args.p_produto).toBeNull()
+    expect(args.p_dados).toMatchObject({ personalizacao: { formato: 1, versao: 1, campos: [] }, vinculos_adicionar: ["envio2"], vinculos_remover: [] })
+    expect(args.p_tipos_editados).toEqual(["shipping"])
+    expect("p_versao_esperada" in args).toBe(false)
   })
 
   it("formulário inválido (preço zero) → recusa antes do banco", async () => {
@@ -200,22 +237,24 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
 
   it("recusa do banco → mensagem clara; nenhuma outra gravação", async () => {
     silenciar()
-    banco.erroRpc = { code: "EA009", message: "alterado em outra tela" }
-    expect(await updateProduct("prod1", produto())).toMatchObject({ success: false, error: expect.stringMatching(/outra tela.*Nada foi alterado/) })
     banco.erroRpc = { code: "23503", message: 'violates foreign key constraint "personalizacao_referencias_vinculo_fkey"' }
     expect(await updateProduct("prod1", produto())).toMatchObject({ success: false, error: expect.stringMatching(/usada na personalização/) })
     expect(banco.chamadas.every((c) => c[0] === "rpc")).toBe(true)
   })
 
-  it("vínculos de uma opção: uma chamada a vincular_opcao", async () => {
-    expect((await updateOptionProducts("o1", ["p1", "p2"])).success).toBe(true)
-    expect(banco.chamadas).toEqual([["rpc", "vincular_opcao", { p_opcao: "o1", p_produtos: ["p1", "p2"] }]])
+  it("vínculos de uma opção: só a diferença em relação ao que a tela leu, numa chamada a alterar_vinculos_da_opcao", async () => {
+    expect((await updateOptionProducts(O1, [P1, P2], [P2, P3])).success).toBe(true)
+    expect(banco.chamadas).toEqual([["rpc", "alterar_vinculos_da_opcao", { p_opcao: O1, p_adicionar: [P3], p_remover: [P1] }]])
+    banco.chamadas = []
+    expect((await updateOptionProducts(O1, [P1], [P1])).success).toBe(true) // nada mudou: nada vai ao banco
+    expect(banco.chamadas).toEqual([])
+    expect((await updateOptionProducts(O1, ["x"], [])).success).toBe(false) // ids malformados
   })
 
   it("vínculos de uma opção: a leitura do tipo falha → recusa, nenhum vínculo apagado", async () => {
     banco.tipoDaOpcao = "packaging"
     banco.falha = "opcao"
-    expect((await updateOptionProducts("e1", ["p1"])).success).toBe(false)
+    expect((await updateOptionProducts(E1, [P1], [])).success).toBe(false)
     expect(banco.chamadas).toEqual([])
   })
 })

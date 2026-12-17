@@ -8,14 +8,15 @@
 //      18 parâmetros, só service role), sem os objetos do F1, fora do histórico,
 //      e a chamada do app anterior continua gravando;
 //   4. reaplicada, a migration volta inteira (configuração inicial, piso "qualquer").
-// Termina com o banco local igual ao do branch.
+// Com o F3 (20261223000000) aplicado por cima, a reversão do F1 é recusada; o
+// teste tira o F3 antes e o recoloca no fim. Termina com o banco local igual ao do branch.
 //
 // Uso: pnpm db:local; node tests/compat/personalizacao-reversao.mjs
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sql } from "../../scripts/banco-local.mjs"
-import { personalizacaoNaHistoria, recolocarPersonalizacao } from "../helpers/camada-personalizacao.mjs"
+import { CAMADAS, naHistoria, personalizacaoNaHistoria, recolocarCamada, recolocarPersonalizacao, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 import { apagarPedidos, brCode, codigo, hash, telefoneAleatorio } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
@@ -61,6 +62,14 @@ function pedidoComInstantaneo() {
   return sql(`SELECT public.create_order_from_cart('${NOME}', '${telefoneAleatorio()}', NULL, NULL, NULL, ${preco}, 0, ${preco}, ${entrada}, ${preco - entrada}, NULL, NULL,
     '${JSON.stringify(itens).replace(/'/g, "''")}'::jsonb, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}', NULL, ${v})`)
 }
+
+// 0. Com o F3 aplicado, a reversão do F1 recusa (o F3 sai antes).
+const F3 = CAMADAS[1]
+const r0 = naHistoria(F3.versao) ? psql(REVERSAO) : { ok: false, saida: "(F3 não aplicado)" }
+confere("com o F3 aplicado por cima, a reversão do F1 é recusada e nada muda",
+  !r0.ok && /F3/.test(r0.saida) && personalizacaoNaHistoria() && naHistoria(F3.versao),
+  r0.saida.split("\n").find((l) => /ERROR/.test(l))?.slice(0, 110))
+retirarCamada(F3)
 
 const antes = { funcao: funcao(), objetos: objetosF1() }
 try {
@@ -118,6 +127,7 @@ try {
 } finally {
   apagarPedidos(NOME)
   if (!personalizacaoNaHistoria()) recolocarPersonalizacao()
+  recolocarCamada(F3)
 }
 const ok = resultados.filter(Boolean).length
 console.log(`\n${ok} de ${resultados.length} verificações da reversão do F1 passaram (Supabase local).`)

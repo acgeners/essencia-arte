@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useMemo } from "react"
-import { Pencil, Trash2, Plus, Filter } from "lucide-react"
+import Link from "next/link"
+import { Pencil, Trash2, Plus, Filter, SlidersHorizontal } from "lucide-react"
 import { formatBRL } from "@/lib/format"
 import { deleteProduct } from "./actions"
 import { ProductForm } from "./product-form"
@@ -18,6 +19,8 @@ export type Product = {
   /** Categoria única (COE-6): a mesma que a loja usa. */
   category: { id: string; name: string } | null
   product_options: { option_id: string; options: { id: string; type: string } | null }[]
+  /** A configuração da personalização (bloco F): o painel mostra quantos campos e usa a versão ao gravar. */
+  personalizacao: { versao: number; campos: unknown[] } | null
 }
 
 const typeLabels: Record<string, string> = {
@@ -132,6 +135,14 @@ export function ProductsList({
                   <p className="mt-1 text-sm font-semibold text-primary">{formatBRL(product.base_price)}</p>
                 </div>
                 <div className="flex shrink-0 gap-1">
+                  <Link
+                    href={`/admin/produtos/${product.id}/personalizacao`}
+                    className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                    title="Personalização"
+                    aria-label={`Personalização de ${product.name}`}
+                  >
+                    <SlidersHorizontal className="h-4 w-4" />
+                  </Link>
                   <button
                     onClick={() => handleEdit(product)}
                     className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
@@ -241,6 +252,20 @@ export function ProductsList({
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2">
+                      <Link
+                        href={`/admin/produtos/${product.id}/personalizacao`}
+                        className="flex items-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                        title="Personalização"
+                        aria-label={`Personalização de ${product.name}`}
+                      >
+                        <SlidersHorizontal className="h-4 w-4" />
+                        <span className="whitespace-nowrap">
+                          {(() => {
+                            const n = product.personalizacao?.campos?.length ?? 0
+                            return n === 0 ? "Sem campos" : n === 1 ? "1 campo" : `${n} campos`
+                          })()}
+                        </span>
+                      </Link>
                       <button
                         onClick={() => handleEdit(product)}
                         className="p-2 text-muted-foreground hover:text-primary transition-colors rounded-md hover:bg-primary/10"

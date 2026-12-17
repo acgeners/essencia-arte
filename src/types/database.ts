@@ -895,6 +895,10 @@ export type Database = {
       }
     }
     Functions: {
+      alterar_vinculos_da_opcao: {
+        Args: { p_adicionar: string[]; p_opcao: string; p_remover: string[] }
+        Returns: undefined
+      }
       anular_movimento: {
         Args: {
           p_chave?: string

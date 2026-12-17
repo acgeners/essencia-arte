@@ -373,8 +373,9 @@ BEGIN
   r := pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color', 'glitter'])::text$$, pid,
       jsonb_build_object('name', 'Produto F2a editado', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
         'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor))));
-  PERFORM pg_temp.registra('admin', 'editar troca os vínculos editados e preserva os de fora do formulário (embalagem)',
-    'Produto F2a editado|true|false|1',
+  -- F3 (migration 20261223000000): toda edição sobe a versão da configuração (1 → 2).
+  PERFORM pg_temp.registra('admin', 'editar troca os vínculos editados e preserva os de fora do formulário (embalagem); a versão sobe (F3)',
+    'Produto F2a editado|true|false|2',
     (SELECT name FROM public.products WHERE id = pid) || '|'
     || EXISTS (SELECT 1 FROM public.product_options WHERE product_id = pid AND option_id = emb)::text || '|'
     || EXISTS (SELECT 1 FROM public.product_options WHERE product_id = pid AND option_id = glit)::text || '|'
@@ -398,11 +399,13 @@ BEGIN
       jsonb_build_object('name', 'Produto F2a editado', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
         'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor),
         'personalizacao', jsonb_set(doc, '{versao}', '2')))));
-  r := pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color'], 1)::text$$, pid,
+  -- A versão esperada é a atual (desde o F3, cada edição acima já a subiu).
+  r := pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color'], %s)::text$$, pid,
       jsonb_build_object('name', 'Produto F2a editado', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
         'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor),
-        'personalizacao', jsonb_set(doc, '{versao}', '2'))));
-  PERFORM pg_temp.registra('admin', 'versão esperada certa: grava a configuração (versão 2) e o histórico', pid::text || '|2|2',
+        'personalizacao', jsonb_set(doc, '{versao}', to_jsonb((doc->>'versao')::int + 1))), (doc->>'versao')::int));
+  PERFORM pg_temp.registra('admin', 'versão esperada certa: grava a configuração (versão atual + 1) e o histórico (uma versão por gravação)',
+    pid::text || '|' || ((doc->>'versao')::int + 1) || '|' || ((doc->>'versao')::int + 1),
     r || '|' || (SELECT personalizacao->>'versao' FROM public.products WHERE id = pid)
       || '|' || (SELECT count(*) FROM public.personalizacao_historico WHERE produto = pid)::text);
 

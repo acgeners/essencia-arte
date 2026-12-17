@@ -4,21 +4,40 @@ import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { lerPreco } from "@/lib/catalogo/preco"
+import { ehUuid } from "@/lib/montagem/configuracao"
+import { diferenca } from "@/lib/montagem/editor"
 
-/** Tipos que o painel cadastra. "packaging" fica de fora enquanto a embalagem estiver fora da loja (COE-34). */
-const TIPOS = new Set(["color", "glitter", "tassel_color", "extra", "shipping"])
+/**
+ * Tipos que o painel cadastra. "packaging" fica de fora enquanto a embalagem estiver
+ * fora da loja (COE-34). "material" (bloco F, F3): o que dá o estoque das opções de
+ * uma lista própria na personalização.
+ */
+const TIPOS = new Set(["color", "glitter", "tassel_color", "extra", "material", "shipping"])
+/** Tipos com amostra de cor (options.cor_hex). */
+const TIPOS_COM_COR = new Set(["color", "tassel_color"])
+
+/** Cor da amostra: "#RRGGBB" (maiúsculas, como o banco exige), vazio = sem cor própria. */
+function lerCor(v: FormDataEntryValue | null): { ok: true; valor: string | null } | { ok: false } {
+  const t = typeof v === "string" ? v.trim() : ""
+  if (t === "") return { ok: true, valor: null }
+  return /^#[0-9a-fA-F]{6}$/.test(t) ? { ok: true, valor: t.toUpperCase() } : { ok: false }
+}
+const COR_INVALIDA = "Cor inválida: use o seletor ou o formato #RRGGBB. Nada foi alterado."
+const NOME_INVALIDO = "Dê um nome à opção (até 60 caracteres, numa linha). Nada foi alterado."
+const nomeValido = (n: string) => n.length >= 1 && [...n].length <= 60 && !/[\u0000-\u001f\u007f-\u009f]/.test(n)
 
 export async function createOption(formData: FormData) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
 
-  const name = formData.get("name") as string
+  const name = String(formData.get("name") ?? "").trim()
   const type = formData.get("type") as string
   const isTangible = formData.get("isTangible") === "on"
 
   if (!name || !type) {
     return { success: false, error: "Nome e Tipo são obrigatórios." }
   }
+  if (!nomeValido(name)) return { success: false, error: NOME_INVALIDO }
   // COE-34: a embalagem está fora da loja (OPS-9); as já cadastradas ficam guardadas.
   if (type === "packaging") {
     return { success: false, error: "A embalagem está fora da loja (OPS-9): não é possível cadastrar novas agora. Nada foi alterado." }
@@ -29,6 +48,8 @@ export async function createOption(formData: FormData) {
   const preco = lerPreco(formData.get("price"), { permiteZero: true, vazioVale: 0 })
   if (!preco.ok) return { success: false, error: preco.erro }
   const price = preco.valor
+  const cor = TIPOS_COM_COR.has(type) ? lerCor(formData.get("corHex")) : { ok: true as const, valor: null }
+  if (!cor.ok) return { success: false, error: COR_INVALIDA }
 
   const { supabase } = admin
   
@@ -40,7 +61,8 @@ export async function createOption(formData: FormData) {
       type,
       price,
       is_tangible: isTangible,
-      is_active: true
+      is_active: true,
+      cor_hex: cor.valor,
     })
     .select()
     .single()
@@ -81,9 +103,16 @@ export async function toggleOptionActive(id: string, currentStatus: boolean) {
   return { success: true }
 }
 
-export async function updateOptionProducts(optionId: string, productIds: string[]) {
+/**
+ * Os produtos de uma opção. F3 (migration 20261223000000): vai só a diferença em
+ * relação ao que a tela leu (`antes`), e o banco a aplica sobre os vínculos de
+ * agora: uma tela aberta há tempo não desfaz o que outra gravou depois.
+ */
+export async function updateOptionProducts(optionId: string, antes: string[], depois: string[]) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
+  const ids = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 1000 && v.every(ehUuid)
+  if (!ids(antes) || !ids(depois)) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
 
   const { supabase } = admin
 
@@ -96,13 +125,48 @@ export async function updateOptionProducts(optionId: string, productIds: string[
     return { success: false, error: "A embalagem está fora da loja (OPS-9): os vínculos ficam guardados como estão. Nada foi alterado." }
   }
 
-  // Bloco F (§17.1): todos os vínculos da opção numa transação só (antes, apagar e
-  // inserir eram duas gravações: no meio, a opção ficava sem nenhum produto).
-  const { error } = await supabase.rpc("vincular_opcao", { p_opcao: optionId, p_produtos: productIds })
+  // Bloco F: numa transação só, como diferença aplicada no banco.
+  const { adicionar, remover } = diferenca(antes, depois)
+  if (adicionar.length === 0 && remover.length === 0) return { success: true }
+  const { error } = await supabase.rpc("alterar_vinculos_da_opcao", { p_opcao: optionId, p_adicionar: adicionar, p_remover: remover })
   if (error) return { success: false, error: mensagemDoCatalogo(error, "vincular_opcoes") }
 
   revalidatePath("/")
   revalidatePath("/pedido/novo")
   revalidatePath("/admin/opcoes")
+  return { success: true }
+}
+
+/**
+ * Bloco F, F3 (A6): edita nome, preço e cor da amostra de uma opção. Tipo e "físico"
+ * não mudam depois de criada (o banco recusa: EA011). A loja e o preço das peças
+ * passam a usar os valores novos; os pedidos guardam o que foi contratado.
+ */
+export async function updateOption(id: string, formData: FormData) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+
+  const name = String(formData.get("name") ?? "").trim()
+  if (!nomeValido(name)) return { success: false, error: NOME_INVALIDO }
+  const preco = lerPreco(formData.get("price"), { permiteZero: true, vazioVale: 0 })
+  if (!preco.ok) return { success: false, error: preco.erro }
+
+  const { supabase } = admin
+  const { data: opcao, error: erroLeitura } = await supabase.from("options").select("type").eq("id", id).maybeSingle()
+  if (erroLeitura) return { success: false, error: "Não foi possível ler a opção agora. Nada foi alterado; tente de novo em instantes." }
+  if (!opcao) return { success: false, error: "Opção não encontrada (pode ter sido excluída). Nada foi alterado." }
+  const cor = TIPOS_COM_COR.has(opcao.type) ? lerCor(formData.get("corHex")) : { ok: true as const, valor: null }
+  if (!cor.ok) return { success: false, error: COR_INVALIDA }
+
+  const { error } = await supabase
+    .from("options")
+    .update({ name, price: preco.valor, ...(TIPOS_COM_COR.has(opcao.type) ? { cor_hex: cor.valor } : {}) })
+    .eq("id", id)
+  if (error) return { success: false, error: mensagemDoCatalogo(error, "salvar_opcao") }
+
+  revalidatePath("/")
+  revalidatePath("/pedido/novo")
+  revalidatePath("/admin/opcoes")
+  revalidatePath("/admin/produtos")
   return { success: true }
 }

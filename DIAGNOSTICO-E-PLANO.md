@@ -584,3 +584,18 @@ Testes:
 - navegador com o app do F2b: as 12 suítes comuns, montagem 10/10 nos dois modos, checkout 21/21, instantâneo 5/5, trava 4/4, demonstração 16/16 e hidratação 13/13.
 
 `docs/PROPOSTA-PERSONALIZACAO.md` §18.4. |
+| 2026-12-17 | **Bloco F: F1, F2a e F2b em produção** (autorizado; sem pedidos nem pagamentos de teste). Na ordem:
+
+1. **Banco:**
+   - backup `completo-producao-2026-12-17-02-48-20-9cc4`, restauração conferida (19/19) e linha de base;
+   - migration `20261222000000` aplicada às 02:55:08 UTC, por script com trava ensaiado no local (segunda execução e controle negativo recusados);
+   - estrutura igual à do ensaio; 31 migrations.
+2. **Merges, em squash e com a árvore idêntica à revisada:** #71 `6628841`, #72 `197a7eb` e #73 `209cb19`. Deploys às 02:56:46, 02:59:59 e 03:04:05.
+
+Conferências na produção sem escrita:
+- depois de cada deploy;
+- ao final, 12/12: campos e preços de cada produto, sacola antiga convertida com os mesmos preços, peça nova até a simulação e proteções da demonstração.
+
+Equivalência sobre o catálogo da produção: 1.080.352 combinações, sem diferença fora da admitida. Pedidos preservados (14 cancelados). Advisors só com o previsto.
+
+**Piso de reversão vigente: "qualquer".** Falta a conferência do painel pela Ana. `docs/PROPOSTA-PERSONALIZACAO.md` §18.5. |

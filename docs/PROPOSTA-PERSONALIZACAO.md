@@ -597,7 +597,7 @@ Aprovados a arquitetura e as confirmações C1 a C6, com os ajustes abaixo, inco
    - **Ajuste:** o envio passa a levar o preço **de cada peça** exibido, comparado peça a peça. Envio sem esses preços, como o de uma sacola antiga, recebe "valores mudaram" e é confirmado de novo.
    - **Depois do EA010:** a comparação é sempre com o que o cliente viu, nunca com a primeira leitura do servidor. Uma mudança de preço anterior à leitura inicial também é mostrada ao cliente.
 
-## 18. Implementação (local; nada publicado)
+## 18. Implementação e publicação (F1, F2a e F2b em produção desde 2026-12-17)
 
 ### 18.1 F1: banco (PR próprio)
 
@@ -726,3 +726,52 @@ Os três achados da revisão procedem. Foram corrigidos nos PRs de cada etapa, c
   - na comparação, a ordem das chaves e a escrita dos números (2 e 2.00) não contam; um texto de ajuda conta.
 - **Reversão do F1:** recusa, sem a declaração de exportação, configuração própria (pelo conteúdo) ou histórico com edição.
 - **Condição para publicar o F3 e o F4:** uma mudança no formato aceito pelo banco (`personalizacao_problemas`) ou no instantâneo atualiza `piso_de_reversao` e o seu teste no mesmo PR. O modelo da configuração inicial não muda.
+
+### 18.5 Publicação do F1, F2a e F2b (2026-12-17)
+
+Autorizada na etapa "Autorização de publicação de F1, F2a e F2b", depois da revisão do §18.4. Nenhuma divergência material; nenhuma condição de interrupção ocorreu. Horários em UTC. Nenhum pedido foi criado e nenhum pagamento foi testado.
+
+1. **Leitura (transação somente leitura, 02:48):**
+   - 30 migrations, a última `20261221000000`, sem o F1;
+   - `create_order_from_cart` `2f72de44…` (39b, 18 parâmetros), `order_items_linha_guard` `845cc7bf…` e `track_order` `51d4f162…`;
+   - nomes livres;
+   - 14 pedidos, todos cancelados, com 15 itens;
+   - 6 produtos, todos com cor ativa;
+   - nenhuma opção sem vínculo;
+   - nenhuma cor, glitter ou cor de tassel com preço: a C4 não muda nenhum preço atual.
+2. **Backup completo** `completo-producao-2026-12-17-02-48-20-9cc4`: 49 tabelas, 424 linhas e 19 arquivos do Storage conferidos; restauração da estrutura 19/19.
+3. **Linha de base** `linha-de-base-2026-12-17-02-52-00`, igual à de depois da anonimização (`2026-12-16-01-58-20`). Advisors registrados.
+4. **Ensaio local**, com o banco no estado da produção (30 migrations):
+   - script de aplicação: trava de pré-condições, a migration lida do commit revisado `bc463d0` (md5 do arquivo `ffda8910…`) e o registro no histórico, numa transação;
+   - aplicou em 80 ms;
+   - a segunda execução foi recusada pela trava;
+   - controle negativo: com o acompanhamento alterado, recusada sem mudar nada.
+5. **Aplicação em produção às 02:55:08** (HTTP 201, 891 ms): 31 migrations.
+   - **Estrutura igual à do ensaio:** 21 funções (md5, `SECURITY DEFINER`, configurações e permissões), 8 gatilhos ativos, 3 tabelas (RLS e permissões), 3 colunas, 14 restrições e 3 políticas; o histórico guarda o md5 do arquivo.
+   - **Dados:** os 6 produtos na configuração inicial (versão 1), com o histórico; nenhuma referência; versão do catálogo 3; cor da amostra em 12 de 12 cores e 6 de 6 cores de tassel; piso "qualquer".
+   - **Linha de base:** só o previsto (objetos novos, as três funções substituídas e, nos dados, `products`, `options` e a coluna nova de `order_items`). Pedidos, clientes e as demais tabelas não mudaram.
+   - **Advisors:** três avisos novos de função `SECURITY DEFINER` executável por usuário logado (`salvar_produto`, `vincular_opcao` e `piso_de_reversao`, que conferem a administração por dentro) e dois índices ainda não usados (as referências começam vazias). Nenhum aviso novo para visitante.
+6. **#71 (F1):** squash `6628841` às 02:56:23, árvore idêntica à revisada (`bc463d0`); deploy às 02:56:46. Conferência na produção sem escrita: 6/6.
+7. **#72 (F2a):**
+   - base trocada para a `main`, e a `main` trazida ao ramo com a estratégia `ours` (`cc2cd1e`): árvore idêntica à revisada (`56d42b4`), só os arquivos do F2a no PR, verificações verdes;
+   - squash `197a7eb` às 02:59:29, árvore idêntica à revisada; deploy às 02:59:59;
+   - conferência 6/6: a loja igual e a mesma sacola antiga com o mesmo total; o visitante lê a versão do catálogo e não o histórico (42501); linha de base sem mudança.
+8. **Equivalência sobre o catálogo da produção** (lido como a loja o lê, antes do F2b): 1.080.352 combinações nos 6 produtos; 407.400 aceitas antes e agora, todas com o mesmo preço; nenhuma diferença fora da admitida (11.640 com a mesma cor como principal e 2ª).
+9. **#73 (F2b):** o mesmo caminho do F2a (`040f5d6`, árvore idêntica à revisada `77262fb`; verificações verdes); squash `209cb19` às 03:03:29; deploy às 03:04:05.
+10. **Conferência final na produção, sem escrita** (12/12). A guarda de rede deixa passar só ações de leitura e a simulação da compra, e nenhum POST ao Supabase:
+    - cada produto mostra os campos de antes, pelos vínculos;
+    - sem cor, a montagem não avança; a cor do tassel só aparece com glitter, e nunca na Placa;
+    - preço do painel igual às regras de antes: R$ 16,50 nas canetas, no chaveiro e na letra (base, nome e adicional); R$ 47,00 na Placa;
+    - sacola no formato antigo, com uma peça de cada produto e os preços de antes (R$ 129,50): convertida sem peça a revisar e simulada sem "novos valores", no computador e no celular;
+    - peça nova: da montagem à simulação, gravada na sacola no formato novo;
+    - proteções da demonstração: dados de exemplo travados, código `DEMO-`, nenhum PIX, acompanhamento fictício, cadastro desativado, só a administração entra.
+11. **Banco depois do F2b (03:10):**
+    - linha de base sem mudança desde a aplicação; advisors iguais aos de depois do F1;
+    - 14 pedidos cancelados e 15 itens, nenhum com instantâneo;
+    - função de pedido `65531637…` (19 parâmetros).
+
+**Piso de reversão vigente (03:10): "qualquer".** Nenhuma configuração própria e nenhum pedido com instantâneo: na demonstração nada é gravado. O app pode voltar a qualquer versão sobre o esquema do F1. Antes de qualquer reversão, consultar `piso_de_reversao()`. A reversão da migration segue o §4.4.
+
+**A Ana confere no painel publicado** (sem login de administração, isto não foi conferido aqui):
+- lista e detalhe de pedidos, que leem o instantâneo e, sem ele, as colunas antigas;
+- edição de produto e de vínculos de opção, que agora gravam numa transação (`salvar_produto` e `vincular_opcao`). Gravar um produto sobe a versão do catálogo; a configuração e o histórico só mudam quando a configuração muda.

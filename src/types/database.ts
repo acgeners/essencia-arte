@@ -7,13 +7,26 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
-  }
   public: {
     Tables: {
+      catalogo_versao: {
+        Row: {
+          alterado_em: string
+          id: boolean
+          versao: number
+        }
+        Insert: {
+          alterado_em?: string
+          id?: boolean
+          versao?: number
+        }
+        Update: {
+          alterado_em?: string
+          id?: boolean
+          versao?: number
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           created_at: string | null
@@ -21,7 +34,6 @@ export type Database = {
           name: string
           slug: string
         }
-        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -33,6 +45,60 @@ export type Database = {
           id?: string
           name?: string
           slug?: string
+        }
+        Relationships: []
+      }
+      compras_por_origem: {
+        Row: {
+          criado_em: string
+          order_id: string
+          origem: string | null
+          situacao: string
+        }
+        Insert: {
+          criado_em?: string
+          order_id: string
+          origem?: string | null
+          situacao: string
+        }
+        Update: {
+          criado_em?: string
+          order_id?: string
+          origem?: string | null
+          situacao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "compras_por_origem_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compras_por_origem_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "situacao_financeira"
+            referencedColumns: ["order_id"]
+          },
+        ]
+      }
+      configuracao_loja: {
+        Row: {
+          alterado_em: string
+          id: boolean
+          modo_demonstracao: boolean
+        }
+        Insert: {
+          alterado_em?: string
+          id?: boolean
+          modo_demonstracao?: boolean
+        }
+        Update: {
+          alterado_em?: string
+          id?: boolean
+          modo_demonstracao?: boolean
         }
         Relationships: []
       }
@@ -116,7 +182,6 @@ export type Database = {
           updated_at: string | null
           zip_code: string
         }
-        ComputedFields: never
         Insert: {
           city: string
           complement?: string | null
@@ -166,7 +231,6 @@ export type Database = {
           phone: string | null
           updated_at: string | null
         }
-        ComputedFields: never
         Insert: {
           created_at?: string | null
           email: string
@@ -189,20 +253,19 @@ export type Database = {
         Row: {
           id: string
           option_id: string | null
-          quantity: number | null
+          quantity: number
           updated_at: string | null
         }
-        ComputedFields: never
         Insert: {
           id?: string
           option_id?: string | null
-          quantity?: number | null
+          quantity?: number
           updated_at?: string | null
         }
         Update: {
           id?: string
           option_id?: string | null
-          quantity?: number | null
+          quantity?: number
           updated_at?: string | null
         }
         Relationships: [
@@ -335,31 +398,33 @@ export type Database = {
       }
       options: {
         Row: {
+          cor_hex: string | null
           created_at: string | null
           id: string
           is_active: boolean | null
           is_tangible: boolean | null
           name: string
-          price: number | null
+          price: number
           type: string
         }
-        ComputedFields: never
         Insert: {
+          cor_hex?: string | null
           created_at?: string | null
           id?: string
           is_active?: boolean | null
           is_tangible?: boolean | null
           name: string
-          price?: number | null
+          price?: number
           type: string
         }
         Update: {
+          cor_hex?: string | null
           created_at?: string | null
           id?: string
           is_active?: boolean | null
           is_tangible?: boolean | null
           name?: string
-          price?: number | null
+          price?: number
           type?: string
         }
         Relationships: []
@@ -370,7 +435,6 @@ export type Database = {
           order_item_id: string
           price: number
         }
-        ComputedFields: never
         Insert: {
           extra_option_id: string
           order_item_id: string
@@ -406,6 +470,7 @@ export type Database = {
           linha_hash: string | null
           order_id: string | null
           packaging_id: string | null
+          personalizacao: Json | null
           personalization_name: string | null
           price: number
           primary_color_id: string | null
@@ -414,7 +479,6 @@ export type Database = {
           shipping_id: string | null
           tassel_color_id: string | null
         }
-        ComputedFields: never
         Insert: {
           created_at?: string | null
           glitter_id?: string | null
@@ -422,6 +486,7 @@ export type Database = {
           linha_hash?: string | null
           order_id?: string | null
           packaging_id?: string | null
+          personalizacao?: Json | null
           personalization_name?: string | null
           price: number
           primary_color_id?: string | null
@@ -437,6 +502,7 @@ export type Database = {
           linha_hash?: string | null
           order_id?: string | null
           packaging_id?: string | null
+          personalizacao?: Json | null
           personalization_name?: string | null
           price?: number
           primary_color_id?: string | null
@@ -459,6 +525,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "situacao_financeira"
+            referencedColumns: ["order_id"]
           },
           {
             foreignKeyName: "order_items_packaging_id_fkey"
@@ -509,7 +582,6 @@ export type Database = {
           from_status: string
           to_status: string
         }
-        ComputedFields: never
         Insert: {
           from_status: string
           to_status: string
@@ -550,7 +622,6 @@ export type Database = {
           total: number
           updated_at: string | null
         }
-        ComputedFields: never
         Insert: {
           balance: number
           code: string
@@ -619,12 +690,95 @@ export type Database = {
           },
         ]
       }
+      personalizacao_historico: {
+        Row: {
+          configuracao: Json
+          gravado_em: string
+          gravado_por: string | null
+          id: number
+          produto: string
+          versao: number
+        }
+        Insert: {
+          configuracao: Json
+          gravado_em?: string
+          gravado_por?: string | null
+          id?: never
+          produto: string
+          versao: number
+        }
+        Update: {
+          configuracao?: Json
+          gravado_em?: string
+          gravado_por?: string | null
+          id?: never
+          produto?: string
+          versao?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personalizacao_historico_produto_fkey"
+            columns: ["produto"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      personalizacao_referencias: {
+        Row: {
+          campo: string
+          id: number
+          opcao: string
+          produto: string
+          uso: string
+          vinculo_produto: string | null
+        }
+        Insert: {
+          campo: string
+          id?: never
+          opcao: string
+          produto: string
+          uso: string
+          vinculo_produto?: string | null
+        }
+        Update: {
+          campo?: string
+          id?: never
+          opcao?: string
+          produto?: string
+          uso?: string
+          vinculo_produto?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "personalizacao_referencias_opcao_fkey"
+            columns: ["opcao"]
+            isOneToOne: false
+            referencedRelation: "options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personalizacao_referencias_produto_fkey"
+            columns: ["produto"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "personalizacao_referencias_vinculo_fkey"
+            columns: ["vinculo_produto", "opcao"]
+            isOneToOne: false
+            referencedRelation: "product_options"
+            referencedColumns: ["product_id", "option_id"]
+          },
+        ]
+      }
       product_options: {
         Row: {
           option_id: string
           product_id: string
         }
-        ComputedFields: never
         Insert: {
           option_id: string
           product_id: string
@@ -659,10 +813,10 @@ export type Database = {
           images: string[] | null
           name: string
           option_ids: string[] | null
+          personalizacao: Json
           production_days_max: number
           production_days_min: number
         }
-        ComputedFields: never
         Insert: {
           base_price: number
           category_id?: string | null
@@ -671,6 +825,7 @@ export type Database = {
           images?: string[] | null
           name: string
           option_ids?: string[] | null
+          personalizacao: Json
           production_days_max?: number
           production_days_min?: number
         }
@@ -682,6 +837,7 @@ export type Database = {
           images?: string[] | null
           name?: string
           option_ids?: string[] | null
+          personalizacao?: Json
           production_days_max?: number
           production_days_min?: number
         }
@@ -694,6 +850,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      recusas_por_limite: {
+        Row: {
+          criado_em: string
+          id: number
+          tipo: string
+        }
+        Insert: {
+          criado_em?: string
+          id?: number
+          tipo: string
+        }
+        Update: {
+          criado_em?: string
+          id?: number
+          tipo?: string
+        }
+        Relationships: []
       }
     }
     Views: {
@@ -783,6 +957,7 @@ export type Database = {
       create_order_from_cart: {
         Args: {
           p_balance: number
+          p_catalogo_versao?: number
           p_code?: string
           p_conteudo_hash?: string
           p_customer_email: string
@@ -803,6 +978,7 @@ export type Database = {
         }
         Returns: string
       }
+      devolucao_estoque_valida: { Args: { d: Json }; Returns: boolean }
       entrada_recebida: {
         Args: { p_codigos: string[] }
         Returns: {
@@ -811,14 +987,60 @@ export type Database = {
           recebido: number
         }[]
       }
-      estado_protecao_compras: { Args: Record<PropertyKey, never>; Returns: Json }
+      estado_protecao_compras: { Args: never; Returns: Json }
       estoque_reservado_valido: { Args: { r: Json }; Returns: boolean }
-      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      instantaneo_valido: { Args: { p: Json }; Returns: boolean }
+      is_admin: { Args: never; Returns: boolean }
+      limpar_dados_de_origem: { Args: never; Returns: Json }
+      liquido_do_pedido: { Args: { p_pedido: string }; Returns: number }
+      livro_conferir_lancamento: {
+        Args: {
+          p_data: string
+          p_id_transacao: string
+          p_meio: string
+          p_observacao: string
+          p_pedido: string
+          p_valor: number
+        }
+        Returns: string
+      }
+      livro_conferir_transacao: { Args: { p_id: string }; Returns: undefined }
+      livro_mesmo_recebimento: {
+        Args: { p_mov: string; p_rec: Json }
+        Returns: boolean
+      }
+      livro_recebimento_informado: {
+        Args: {
+          p_chave: string
+          p_confirmo_repetido: boolean
+          p_pedido: string
+          p_recebimento: Json
+        }
+        Returns: string
+      }
+      movimento_efetivo: { Args: { p_id: string }; Returns: boolean }
+      pendencias_financeiras: { Args: { p_situacoes: string[] }; Returns: Json }
+      personalizacao_condicao_problemas: {
+        Args: { p_cond: Json; p_onde: string; p_vistos: Json }
+        Returns: string[]
+      }
+      personalizacao_inteiro: {
+        Args: { j: Json; maximo: number; minimo: number }
+        Returns: boolean
+      }
+      personalizacao_padrao: { Args: never; Returns: Json }
+      personalizacao_preco: { Args: { j: Json }; Returns: boolean }
+      personalizacao_problemas: { Args: { p_doc: Json }; Returns: string[] }
+      personalizacao_texto: {
+        Args: { j: Json; maximo: number; minimo: number }
+        Returns: boolean
+      }
+      personalizacao_uuid: { Args: { j: Json }; Returns: boolean }
+      piso_de_reversao: { Args: never; Returns: Json }
       pix_confere: {
         Args: { p_payload: string; p_txid: string; p_valor: number }
         Returns: boolean
       }
-      pendencias_financeiras: { Args: { p_situacoes: string[] }; Returns: Json }
       pix_devolviveis: { Args: { p_pedido: string }; Returns: Json }
       registrar_recebimento: {
         Args: {
@@ -833,6 +1055,7 @@ export type Database = {
         }
         Returns: Json
       }
+      registrar_recusa_limite: { Args: { p_tipo: string }; Returns: undefined }
       registrar_saida: {
         Args: {
           p_chave?: string
@@ -849,10 +1072,18 @@ export type Database = {
         }
         Returns: Json
       }
-      registrar_recusa_limite: { Args: { p_tipo: string }; Returns: undefined }
       resumo_financeiro: {
         Args: { p_ate: string; p_de: string }
         Returns: Json
+      }
+      salvar_produto: {
+        Args: {
+          p_dados: Json
+          p_produto: string
+          p_tipos_editados: string[]
+          p_versao_esperada?: number
+        }
+        Returns: string
       }
       telefone_normalizado: { Args: { p: string }; Returns: string }
       track_order: {
@@ -863,6 +1094,10 @@ export type Database = {
           product_name: string
           status: string
         }[]
+      }
+      vincular_opcao: {
+        Args: { p_opcao: string; p_produtos: string[] }
+        Returns: undefined
       }
     }
     Enums: {
@@ -882,12 +1117,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -911,11 +1146,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -936,11 +1171,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -961,11 +1196,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -978,11 +1213,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never) = never,
+    : never = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -996,3 +1231,4 @@ export const Constants = {
     Enums: {},
   },
 } as const
+

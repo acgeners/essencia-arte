@@ -25,7 +25,7 @@ describe("peças da validação", () => {
     expect(ehTexto(" ", 1, 10)).toBe(true)
     expect(ehTexto("a\u0000b", 1, 10)).toBe(false)
     expect(ehTexto("a\u0085b", 1, 10)).toBe(false)
-    expect(ehTexto("a b", 1, 10)).toBe(false)
+    expect(ehTexto("a\u2029b", 1, 10)).toBe(false)
   })
   it("tamanho igual ao length(jsonb::text) do Postgres", () => {
     expect(tamanhoComoNoBanco({ a: 1, b: [true, null, "x"] })).toBe('{"a": 1, "b": [true, null, "x"]}'.length)

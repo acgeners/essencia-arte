@@ -25,6 +25,7 @@ export const ID = {
 const todos: string[] = []
 
 export const catalogo: FullCatalog = {
+  versaoCatalogo: 1,
   categories: [
     { id: "c1", slug: "canetas", name: "Canetas" },
     { id: "c2", slug: "chaveiros", name: "Chaveiros" },

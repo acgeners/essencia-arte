@@ -96,21 +96,10 @@ export async function updateOptionProducts(optionId: string, productIds: string[
     return { success: false, error: "A embalagem está fora da loja (OPS-9): os vínculos ficam guardados como estão. Nada foi alterado." }
   }
 
-  // Excluir vínculos antigos
-  const { error: limparError } = await supabase.from("product_options").delete().eq("option_id", optionId)
-  if (limparError) return { success: false, error: mensagemDoCatalogo(limparError, "vincular_opcoes") }
-  
-  // Inserir novos vínculos se houver
-  if (productIds.length > 0) {
-    const inserts = productIds.map(pid => ({
-      option_id: optionId,
-      product_id: pid
-    }))
-    const { error } = await supabase.from("product_options").insert(inserts)
-    if (error) {
-      return { success: false, error: mensagemDoCatalogo(error, "vincular_opcoes") }
-    }
-  }
+  // Bloco F (§17.1): todos os vínculos da opção numa transação só (antes, apagar e
+  // inserir eram duas gravações: no meio, a opção ficava sem nenhum produto).
+  const { error } = await supabase.rpc("vincular_opcao", { p_opcao: optionId, p_produtos: productIds })
+  if (error) return { success: false, error: mensagemDoCatalogo(error, "vincular_opcoes") }
 
   revalidatePath("/")
   revalidatePath("/pedido/novo")

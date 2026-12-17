@@ -626,3 +626,24 @@ Aprovados a arquitetura e as confirmações C1 a C6, com os ajustes abaixo, inco
 **Tipos do banco:** `src/types/database.ts` é regenerado no F2a.
 - O arquivo atual já estava desatualizado: faltam tabelas de etapas anteriores.
 - Regenerado agora, ele exigiria `personalizacao` na inserção direta de produto, que só sai com o `salvar_produto` do F2a.
+
+### 18.2 F2a: leitura do instantâneo, versão do catálogo e gravação atômica (PR próprio, sobre o F1)
+
+Nenhuma mudança visível na loja. O que muda:
+- **Versão do catálogo (§4.1):** `lerCatalogo` lê a versão antes do catálogo, e o servidor a envia na criação do pedido. No EA010, o servidor relê o catálogo e valida de novo, sempre contra o que o cliente viu:
+  - se nada mudou para a compra, tenta uma vez mais;
+  - se mudou, devolve "valores mudaram";
+  - num segundo EA010 seguido, recusa sem gravar.
+- **Preço de cada peça (§17.6):** a sacola envia o preço de cada peça como a tela mostra, e o servidor compara peça a peça, além dos totais. Um envio sem esses preços, de antes, recebe "valores mudaram".
+- **Painel e acompanhamento:** o detalhe e a lista de pedidos leem o instantâneo (`src/lib/pedidos/itens.ts`); os pedidos antigos continuam pelas colunas de antes. O acompanhamento já usa o nome contratado desde o F1.
+- **Gravação atômica (§17.1):**
+  - o formulário de produto passa a usar `salvar_produto`, com a interface igual;
+  - o da opção, `vincular_opcao`;
+  - as embalagens de um formulário antigo são ignoradas pelo banco, nem criadas nem apagadas, como antes (COE-34).
+- **Mensagens novas do painel:** EA009, EA011, opção em uso na personalização, vínculo inexistente e item não encontrado.
+- **Tipos:** `src/types/database.ts` regenerado, só o esquema `public`.
+
+**Testes:**
+- **Unidade:** 450/450. Inclui EA010 com nova tentativa ou com "valores mudaram", segundo EA010, preços que se compensam no total, envio sem preço por peça, as especificações contratadas e a guarda contra separadores de linha Unicode literais.
+- **Navegador, app do F2a:** as 12 suítes comuns, a demonstração (16/16) e o roteiro novo `test:instantaneo` (5/5), que mostra o contratado no detalhe, na lista e no acompanhamento mesmo depois de renomear o produto e o material, mudar o preço e a configuração.
+- **`test:catalogo`:** 15/15 com a gravação atômica.

@@ -1,7 +1,7 @@
 "use server"
 
 import { headers } from "next/headers"
-import { getFullCatalog } from "@/server/queries/catalog"
+import { getFullCatalog, lerCatalogo } from "@/server/queries/catalog"
 import { calculateOrderTotals, calculatePrice } from "@/lib/pricing/calculate"
 import { podeTerGravado, type ErroBanco } from "@/lib/supabase/erros"
 import { createClient } from "@/lib/supabase/server"
@@ -23,7 +23,7 @@ import {
   resumoDoConteudo,
   txidDoCodigo,
 } from "@/lib/checkout/servidor"
-import { centavos, exibidos, mesmosValores, valoresEmCentavos } from "@/lib/checkout/valores"
+import { centavos, exibidos, mesmosPrecosPorLinha, mesmosValores, valoresEmCentavos } from "@/lib/checkout/valores"
 import type {
   EntradaCompra,
   PedidoDaCompra,
@@ -87,6 +87,9 @@ const INCERTO =
   "Não conseguimos confirmar se o pedido foi registrado. Tente de novo: se ele já existir, mostramos o mesmo pedido, sem criar outro."
 const INCERTO_DEPOIS_DE_RECUSA =
   "Não conseguimos confirmar se o pedido foi registrado: uma tentativa ficou sem resposta e a seguinte foi recusada. Tente de novo: se ele já existir, mostramos o mesmo pedido, sem criar outro."
+/** Bloco F (§4.1): o catálogo mudou duas vezes durante a compra. Nada foi gravado. */
+const CATALOGO_MUDANDO =
+  "A loja acabou de atualizar o catálogo. Nada foi gravado: confira a sacola e confirme de novo."
 const TEMPORARIO = "Não foi possível registrar o pedido agora. Nada foi gravado: tente de novo em instantes."
 const PAGAMENTO_INDISPONIVEL =
   "O pagamento pelo site está indisponível no momento. Nada foi gravado: fale com a gente no WhatsApp para fazer o pedido."
@@ -259,7 +262,12 @@ function compraExistente(pedidos: LinhaPedido[], linhas: string[], conteudoHash:
 
 function exibidoValido(v: unknown): v is ValoresExibidos {
   const o = v as ValoresExibidos | null
-  return !!o && [o.subtotal, o.frete, o.total, o.entrada].every((n) => Number.isSafeInteger(n) && n >= 0)
+  return (
+    !!o &&
+    [o.subtotal, o.frete, o.total, o.entrada].every((n) => Number.isSafeInteger(n) && n >= 0) &&
+    (o.itens === undefined ||
+      (Array.isArray(o.itens) && o.itens.every((i) => !!i && typeof i.linha === "string" && Number.isSafeInteger(i.precoCentavos))))
+  )
 }
 
 /** Recusas passageiras do banco (nada gravado): repetir pode dar certo. */
@@ -304,14 +312,17 @@ type CompraValidada = {
 
 /**
  * Passo 4 (também na simulação): valida contra o catálogo, recalcula e compara
- * com o que a tela mostrou. Só lê o catálogo.
+ * com o que a tela mostrou: os totais e o preço de cada peça (§17.6). Só lê o
+ * catálogo. A comparação é sempre com o que o CLIENTE viu, também depois de um
+ * EA010 (o catálogo relido nunca vira a referência).
  */
 async function validarEValorar(
   entrada: EntradaCompra,
   itens: EntradaCompra["itens"],
-  linhas: string[]
+  linhas: string[],
+  catalogoRelido?: FullCatalog
 ): Promise<CompraValidada | ResultadoCompra> {
-  const catalog = await getFullCatalog()
+  const catalog = catalogoRelido ?? (await getFullCatalog())
   const problemaCliente = problemaDoCliente(entrada.cliente)
   if (problemaCliente) return recusa("dados", problemaCliente)
   for (const { peca } of itens) {
@@ -328,11 +339,16 @@ async function validarEValorar(
     shippingFee(delivery, catalog.shippingOptions) ?? 0
   )
   const valores = valoresEmCentavos(totais)
-  if (!exibidoValido(entrada.exibido) || !mesmosValores(entrada.exibido, exibidos(valores))) {
+  const porLinha = linhas.map((linha, i) => ({ linha, precoCentavos: centavos(precos[i]!) }))
+  if (
+    !exibidoValido(entrada.exibido) ||
+    !mesmosValores(entrada.exibido, exibidos(valores)) ||
+    !mesmosPrecosPorLinha(entrada.exibido, porLinha)
+  ) {
     return {
       estado: "valores_mudaram",
       valores,
-      itens: linhas.map((linha, i) => ({ linha, precoCentavos: centavos(precos[i]!) })),
+      itens: porLinha,
       mensagem: "Os valores foram atualizados desde que você montou a sacola. Confira e confirme de novo.",
     }
   }
@@ -371,9 +387,8 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
     }
 
     // 4. Validação e valores do servidor
-    const validada = await validarEValorar(entrada, itens, linhas)
+    let validada = await validarEValorar(entrada, itens, linhas)
     if ("estado" in validada) return validada
-    const { catalog, delivery, precos, totais, valores } = validada
 
     // Origem da conexão para os limites (item 39b): HMAC do IP, ou o motivo de não
     // haver. O IP em claro não sai de origemDaRequisicao; nem ele nem o HMAC vão para log.
@@ -385,7 +400,9 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
       data: { user },
     } = await supabase.auth.getUser()
 
-    const base = {
+    // Os argumentos da criação do pedido a partir da compra validada (refeitos se o
+    // catálogo mudar no meio: EA010).
+    const chamada = ({ catalog, delivery, precos, totais }: CompraValidada) => ({
       p_customer_name: entrada.cliente.name.trim(),
       p_customer_phone: entrada.cliente.phone.trim(),
       p_customer_email: entrada.cliente.email?.trim() || null,
@@ -412,7 +429,11 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
       })),
       p_conteudo_hash: conteudoHash,
       p_origem: origem.hash ? { situacao: origem.situacao, hash: origem.hash } : { situacao: origem.situacao },
-    }
+      // Bloco F (§4.1): a versão do catálogo lida antes da validação.
+      p_catalogo_versao: catalog.versaoCatalogo,
+    })
+    let base = chamada(validada)
+    let releuCatalogo = false
 
     // 5. Banco, com o PIX montado com o código. Cada tentativa leva um código novo (e o PIX dele): se a mesma
     //    compra já tiver sido gravada por uma tentativa anterior, o banco devolve
@@ -431,7 +452,7 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         ...base,
         p_code: codigo,
         p_pix_txid: txid,
-        p_pix_copia_e_cola: gerarPix(pix.config, valores.entrada, txid),
+        p_pix_copia_e_cola: gerarPix(pix.config, validada.valores.entrada, txid),
       }
       chamouBanco = true
       const { data, error } = await admin.rpc("create_order_from_cart", payload as never)
@@ -482,6 +503,19 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         )
       }
       if (code === "EA003") continue // código já usado: outro código, outro PIX
+      if (code === "EA010") {
+        // O catálogo mudou entre a validação e a gravação (nada foi gravado nesta
+        // tentativa). Valida de novo com o catálogo relido, comparando com o que o
+        // cliente VIU: se nada mudou para esta compra, tenta UMA vez mais; se mudou,
+        // o cliente confirma de novo.
+        if (releuCatalogo) return recusaDepois("temporario", CATALOGO_MUDANDO)
+        releuCatalogo = true
+        const nova = await validarEValorar(entrada, itens, linhas, await lerCatalogo())
+        if ("estado" in nova) return semResposta ? { estado: "incerto", mensagem: INCERTO } : nova
+        validada = nova
+        base = chamada(validada)
+        continue
+      }
       if (code === "EA008") {
         // Modo demonstração ligado no banco (configuracao_loja): a transação foi desfeita.
         return recusaDepois("pagamento_indisponivel", PEDIDOS_EM_DEMONSTRACAO)

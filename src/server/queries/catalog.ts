@@ -98,12 +98,22 @@ export const getOptionsByType = cache(async (type: string) => {
 })
 
 /**
- * Busca todo o catálogo de uma vez (para o wizard).
+ * Lê todo o catálogo de uma vez (para o wizard e para a validação da compra).
  * Retorna categorias, cores, glitters, tassel colors, extras (com estoque) e fretes.
  * As embalagens ficam de fora: estão fora da loja (COE-34, OPS-9).
+ *
+ * Bloco F (docs/PROPOSTA-PERSONALIZACAO.md §4.1): a versão do catálogo é lida
+ * ANTES das demais consultas. Qualquer mudança gravada depois disso, inclusive
+ * durante a leitura, muda a versão, e a criação do pedido a recusa (EA010). Sem a
+ * versão (leitura falhou), fica null e o pedido segue como antes do bloco F.
+ *
+ * Sem cache: o checkout relê depois de um EA010. Para a página, getFullCatalog.
  */
-export const getFullCatalog = cache(async () => {
+export async function lerCatalogo() {
   const supabase = await createClient()
+
+  const versaoRes = await supabase.from("catalogo_versao").select("versao").maybeSingle()
+  const versaoCatalogo = !versaoRes.error && versaoRes.data ? Number(versaoRes.data.versao) : null
 
   const [
     categoriesRes,
@@ -154,6 +164,7 @@ export const getFullCatalog = cache(async () => {
     }))
 
   return {
+    versaoCatalogo,
     // Só categorias com produtos: o wizard não oferece uma categoria vazia (COE-6)
     categories: (categoriesRes.data ?? []).filter((c) => products.some((p) => p.categorySlug === c.slug)),
     products,
@@ -163,7 +174,10 @@ export const getFullCatalog = cache(async () => {
     extras,
     shippingOptions: ((shippingRes.data ?? []) as CatalogOptionRow[]).map(mapOption),
   }
-})
+}
+
+/** O catálogo, uma vez por requisição (React cache). */
+export const getFullCatalog = cache(lerCatalogo)
 
 /**
  * Formas de envio ativas, para a entrega da sacola (COE-13). A sacola aparece
@@ -181,4 +195,4 @@ export const getShippingOptions = cache(async (): Promise<ShippingOption[]> => {
 })
 
 /** Tipo retornado pelo getFullCatalog */
-export type FullCatalog = Awaited<ReturnType<typeof getFullCatalog>>
+export type FullCatalog = Awaited<ReturnType<typeof lerCatalogo>>

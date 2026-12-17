@@ -25,6 +25,7 @@ export const getOrders = cache(async (filters: OrderFilters = {}) => {
       order_items (
         id,
         created_at,
+        nome_contratado:personalizacao->produto->>nome,
         products (name)
       )
     `)

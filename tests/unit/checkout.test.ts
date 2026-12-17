@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ID, catalogo, entregaCorreios, peca, retirada } from "../fixtures/catalogo"
 import { tlv, valido } from "../fixtures/pix"
 import type { EntradaCompra, ResultadoCompra } from "@/lib/checkout/tipos"
+import { calculatePrice } from "@/lib/pricing/calculate"
 
 type Pedido = {
   id: string
@@ -31,6 +32,10 @@ const banco = vi.hoisted(() => ({
   falharBusca: false,
   falharLeitura: false,
   catalogo: null as unknown,
+  /** Catálogo relido depois de um EA010 (bloco F); null = o mesmo. */
+  catalogoRelido: null as unknown,
+  /** Quantas criações seguidas o banco recusa com EA010 (catálogo mudou). */
+  ea010: 0,
   /** Cabeçalhos da requisição (item 39b: origem da conexão). */
   cabecalhos: new Headers(),
   /** Recusas por limite registradas pelo servidor (contador sem dados pessoais). */
@@ -39,7 +44,10 @@ const banco = vi.hoisted(() => ({
 
 vi.mock("next/headers", () => ({ headers: async () => banco.cabecalhos }))
 
-vi.mock("@/server/queries/catalog", () => ({ getFullCatalog: vi.fn(async () => banco.catalogo) }))
+vi.mock("@/server/queries/catalog", () => ({
+  getFullCatalog: vi.fn(async () => banco.catalogo),
+  lerCatalogo: vi.fn(async () => banco.catalogoRelido ?? banco.catalogo),
+}))
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: banco.usuario } }) } })),
 }))
@@ -100,6 +108,10 @@ function bancoFalso() {
     if (f === "entrada_recebida") {
       return { data: (p.p_codigos as string[]).map((codigo) => ({ codigo, recebido: 0, falta_entrada: 1 })), error: null }
     }
+    if (banco.ea010 > 0) {
+      banco.ea010--
+      return { data: null, error: { code: "EA010", message: "O catálogo mudou desde a validação da compra", hint: "catalogo_mudou" } }
+    }
     const itens = p.p_items as { linha_hash: string; price: number }[]
     const existente = itens.map((i) => banco.linhas.get(i.linha_hash)).find(Boolean)
     if (existente) {
@@ -129,9 +141,14 @@ function bancoFalso() {
   })
 }
 
-/** Uma compra como a gaveta envia: valores exibidos = os da sacola (que aqui batem com o catálogo). */
+/**
+ * Uma compra como a gaveta envia: valores exibidos = os da sacola (que aqui batem
+ * com o catálogo), com o preço de cada peça como a tela mostra (§17.6).
+ */
 function compra(over: Partial<EntradaCompra> = {}, exibido = { subtotal: 1200, frete: 0, total: 1200, entrada: 600 }): EntradaCompra {
-  return { itens: [{ linha: L1, peca: peca() }], entrega: retirada, cliente, exibido, ...over }
+  const itens = over.itens ?? [{ linha: L1, peca: peca() }]
+  const porPeca = itens.map(({ linha, peca: p }) => ({ linha, precoCentavos: Math.round(calculatePrice(p, catalogo).subtotal * 100) }))
+  return { itens, entrega: retirada, cliente, ...over, exibido: { itens: porPeca, ...exibido } }
 }
 
 let erros: ReturnType<typeof vi.spyOn>
@@ -143,6 +160,8 @@ beforeEach(() => {
   banco.falharBusca = false
   banco.falharLeitura = false
   banco.catalogo = catalogo
+  banco.catalogoRelido = null
+  banco.ea010 = 0
   banco.cabecalhos = new Headers({ "x-forwarded-for": "203.0.113.7" })
   banco.recusas = []
   bancoFalso()
@@ -185,7 +204,7 @@ describe("finalizarCompra: criação", () => {
       ],
       entrega: entregaCorreios(),
       cliente,
-      exibido: { subtotal: 3250, frete: 1290, total: 4540, entrada: 2270 },
+      exibido: { subtotal: 3250, frete: 1290, total: 4540, entrada: 2270, itens: [{ linha: L1, precoCentavos: 1700 }, { linha: L2, precoCentavos: 1550 }] },
     })
     expect(r.estado).toBe("criado")
     if (r.estado !== "criado") return
@@ -768,5 +787,54 @@ describe("modo demonstração (portfólio): nada é gravado e nada é pagável",
     expect(r).toMatchObject({ estado: "recusado", motivo: "pagamento_indisponivel" })
     expect(r.estado === "recusado" && r.mensagem).toContain("demonstração")
     expect(gravacoes()).toBe(1)
+  })
+})
+
+// Bloco F (F2a; docs/PROPOSTA-PERSONALIZACAO.md §4.1 e §17.6).
+describe("finalizarCompra: versão do catálogo (EA010) e preço de cada peça", () => {
+  it("envia a versão do catálogo lida antes da validação", async () => {
+    await finalizarCompra(compra())
+    expect(chamadas()[0]!.p_catalogo_versao).toBe(1)
+  })
+
+  it("EA010 com o catálogo relido sem mudança para esta compra: tenta UMA vez mais, com a versão nova, e cria", async () => {
+    banco.ea010 = 1
+    banco.catalogoRelido = { ...catalogo, versaoCatalogo: 2 }
+    const r = await finalizarCompra(compra())
+    expect(r.estado).toBe("criado")
+    expect(chamadas().map((c) => c.p_catalogo_versao)).toEqual([1, 2])
+  })
+
+  it("EA010 e o preço mudou no catálogo relido: \"valores mudaram\", sem nova gravação (o cliente confirma de novo)", async () => {
+    banco.ea010 = 1
+    banco.catalogoRelido = { ...catalogo, versaoCatalogo: 2, products: catalogo.products.map((p) => ({ ...p, basePrice: p.basePrice + 1 })) }
+    const r = await finalizarCompra(compra())
+    expect(r.estado).toBe("valores_mudaram")
+    expect(gravacoes()).toBe(1)
+  })
+
+  it("EA010 duas vezes seguidas: recusa, nada gravado", async () => {
+    banco.ea010 = 2
+    banco.catalogoRelido = { ...catalogo, versaoCatalogo: 2 }
+    const r = await finalizarCompra(compra())
+    expect(r).toMatchObject({ estado: "recusado", motivo: "temporario", mensagem: expect.stringMatching(/catálogo.*Nada foi gravado/) })
+    expect(banco.pedidos.size).toBe(0)
+  })
+
+  it("mudanças de preço que se compensam no total também voltam ao cliente (preço de cada peça)", async () => {
+    const itens = [{ linha: L1, peca: peca() }, { linha: L2, peca: peca() }]
+    const certa = compra({ itens }, { subtotal: 2400, frete: 0, total: 2400, entrada: 1200 })
+    const trocada = { ...certa, exibido: { ...certa.exibido, itens: [{ linha: L1, precoCentavos: 1300 }, { linha: L2, precoCentavos: 1100 }] } }
+    const r = await finalizarCompra(trocada)
+    expect(r.estado).toBe("valores_mudaram")
+    expect(gravacoes()).toBe(0)
+    expect(await finalizarCompra(certa)).toMatchObject({ estado: "criado" })
+  })
+
+  it("envio sem o preço de cada peça (de antes do F2a): \"valores mudaram\", sem gravar", async () => {
+    const semItens = compra()
+    delete (semItens.exibido as { itens?: unknown }).itens
+    expect((await finalizarCompra(semItens)).estado).toBe("valores_mudaram")
+    expect(gravacoes()).toBe(0)
   })
 })

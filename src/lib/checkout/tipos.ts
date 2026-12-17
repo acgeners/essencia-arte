@@ -28,8 +28,12 @@ export interface ValoresCentavos {
   saldo: number
 }
 
-/** O que a tela de confirmação mostrou ao cliente no "Confirmar e pagar" (o saldo não aparece). */
-export type ValoresExibidos = Omit<ValoresCentavos, "saldo">
+/**
+ * O que a tela de confirmação mostrou ao cliente no "Confirmar e pagar" (o saldo
+ * não aparece). Bloco F (§17.6): também o preço de CADA peça, comparado peça a
+ * peça no servidor; sem ele (envio de antes), "valores mudaram" e o cliente confirma de novo.
+ */
+export type ValoresExibidos = Omit<ValoresCentavos, "saldo"> & { itens?: PrecoDaLinha[] }
 
 export interface ItemDaCompra {
   /** Id da linha da sacola: identifica a peça nesta compra. */

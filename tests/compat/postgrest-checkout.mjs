@@ -27,10 +27,13 @@
 import { createHmac, randomUUID } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
+import { recolocarPersonalizacao, retirarPersonalizacao } from "../helpers/camada-personalizacao.mjs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sql } from "../../scripts/banco-local.mjs"
 import { adicionaisXY, apagarPedidos, brCode, codigo, criarECancelar, estoque, hash, sleep, sqlCompra, sqlCompraAnterior } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
+// Bloco F: a camada do F1 sai antes e volta no fim (tests/helpers/camada-personalizacao.mjs).
+const tirouPersonalizacao = retirarPersonalizacao()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
 if (new URL(status.API_URL).hostname !== "127.0.0.1") throw new Error("Só no Supabase local.")
 
@@ -300,6 +303,7 @@ try {
        DELETE FROM auth.users WHERE id = '${ADMIN}';`)
   // Se algo parou no meio, o banco local pode ter ficado no estado do item 37.
   if (naHistoria() !== "1" || naHistoria(VERSAO_F) !== "1" || naHistoria(VERSAO_39B) !== "1") console.error("\nATENÇÃO: o banco local não está no estado do branch. Rode `pnpm db:reset`.")
+  if (tirouPersonalizacao) recolocarPersonalizacao()
 }
 
 const ok = resultados.filter(Boolean).length

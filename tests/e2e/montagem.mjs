@@ -22,7 +22,10 @@ const nome = (id) => um(`SELECT name FROM options WHERE id = '${id}'`)
 const CATEGORIA = um(`SELECT c.name FROM categories c JOIN products p ON p.category_id = c.id WHERE p.id = '${c.PRODUTO}'`)
 const COR = c.COR
 const COR2 = um(`${permitida("color", `AND o.id <> '${COR}'`)} LIMIT 1`)
-const COR_FISICA = um(`${permitida("color", `AND o.id NOT IN ('${COR}', '${COR2}') AND NOT o.is_tangible AND NOT EXISTS (SELECT 1 FROM inventory WHERE option_id = o.id)`)} LIMIT 1`)
+// COE-35: uma cor física sem linha de estoque. Desde o bloco F o "físico" de uma
+// opção não muda depois de criada (EA011): a cor é criada só para o teste e apagada no fim.
+const COR_FISICA = um(`WITH o AS (INSERT INTO options (type, name, price, is_tangible) VALUES ('color', 'Cor física (teste)', 0, true) RETURNING id),
+  v AS (INSERT INTO product_options (product_id, option_id) SELECT '${c.PRODUTO}', id FROM o) SELECT id FROM o`)
 const GLITTER = um(`${permitida("glitter")} LIMIT 1`)
 const EXTRA = c.EXTRA
 const EXTRA_ZERADO = um(`SELECT o.id FROM options o JOIN inventory i ON i.option_id = o.id JOIN product_options po ON po.option_id = o.id AND po.product_id = '${c.PRODUTO}'
@@ -33,7 +36,7 @@ let codigo = 1
 try {
   if (!COR2 || !COR_FISICA || !GLITTER || !EXTRA_ZERADO) throw new Error("catálogo local sem as opções necessárias")
   // COE-35: um adicional zerado e uma cor física sem linha de estoque.
-  sql(`UPDATE inventory SET quantity = 0 WHERE option_id = '${EXTRA_ZERADO}'; UPDATE options SET is_tangible = true WHERE id = '${COR_FISICA}';`)
+  sql(`UPDATE inventory SET quantity = 0 WHERE option_id = '${EXTRA_ZERADO}';`)
 
   const ctx = await c.contexto({ viewport: { width: 1366, height: 900 } })
   const p = await c.aba(ctx)
@@ -108,7 +111,7 @@ try {
   c.resumo()
 } finally {
   if (EXTRA_ZERADO && estoqueZerado !== "") sql(`UPDATE inventory SET quantity = ${Number(estoqueZerado)} WHERE option_id = '${EXTRA_ZERADO}'`)
-  if (COR_FISICA) sql(`UPDATE options SET is_tangible = false WHERE id = '${COR_FISICA}'`)
+  if (COR_FISICA) sql(`DELETE FROM product_options WHERE option_id = '${COR_FISICA}'; DELETE FROM options WHERE id = '${COR_FISICA}'`)
   await c.browser.close()
 }
 process.exit(codigo)

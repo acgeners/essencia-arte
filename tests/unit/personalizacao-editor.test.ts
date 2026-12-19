@@ -171,8 +171,9 @@ describe("editor: mensagens e avisos", () => {
     lista.lista[0]!.ativo = false // Professora desativada (a Frase a cita)
     const opcoes = OPCOES.map((o) => (o.id === FITA ? { ...o, inventory: { quantity: 0 } } : o))
     const avisos = avisosDaConfiguracao({ ...c, campos: [...c.campos.slice(0, 2), { ...c.campos[2]!, min: 1 } as CampoEscolha, ...c.campos.slice(3)] }, opcoes, new Set([ROSA]))
-    expect(avisos).toContainEqual({ campo: u(2), escolha: null, mensagem: "Nenhuma opção ativa marcada: o campo não vai aparecer na loja." })
-    expect(avisos).toContainEqual({ campo: u(4), escolha: null, mensagem: "A condição cita uma opção desativada: por ela, a condição nunca se cumpre." })
+    expect(avisos).toContainEqual({ campo: u(2), escolha: null, mensagem: "Nenhuma opção ativa marcada: o campo não vai aparecer na loja.", chave: `sem_opcao|${u(2)}` })
+    // A chave diz quais opções citadas estão desativadas (a comparação de antes e depois não depende do texto).
+    expect(avisos).toContainEqual({ campo: u(4), escolha: null, mensagem: "A condição cita uma opção desativada: por ela, a condição nunca se cumpre.", chave: `condicao_inativa|${u(4)}||${u(31)}` })
     // Profissão: Enfermeira (sem material) disponível; Fita sem estoque; Professora desativada. Mínimo 1: ok.
     expect(avisos.some((x) => x.campo === u(3))).toBe(false)
     const doisNoMinimo = { ...c, campos: [...c.campos.slice(0, 2), { ...c.campos[2]!, min: 2, max: 2 } as CampoEscolha] }
@@ -180,7 +181,7 @@ describe("editor: mensagens e avisos", () => {
       "Há só 1 opção(ões) disponível(is) agora (com estoque), e o mínimo é 2: a loja não vai deixar concluir a peça."
     )
     const cores = avisosDaConfiguracao(c, opcoes, new Set())
-    expect(cores).toContainEqual({ campo: u(1), escolha: null, mensagem: "Nenhuma opção ativa marcada: o campo é obrigatório, e a loja não vai deixar concluir a peça." })
+    expect(cores).toContainEqual(expect.objectContaining({ campo: u(1), escolha: null, mensagem: "Nenhuma opção ativa marcada: o campo é obrigatório, e a loja não vai deixar concluir a peça." }))
   })
 })
 

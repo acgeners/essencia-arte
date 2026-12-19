@@ -82,6 +82,25 @@ describe("onde é usada: usos estruturados", () => {
     expect(usos[FITA]![0]!.aoDesativar).toEqual(['Campo "Profissão": Nenhuma opção ativa: o campo não vai aparecer na loja.'])
   })
 
+  it("ao desativar, revisão: o aviso de condição com o MESMO texto não esconde uma mudança nova (outra opção citada já desativada); a condição de uma opção de lista também aparece", () => {
+    const l = linhas()
+    // A frase aparece com Rosa ou Azul; a Azul já está desativada (o aviso já existe com o mesmo texto).
+    l.opcoes = l.opcoes.map((o) => (o.id === AZUL ? { ...o, is_active: false } : o))
+    const p1 = l.produtos.find((p) => p.id === P1)!
+    const cfg = p1.personalizacao as { campos: Record<string, unknown>[] }
+    cfg.campos[2] = { ...cfg.campos[2], condicao: { campo: CORES, operador: "inclui", escolhas: [ROSA, AZUL] } }
+    // Uma opção da lista "Profissão" só aparece com a Rosa.
+    const prof = cfg.campos[1] as { origem: { lista: Record<string, unknown>[] } }
+    prof.origem.lista.push({ id: u(32), rotulo: "Florista", preco: 0, ativo: true, condicao: { campo: CORES, operador: "inclui", escolhas: [ROSA] } })
+    l.vinculos.push({ product_id: P1, option_id: AZUL })
+    l.refs.push({ produto: P1, opcao: AZUL, uso: "condicao", campo: FRASE }, { produto: P1, opcao: ROSA, uso: "condicao", campo: PROF })
+    const tipos = new Map(l.opcoes.map((o) => [o.id, o.type]))
+    expect(configuracaoValida(p1.personalizacao, tipos)).not.toBeNull()
+    const a = montarUsos(l)[ROSA]!.find((p) => p.produto === "Caneta A")!
+    expect(a.aoDesativar).toContain('Campo "Frase": A condição cita uma opção desativada: por ela, a condição nunca se cumpre.')
+    expect(a.aoDesativar).toContain('Opção "Florista" do campo "Profissão": A condição cita uma opção desativada: por ela, a condição nunca se cumpre.')
+  })
+
   it("agrupar: por categoria e, dentro dela, pelos mesmos usos (menos repetição)", () => {
     const l = linhas()
     l.vinculos.push({ product_id: P3, option_id: AZUL })

@@ -100,17 +100,31 @@ export function montarUsos(l: LinhasDosUsos): UsosDasOpcoes {
     }
   }
 
-  /** O que muda na loja deste produto sem a opção (a regra dos avisos do editor). */
+  /**
+   * O que muda na loja deste produto sem a opção (a regra dos avisos do editor).
+   * Compara a identidade estruturada de cada aviso (`chave`), e não o texto: o aviso
+   * de condição tem o mesmo texto com uma ou com várias opções citadas desativadas,
+   * e desativar mais uma muda a loja (onda 1b, revisão). Inclui os avisos das opções
+   * de lista (condição de uma opção), além dos de campo.
+   */
   function aoDesativar(opcao: string, produtoId: string): string[] {
     const config = configuracaoValida(produto.get(produtoId)?.personalizacao, tipos)
     if (!config) return []
     const vinculos = vinculosDe.get(produtoId) ?? new Set<string>()
-    const nome = new Map(config.campos.map((c) => [c.id, c.rotulo]))
-    const antes = avisosDaConfiguracao(config, l.opcoes, vinculos).filter((a) => a.escolha === null)
+    const identidade = (a: { campo: string | null; escolha: string | null; mensagem: string; chave?: string }) =>
+      a.chave ?? `${a.campo}|${a.escolha}|${a.mensagem}`
+    const antes = new Set(avisosDaConfiguracao(config, l.opcoes, vinculos).map(identidade))
     const sem = l.opcoes.map((o) => (o.id === opcao ? { ...o, is_active: false } : o))
+    const nomeDaOpcao = (id: string) => l.opcoes.find((o) => o.id === id)?.name ?? "?"
     return avisosDaConfiguracao(config, sem, vinculos)
-      .filter((a) => a.escolha === null && !antes.some((b) => b.campo === a.campo && b.mensagem === a.mensagem))
-      .map((a) => `Campo "${nome.get(a.campo ?? "") ?? "?"}": ${a.mensagem}`)
+      .filter((a) => !antes.has(identidade(a)))
+      .map((a) => {
+        const campo = config.campos.find((c) => c.id === a.campo)
+        if (!a.escolha) return `Campo "${campo?.rotulo ?? "?"}": ${a.mensagem}`
+        const e = campo?.tipo === "escolha" && "lista" in campo.origem ? campo.origem.lista.find((x) => x.id === a.escolha) : undefined
+        const nomeDaEscolha = e?.rotulo || (e?.material ? nomeDaOpcao(e.material) : "?")
+        return `Opção "${nomeDaEscolha}" do campo "${campo?.rotulo ?? "?"}": ${a.mensagem}`
+      })
   }
 
   return Object.fromEntries(

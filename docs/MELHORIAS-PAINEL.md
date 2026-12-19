@@ -269,7 +269,11 @@ Banco local, dados de teste: `docs/capturas/onda-1b/`. Itens 01 a 08: o roteiro 
   - impedir de desmarcar: `protegidaPorCondicao` (tipo condição);
   - o alerta: os produtos com `aoDesativar`, calculado pela regra dos avisos do editor.
 - **O texto (`descreverUso`) só aparece na tela** (`resumo-de-usos.tsx`). Não sobrou nenhuma comparação com o começo de frases.
-- **Nuance:** para saber o que é novo ao desativar, o módulo compara os avisos de antes e de depois pelo par (campo, mensagem). Os dois lados saem da mesma função, então mudar a redação não quebra nada.
+- **Comparação de antes e depois (corrigida antes dos PRs):**
+  - [F] Ela usava o par (campo, mensagem), o que escondia ocorrências distintas com o mesmo texto. O aviso de condição é um só por condição ("cita uma opção desativada"). Se a condição cita Rosa ou Azul e a Azul já está desativada, desativar a Rosa faz o campo nunca mais aparecer, mas o aviso tinha o mesmo campo e o mesmo texto e não aparecia na confirmação.
+  - [F] Os avisos das condições de **opções de lista** eram descartados pelo filtro.
+  - **Correção:** cada aviso do editor ganhou uma identidade estruturada (`chave`: tipo, campo, opção da lista e, nas condições, quais opções citadas estão desativadas). A comparação usa essa identidade e inclui as opções de lista. O texto não mudou.
+  - **Teste:** um teste de unidade com os dois casos, que falha com a comparação antiga (controle negativo) e passa com a nova.
 
 ### 6.5 Ajustes feitos na revisão final
 
@@ -281,3 +285,13 @@ Banco local, dados de teste: `docs/capturas/onda-1b/`. Itens 01 a 08: o roteiro 
 - **Roteiros:**
   - `test:melhorias` passou a exercitar o preço de fato (o banco de testes não tem adicional com preço) e a esperar a hidratação antes de conferir a prévia recolhida;
   - `test:janelas` passou a conferir o aviso preciso de desativar, que substituiu o genérico.
+
+### 6.6 Evidências de falha no checkout
+
+- **[F] Antes:** a falha intermitente "o roteiro chegou ao fim" mostrava só a etapa e a primeira linha do erro, sem guardar nada.
+- **Agora** (`tests/helpers/evidencias.mjs`, ligado ao `test:checkout`; a lógica do checkout não mudou):
+  - cada contexto do navegador grava um rastreamento do Playwright, descartado quando termina sem falha;
+  - na falha, uma pasta fora do repositório recebe: o erro inteiro com a etapa; a tela, o HTML, o endereço, o console e as falhas de rede de cada aba aberta; e o rastreamento, que se abre com `pnpm exec playwright show-trace`;
+  - a pasta fica em `$EVIDENCIAS`, ou na pasta temporária do sistema, e o caminho sai na própria mensagem da falha.
+- **Conferido:** com uma falha simulada (`CHECKOUT_FALHA_SIMULADA=<etapa>`), a pasta saiu completa, com tela, HTML, console e o rastreamento de 83 arquivos.
+- **Sem custo perceptível:** a rodada normal levou 34 s (antes, cerca de 46 s), com 21/21.

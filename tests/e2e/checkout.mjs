@@ -20,6 +20,7 @@ import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { brCode, hash, liberaConfirmacoes, sqlApagaLancamentos } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho, gravarAntesDoApp } from "../helpers/aparelho.mjs"
+import { criarEvidencias } from "../helpers/evidencias.mjs"
 
 const APP = "http://localhost:3200"
 const PIX_INVALIDO = process.argv.includes("--pix-invalido")
@@ -88,8 +89,17 @@ const confere = (nome, ok, detalhe = "") => {
 
 let urlWhatsApp = ""
 let etapa = ""
+// Falha intermitente "o roteiro chegou ao fim" (vista poucas vezes, sem a mensagem
+// guardada): na falha, as evidências vão para uma pasta fora do repositório.
+const evidencias = criarEvidencias(`checkout-${RODADA}`)
+/** Marca a etapa. Com CHECKOUT_FALHA_SIMULADA=<etapa>, falha de propósito nela (para conferir as evidências). */
+function passo(nome) {
+  etapa = nome
+  if (process.env.CHECKOUT_FALHA_SIMULADA === nome) throw new Error(`falha simulada na etapa "${nome}" (CHECKOUT_FALHA_SIMULADA)`)
+}
 async function contexto() {
   const ctx = await browser.newContext()
+  await evidencias.acompanhar(ctx)
   // Nunca abre o WhatsApp: guarda a URL e bloqueia.
   await ctx.route("https://api.whatsapp.com/**", (r) => {
     urlWhatsApp = r.request().url()
@@ -158,7 +168,7 @@ try {
     await sair()
   } else {
     // 1. Clique duplo -------------------------------------------------------
-    etapa = "clique duplo"
+    passo("clique duplo")
     const ctx1 = await contexto()
     const p1 = await aba(ctx1)
     const n1 = nomeCliente("duplo")
@@ -191,7 +201,7 @@ try {
       inst1 === `${NOME_PRODUTO}|Cores,Adicionais|true|0`, inst1)
 
     // 2. WhatsApp: peças da compra e valores do servidor, sem dados pessoais
-    etapa = "WhatsApp"
+    passo("WhatsApp")
     const [popup] = await Promise.all([p1.waitForEvent("popup"), p1.getByRole("button", { name: "Enviar comprovante no WhatsApp" }).click()])
     for (let i = 0; i < 50 && !urlWhatsApp; i++) await new Promise((r) => setTimeout(r, 100))
     await popup.close()
@@ -202,7 +212,7 @@ try {
       texto.replace(/\n/g, " / "))
 
     // 3. Fechar a gaveta, reabrir e recarregar: o pagamento volta ------------
-    etapa = "fechar e recarregar"
+    passo("fechar e recarregar")
     await p1.locator('button[title="Fechar"]').click()
     await abrirSacola(p1)
     await p1.getByText(`Pedido ${ped1.code} aguardando pagamento`).waitFor()
@@ -216,7 +226,7 @@ try {
       depoisDeFechar === ped1.pix && depoisDeRecarregar === ped1.pix)
 
     // 4. Painel: o PIX gravado, para a loja reenviar em outro aparelho --------
-    etapa = "painel"
+    passo("painel")
     const { pa, sair } = await entrarComoAdmin()
     await pa.goto(`${APP}/admin/pedidos/${um(`SELECT id FROM orders WHERE code = '${ped1.code}'`)}`)
     await pa.getByText("Pagamento (PIX)").waitFor()
@@ -228,7 +238,7 @@ try {
     await sair()
 
     // 5. Status mudado no painel: pago e cancelado, sem QR ----------------------
-    etapa = "status mudado"
+    passo("status mudado")
     sql(`${liberaConfirmacoes(sql(`SELECT id FROM orders WHERE code = '${ped1.code}'`))} UPDATE orders SET status = 'payment_confirmed' WHERE code = '${ped1.code}'`)
     await p1.reload()
     await abrirSacola(p1)
@@ -245,7 +255,7 @@ try {
     await ctx1.close()
 
     // 6. Resposta perdida depois de gravar: "Tentar de novo" mostra o mesmo pedido
-    etapa = "resposta perdida"
+    passo("resposta perdida")
     const ctx2 = await contexto()
     const p2 = await aba(ctx2)
     const n2 = nomeCliente("perdida")
@@ -271,7 +281,7 @@ try {
     await ctx2.close()
 
     // 7. Outra aba põe peças enquanto a compra é enviada e na tela de pagamento
-    etapa = "outra aba"
+    passo("outra aba")
     const ctx3 = await contexto()
     const p3 = await aba(ctx3)
     const n3 = nomeCliente("outra-aba")
@@ -316,7 +326,7 @@ try {
     await ctx3.close()
 
     // 8. Duas abas confirmando a primeira compra ao mesmo tempo -----------------
-    etapa = "duas abas"
+    passo("duas abas")
     const ctx4 = await contexto()
     const a = await aba(ctx4)
     const n4 = nomeCliente("duas-abas")
@@ -343,7 +353,7 @@ try {
       pedidos(n4) === "1" && estoque() === e4 - 1 && (await a.getByText(ped4.code).count()) > 0 && (await b.getByText(ped4.code).count()) > 0)
 
     // E com cliques normais, um logo depois do outro (a segunda aba pode encontrar a sacola já vazia).
-    etapa = "duas abas, em sequência"
+    passo("duas abas, em sequência")
     const ctx4c = await contexto()
     const e = await aba(ctx4c)
     const n4c = nomeCliente("abas-seq")
@@ -362,7 +372,7 @@ try {
     await ctx4.close()
 
     // 8b. Aba desatualizada: a peça já comprada volta à sacola e é confirmada com outros dados
-    etapa = "aba desatualizada com outros dados"
+    passo("aba desatualizada com outros dados")
     const ctx4b = await contexto()
     const c = await aba(ctx4b)
     const n4b = nomeCliente("abas-dados")
@@ -385,7 +395,7 @@ try {
     await ctx4b.close()
 
     // 9. Valores mudaram desde a sacola: confirmar de novo, sem gravar antes --
-    etapa = "valores mudaram"
+    passo("valores mudaram")
     const ctx5 = await contexto()
     const p5 = await aba(ctx5)
     const n5 = nomeCliente("valores")
@@ -402,7 +412,7 @@ try {
     await ctx5.close()
 
     // 10. Estoque esgotado ----------------------------------------------------
-    etapa = "esgotado"
+    passo("esgotado")
     const ctx6 = await contexto()
     const p6 = await aba(ctx6)
     const n6 = nomeCliente("esgotado")
@@ -417,7 +427,7 @@ try {
     await ctx6.close()
 
     // 11. Página recarregada com compra sem resposta ------------------------------
-    etapa = "recarregada"
+    passo("recarregada")
     // (a) o servidor tinha gravado: a consulta acha o pedido e a peça sai da sacola.
     const ctx7 = await contexto()
     const p7 = await aba(ctx7)
@@ -463,7 +473,7 @@ try {
     await ctx7.close()
 
     // 12. Recusa que chega depois de o pedido ser criado em outra aba (revisão 2.1)
-    etapa = "recusa atrasada"
+    passo("recusa atrasada")
     const ctx8 = await contexto()
     const g = await aba(ctx8) // compra
     const h = await aba(ctx8) // envia antes, com um nome que só o servidor recusa; a resposta demora
@@ -508,7 +518,7 @@ try {
     await ctx8.close()
 
     // 13. Navegador sem armazenamento (revisão 2.4)
-    etapa = "sem armazenamento"
+    passo("sem armazenamento")
     // (a) só LER window.localStorage já lança (dados do site bloqueados): o site não quebra.
     const ctx9 = await contexto()
     await ctx9.addInitScript(() => {
@@ -557,7 +567,7 @@ try {
     await ctx10.close()
 
     // 14. Compra com linhas em dois pedidos (revisão 2.5), pela API local de verdade
-    etapa = "linhas em dois pedidos"
+    passo("linhas em dois pedidos")
     const ctx11 = await contexto()
     const p11 = await aba(ctx11)
     const n11 = nomeCliente("dois-pedidos")
@@ -587,7 +597,9 @@ try {
     await ctx11.close()
   }
 } catch (e) {
-  confere("o roteiro chegou ao fim", false, `etapa "${etapa}": ${String(e.message ?? e).split("\n")[0]}`)
+  const pasta = await evidencias.guardar(e, etapa).catch((x) => `(não deu para gravar as evidências: ${x.message})`)
+  confere("o roteiro chegou ao fim", false,
+    `etapa "${etapa}": ${String(e.message ?? e).split("\n").slice(0, 6).join(" / ")}\n       evidências (rastreamento, telas, HTML, console e rede): ${pasta}`)
 } finally {
   sql(`${sqlApagaLancamentos(`customer_name LIKE 'E2E % ${RODADA}'`)}
        DELETE FROM order_item_extras WHERE order_item_id IN (SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.customer_name LIKE 'E2E % ${RODADA}');

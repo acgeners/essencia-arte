@@ -22,7 +22,10 @@ const anon = (q) => fetch(`${c.status.API_URL}/rest/v1/${q}`, { headers: { apike
 if (produtoPorNome("TESTE") || categoriaPorNome("TESTE") || categoriaPorNome("TESTE COE31")) { console.error("Sobrou TESTE de uma rodada anterior."); process.exit(2) }
 
 const { pa, sair } = await c.admin()
-pa.on("dialog", (d) => d.accept()) // confirm() das exclusões
+// Onda 1a: as exclusões e a desativação pedem confirmação na janela própria do sistema
+// (c.confirmarAcao / c.responderConfirmacao); diálogo nativo restante seria só o
+// aviso do navegador ao sair de uma página com alterações (aceito).
+pa.on("dialog", (d) => d.accept())
 const estoqueAntes = c.estoque()
 const objetosAntes = objetos()
 let pedidoApoio = null
@@ -117,6 +120,8 @@ try {
   await pa.goto(APP + "/admin/opcoes")
   const linha = pa.locator("tr", { hasText: EXTRA_NOME })
   await linha.getByTitle("Desativar").first().click()
+  // Usado na personalização de algum produto: a janela própria pergunta antes.
+  await c.responderConfirmacao(pa, "Desativar opção", { timeout: 3000 }).catch(() => "")
   for (let i = 0; i < 40 && (await ativosPublicos()) !== 0; i++) await pa.waitForTimeout(250)
   const desativado = await ativosPublicos()
   await pa.reload()
@@ -162,7 +167,8 @@ try {
   const nomeComPedido = um(`SELECT name FROM products WHERE id = '${comPedido}'`)
   await pa.goto(APP + "/admin/produtos")
   await pa.locator("tr", { hasText: nomeComPedido }).getByTitle("Excluir").first().click()
-  const msg = await pa.locator("[data-sonner-toast]").first().innerText().catch(() => "(sem mensagem)")
+  const recusa = await c.confirmarAcao(pa, "Excluir produto")
+  const msg = recusa.ok ? "(excluído: sem recusa)" : recusa.msg
   confere(B, "VF-07 produto com pedido (COE-32): exclusão recusada com mensagem clara; produto e pedido intactos",
     !!produtoPorNome(nomeComPedido) && um(`SELECT count(*) FROM order_items WHERE order_id = '${pedidoApoio}'`) === "1" &&
       /já tem pedidos e não pode ser excluído/.test(msg) && !/violates|foreign key/i.test(msg), `mensagem: "${msg.replace(/\s+/g, " ").slice(0, 160)}"`)
@@ -194,7 +200,8 @@ try {
   const produtoCriado = !!produtoPorNome("TESTE COE31")
   await pa.bringToFront()
   await pa.locator("tr", { hasText: "TESTE COE31" }).getByTitle("Excluir").first().click()
-  const msgCoe31 = await pa.locator("[data-sonner-toast]").filter({ hasText: /categoria/i }).first().innerText().catch(() => "(sem mensagem)")
+  const recusaCoe31 = await c.confirmarAcao(pa, "Excluir categoria")
+  const msgCoe31 = recusaCoe31.ok ? "(excluída: sem recusa)" : recusaCoe31.msg
   confere(B, "COE-31 (corrigido): pela aba desatualizada, a exclusão é recusada com mensagem clara; a categoria e o produto ficam",
     produtoCriado && !!categoriaPorNome("TESTE COE31") && !!produtoPorNome("TESTE COE31") && /tem produtos/.test(msgCoe31),
     `produto criado na aba B: ${produtoCriado}; depois da tentativa na aba A: categoria ${categoriaPorNome("TESTE COE31") ? "existe" : "APAGADA"}, produto ${produtoPorNome("TESTE COE31") ? "existe" : "APAGADO"}; mensagem: "${msgCoe31.replace(/\s+/g, " ").slice(0, 120)}"`)
@@ -206,6 +213,7 @@ try {
   await pa.goto(APP + "/admin/produtos")
   for (const nome of ["TESTE COE31", "TESTE"]) {
     await linhaExata(pa, nome).getByTitle("Excluir").first().click()
+    await c.confirmarAcao(pa, "Excluir produto")
     for (let i = 0; i < 40 && produtoPorNome(nome); i++) await pa.waitForTimeout(250)
   }
   const fora = await loja.goto(`${APP}/produto/${P}`)
@@ -217,6 +225,7 @@ try {
   for (const nome of ["TESTE COE31", "TESTE"]) {
     await pa.reload()
     await linhaExata(pa, nome).getByTitle("Excluir").first().click()
+    await c.confirmarAcao(pa, "Excluir categoria")
     for (let i = 0; i < 40 && categoriaPorNome(nome); i++) await pa.waitForTimeout(250)
   }
   confere(B, "VF-07 exclusão: o produto sai da vitrine (\"Página não encontrada\"), a categoria vazia sai, e nada \"TESTE\" sobra",

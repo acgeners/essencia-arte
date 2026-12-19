@@ -84,6 +84,38 @@ export async function admin(ctxOpcoes = { viewport: { width: 1366, height: 900 }
   return { pa, id: r.id, sair: async () => { await ctx.close(); sql(`DELETE FROM auth.users WHERE email = '${email}'`) } }
 }
 
+/**
+ * Confirmação própria do sistema (onda 1a, no lugar do confirm() do navegador):
+ * espera a janela, guarda o texto e clica no botão dado. Devolve o texto.
+ */
+export async function responderConfirmacao(p, botao, { timeout = 8000 } = {}) {
+  const j = p.getByTestId("confirmacao")
+  await j.waitFor({ timeout })
+  const texto = (await j.innerText()).trim()
+  await j.getByRole("button", { name: botao, exact: true }).click()
+  return texto
+}
+
+/**
+ * Confirma uma ação que roda com a janela aberta (excluir, remover). Se o sistema
+ * recusar, a mensagem aparece na janela: devolve { ok: false, msg } e cancela.
+ */
+export async function confirmarAcao(p, botao, { timeout = 15000 } = {}) {
+  const j = p.getByTestId("confirmacao")
+  await j.waitFor({ timeout })
+  await j.getByRole("button", { name: botao, exact: true }).click()
+  const erro = j.getByTestId("erro-confirmacao")
+  const r = await Promise.race([
+    erro.waitFor({ timeout }).then(() => "erro"),
+    j.waitFor({ state: "hidden", timeout }).then(() => "ok"),
+  ])
+  if (r === "ok") return { ok: true, msg: "" }
+  const msg = (await erro.innerText()).trim()
+  await j.getByRole("button", { name: "Cancelar", exact: true }).click()
+  await j.waitFor({ state: "hidden", timeout })
+  return { ok: false, msg }
+}
+
 export const resultados = []
 export function confere(bloco, nome, ok, detalhe = "") {
   resultados.push({ bloco, nome, ok, detalhe })

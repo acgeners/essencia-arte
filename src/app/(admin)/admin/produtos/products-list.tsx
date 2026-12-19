@@ -4,9 +4,11 @@ import { useState, useMemo } from "react"
 import Link from "next/link"
 import { Pencil, Trash2, Plus, Filter, SlidersHorizontal } from "lucide-react"
 import { formatBRL } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import { deleteProduct } from "./actions"
 import { ProductForm } from "./product-form"
 import { toast } from "sonner"
+import { useConfirmacao } from "@/components/ui/confirmacao"
 
 export type Product = {
   id: string
@@ -23,15 +25,6 @@ export type Product = {
   personalizacao: { versao: number; campos: unknown[] } | null
 }
 
-const typeLabels: Record<string, string> = {
-  color: "Cores",
-  glitter: "Glitters",
-  tassel_color: "Tassels",
-  extra: "Adicionais",
-  packaging: "Embalagens",
-  shipping: "Entrega",
-}
-
 export type Category = {
   id: string
   name: string
@@ -43,13 +36,37 @@ export type Option = {
   type: string
 }
 
-function getOptionSummary(product: Product) {
-  return Object.entries(
-    product.product_options.reduce((acc, option) => {
-      const type = option.options?.type ?? "outro"
-      acc[type] = (acc[type] ?? 0) + 1
-      return acc
-    }, {} as Record<string, number>)
+/** Quantos campos a personalização tem, como a lista mostra. */
+function resumoDaPersonalizacao(n: number): string {
+  return n === 0 ? "Sem campos" : n === 1 ? "1 campo" : `${n} campos`
+}
+
+/**
+ * Acesso à Personalização (onda 1a, item 1): botão com texto e a contagem de
+ * campos, no computador e no celular. "Sem campos" fica em destaque: na loja, o
+ * cliente compra só o produto.
+ */
+function BotaoDaPersonalizacao({ product, largo = false }: { product: Product; largo?: boolean }) {
+  const n = product.personalizacao?.campos?.length ?? 0
+  const resumo = resumoDaPersonalizacao(n)
+  return (
+    <Link
+      href={`/admin/produtos/${product.id}/personalizacao`}
+      aria-label={`Personalização de ${product.name}: ${resumo.toLowerCase()}`}
+      data-testid="botao-personalizacao"
+      className={cn(
+        "inline-flex items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        n === 0 ? "border-warning/60" : "border-border",
+        largo && "w-full justify-between"
+      )}
+    >
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <SlidersHorizontal className="h-4 w-4" aria-hidden /> Personalização
+      </span>
+      <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", n === 0 ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>
+        {resumo}
+      </span>
+    </Link>
   )
 }
 
@@ -66,6 +83,7 @@ export function ProductsList({
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [isDeleting, setIsDeleting] = useState<string | null>(null)
   const [categoryFilter, setCategoryFilter] = useState<string>("all")
+  const [confirmar, confirmacao] = useConfirmacao()
 
   const filteredProducts = useMemo(() => {
     if (categoryFilter === "all") return products
@@ -82,17 +100,28 @@ export function ProductsList({
     setIsFormOpen(true)
   }
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Tem certeza que deseja excluir este produto?")) return
-
-    setIsDeleting(id)
-    const result = await deleteProduct(id)
-    if (result.success) {
-      toast.success("Produto excluído com sucesso!")
-    } else {
-      toast.error(result.error || "Erro ao excluir produto")
-    }
-    setIsDeleting(null)
+  const handleDelete = async (product: Product) => {
+    // Onda 1a: confirmação própria. A exclusão roda com a janela aberta; a recusa do
+    // banco (produto com pedidos, COE-32) aparece nela, sem fechar.
+    await confirmar({
+      titulo: `Excluir o produto "${product.name}"?`,
+      descricao: "Ele sai da loja e do painel, junto com a personalização e o histórico dela. A exclusão não pode ser desfeita.",
+      detalhes: <p className="text-xs text-muted-foreground">Produto que já tem pedidos não pode ser excluído: o sistema recusa e nada muda.</p>,
+      confirmar: "Excluir produto",
+      executando: "Excluindo...",
+      destrutiva: true,
+      executar: async () => {
+        setIsDeleting(product.id)
+        try {
+          const result = await deleteProduct(product.id)
+          if (!result.success) return result.error || "Erro ao excluir produto"
+          toast.success("Produto excluído com sucesso!")
+          return null
+        } finally {
+          setIsDeleting(null)
+        }
+      },
+    })
   }
 
   return (
@@ -125,8 +154,6 @@ export function ProductsList({
 
       <div className="grid gap-3 md:hidden">
         {filteredProducts.map((product) => {
-          const optionSummary = getOptionSummary(product)
-
           return (
             <article key={product.id} className="rounded-[var(--radius-lg)] border border-border bg-card p-4 shadow-soft">
               <div className="flex items-start justify-between gap-3">
@@ -135,26 +162,20 @@ export function ProductsList({
                   <p className="mt-1 text-sm font-semibold text-primary">{formatBRL(product.base_price)}</p>
                 </div>
                 <div className="flex shrink-0 gap-1">
-                  <Link
-                    href={`/admin/produtos/${product.id}/personalizacao`}
-                    className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
-                    title="Personalização"
-                    aria-label={`Personalização de ${product.name}`}
-                  >
-                    <SlidersHorizontal className="h-4 w-4" />
-                  </Link>
                   <button
                     onClick={() => handleEdit(product)}
                     className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
                     title="Editar"
+                    aria-label={`Editar ${product.name}`}
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
                   <button
-                    onClick={() => handleDelete(product.id)}
+                    onClick={() => handleDelete(product)}
                     disabled={isDeleting === product.id}
                     className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                     title="Excluir"
+                    aria-label={`Excluir ${product.name}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -171,21 +192,11 @@ export function ProductsList({
                 )}
               </div>
 
-              <dl className="mt-4 grid gap-3 text-sm">
-                <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Opções</dt>
-                  <dd className="mt-1 flex flex-wrap gap-1">
-                    {optionSummary.length === 0 ? (
-                      <span className="text-muted-foreground">-</span>
-                    ) : (
-                      optionSummary.map(([type, count]) => (
-                        <span key={type} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                          {typeLabels[type] ?? type}: {count}
-                        </span>
-                      ))
-                    )}
-                  </dd>
-                </div>
+              <div className="mt-4">
+                <BotaoDaPersonalizacao product={product} largo />
+              </div>
+
+              <dl className="mt-3 grid gap-3 text-sm">
                 <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                   <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Produção</dt>
                   <dd className="text-right text-sm text-foreground">
@@ -210,7 +221,7 @@ export function ProductsList({
               <tr>
                 <th className="px-6 py-4 font-semibold">Nome</th>
                 <th className="px-6 py-4 font-semibold">Categoria</th>
-                <th className="px-6 py-4 font-semibold">Opções</th>
+                <th className="px-6 py-4 font-semibold">Personalização</th>
                 <th className="px-6 py-4 font-semibold">Preço Base</th>
                 <th className="px-6 py-4 font-semibold">Produção</th>
                 <th className="px-6 py-4 font-semibold text-right">Ações</th>
@@ -231,18 +242,8 @@ export function ProductsList({
                       <span>-</span>
                     )}
                   </td>
-                  <td className="px-6 py-4 max-w-[220px]">
-                    {product.product_options.length === 0 ? (
-                      <span className="text-muted-foreground">-</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {getOptionSummary(product).map(([type, count]) => (
-                          <span key={type} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                            {typeLabels[type] ?? type}: {count}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                  <td className="px-6 py-4">
+                    <BotaoDaPersonalizacao product={product} />
                   </td>
                   <td className="px-6 py-4">
                     {formatBRL(product.base_price)}
@@ -252,32 +253,20 @@ export function ProductsList({
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2">
-                      <Link
-                        href={`/admin/produtos/${product.id}/personalizacao`}
-                        className="flex items-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
-                        title="Personalização"
-                        aria-label={`Personalização de ${product.name}`}
-                      >
-                        <SlidersHorizontal className="h-4 w-4" />
-                        <span className="whitespace-nowrap">
-                          {(() => {
-                            const n = product.personalizacao?.campos?.length ?? 0
-                            return n === 0 ? "Sem campos" : n === 1 ? "1 campo" : `${n} campos`
-                          })()}
-                        </span>
-                      </Link>
                       <button
                         onClick={() => handleEdit(product)}
                         className="p-2 text-muted-foreground hover:text-primary transition-colors rounded-md hover:bg-primary/10"
                         title="Editar"
+                        aria-label={`Editar ${product.name}`}
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
-                        onClick={() => handleDelete(product.id)}
+                        onClick={() => handleDelete(product)}
                         disabled={isDeleting === product.id}
                         className="p-2 text-muted-foreground hover:text-destructive transition-colors rounded-md hover:bg-destructive/10 disabled:opacity-50"
                         title="Excluir"
+                        aria-label={`Excluir ${product.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -305,6 +294,7 @@ export function ProductsList({
           onClose={() => setIsFormOpen(false)} 
         />
       )}
+      {confirmacao}
     </div>
   )
 }

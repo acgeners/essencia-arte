@@ -14,9 +14,13 @@
  * editor não remonta depois de salvar: passa a partir do produto como ficou no
  * banco (devolvido pela gravação). Falha de comunicação ou demora (prazo): a
  * edição destrava, com o aviso de conferir o que ficou gravado.
+ *
+ * Saída com alterações não salvas (onda 1a): links internos, o "Voltar" do
+ * navegador e a barra lateral perguntam pela janela própria; fechar ou recarregar
+ * a aba continua com o aviso do navegador (aviso-de-saida.ts).
  */
 import Link from "next/link"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { ArrowLeft, Copy, Plus, Save, Undo2, CircleAlert, RefreshCw } from "lucide-react"
 import { formatBRL } from "@/lib/format"
@@ -46,6 +50,8 @@ import {
   type Resultado,
 } from "@/lib/montagem/editor"
 import type { DadosDoEditor, ProdutoParaCopia } from "@/server/queries/admin/personalizacao"
+import { useConfirmacao } from "@/components/ui/confirmacao"
+import { useAvisoDeSaida } from "@/components/admin/aviso-de-saida"
 import { salvarPersonalizacao, type ResultadoDaGravacao } from "./actions"
 import { CartaoDoCampo, type AcoesDoCampo } from "./campo"
 import { DialogoDeCopia } from "./copiar"
@@ -77,6 +83,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
   const [copiando, setCopiando] = useState(false)
   /** Recarregar de propósito (conflito): sem a pergunta de sair com alterações. */
   const sairSemPerguntar = useRef(false)
+  const [confirmar, confirmacao] = useConfirmacao()
 
   const problemas = explicarProblemas(problemasDaConfiguracao(paraGravar(config, gravada.versao + 1), tipos), config)
   const avisos = avisosDaConfiguracao(config, opcoes, vinculos)
@@ -84,13 +91,18 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
   const mudou = JSON.stringify(config) !== JSON.stringify(gravada) || !mesmoConjunto(vinculos, base.vinculos)
   const catalogo = useMemo(() => catalogoDaPrevia(opcoes, vinculos, produto.id), [opcoes, vinculos, produto.id])
 
-  // Sair com alterações não salvas: o navegador pergunta.
-  useEffect(() => {
-    if (!mudou) return
-    const aviso = (e: BeforeUnloadEvent) => { if (!sairSemPerguntar.current) e.preventDefault() }
-    window.addEventListener("beforeunload", aviso)
-    return () => window.removeEventListener("beforeunload", aviso)
-  }, [mudou])
+  // Sair com alterações não salvas: pergunta antes (links, "Voltar", barra lateral; a aba, pelo navegador).
+  useAvisoDeSaida(
+    mudou,
+    () => confirmar({
+      titulo: "Sair sem salvar?",
+      descricao: "As alterações nesta personalização ainda não foram salvas. Se sair agora, elas serão perdidas.",
+      confirmar: "Sair sem salvar",
+      cancelar: "Continuar editando",
+      destrutiva: true,
+    }),
+    sairSemPerguntar
+  )
 
   const aplicar = (r: Resultado) => (r.ok ? setConfig(r.config) : toast.error(r.motivo, { duration: 8000 }))
   const abrir = (id: string) => setAbertos((s) => new Set(s).add(id))
@@ -100,10 +112,18 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
     return {
       mudar: (c: Campo) => setConfig((cfg) => substituirCampo(cfg, i, c)),
       mover: (d) => aplicar(moverCampo(config, i, d)),
-      remover: () => {
+      remover: async () => {
         const r = removerCampo(config, i, nomes)
         if (!r.ok) return aplicar(r)
-        if (window.confirm(`Remover o campo "${config.campos[i]!.rotulo}"? (Só vale depois de salvar.)`)) setConfig(r.config)
+        const nome = config.campos[i]!.rotulo.trim() || gravada.campos.find((c) => c.id === config.campos[i]!.id)?.rotulo || "sem nome"
+        const ok = await confirmar({
+          titulo: `Remover o campo "${nome}"?`,
+          descricao: "O campo sai desta personalização quando você salvar. Até lá, \"Descartar\" desfaz.",
+          confirmar: "Remover campo",
+          destrutiva: true,
+        })
+        // A janela bloqueia a tela até a resposta: a configuração é a mesma do clique.
+        if (ok) setConfig(r.config)
       },
       trocarOrigem: (o) => aplicar(trocarOrigem(config, i, o, nomes)),
       vincular: (id, marcar) => {
@@ -146,8 +166,14 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
     toast.success(`Personalização de "${p.name}" copiada. Confira e clique em Salvar.`)
   }
 
-  function descartar() {
-    if (!window.confirm("Descartar as alterações que ainda não foram salvas?")) return
+  async function descartar() {
+    const ok = await confirmar({
+      titulo: "Descartar as alterações?",
+      descricao: "Tudo o que foi mudado desde a última gravação volta a ser como está salvo.",
+      confirmar: "Descartar alterações",
+      destrutiva: true,
+    })
+    if (!ok) return
     setConfig(gravada)
     setVinculos(new Set(base.vinculos))
     setInvalidos(new Set())
@@ -265,6 +291,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
             <CartaoDoCampo
               key={`${geracao}-${c.id}`}
               campo={c}
+              salvo={gravada.campos.find((x) => x.id === c.id)}
               indice={i}
               total={config.campos.length}
               anteriores={config.campos.slice(0, i)}
@@ -302,6 +329,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
       </div>
 
       {copiando && <DialogoDeCopia produtos={outros} onCopiar={copiar} onFechar={() => setCopiando(false)} />}
+      {confirmacao}
     </div>
   )
 }

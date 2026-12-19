@@ -10,6 +10,7 @@ import {
   configuracaoVazia,
   copiarConfiguracao,
   dependentes,
+  dicaDoNome,
   explicarProblemas,
   diferenca,
   moverCampo,
@@ -221,5 +222,18 @@ describe("editor: a tela nunca fica presa esperando a gravação", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe("editor: dica do nome apagado (onda 1a, item 3)", () => {
+  it("mostra o nome salvo como referência; sem nome salvo (campo novo), o exemplo; o valor continua vazio e a validação continua", () => {
+    expect(dicaDoNome("Cores", "Ex.: Cor da fita")).toBe("Cores")
+    expect(dicaDoNome("  Nome personalizado ", "Ex.")).toBe("Nome personalizado")
+    expect(dicaDoNome(undefined, "Ex.: Nome na peça")).toBe("Ex.: Nome na peça")
+    expect(dicaDoNome("   ", "Nome da opção")).toBe("Nome da opção")
+    // A dica não entra na configuração: um campo sem nome continua sendo problema.
+    const semNome = { ...campoDeTexto(), rotulo: "" }
+    const problemas = problemasDaConfiguracao(paraGravar({ ...configuracaoVazia(), campos: [semNome] }, 2), new Map())
+    expect(problemas.length).toBeGreaterThan(0)
   })
 })

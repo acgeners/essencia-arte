@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 import { formatBRL } from "@/lib/format"
 import { getHexColor } from "@/lib/colors"
 import { LIMITES, TIPOS_BIBLIOTECA, type Campo, type CampoEscolha, type EscolhaDeLista, type TipoBiblioteca } from "@/lib/montagem/configuracao"
-import { NOMES_DA_BIBLIOTECA, escolhaDeLista, type Apontamento, type OpcaoDoPainel } from "@/lib/montagem/editor"
+import { NOMES_DA_BIBLIOTECA, dicaDoNome, escolhaDeLista, type Apontamento, type OpcaoDoPainel } from "@/lib/montagem/editor"
 import { opcaoDisponivel } from "@/lib/montagem/regras"
 import { EditorDeCondicao } from "./condicao"
 import { Marcador, NumeroEntrada, PrecoEntrada, Rotulado, classeEntrada } from "./entradas"
@@ -59,9 +59,11 @@ const Aviso = ({ a, tipo }: { a: Apontamento; tipo: "problema" | "aviso" }) => (
 )
 
 export function CartaoDoCampo({
-  campo, indice, total, anteriores, opcoes, vinculos, problemas, avisos, aberto, onAlternar, acoes,
+  campo, salvo, indice, total, anteriores, opcoes, vinculos, problemas, avisos, aberto, onAlternar, acoes,
 }: {
   campo: Campo
+  /** O mesmo campo como está gravado (ausente num campo novo). */
+  salvo?: Campo
   indice: number
   total: number
   anteriores: Campo[]
@@ -78,13 +80,20 @@ export function CartaoDoCampo({
     <section
       className={cn("rounded-[var(--radius-lg)] border bg-card", problemas.some((p) => p.campo === campo.id) ? "border-destructive/60" : "border-border")}
       data-testid="campo-editor"
-      aria-label={`Campo ${campo.rotulo}`}
+      aria-label={`Campo ${campo.rotulo.trim() || "sem nome"}`}
     >
       <div className="flex items-start gap-3 p-4">
         <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground">{indice + 1}</span>
         <button type="button" onClick={onAlternar} className="min-w-0 flex-1 text-left" aria-expanded={aberto}>
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-foreground">{campo.rotulo.trim() || "(sem nome)"}</span>
+            <span className="font-semibold text-foreground">
+              {campo.rotulo.trim() || (
+                <>
+                  (sem nome)
+                  {salvo?.rotulo.trim() && <span className="ml-1 font-normal text-muted-foreground">· antes: {salvo.rotulo.trim()}</span>}
+                </>
+              )}
+            </span>
             {!campo.ativo && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Desativado</span>}
             {campo.condicao && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">Com condição</span>}
           </span>
@@ -112,6 +121,8 @@ export function CartaoDoCampo({
           <div className="grid gap-3 sm:grid-cols-2">
             <Rotulado rotulo="Nome do campo (aparece na loja)" htmlFor={`rotulo-${campo.id}`}>
               <input id={`rotulo-${campo.id}`} type="text" maxLength={LIMITES.rotulo} value={campo.rotulo}
+                placeholder={dicaDoNome(salvo?.rotulo, campo.tipo === "texto" ? "Ex.: Nome na peça" : "Ex.: Cor da fita")}
+                aria-invalid={!campo.rotulo.trim() || undefined}
                 onChange={(e) => acoes.mudar({ ...campo, rotulo: e.target.value })} className={classeEntrada} />
             </Rotulado>
             <Rotulado rotulo="Texto de ajuda (opcional)" htmlFor={`ajuda-${campo.id}`}>
@@ -134,7 +145,7 @@ export function CartaoDoCampo({
                 onChange={(v) => v !== undefined && acoes.mudar({ ...campo, preco: v })} onValidade={(ok) => acoes.validade(`${campo.id}:preco`, ok)} />
             </div>
           ) : (
-            <EdicaoDaEscolha campo={campo} opcoes={opcoes} vinculos={vinculos} anteriores={anteriores} problemas={problemas} acoes={acoes} />
+            <EdicaoDaEscolha campo={campo} salvo={salvo} opcoes={opcoes} vinculos={vinculos} anteriores={anteriores} problemas={problemas} acoes={acoes} />
           )}
 
           <EditorDeCondicao anteriores={anteriores} valor={campo.condicao} opcoes={opcoes} vinculos={vinculos} quem="este campo"
@@ -153,9 +164,10 @@ export function CartaoDoCampo({
 }
 
 function EdicaoDaEscolha({
-  campo, opcoes, vinculos, anteriores, problemas, acoes,
+  campo, salvo, opcoes, vinculos, anteriores, problemas, acoes,
 }: {
   campo: CampoEscolha
+  salvo?: Campo
   opcoes: OpcaoDoPainel[]
   vinculos: ReadonlySet<string>
   anteriores: Campo[]
@@ -185,7 +197,7 @@ function EdicaoDaEscolha({
       {"biblioteca" in campo.origem ? (
         <ListaDaBiblioteca tipo={campo.origem.biblioteca} opcoes={opcoes} vinculos={vinculos} acoes={acoes} />
       ) : (
-        <ListaPropria campo={campo} lista={campo.origem.lista} opcoes={opcoes} vinculos={vinculos} anteriores={anteriores} problemas={problemas} acoes={acoes} />
+        <ListaPropria campo={campo} salvas={salvo?.tipo === "escolha" && "lista" in salvo.origem ? salvo.origem.lista : []} lista={campo.origem.lista} opcoes={opcoes} vinculos={vinculos} anteriores={anteriores} problemas={problemas} acoes={acoes} />
       )}
     </div>
   )
@@ -228,9 +240,11 @@ function ListaDaBiblioteca({ tipo, opcoes, vinculos, acoes }: { tipo: TipoBiblio
 }
 
 function ListaPropria({
-  campo, lista, opcoes, vinculos, anteriores, problemas, acoes,
+  campo, salvas, lista, opcoes, vinculos, anteriores, problemas, acoes,
 }: {
   campo: CampoEscolha
+  /** As opções desta lista como estão gravadas (para a dica do nome). */
+  salvas: EscolhaDeLista[]
   lista: EscolhaDeLista[]
   opcoes: OpcaoDoPainel[]
   vinculos: ReadonlySet<string>
@@ -253,7 +267,8 @@ function ListaPropria({
             <div className="grid items-end gap-2 sm:grid-cols-[1fr_8rem_1fr_auto]">
               <Rotulado rotulo={`Opção ${j + 1}`} htmlFor={`escolha-${e.id}`}>
                 <input id={`escolha-${e.id}`} type="text" maxLength={LIMITES.rotulo} value={e.rotulo ?? ""}
-                  placeholder={material ? `${material.name} (nome do material)` : "Nome da opção"}
+                  // Com material, o nome vazio é válido e a loja usa o do material: a dica é o valor efetivo.
+                  placeholder={material ? `${material.name} (nome do material)` : dicaDoNome(salvas.find((x) => x.id === e.id)?.rotulo, "Nome da opção")}
                   onChange={(ev) => {
                     const { rotulo: _r, ...resto } = e
                     void _r

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { createProduct, updateProduct, createCategory } from "./actions"
 import { toast } from "sonner"
 import { X, Plus, ChevronDown, ChevronRight, ChevronLeft, Star, SlidersHorizontal } from "lucide-react"
+import { Janela } from "@/components/ui/dialog"
 
 type Product = {
   id: string
@@ -129,6 +130,8 @@ export function ProductForm({
   const [showNewCategory, setShowNewCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState("")
   const [isAddingCategory, setIsAddingCategory] = useState(false)
+  /** Algo foi preenchido ou mudado: Esc pergunta antes de fechar (onda 1a). */
+  const [alterado, setAlterado] = useState(false)
 
   // ── Imagens ──────────────────────────────────────────────────────────────
 
@@ -145,10 +148,12 @@ export function ProductForm({
   }
 
   function removePreview(index: number) {
+    setAlterado(true)
     setPreviews((prev) => prev.filter((_, i) => i !== index))
   }
 
   function movePreview(index: number, direction: -1 | 1) {
+    setAlterado(true)
     setPreviews((prev) => {
       const next = [...prev]
       const target = index + direction
@@ -169,6 +174,7 @@ export function ProductForm({
         [...prev, result.category].sort((a, b) => a.name.localeCompare(b.name))
       )
       setSelectedCategoryId(result.category.id)
+      setAlterado(true)
       setNewCategoryName("")
       setShowNewCategory(false)
       toast.success("Categoria criada!")
@@ -271,18 +277,8 @@ export function ProductForm({
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="w-full max-w-3xl rounded-xl bg-card p-6 shadow-xl border border-border overflow-y-auto max-h-[90vh]">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-foreground">
-            {product ? "Editar Produto" : "Novo Produto"}
-          </h2>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-6">
+    <Janela titulo={product ? "Editar Produto" : "Novo Produto"} aoFechar={onClose} alterado={alterado} ocupado={isLoading} className="max-w-3xl">
+        <form onSubmit={handleSubmit} onChange={() => setAlterado(true)} className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Coluna esquerda */}
             <div className="space-y-4">
@@ -389,12 +385,13 @@ export function ProductForm({
                           </span>
                         )}
                         {/* Controles hover */}
-                        <div className="absolute inset-0 flex items-center justify-between px-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                           <button
                             type="button"
                             onClick={() => movePreview(i, -1)}
                             disabled={i === 0}
-                            className="h-6 w-6 flex items-center justify-center rounded-full bg-black/60 text-white disabled:opacity-30"
+                            aria-label={`Mover a imagem ${i + 1} para a esquerda`}
+                            className="pointer-events-auto h-6 w-6 flex items-center justify-center rounded-full bg-black/60 text-white disabled:opacity-30"
                           >
                             <ChevronLeft className="h-3.5 w-3.5" />
                           </button>
@@ -402,7 +399,8 @@ export function ProductForm({
                             type="button"
                             onClick={() => movePreview(i, 1)}
                             disabled={i === previews.length - 1}
-                            className="h-6 w-6 flex items-center justify-center rounded-full bg-black/60 text-white disabled:opacity-30"
+                            aria-label={`Mover a imagem ${i + 1} para a direita`}
+                            className="pointer-events-auto h-6 w-6 flex items-center justify-center rounded-full bg-black/60 text-white disabled:opacity-30"
                           >
                             <ChevronRight className="h-3.5 w-3.5" />
                           </button>
@@ -410,7 +408,8 @@ export function ProductForm({
                         <button
                           type="button"
                           onClick={() => removePreview(i)}
-                          className="absolute top-1 right-1 h-5 w-5 flex items-center justify-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                          aria-label={`Remover a imagem ${i + 1}`}
+                          className="absolute top-1 right-1 h-5 w-5 flex items-center justify-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 transition-opacity"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -419,8 +418,9 @@ export function ProductForm({
                   </div>
                 )}
 
-                <div
-                  className="flex flex-col items-center justify-center w-full rounded-lg border-2 border-dashed border-input bg-muted/20 hover:bg-muted/40 cursor-pointer transition-colors py-4"
+                <button
+                  type="button"
+                  className="flex flex-col items-center justify-center w-full rounded-lg border-2 border-dashed border-input bg-muted/20 hover:bg-muted/40 cursor-pointer transition-colors py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   onClick={() => document.getElementById("imageFileInput")?.click()}
                 >
                   <Plus className="h-6 w-6 text-muted-foreground" />
@@ -428,7 +428,7 @@ export function ProductForm({
                     {previews.length > 0 ? "Adicionar mais imagens" : "Clique para selecionar imagens"}
                   </span>
                   <span className="text-xs text-muted-foreground">JPG, PNG, WEBP</span>
-                </div>
+                </button>
                 <input
                   id="imageFileInput"
                   type="file"
@@ -558,7 +558,6 @@ export function ProductForm({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Janela>
   )
 }

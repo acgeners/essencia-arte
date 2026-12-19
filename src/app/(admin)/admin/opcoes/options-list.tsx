@@ -1,12 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { Plus, Power, Link as LinkIcon, X, Pencil, MapPin } from "lucide-react"
+import { Plus, Power, Link as LinkIcon, Pencil, MapPin } from "lucide-react"
 import { formatBRL } from "@/lib/format"
 import { getHexColor } from "@/lib/colors"
 import { toggleOptionActive, updateOptionProducts } from "./actions"
 import { toast } from "sonner"
 import { OptionForm } from "./option-form"
+import { Janela } from "@/components/ui/dialog"
+import { useConfirmacao } from "@/components/ui/confirmacao"
 import type { UsoDaOpcao } from "@/server/queries/admin/options"
 
 type Option = {
@@ -26,6 +28,7 @@ type Product = {
 }
 
 const COM_COR = new Set(["color", "tassel_color"])
+const mesmoConjunto = (a: ReadonlySet<string>, b: readonly string[]) => a.size === new Set(b).size && b.every((x) => a.has(x))
 
 /** Amostra de cor ao lado do nome (cores e cores do tassel). */
 function Amostra({ opt }: { opt: Option }) {
@@ -42,6 +45,7 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
   const presaEm = (id: string) => new Set(usosDe(id).filter((u) => u.onde.some((o) => o.startsWith("condição"))).map((u) => u.produtoId))
   const [linkingOption, setLinkingOption] = useState<Option | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set())
+  const [confirmar, confirmacao] = useConfirmacao()
 
   // Agrupar por tipo
   const TYPE_LABELS: Record<string, string> = {
@@ -66,8 +70,26 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
     const lista = usosDe(id).filter((u) => u.onde.some((o) => !o.startsWith("forma de envio") && !o.startsWith("marcada, mas")))
     if (currentStatus && lista.length > 0) {
       const nome = options.find((o) => o.id === id)?.name ?? ""
-      const texto = lista.map((u) => `• ${u.produto}: ${u.onde.join("; ")}`).join("\n")
-      if (!window.confirm(`Desativar "${nome}"? Ela some da loja nestes produtos:\n\n${texto}\n\nNum campo obrigatório que ficar sem opção, a loja não deixa concluir a peça.`)) return
+      const ok = await confirmar({
+        titulo: `Desativar "${nome}"?`,
+        descricao: "Ela some da loja nestes produtos:",
+        detalhes: (
+          <div className="space-y-2">
+            <ul className="max-h-[40vh] space-y-2 overflow-y-auto rounded-md bg-muted/40 p-3" data-testid="desativar-onde">
+              {lista.map((u) => (
+                <li key={u.produtoId}>
+                  <span className="font-semibold">{u.produto}</span>
+                  <span className="text-muted-foreground">: {u.onde.join("; ")}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">Num campo obrigatório que ficar sem opção, a loja não deixa concluir a peça.</p>
+          </div>
+        ),
+        confirmar: "Desativar opção",
+        destrutiva: true,
+      })
+      if (!ok) return
     }
     try {
       const result = await toggleOptionActive(id, currentStatus)
@@ -261,12 +283,7 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
 
       {/* Onde é usada (bloco F, F3): vínculos e o índice de referências da personalização. */}
       {vendoUsos && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-xl bg-card p-6 shadow-xl border border-border" role="dialog" aria-modal="true" aria-label="Onde é usada" data-testid="onde-e-usada">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-foreground">Onde &quot;{vendoUsos.name}&quot; é usada</h2>
-              <button onClick={() => setVendoUsos(null)} className="text-muted-foreground hover:text-foreground" aria-label="Fechar"><X className="h-5 w-5" /></button>
-            </div>
+        <Janela titulo={<>Onde &quot;{vendoUsos.name}&quot; é usada</>} aoFechar={() => setVendoUsos(null)} className="max-w-lg" data-testid="onde-e-usada">
             {usosDe(vendoUsos.id).length === 0 ? (
               <p className="text-sm text-muted-foreground">Não é usada em nenhum produto.</p>
             ) : (
@@ -282,22 +299,18 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
             <p className="mt-4 text-xs text-muted-foreground">
               Usada como material ou numa condição, a opção não pode ser excluída; numa condição, também não pode ser desvinculada daquele produto. Desativar é permitido: ela some da loja.
             </p>
-          </div>
-        </div>
+        </Janela>
       )}
 
-      {/* Link Modal */}
+      {/* Vincular produtos: Esc com marcações mudadas pergunta antes de fechar (onda 1a). */}
       {linkingOption && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-lg rounded-xl bg-card p-6 shadow-xl border border-border">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-foreground">
-                Vincular: {linkingOption.name}
-              </h2>
-              <button onClick={() => setLinkingOption(null)} className="text-muted-foreground hover:text-foreground">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+        <Janela
+          titulo={<>Vincular: {linkingOption.name}</>}
+          aoFechar={() => setLinkingOption(null)}
+          alterado={!mesmoConjunto(selectedProducts, linkingOption.product_options.map((p) => p.product_id))}
+          ocupado={gravandoVinculos}
+          className="max-w-lg"
+        >
             <p className="text-sm text-muted-foreground mb-6">
               Marque os produtos que oferecem esta opção. Sem nenhum produto marcado, ela não aparece em nenhum.
             </p>
@@ -341,9 +354,9 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
                 {gravandoVinculos ? "Salvando..." : "Salvar Vínculos"}
               </button>
             </div>
-          </div>
-        </div>
+        </Janela>
       )}
+      {confirmacao}
     </div>
   )
 }

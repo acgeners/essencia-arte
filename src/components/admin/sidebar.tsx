@@ -83,6 +83,13 @@ function AdminGreeting() {
 export function AdminSidebar() {
   const pathname = usePathname()
   const [isOpen, setIsOpen] = useState(false)
+  // A gaveta (celular) fecha quando a página muda, inclusive quando a troca veio de
+  // uma confirmação ("Sair sem salvar", onda 1a), que não passa pelo onClick do link.
+  const [paginaDaGaveta, setPaginaDaGaveta] = useState(pathname)
+  if (paginaDaGaveta !== pathname) {
+    setPaginaDaGaveta(pathname)
+    setIsOpen(false)
+  }
 
   const isActive = (href: string) => {
     if (href === "/admin") return pathname === "/admin"

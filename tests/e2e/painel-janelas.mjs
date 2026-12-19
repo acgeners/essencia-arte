@@ -292,8 +292,11 @@ try {
   await print(pa, "07-desativar-opcao", { fullPage: false })
   await pa.keyboard.press("Escape")
   await esperaFechar(pa)
-  confere(B, "desativar opção usada: janela própria lista os produtos (inclusive o de teste) e o aviso do campo obrigatório; Esc cancela e nada muda",
-    textoDesativar.includes(NOME_P) && /campo obrigatório/.test(textoDesativar) && um(`SELECT is_active FROM options WHERE id = '${COR}'`) === "t")
+  // Desde a onda 1b, o aviso do campo obrigatório só aparece onde ele de fato fica sem
+  // opção (test:melhorias); aqui a cor tem outras ao lado em todos os produtos.
+  confere(B, "desativar opção usada: janela própria diz em quantos produtos ela some e lista os produtos (inclusive o de teste), sem alerta onde nada fica sem opção; Esc cancela e nada muda",
+    textoDesativar.includes(NOME_P) && /some da loja em \d+ produtos?/.test(textoDesativar) && !/a personalização muda/.test(textoDesativar) &&
+      um(`SELECT is_active FROM options WHERE id = '${COR}'`) === "t", textoDesativar.slice(0, 120))
 
   const botaoOnde = pa.getByRole("button", { name: `Onde ${NOME_COR} é usada` })
   await botaoOnde.click()

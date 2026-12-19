@@ -253,8 +253,9 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
         </p>
       </div>
 
-      {/* Presa no topo ao rolar; no celular, abaixo do botão do menu (fixo no canto). */}
-      <div className="sticky top-16 z-20 -mx-1 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-border bg-card/95 p-3 backdrop-blur lg:top-0">
+      {/* Presa no topo ao rolar, no computador. No celular fica no lugar: presa, ocuparia
+          duas linhas da tela, e o preço já fica na barra do pé (onda 1b). */}
+      <div className="z-20 -mx-1 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-border bg-card/95 p-3 backdrop-blur lg:sticky lg:top-0">
         <button type="button" onClick={() => setCopiando(true)} disabled={salvando} className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-40">
           <Copy className="h-4 w-4" /> Copiar de outro produto
         </button>
@@ -286,7 +287,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
         </p>
       )}
 
-      <div className={cn("grid items-start gap-6", previaRecolhida ? "lg:grid-cols-[minmax(0,1fr)_15rem]" : "lg:grid-cols-[minmax(0,1fr)_24rem]")}>
+      <div className={cn("grid items-start gap-6", previaRecolhida ? "xl:grid-cols-[minmax(0,1fr)_15rem]" : "xl:grid-cols-[minmax(0,1fr)_24rem]")}>
         {/* Durante a gravação, tudo o que edita fica desabilitado (fieldset): nada se perde. */}
         <fieldset
           disabled={salvando}
@@ -345,10 +346,10 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
         )}
       </div>
 
-      {/* Celular: barra fixa com o preço; a prévia abre numa gaveta (onda 1b). */}
+      {/* Celular e telas até 1279 px: barra fixa com o preço; a prévia abre numa gaveta (onda 1b). */}
       {!telaLarga && (
         <>
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur" data-testid="barra-previa">
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:left-64" data-testid="barra-previa">
             <div className="mx-auto flex max-w-7xl items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] text-muted-foreground">Prévia na loja · preço da peça</p>

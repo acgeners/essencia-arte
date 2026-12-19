@@ -36,7 +36,6 @@ const NOME_CAT = `Categoria M ${RODADA}`
 const EDITOR = `${APP}/admin/produtos/${P}/personalizacao`
 // Uma cor só no produto (o campo "Cores" é obrigatório na configuração inicial).
 const [COR, NOME_COR] = sql(`SELECT id || '|' || name FROM options WHERE type = 'color' AND is_active ORDER BY name LIMIT 1`).split("|")
-const EXTRA = um(`SELECT id FROM options WHERE type = 'extra' AND is_active AND NOT is_tangible AND price > 0 ORDER BY name LIMIT 1`)
 const ENVIOS = sql(`SELECT id FROM options WHERE type = 'shipping' AND is_active ORDER BY name LIMIT 2`).split("\n").filter(Boolean)
 const caixa = (p, sel) => p.locator(sel).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), h: innerHeight } })
 
@@ -46,7 +45,7 @@ try {
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT}', '${NOME_CAT}', 'categoria-m-${RODADA}');
        INSERT INTO products (id, category_id, name, base_price) VALUES ('${P}', '${CAT}', '${NOME_P}', 20);
        INSERT INTO product_options (product_id, option_id)
-         SELECT '${P}', id FROM options WHERE id IN ('${COR}', ${EXTRA ? `'${EXTRA}', ` : ""}${ENVIOS.map((e) => `'${e}'`).join(", ")})
+         SELECT '${P}', id FROM options WHERE id IN ('${COR}', ${ENVIOS.map((e) => `'${e}'`).join(", ")})
             OR (is_active AND type IN ('glitter', 'tassel_color'));`)
 
   const sessao = await c.admin({ viewport: { width: 1366, height: 768 } })
@@ -81,14 +80,10 @@ try {
       previaRolada.top >= 0 && paginaAntes === paginaDepois,
     `prévia ${caixaPrevia.top}→${caixaPrevia.bottom} de ${caixaPrevia.h}; rolada ${previaRolada.top}→${previaRolada.bottom}; preço ${precoRolado.top}→${precoRolado.bottom}`)
 
-  // O preço do rodapé segue a prévia (um adicional com preço, se houver).
-  let precoComExtra = true
-  if (EXTRA) {
-    const nomeExtra = um(`SELECT name FROM options WHERE id = '${EXTRA}'`)
-    const precoExtra = Number(um(`SELECT price FROM options WHERE id = '${EXTRA}'`))
-    await corpo.getByRole("button", { name: new RegExp(nomeExtra) }).first().click()
-    precoComExtra = semNbsp(await pa.getByTestId("preco-previa").innerText()) === reais(20 + precoExtra)
-  }
+  // O preço do rodapé segue a prévia: o "Nome personalizado" da configuração inicial cobra R$ 2.
+  await corpo.getByLabel("Nome personalizado").fill("Ana")
+  const precoComExtra = semNbsp(await pa.getByTestId("preco-previa").innerText()) === reais(22)
+  await corpo.getByLabel("Nome personalizado").fill("")
 
   // Recolher pelo teclado: fica só o preço; a coluna estreita; guardado ao recarregar.
   const alternar = pa.getByTestId("alternar-previa")
@@ -101,11 +96,14 @@ try {
   await print(pa, "02-previa-recolhida", { fullPage: false })
   await pa.reload()
   await previa.waitFor()
-  const continuaRecolhida = (await previa.getAttribute("data-recolhida")) === "1"
+  // O servidor não lê o navegador: a prévia chega aberta e recolhe ao hidratar (um instante).
+  const continuaRecolhida = await pa.waitForFunction(() => document.querySelector('[data-testid="previa-personalizacao"]')?.getAttribute("data-recolhida") === "1", null, { timeout: 8000 })
+    .then(() => true, () => false)
   await pa.getByTestId("alternar-previa").click()
   const expandida = (await previa.getAttribute("data-recolhida")) === null && (await corpo.count()) === 1
   confere(B, "prévia: \"Recolher\" pelo teclado deixa só o preço, numa coluna estreita; a escolha fica guardada ao recarregar; \"Expandir\" volta; o preço segue o que se escolhe",
-    recolhida && larguraRecolhida < 260 && continuaRecolhida && expandida && precoComExtra, `largura recolhida ${larguraRecolhida}px`)
+    recolhida && larguraRecolhida < 260 && continuaRecolhida && expandida && precoComExtra,
+    `largura recolhida ${larguraRecolhida}px; recolhida ${recolhida}; continua ao recarregar ${continuaRecolhida}; expandida ${expandida}; preço com o nome ${precoComExtra}`)
 
   // --- 2. Prévia no celular (item 2) -----------------------------------------
   const celular = await c.contexto({ ...c.devices["iPhone 13"], defaultBrowserType: undefined })
@@ -121,18 +119,14 @@ try {
   await barra.getByRole("button", { name: "Ver prévia" }).click()
   const gaveta = pc.getByRole("dialog", { name: "Prévia na loja" })
   await gaveta.waitFor()
-  let precoNaBarraDepois = precoBarra
-  if (EXTRA) {
-    const nomeExtra = um(`SELECT name FROM options WHERE id = '${EXTRA}'`)
-    await gaveta.getByRole("button", { name: new RegExp(nomeExtra) }).first().click()
-  }
+  await gaveta.getByLabel("Nome personalizado").fill("Ana")
   const precoGaveta = semNbsp(await gaveta.getByTestId("preco-previa").innerText())
   await print(pc, "04-previa-celular-gaveta")
   await pc.keyboard.press("Escape")
   await gaveta.waitFor({ state: "hidden" })
-  precoNaBarraDepois = semNbsp(await pc.getByTestId("preco-barra-previa").innerText())
+  const precoNaBarraDepois = semNbsp(await pc.getByTestId("preco-barra-previa").innerText())
   confere(B, "prévia (celular): sem a coluna lateral; barra fixa no pé com o preço; \"Ver prévia\" abre a gaveta; Esc fecha; a barra mostra o preço do que se escolheu na gaveta",
-    semLateral && caixaBarra.bottom === caixaBarra.h && precoBarra === reais(20) && precoGaveta === precoNaBarraDepois && (!EXTRA || precoNaBarraDepois !== reais(20)),
+    semLateral && caixaBarra.bottom === caixaBarra.h && precoBarra === reais(20) && precoGaveta === reais(22) && precoNaBarraDepois === reais(22),
     `barra ${precoBarra} → ${precoNaBarraDepois}; gaveta ${precoGaveta}`)
   await celular.close()
 
@@ -209,13 +203,15 @@ try {
   await conf.waitFor()
   const alerta = await conf.getByTestId("alerta-desativar").innerText().catch(() => "")
   const avisos = await conf.getByTestId("avisos-desativar").allInnerTexts()
+  const primeiraCategoria = await conf.getByTestId("resumo-de-usos").locator("section").first().getAttribute("aria-label")
   await print(pa, "08-desativar-com-alerta", { fullPage: false })
   await conf.getByRole("button", { name: "Cancelar" }).click()
   await conf.waitFor({ state: "hidden" })
   const avisoDoTeste = avisos.join(" ").replace(/\s+/g, " ")
-  confere(B, "desativar a única cor de um campo obrigatório: a confirmação diz em quantos produtos a personalização muda e, no produto, que o campo \"Cores\" fica sem opção e a condição deixa de se cumprir; cancelado, nada muda",
+  confere(B, "desativar a única cor de um campo obrigatório: a confirmação diz em quantos produtos a personalização muda e, primeiro, o produto afetado: o campo \"Cores\" fica sem opção e a condição deixa de se cumprir; cancelado, nada muda",
     /a personalização muda/.test(alerta) && /Campo "Cores": Nenhuma opção ativa marcada: o campo é obrigatório/.test(avisoDoTeste) &&
-      /A condição cita uma opção desativada/.test(avisoDoTeste) && um(`SELECT is_active FROM options WHERE id = '${COR}'`) === "t",
+      /A condição cita uma opção desativada/.test(avisoDoTeste) && primeiraCategoria === `Categoria ${NOME_CAT}` &&
+      um(`SELECT is_active FROM options WHERE id = '${COR}'`) === "t",
     alerta.replace(/\s+/g, " "))
 
   codigo = c.resumo()

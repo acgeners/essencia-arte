@@ -1,6 +1,6 @@
 "use client"
 
-import { lerPreco } from "@/lib/catalogo/preco"
+import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
 import { CAMPOS_DO_PRODUTO, validarProduto, type CampoDoProduto } from "@/lib/catalogo/produto"
 import { useState } from "react"
 import Link from "next/link"
@@ -263,6 +263,13 @@ export function ProductForm({
                   defaultValue={product?.base_price != null ? product.base_price.toFixed(2) : ""}
                   placeholder="0,00"
                   {...acessivel("preco", erros)}
+                  pattern={PADRAO_PRECO}
+                  onInput={(e) => {
+                    // COE-36: o campo fica inválido na hora com a mesma regra do servidor
+                    // (a mensagem aparece no campo ao salvar; o formulário usa noValidate).
+                    const lido = lerPreco(e.currentTarget.value, { permiteZero: false })
+                    e.currentTarget.setCustomValidity(lido.ok ? "" : lido.erro)
+                  }}
                   onBlur={(e) => {
                     // COE-36: só formata o que o servidor aceitaria; o resto fica para a mensagem.
                     const lido = lerPreco(e.target.value, { permiteZero: false })

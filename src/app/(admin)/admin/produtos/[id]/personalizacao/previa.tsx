@@ -9,8 +9,8 @@
  *   - computador: altura limitada à janela, corpo com rolagem própria e o preço da
  *     peça num rodapé sempre visível; "Recolher" deixa só o preço, e a escolha fica
  *     guardada no navegador;
- *   - celular: uma barra fixa com o preço e "Ver prévia", que abre a prévia numa
- *     gaveta (o editor monta uma ou outra).
+ *   - celular e telas até 1279 px: uma barra fixa com o preço e "Ver prévia", que
+ *     abre a prévia numa gaveta (o editor monta uma ou outra).
  * As respostas ficam no editor: a barra e a gaveta mostram o mesmo preço.
  */
 import { useId, useMemo, useSyncExternalStore } from "react"
@@ -68,8 +68,12 @@ export function useRecolhida(): boolean {
   )
 }
 
-/** Tela larga (o "lg" do Tailwind, 1024 px): prévia ao lado. Abaixo, barra e gaveta. No servidor, larga. */
-const LARGA = "(min-width: 1024px)"
+/**
+ * Tela larga (o "xl" do Tailwind, 1280 px): prévia ao lado. Abaixo, barra e gaveta.
+ * Em 1024 px, com o menu lateral e a prévia de 24 rem, a coluna de edição ficava com
+ * uns 250 px e quebrava os nomes palavra por palavra. No servidor, larga.
+ */
+const LARGA = "(min-width: 1280px)"
 export function useTelaLarga(): boolean {
   return useSyncExternalStore(
     (f) => {

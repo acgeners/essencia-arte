@@ -72,6 +72,13 @@ export function ResumoDeUsos({
   comAvisosDeDesativar?: boolean
 }) {
   const categorias = agruparUsos(lista)
+  if (comAvisosDeDesativar) {
+    // Na confirmação de desativar, o que muda na loja vem primeiro (a ordenação é estável:
+    // entre os demais, fica a ordem alfabética).
+    const comAviso = (g: { produtos: UsoNoProduto[] }) => g.produtos.some((p) => p.aoDesativar.length > 0)
+    for (const c of categorias) c.grupos.sort((a, b) => Number(comAviso(b)) - Number(comAviso(a)))
+    categorias.sort((a, b) => Number(b.grupos.some(comAviso)) - Number(a.grupos.some(comAviso)))
+  }
   return (
     <div className="space-y-4" data-testid="resumo-de-usos">
       {categorias.map(({ categoria, grupos }) => {

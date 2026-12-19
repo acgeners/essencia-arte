@@ -135,3 +135,56 @@ O F4 vem antes das ondas 3 e 4 porque tira os caminhos antigos da função de pe
 ### 4.7 Capturas
 
 Banco local, dados de teste: `docs/capturas/onda-1a/`.
+
+## 5. Onda 1b (local; sem migration)
+
+### 5.1 Prévia (item 2)
+
+- **[I] Por que a prévia não acompanhava a página** (a medir no navegador): o `overflow-x-hidden` do layout do painel (no contêiner e no `main`) transforma o `main` num contêiner de rolagem que não rola. A janela é que rola, então o `sticky` da barra de ações e da prévia do editor não tinha efeito.
+  - **Correção:** `overflow-x-clip`, que corta o excesso horizontal do mesmo jeito, sem criar esse contêiner.
+  - **Alcance:** só o editor usa `sticky` no painel.
+- **Computador:**
+  - a prévia fica ao lado, presa abaixo da barra de ações, sem passar da altura da janela;
+  - o corpo tem rolagem própria, que não arrasta a página;
+  - o **preço da peça** fica num rodapé sempre visível, com o número de pontos que faltam;
+  - "Recolher" deixa só o preço, numa coluna estreita, e "Expandir" volta. Os dois funcionam pelo teclado (`aria-expanded`), e a escolha fica guardada no navegador.
+- **Celular:**
+  - em vez da prévia no fim da página, uma barra fixa no pé mostra o preço e "Ver prévia";
+  - "Ver prévia" abre a prévia numa gaveta, que fecha com Esc;
+  - as respostas ficam no editor, então a barra mostra o preço do que se escolheu na gaveta.
+- **Barra de ações do editor:** passa a ficar presa no topo ao rolar. No celular, fica abaixo do botão do menu.
+- **Loja pública:** sem mudança. Só a moldura da prévia no painel mudou; o componente dos campos é o mesmo da montagem.
+
+### 5.2 Campos obrigatórios e entrega (item 4)
+
+- **Uma regra só, na tela e no servidor** (`src/lib/catalogo/produto.ts`):
+  - nome, sem contar espaços (antes, "   " passava);
+  - preço base maior que zero (COE-36);
+  - prazos inteiros em dias úteis, com o mínimo a partir de 1 e o máximo igual ou maior (antes, o servidor truncava "3,5" para 3);
+  - categoria.
+- **Tela:**
+  - marca de obrigatório com legenda;
+  - mensagem em cada campo, ligada a ele para o leitor de tela;
+  - foco no primeiro erro;
+  - a mensagem some ao corrigir;
+  - os prazos ganharam rótulos de verdade.
+- **Servidor:** devolve as mesmas mensagens por campo.
+- **Entrega:**
+  - a seção de marcação virou uma nota (decisão da Ana), e o formulário deixou de mandar vínculos;
+  - os vínculos de entrega já gravados ficam como estão: `salvar_produto` sem tipos editados não cria nem apaga vínculo;
+  - a página de produtos deixou de carregar as opções, que só serviam a essa seção.
+- **Imagem e personalização:** continuam opcionais no cadastro. A exigência de imagem e o aviso de produto sem campos são da publicação (onda 3).
+
+### 5.3 "Onde é usada" (item 8)
+
+- **Dados estruturados** (`src/lib/catalogo/usos.ts`): cada uso tem um tipo (campo, material, condição, marcada sem campo, envio, embalagem). A tela não decide mais pelo começo das frases.
+- **Janela:**
+  - cabeçalho da opção: amostra, tipo, preço, estoque e situação;
+  - "usada em N produtos (M com efeito na loja)" e a contagem por tipo de uso;
+  - produtos agrupados por categoria e, dentro dela, pelos mesmos usos (menos repetição);
+  - selo "protegida" em condição e material, com a explicação também para o leitor de tela;
+  - link para a personalização de cada produto.
+- **Desativar:**
+  - a confirmação mostra o mesmo resumo e, pela **regra dos avisos do editor**, o que muda em cada produto: campo obrigatório que fica sem opção ou com menos que o mínimo, campo opcional que some, condição que deixa de se cumprir;
+  - as proteções do banco não mudam.
+- **Herança** (padrão da categoria × individual): fica para a onda 4.

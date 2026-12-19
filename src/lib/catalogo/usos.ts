@@ -1,0 +1,154 @@
+/**
+ * "Onde é usada" (onda 1b, item 8): os usos de cada opção, como dados, e não mais
+ * como frases que a tela interpretava pelo começo do texto ("condição...",
+ * "forma de envio..."). Fontes:
+ *   - os vínculos (as opções que um produto oferece num campo da biblioteca);
+ *   - o índice de referências do banco (material de uma opção de lista; condição),
+ *     o mesmo que impede excluir ou desvincular.
+ *
+ * Para a confirmação de desativar, calcula também o que muda na loja em cada
+ * produto, pela MESMA regra dos avisos do editor (avisosDaConfiguracao): campo
+ * obrigatório que fica sem opção, ou com menos opções que o mínimo, e campo
+ * opcional que some.
+ */
+import { configuracaoValida } from "@/lib/montagem/configuracao"
+import { avisosDaConfiguracao, tiposDasOpcoes, type OpcaoDoPainel } from "@/lib/montagem/editor"
+
+export type TipoDeUso = "campo" | "material" | "condicao" | "sem_campo" | "envio" | "embalagem"
+
+export type Uso = {
+  tipo: TipoDeUso
+  /** Nome do campo (campo, material, condição). */
+  campo?: string
+  /** Opções de lista que usam o material. */
+  escolhas?: string[]
+}
+
+export type UsoNoProduto = {
+  produtoId: string
+  produto: string
+  categoria: string | null
+  usos: Uso[]
+  /** O que muda na loja se a opção for desativada (mensagens do editor, por campo). */
+  aoDesativar: string[]
+}
+
+export type UsosDasOpcoes = Record<string, UsoNoProduto[]>
+
+export type LinhasDosUsos = {
+  refs: { produto: string; opcao: string; uso: string; campo: string }[]
+  produtos: { id: string; name: string; personalizacao: unknown; categoria: string | null }[]
+  vinculos: { product_id: string; option_id: string }[]
+  opcoes: OpcaoDoPainel[]
+}
+
+type CampoLido = { id: string; rotulo: string; origem?: { biblioteca?: string; lista?: { id: string; rotulo?: string; material?: string }[] } }
+
+/** Usos com efeito na loja (os que a desativação mexe). Envio e embalagem não têm efeito por produto. */
+export const temEfeitoNaLoja = (u: Uso) => u.tipo === "campo" || u.tipo === "material" || u.tipo === "condicao"
+/** A opção está numa condição deste produto: não pode ser desmarcada dele (o banco recusa). */
+export const protegidaPorCondicao = (p: UsoNoProduto) => p.usos.some((u) => u.tipo === "condicao")
+
+export function descreverUso(u: Uso): string {
+  switch (u.tipo) {
+    case "campo": return `opção do campo "${u.campo}"`
+    case "material": return `material de ${(u.escolhas ?? []).map((e) => `"${e}"`).join(", ") || "uma opção"} no campo "${u.campo}"`
+    case "condicao": return `condição no campo "${u.campo}"`
+    case "sem_campo": return "marcada, mas sem campo deste tipo (não aparece na loja)"
+    case "envio": return "forma de envio (sem efeito por produto)"
+    case "embalagem": return "embalagem (fora da loja)"
+  }
+}
+
+const chave = (u: Uso) => `${u.tipo}|${u.campo ?? ""}|${(u.escolhas ?? []).join(",")}`
+
+export function montarUsos(l: LinhasDosUsos): UsosDasOpcoes {
+  const tipoDe = new Map(l.opcoes.map((o) => [o.id, o.type]))
+  const tipos = tiposDasOpcoes(l.opcoes)
+  const produto = new Map(l.produtos.map((p) => [p.id, p]))
+  const campos = (id: string): CampoLido[] => ((produto.get(id)?.personalizacao as { campos?: CampoLido[] } | null)?.campos ?? [])
+  const vinculosDe = new Map<string, Set<string>>()
+  for (const v of l.vinculos) {
+    if (!vinculosDe.has(v.product_id)) vinculosDe.set(v.product_id, new Set())
+    vinculosDe.get(v.product_id)!.add(v.option_id)
+  }
+
+  const usos = new Map<string, Map<string, Map<string, Uso>>>()
+  const anotar = (opcao: string, produtoId: string, uso: Uso) => {
+    if (!usos.has(opcao)) usos.set(opcao, new Map())
+    const m = usos.get(opcao)!
+    if (!m.has(produtoId)) m.set(produtoId, new Map())
+    m.get(produtoId)!.set(chave(uso), uso)
+  }
+
+  for (const v of l.vinculos) {
+    const tipo = tipoDe.get(v.option_id)
+    if (tipo === "shipping") { anotar(v.option_id, v.product_id, { tipo: "envio" }); continue }
+    if (tipo === "packaging") { anotar(v.option_id, v.product_id, { tipo: "embalagem" }); continue }
+    const queUsam = campos(v.product_id).filter((c) => c.origem?.biblioteca === tipo)
+    if (queUsam.length === 0) anotar(v.option_id, v.product_id, { tipo: "sem_campo" })
+    for (const c of queUsam) anotar(v.option_id, v.product_id, { tipo: "campo", campo: c.rotulo })
+  }
+  for (const r of l.refs) {
+    const c = campos(r.produto).find((x) => x.id === r.campo)
+    const nome = c?.rotulo ?? "(campo)"
+    if (r.uso === "material") {
+      const escolhas = (c?.origem?.lista ?? []).filter((e) => e.material === r.opcao).map((e) => e.rotulo || "sem nome próprio")
+      anotar(r.opcao, r.produto, { tipo: "material", campo: nome, escolhas })
+    } else {
+      anotar(r.opcao, r.produto, { tipo: "condicao", campo: nome })
+    }
+  }
+
+  /** O que muda na loja deste produto sem a opção (a regra dos avisos do editor). */
+  function aoDesativar(opcao: string, produtoId: string): string[] {
+    const config = configuracaoValida(produto.get(produtoId)?.personalizacao, tipos)
+    if (!config) return []
+    const vinculos = vinculosDe.get(produtoId) ?? new Set<string>()
+    const nome = new Map(config.campos.map((c) => [c.id, c.rotulo]))
+    const antes = avisosDaConfiguracao(config, l.opcoes, vinculos).filter((a) => a.escolha === null)
+    const sem = l.opcoes.map((o) => (o.id === opcao ? { ...o, is_active: false } : o))
+    return avisosDaConfiguracao(config, sem, vinculos)
+      .filter((a) => a.escolha === null && !antes.some((b) => b.campo === a.campo && b.mensagem === a.mensagem))
+      .map((a) => `Campo "${nome.get(a.campo ?? "") ?? "?"}": ${a.mensagem}`)
+  }
+
+  return Object.fromEntries(
+    [...usos.entries()].map(([opcao, m]) => [
+      opcao,
+      [...m.entries()]
+        .map(([id, u]) => {
+          const lista = [...u.values()]
+          return {
+            produtoId: id,
+            produto: produto.get(id)?.name ?? "(produto)",
+            categoria: produto.get(id)?.categoria ?? null,
+            usos: lista,
+            aoDesativar: lista.some((x) => x.tipo === "campo" || x.tipo === "material") ? aoDesativar(opcao, id) : [],
+          }
+        })
+        .sort((a, b) => (a.categoria ?? "").localeCompare(b.categoria ?? "") || a.produto.localeCompare(b.produto)),
+    ])
+  )
+}
+
+/** Produtos agrupados por categoria e, dentro dela, pelos mesmos usos (menos repetição na tela). */
+export function agruparUsos(lista: UsoNoProduto[]): { categoria: string; grupos: { produtos: UsoNoProduto[]; usos: Uso[] }[] }[] {
+  const porCategoria = new Map<string, UsoNoProduto[]>()
+  for (const p of lista) {
+    const c = p.categoria ?? "Sem categoria"
+    if (!porCategoria.has(c)) porCategoria.set(c, [])
+    porCategoria.get(c)!.push(p)
+  }
+  return [...porCategoria.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([categoria, produtos]) => {
+      const grupos = new Map<string, { produtos: UsoNoProduto[]; usos: Uso[] }>()
+      for (const p of produtos) {
+        const k = p.usos.map(chave).sort().join(";")
+        if (!grupos.has(k)) grupos.set(k, { produtos: [], usos: p.usos })
+        grupos.get(k)!.produtos.push(p)
+      }
+      return { categoria, grupos: [...grupos.values()] }
+    })
+}

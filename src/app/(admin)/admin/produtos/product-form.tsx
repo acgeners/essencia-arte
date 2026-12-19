@@ -1,12 +1,14 @@
 "use client"
 
-import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
+import { lerPreco } from "@/lib/catalogo/preco"
+import { CAMPOS_DO_PRODUTO, validarProduto, type CampoDoProduto } from "@/lib/catalogo/produto"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createProduct, updateProduct, createCategory } from "./actions"
 import { toast } from "sonner"
-import { X, Plus, ChevronDown, ChevronRight, ChevronLeft, Star, SlidersHorizontal } from "lucide-react"
+import { X, Plus, ChevronRight, ChevronLeft, Star, SlidersHorizontal, Truck } from "lucide-react"
+import { cn } from "@/lib/utils"
 import { Janela } from "@/components/ui/dialog"
 
 type Product = {
@@ -17,102 +19,60 @@ type Product = {
   production_days_max: number | null
   category_id: string | null
   images: string[] | null
-  product_options: { option_id: string }[]
   /** Só a versão: vai junto na gravação (EA009 se outra tela gravou depois). */
   personalizacao: { versao: number } | null
 }
 
 type Category = { id: string; name: string }
-type Option = { id: string; name: string; type: string }
 
 type Preview =
   | { src: string; isExisting: true }
   | { src: string; isExisting: false; file: File }
 
-// F3: o formulário do produto só vincula formas de envio. Cores, glitters, cores do
-// tassel, adicionais e materiais ficam na Personalização (cada tipo num lugar só).
-// COE-34: a embalagem está fora da loja (OPS-9); o servidor preserva os vínculos existentes.
-const DELIVERY_TYPES = new Set(["shipping"])
+type Erros = Partial<Record<CampoDoProduto, string>>
 
-const typeLabels: Record<string, string> = {
-  color: "Cores",
-  glitter: "Glitters",
-  tassel_color: "Tassels",
-  extra: "Adicionais",
-  packaging: "Embalagens",
-  shipping: "Entrega",
+/** Campo do formulário → id do elemento (para o foco e a mensagem). */
+const ID_DO_CAMPO: Record<CampoDoProduto, string> = {
+  nome: "name",
+  preco: "basePrice",
+  prazoMinimo: "productionDaysMin",
+  prazoMaximo: "productionDaysMax",
+  categoria: "product-category",
 }
+const CAMPO_DO_ID = Object.fromEntries(Object.entries(ID_DO_CAMPO).map(([c, id]) => [id, c])) as Record<string, CampoDoProduto>
 
-function OptionsGroup({
-  label,
-  options,
-  selectedIds,
-  onToggle,
-  onToggleAll,
-}: {
-  label: string
-  options: Option[]
-  selectedIds: Set<string>
-  onToggle: (id: string) => void
-  onToggleAll: (ids: string[], select: boolean) => void
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const allSelected = options.every((o) => selectedIds.has(o.id))
-  const ids = options.map((o) => o.id)
+const classeEntrada = (erro?: string) =>
+  cn(
+    "w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary",
+    erro ? "border-destructive" : "border-input"
+  )
 
+/** Marca de obrigatório (a legenda no topo do formulário explica). */
+const Obrigatorio = () => <span className="ml-0.5 text-destructive" aria-hidden>*</span>
+
+function MensagemDoCampo({ campo, erros }: { campo: CampoDoProduto; erros: Erros }) {
+  if (!erros[campo]) return null
   return (
-    <div className="border border-input rounded-md overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between px-3 py-2 bg-muted/40 text-xs font-bold uppercase tracking-wide text-muted-foreground hover:bg-muted/70 transition-colors"
-      >
-        {label}
-        {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-      </button>
-      {expanded && (
-        <div className="max-h-40 overflow-y-auto">
-          {/* Selecionar todos */}
-          <label className="flex items-center gap-2 text-xs font-medium cursor-pointer px-3 py-1.5 border-b border-input bg-muted/20 hover:bg-muted/40 text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={allSelected}
-              onChange={() => onToggleAll(ids, !allSelected)}
-              className="rounded border-gray-300 text-primary focus:ring-primary"
-            />
-            Selecionar todos
-          </label>
-          <div className="grid grid-cols-1 gap-0.5 p-2">
-            {options.map((o) => (
-              <label
-                key={o.id}
-                className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted/60 px-2 py-1.5 rounded"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedIds.has(o.id)}
-                  onChange={() => onToggle(o.id)}
-                  className="rounded border-gray-300 text-primary focus:ring-primary"
-                />
-                {o.name}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+    <p id={`erro-${ID_DO_CAMPO[campo]}`} className="mt-1 text-xs font-medium text-destructive" data-testid="erro-campo-produto">
+      {erros[campo]}
+    </p>
   )
 }
+
+/** Atributos de acessibilidade de um campo obrigatório, com a mensagem ligada. */
+const acessivel = (campo: CampoDoProduto, erros: Erros) => ({
+  required: true,
+  "aria-invalid": erros[campo] ? true : undefined,
+  "aria-describedby": erros[campo] ? `erro-${ID_DO_CAMPO[campo]}` : undefined,
+})
 
 export function ProductForm({
   product,
   categories,
-  options,
   onClose,
 }: {
   product: Product | null
   categories: Category[]
-  options: Option[]
   onClose: () => void
 }) {
   const router = useRouter()
@@ -124,14 +84,28 @@ export function ProductForm({
   // Uma categoria por produto (COE-6), a mesma que a loja usa. Antes eram
   // várias caixinhas gravadas noutra tabela, que a loja não lia.
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(product?.category_id ?? "")
-  const [selectedOptionIds, setSelectedOptionIds] = useState<Set<string>>(
-    new Set(product?.product_options.map((l) => l.option_id) ?? [])
-  )
   const [showNewCategory, setShowNewCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState("")
   const [isAddingCategory, setIsAddingCategory] = useState(false)
   /** Algo foi preenchido ou mudado: Esc pergunta antes de fechar (onda 1a). */
   const [alterado, setAlterado] = useState(false)
+  /** Mensagens por campo (onda 1b): as mesmas regras da tela e do servidor. */
+  const [erros, setErros] = useState<Erros>({})
+
+  function mostrarErros(novos: Erros) {
+    setErros(novos)
+    const primeiro = CAMPOS_DO_PRODUTO.find((c) => novos[c])
+    if (primeiro) document.getElementById(ID_DO_CAMPO[primeiro])?.focus()
+  }
+  function limparErro(id: string) {
+    const campo = CAMPO_DO_ID[id]
+    if (!campo || !erros[campo]) return
+    setErros((atuais) => {
+      const resto = { ...atuais }
+      delete resto[campo]
+      return resto
+    })
+  }
 
   // ── Imagens ──────────────────────────────────────────────────────────────
 
@@ -174,6 +148,7 @@ export function ProductForm({
         [...prev, result.category].sort((a, b) => a.name.localeCompare(b.name))
       )
       setSelectedCategoryId(result.category.id)
+      limparErro(ID_DO_CAMPO.categoria)
       setAlterado(true)
       setNewCategoryName("")
       setShowNewCategory(false)
@@ -184,39 +159,27 @@ export function ProductForm({
     setIsAddingCategory(false)
   }
 
-  // ── Opções ───────────────────────────────────────────────────────────────
-
-  function toggleOption(id: string) {
-    setSelectedOptionIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
-      return next
-    })
-  }
-
-  function toggleAllOptions(ids: string[], select: boolean) {
-    setSelectedOptionIds((prev) => {
-      const next = new Set(prev)
-      ids.forEach((id) => (select ? next.add(id) : next.delete(id)))
-      return next
-    })
-  }
-
   // ── Submit ───────────────────────────────────────────────────────────────
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!selectedCategoryId) {
-      toast.error("Escolha a categoria.")
+    const formData = new FormData(e.currentTarget)
+    formData.set("categoryId", selectedCategoryId)
+
+    // As mesmas regras do servidor, com a mensagem em cada campo e o foco no primeiro.
+    const lido = validarProduto({
+      nome: formData.get("name"),
+      preco: formData.get("basePrice"),
+      prazoMinimo: formData.get("productionDaysMin"),
+      prazoMaximo: formData.get("productionDaysMax"),
+      categoria: selectedCategoryId,
+    })
+    if (!lido.ok) {
+      mostrarErros(lido.erros)
       return
     }
+    setErros({})
     setIsLoading(true)
-
-    const formData = new FormData(e.currentTarget)
 
     // Imagens na ordem atual: existentes → URLs, novas → Files
     previews.forEach((p) => {
@@ -226,17 +189,9 @@ export function ProductForm({
         formData.append("imageFiles", p.file)
       }
     })
-
-    // Formas de envio marcadas (controlled — não vêm do form HTML), e as que a tela leu.
-    deliveryOptions.forEach((o) => {
-      if (selectedOptionIds.has(o.id)) formData.append("optionIds", o.id)
-      if (product?.product_options.some((l) => l.option_id === o.id)) formData.append("vinculosAntes", o.id)
-    })
     if (product) formData.append("versaoPersonalizacao", String(product.personalizacao?.versao ?? ""))
 
-    formData.append("categoryId", selectedCategoryId)
-
-    let result: { success: boolean; error?: string; id?: string | null }
+    let result: { success: boolean; error?: string; id?: string | null; erros?: Erros }
     try {
       result = product ? await updateProduct(product.id, formData) : await createProduct(formData)
     } catch {
@@ -256,49 +211,49 @@ export function ProductForm({
       toast.success(product ? "Produto atualizado!" : "Produto criado!")
       onClose()
     } else {
+      if (result.erros) mostrarErros(result.erros)
       toast.error(result.error || "Ocorreu um erro")
       setIsLoading(false)
     }
   }
 
-  // ── Agrupamento de opções ─────────────────────────────────────────────────
-
-  const deliveryOptions = options.filter((o) => DELIVERY_TYPES.has(o.type))
-
-  const groupByType = (opts: Option[]) =>
-    opts.reduce((acc, opt) => {
-      if (!acc[opt.type]) acc[opt.type] = []
-      acc[opt.type]!.push(opt)
-      return acc
-    }, {} as Record<string, Option[]>)
-
-  const deliveryGroups = groupByType(deliveryOptions)
-
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <Janela titulo={product ? "Editar Produto" : "Novo Produto"} aoFechar={onClose} alterado={alterado} ocupado={isLoading} className="max-w-3xl">
-        <form onSubmit={handleSubmit} onChange={() => setAlterado(true)} className="space-y-6">
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          onChange={(e) => {
+            setAlterado(true)
+            limparErro((e.target as HTMLElement).id)
+          }}
+          className="space-y-6"
+        >
+          <p className="-mt-2 text-xs text-muted-foreground" data-testid="legenda-obrigatorios">
+            <span className="text-destructive" aria-hidden>*</span> Obrigatório.
+          </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Coluna esquerda */}
             <div className="space-y-4">
               <div>
                 <label htmlFor="name" className="block text-sm font-medium text-foreground mb-1">
-                  Nome do Produto
+                  Nome do Produto<Obrigatorio />
                 </label>
                 <input
                   type="text"
                   id="name"
                   name="name"
                   defaultValue={product?.name}
-                  required
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                  {...acessivel("nome", erros)}
+                  className={classeEntrada(erros.nome)}
                 />
+                <MensagemDoCampo campo="nome" erros={erros} />
               </div>
 
               <div>
                 <label htmlFor="basePrice" className="block text-sm font-medium text-foreground mb-1">
-                  Preço Base (R$)
+                  Preço Base (R$)<Obrigatorio />
                 </label>
                 <input
                   type="text"
@@ -307,30 +262,24 @@ export function ProductForm({
                   name="basePrice"
                   defaultValue={product?.base_price != null ? product.base_price.toFixed(2) : ""}
                   placeholder="0,00"
-                  required
-                  pattern={PADRAO_PRECO}
-                  title="Só números, com até duas casas decimais (ex.: 12,50); maior que zero"
-                  onInput={(e) => {
-                    // A mesma regra do servidor (COE-36), inclusive o "maior que zero".
-                    const lido = lerPreco(e.currentTarget.value, { permiteZero: false })
-                    e.currentTarget.setCustomValidity(lido.ok ? "" : lido.erro)
-                  }}
+                  {...acessivel("preco", erros)}
                   onBlur={(e) => {
                     // COE-36: só formata o que o servidor aceitaria; o resto fica para a mensagem.
                     const lido = lerPreco(e.target.value, { permiteZero: false })
                     if (lido.ok) e.target.value = lido.valor.toFixed(2).replace(".", ",")
                   }}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                  className={classeEntrada(erros.preco)}
                 />
+                <MensagemDoCampo campo="preco" erros={erros} />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  Prazo de produção
-                </label>
+              <fieldset>
+                <legend className="block text-sm font-medium text-foreground mb-1">
+                  Prazo de produção<Obrigatorio />
+                </legend>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <span className="mb-1 block text-xs text-muted-foreground">Mínimo (dias úteis)</span>
+                    <label htmlFor="productionDaysMin" className="mb-1 block text-xs text-muted-foreground">Mínimo (dias úteis)</label>
                     <input
                       type="number"
                       min={1}
@@ -338,12 +287,12 @@ export function ProductForm({
                       id="productionDaysMin"
                       name="productionDaysMin"
                       defaultValue={product?.production_days_min ?? 3}
-                      required
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                      {...acessivel("prazoMinimo", erros)}
+                      className={classeEntrada(erros.prazoMinimo)}
                     />
                   </div>
                   <div>
-                    <span className="mb-1 block text-xs text-muted-foreground">Máximo (dias úteis)</span>
+                    <label htmlFor="productionDaysMax" className="mb-1 block text-xs text-muted-foreground">Máximo (dias úteis)</label>
                     <input
                       type="number"
                       min={1}
@@ -351,28 +300,31 @@ export function ProductForm({
                       id="productionDaysMax"
                       name="productionDaysMax"
                       defaultValue={product?.production_days_max ?? 5}
-                      required
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                      {...acessivel("prazoMaximo", erros)}
+                      className={classeEntrada(erros.prazoMaximo)}
                     />
                   </div>
                 </div>
-              </div>
+                <MensagemDoCampo campo="prazoMinimo" erros={erros} />
+                <MensagemDoCampo campo="prazoMaximo" erros={erros} />
+              </fieldset>
 
               {/* Imagens */}
               <div>
-                <label className="block text-sm font-medium text-foreground mb-1">
-                  Imagens do Produto
+                <p className="block text-sm font-medium text-foreground mb-1">
+                  Imagens do Produto <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
                   {previews.length > 0 && (
                     <span className="ml-2 text-xs text-muted-foreground font-normal">
                       — primeira imagem é a capa
                     </span>
                   )}
-                </label>
+                </p>
 
                 {previews.length > 0 && (
                   <div className="grid grid-cols-3 gap-2 mb-2">
                     {previews.map((p, i) => (
                       <div key={i} className="relative group">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) e do Storage, no painel */}
                         <img
                           src={p.src}
                           alt={`Imagem ${i + 1}`}
@@ -384,7 +336,7 @@ export function ProductForm({
                             <Star className="h-2.5 w-2.5" /> Capa
                           </span>
                         )}
-                        {/* Controles hover */}
+                        {/* Controles: aparecem ao passar o mouse e com o foco do teclado */}
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                           <button
                             type="button"
@@ -442,13 +394,14 @@ export function ProductForm({
               {/* Categorias */}
               <div>
                 <label htmlFor="product-category" className="block text-sm font-medium text-foreground mb-1">
-                  Categoria
+                  Categoria<Obrigatorio />
                 </label>
                 <select
                   id="product-category"
                   value={selectedCategoryId}
                   onChange={(e) => setSelectedCategoryId(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                  {...acessivel("categoria", erros)}
+                  className={classeEntrada(erros.categoria)}
                 >
                   <option value="" disabled>Escolha a categoria</option>
                   {localCategories.map((c) => (
@@ -457,12 +410,14 @@ export function ProductForm({
                     </option>
                   ))}
                 </select>
+                <MensagemDoCampo campo="categoria" erros={erros} />
 
                 {showNewCategory ? (
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
                       placeholder="Nome da categoria"
+                      aria-label="Nome da nova categoria"
                       value={newCategoryName}
                       onChange={(e) => setNewCategoryName(e.target.value)}
                       onKeyDown={(e) => {
@@ -505,7 +460,7 @@ export function ProductForm({
               {/* Personalização (F3): cores, glitters, adicionais e os demais campos. */}
               <div className="rounded-md border border-border bg-muted/30 p-3" data-testid="aviso-personalizacao">
                 <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                  <SlidersHorizontal className="h-4 w-4" /> Personalização
+                  <SlidersHorizontal className="h-4 w-4" /> Personalização <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Cores, glitters, adicionais, nome e os demais campos que o cliente escolhe ficam na Personalização do produto.
@@ -518,26 +473,17 @@ export function ProductForm({
                 )}
               </div>
 
-              {/* Opções de Entrega */}
-              {deliveryOptions.length > 0 && (
-                <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">
-                    Opções de Entrega
-                  </label>
-                  <div className="space-y-2">
-                    {Object.entries(deliveryGroups).map(([type, opts]) => (
-                      <OptionsGroup
-                        key={type}
-                        label={typeLabels[type] ?? type}
-                        options={opts}
-                        selectedIds={selectedOptionIds}
-                        onToggle={toggleOption}
-                        onToggleAll={toggleAllOptions}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
+              {/* Entrega (onda 1b, item 4): sem efeito por produto hoje (COE-13); só a nota. */}
+              <div className="rounded-md border border-border bg-muted/30 p-3" data-testid="nota-entrega">
+                <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  <Truck className="h-4 w-4" /> Entrega
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Hoje a loja oferece todas as formas de envio ativas, escolhidas para a sacola inteira, e não por produto.
+                  Por isso, a entrega não se marca aqui. As marcações por produto já gravadas ficam guardadas, sem efeito,
+                  até essa regra mudar.
+                </p>
+              </div>
             </div>
           </div>
 

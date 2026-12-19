@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
-import { lerPreco } from "@/lib/catalogo/preco"
+import { mensagemDosErros, validarProduto, type CampoDoProduto, type DadosDoProdutoValidos } from "@/lib/catalogo/produto"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { createAdminClient } from "@/lib/supabase/admin"
 import type { Json } from "@/types/database"
-import { configuracaoVazia, diferenca } from "@/lib/montagem/editor"
+import { configuracaoVazia } from "@/lib/montagem/editor"
 import { PRODUTO_ALTERADO_EM_OUTRA_TELA, versaoLida } from "@/server/catalogo/produto-atual"
 
 async function uploadProductImage(file: File): Promise<string | null> {
@@ -25,58 +25,33 @@ async function uploadProductImage(file: File): Promise<string | null> {
 }
 
 /**
- * Tipos de opção que o formulário de produto mostra e edita: só as formas de envio.
- * Desde o F3, cores, glitters, cores do tassel, adicionais e materiais se marcam na
- * Personalização do produto, cada tipo num lugar só. Os vínculos dos demais tipos
- * (inclusive embalagens, fora da loja: COE-34, OPS-9) o banco preserva (salvar_produto).
+ * O formulário do produto não edita vínculo nenhum (onda 1b, item 4).
+ *   - Cores, glitters, cores do tassel, adicionais e materiais se marcam na
+ *     Personalização (F3).
+ *   - A entrega por produto não tem efeito na loja (COE-13): a seção virou uma nota,
+ *     e os vínculos de entrega já gravados ficam como estão.
+ * Sem tipos editados e sem diferença, salvar_produto não cria nem apaga vínculo.
  */
-const TIPOS_DO_FORMULARIO = ["shipping"]
+const TIPOS_DO_FORMULARIO: string[] = []
 
-type DadosDoProduto = {
-  name: string
-  base_price: number
-  production_days_min: number
-  production_days_max: number
-  category_id: string
+type DadosDoProduto = DadosDoProdutoValidos & {
   images: string[]
-  /** Diferença dos vínculos de envio (o banco a aplica sobre os de agora). */
-  vinculos_adicionar: string[]
-  vinculos_remover: string[]
   /** Só no produto novo (D3: vazia). Na edição, o banco mantém a atual e sobe a versão. */
   personalizacao?: Json
 }
 
-/** Campos do formulário, validados como antes (COE-36: preço lido do mesmo jeito que na tela). */
-type DoFormulario = Omit<DadosDoProduto, "images" | "personalizacao" | "vinculos_adicionar" | "vinculos_remover"> & { vinculos: string[] }
-
-function lerFormulario(formData: FormData): { ok: true; dados: DoFormulario } | { ok: false; erro: string } {
-  const name = String(formData.get("name") ?? "")
-  const preco = lerPreco(formData.get("basePrice"), { permiteZero: false })
-  if (!preco.ok) return { ok: false, erro: preco.erro }
-  const productionDaysMin = parseInt(String(formData.get("productionDaysMin") ?? "3"), 10)
-  const productionDaysMax = parseInt(String(formData.get("productionDaysMax") ?? "5"), 10)
-  const categoryId = String(formData.get("categoryId") ?? "")
-  if (
-    !name ||
-    isNaN(productionDaysMin) ||
-    isNaN(productionDaysMax) ||
-    productionDaysMin <= 0 ||
-    productionDaysMax < productionDaysMin ||
-    !categoryId
-  ) {
-    return { ok: false, erro: "Preencha nome, preço, prazo válido e a categoria." }
-  }
-  return {
-    ok: true,
-    dados: {
-      name,
-      base_price: preco.valor,
-      production_days_min: productionDaysMin,
-      production_days_max: productionDaysMax,
-      category_id: categoryId,
-      vinculos: (formData.getAll("optionIds") as string[]).filter(Boolean),
-    },
-  }
+/** Os campos obrigatórios, validados como na tela (src/lib/catalogo/produto.ts). */
+function lerFormulario(formData: FormData):
+  | { ok: true; dados: DadosDoProdutoValidos }
+  | { ok: false; erro: string; erros: Partial<Record<CampoDoProduto, string>> } {
+  const lido = validarProduto({
+    nome: formData.get("name"),
+    preco: formData.get("basePrice"),
+    prazoMinimo: formData.get("productionDaysMin"),
+    prazoMaximo: formData.get("productionDaysMax"),
+    categoria: formData.get("categoryId"),
+  })
+  return lido.ok ? lido : { ok: false, erro: mensagemDosErros(lido.erros), erros: lido.erros }
 }
 
 async function enviarImagens(files: File[]): Promise<string[]> {
@@ -95,9 +70,10 @@ async function enviarImagens(files: File[]): Promise<string[]> {
  * das três gravações separadas de antes (A5). Uma leitura da loja nunca vê o
  * produto pela metade, e uma falha não deixa vínculos incompletos.
  *
- * F3 (migration 20261223000000): os vínculos vão como diferença, aplicada no
- * banco; na edição, a versão que a tela leu vai junto (EA009 se outra tela gravou
- * depois) e o banco sobe a versão da configuração (src/server/catalogo/produto-atual.ts).
+ * F3 (migration 20261223000000): na edição, a versão que a tela leu vai junto
+ * (EA009 se outra tela gravou depois) e o banco sobe a versão da configuração
+ * (src/server/catalogo/produto-atual.ts). Desde a onda 1b, o formulário não manda
+ * vínculo nenhum.
  */
 async function salvar(
   supabase: NonNullable<Awaited<ReturnType<typeof requireAdmin>>>["supabase"],
@@ -117,13 +93,12 @@ export async function createProduct(formData: FormData) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
   const lido = lerFormulario(formData)
-  if (!lido.ok) return { success: false, error: lido.erro }
+  if (!lido.ok) return { success: false, error: lido.erro, erros: lido.erros }
 
   const images = await enviarImagens(formData.getAll("imageFiles") as File[])
-  const { vinculos, ...dados } = lido.dados
   // D3: produto novo começa sem personalização (o editor oferece copiar de outro).
   const { data, error } = await salvar(admin.supabase, null, {
-    ...dados, images, personalizacao: configuracaoVazia() as unknown as Json, vinculos_adicionar: vinculos, vinculos_remover: [],
+    ...lido.dados, images, personalizacao: configuracaoVazia() as unknown as Json,
   })
   if (error) return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }
 
@@ -136,17 +111,14 @@ export async function updateProduct(id: string, formData: FormData) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
   const lido = lerFormulario(formData)
-  if (!lido.ok) return { success: false, error: lido.erro }
+  if (!lido.ok) return { success: false, error: lido.erro, erros: lido.erros }
 
   const versao = versaoLida(formData.get("versaoPersonalizacao"))
   if (versao === null) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
 
-  // Vínculos de envio como diferença: o banco a aplica sobre os de agora.
-  const { vinculos, ...dados } = lido.dados
-  const { adicionar, remover } = diferenca((formData.getAll("vinculosAntes") as string[]).filter(Boolean), vinculos)
   const existentes = (formData.getAll("existingImageUrls") as string[]).filter(Boolean)
   const images = [...existentes, ...(await enviarImagens(formData.getAll("imageFiles") as File[]))]
-  const { error } = await salvar(admin.supabase, id, { ...dados, images, vinculos_adicionar: adicionar, vinculos_remover: remover }, versao)
+  const { error } = await salvar(admin.supabase, id, { ...lido.dados, images }, versao)
   if (error) {
     if (error.code === "EA009") return { success: false, error: PRODUTO_ALTERADO_EM_OUTRA_TELA }
     return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }

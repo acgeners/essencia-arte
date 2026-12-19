@@ -30,12 +30,6 @@ export type Category = {
   name: string
 }
 
-export type Option = {
-  id: string
-  name: string
-  type: string
-}
-
 /** Quantos campos a personalização tem, como a lista mostra. */
 function resumoDaPersonalizacao(n: number): string {
   return n === 0 ? "Sem campos" : n === 1 ? "1 campo" : `${n} campos`
@@ -70,14 +64,12 @@ function BotaoDaPersonalizacao({ product, largo = false }: { product: Product; l
   )
 }
 
-export function ProductsList({ 
-  products, 
+export function ProductsList({
+  products,
   categories,
-  options
-}: { 
-  products: Product[], 
-  categories: Category[],
-  options: Option[]
+}: {
+  products: Product[]
+  categories: Category[]
 }) {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
@@ -290,7 +282,6 @@ export function ProductsList({
         <ProductForm 
           product={editingProduct} 
           categories={categories}
-          options={options}
           onClose={() => setIsFormOpen(false)} 
         />
       )}

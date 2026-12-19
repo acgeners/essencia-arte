@@ -185,9 +185,9 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
   // Bloco F (§17.1): produto e vínculos numa transação só, no banco (salvar_produto).
   // A preservação das embalagens (COE-34) passou para o banco: os vínculos de tipos
   // que o formulário não edita não são criados nem apagados (supabase/tests/personalizacao.sql).
-  // F3 (migration 20261223000000): o formulário edita só os vínculos de envio (o
-  // resto fica na Personalização) e manda só a DIFERENÇA em relação ao que leu,
-  // com a versão lida; o banco aplica a diferença e sobe a versão. Nada é lido antes.
+  // F3 (migration 20261223000000): a versão lida vai junto; o banco sobe a versão.
+  // Onda 1b (item 4): o formulário não edita vínculo nenhum (a entrega por produto
+  // não tem efeito, COE-13); mesmo que cheguem campos de vínculo, nada vai ao banco.
   const produto = (extra: Record<string, string | string[]> = {}) => form({
     name: "Caneta", basePrice: "12", productionDaysMin: "3", productionDaysMax: "5", categoryId: "cat1",
     optionIds: ["envio2"], vinculosAntes: ["envio1"], versaoPersonalizacao: "3", ...extra,
@@ -195,17 +195,16 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
   const silenciar = () => vi.spyOn(console, "error").mockImplementation(() => {})
   type ArgsSalvar = { p_produto: string; p_dados: Record<string, unknown>; p_tipos_editados: string[]; p_versao_esperada?: number }
 
-  it("salvar produto: uma chamada a salvar_produto, só com envio, como diferença, com a versão lida; sem ler o produto nem mandar a configuração", async () => {
+  it("salvar produto: uma chamada a salvar_produto, sem vínculo nenhum (nem de envio), com a versão lida; sem ler o produto nem mandar a configuração", async () => {
     const r = await updateProduct("prod1", produto())
     expect(r.success).toBe(true)
     expect(banco.chamadas).toHaveLength(1)
     const [tipo, funcao, args] = banco.chamadas[0] as [string, string, ArgsSalvar]
     expect([tipo, funcao, args.p_produto]).toEqual(["rpc", "salvar_produto", "prod1"])
-    expect(args.p_tipos_editados).toEqual(["shipping"])
+    expect(args.p_tipos_editados).toEqual([])
     expect(args.p_versao_esperada).toBe(3)
     expect(args.p_dados).toEqual({
       name: "Caneta", base_price: 12, production_days_min: 3, production_days_max: 5, category_id: "cat1", images: [],
-      vinculos_adicionar: ["envio2"], vinculos_remover: ["envio1"],
     })
   })
 
@@ -217,14 +216,15 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
     expect(await updateProduct("prod1", produto())).toMatchObject({ success: false, error: expect.stringMatching(/outra tela.*Nada foi gravado/) })
   })
 
-  it("criar produto: sem id, sem personalização (D3), envio como diferença, sem versão esperada; devolve o id", async () => {
+  it("criar produto: sem id, sem personalização (D3), sem vínculo nenhum, sem versão esperada; devolve o id", async () => {
     const r = await createProduct(produto())
     expect(r).toMatchObject({ success: true, id: "id-do-produto" })
     expect(banco.chamadas).toHaveLength(1)
     const args = (banco.chamadas[0] as [string, string, ArgsSalvar])[2]
     expect(args.p_produto).toBeNull()
-    expect(args.p_dados).toMatchObject({ personalizacao: { formato: 1, versao: 1, campos: [] }, vinculos_adicionar: ["envio2"], vinculos_remover: [] })
-    expect(args.p_tipos_editados).toEqual(["shipping"])
+    expect(args.p_dados).toMatchObject({ personalizacao: { formato: 1, versao: 1, campos: [] } })
+    expect(Object.keys(args.p_dados).filter((k) => k.startsWith("vinculos"))).toEqual([])
+    expect(args.p_tipos_editados).toEqual([])
     expect("p_versao_esperada" in args).toBe(false)
   })
 
@@ -233,6 +233,19 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
     f.set("basePrice", "0")
     expect((await updateProduct("prod1", f)).success).toBe(false)
     expect(banco.chamadas).toEqual([])
+  })
+
+  it("onda 1b: nome só com espaços, prazo decimal ou sem categoria → recusa antes do banco, com a mensagem de cada campo", async () => {
+    const r = await createProduct(produto({ name: "   ", productionDaysMin: "3.5", categoryId: "" }))
+    expect(r).toMatchObject({
+      success: false,
+      erros: { nome: expect.stringMatching(/nome/), prazoMinimo: expect.stringMatching(/inteiro/), categoria: expect.stringMatching(/categoria/) },
+      error: expect.stringMatching(/Nada foi alterado\.$/),
+    })
+    expect(banco.chamadas).toEqual([])
+    // O nome vai sem os espaços das pontas.
+    expect((await createProduct(produto({ name: "  Caneta  " }))).success).toBe(true)
+    expect((banco.chamadas[0] as [string, string, ArgsSalvar])[2].p_dados.name).toBe("Caneta")
   })
 
   it("recusa do banco → mensagem clara; nenhuma outra gravação", async () => {

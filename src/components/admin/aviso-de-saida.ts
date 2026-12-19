@@ -15,11 +15,14 @@
  *      (nenhum navegador permite janela própria nesse caso).
  * Ao deixar de estar ativo (salvou ou descartou), a sentinela sai do histórico.
  *
+ * Devolve `recarregar`: recarrega a página SEM a sentinela (ela sai antes). Recarregar
+ * direto deixava a sentinela no histórico, e era preciso um "Voltar" a mais.
+ *
  * O Next (16.5) aceita pushState externo e copia o próprio estado para a entrada
  * nova (app-router.js). Como ele pode reescrever o estado da entrada atual (num
  * refresh), a presença da sentinela é guardada aqui, e não no estado da entrada.
  */
-import { useEffect, useEffectEvent, type RefObject } from "react"
+import { useCallback, useEffect, useEffectEvent, useRef, type RefObject } from "react"
 import { useRouter } from "next/navigation"
 import { destinoInterno } from "@/lib/navegacao"
 
@@ -32,6 +35,7 @@ export function useAvisoDeSaida(
 ) {
   const router = useRouter()
   const pedir = useEffectEvent(() => perguntar())
+  const recarregarRef = useRef<() => void>(() => window.location.reload())
 
   useEffect(() => {
     if (!ativo) return
@@ -102,6 +106,20 @@ export function useAvisoDeSaida(
     window.addEventListener("beforeunload", antesDeDescarregar)
     window.addEventListener("click", aoClicar, true)
     window.addEventListener("popstate", aoVoltar, true)
+    // Recarregar de propósito: primeiro tira a sentinela (volta para a entrada original,
+    // sem o Next ver), depois recarrega. Sem a sentinela, recarrega direto.
+    recarregarRef.current = () => {
+      const naSentinela = emSentinela
+      desligar()
+      if (!naSentinela) return window.location.reload()
+      const depoisDeVoltar = (ev: PopStateEvent) => {
+        ev.stopImmediatePropagation()
+        window.removeEventListener("popstate", depoisDeVoltar, true)
+        window.location.reload()
+      }
+      window.addEventListener("popstate", depoisDeVoltar, true)
+      window.history.back()
+    }
     function desligar() {
       if (!ligado) return
       ligado = false
@@ -112,6 +130,7 @@ export function useAvisoDeSaida(
     return () => {
       const estava = ligado
       desligar()
+      recarregarRef.current = () => window.location.reload()
       // Salvou ou descartou: tira a sentinela, se ela ainda é a entrada atual. A volta
       // cai na própria página (mesmo endereço); o Next não precisa vê-la.
       if (estava && emSentinela) {
@@ -124,4 +143,6 @@ export function useAvisoDeSaida(
       }
     }
   }, [ativo, router, liberado])
+
+  return useCallback(() => recarregarRef.current(), [])
 }

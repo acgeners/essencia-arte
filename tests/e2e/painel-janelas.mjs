@@ -52,6 +52,15 @@ const foco = (p) => p.evaluate(() => {
   }
 })
 const confirmacao = (p) => p.getByTestId("confirmacao")
+/**
+ * O Base UI move o foco para dentro da janela (e de volta, ao fechar) no quadro de
+ * animação seguinte: espera o foco assentar antes de ler (até 3 s).
+ */
+const focoAssentado = (p, dentro) => p.waitForFunction((d) => {
+  const a = document.activeElement
+  const naJanela = !!a?.closest?.('[role="dialog"], [role="alertdialog"]')
+  return d ? naJanela : !!a && a !== document.body && !naJanela
+}, dentro, { timeout: 3000 }).catch(() => {})
 const aberta = async (p) => (await confirmacao(p).count()) > 0 && (await confirmacao(p).isVisible())
 async function esperaFechar(p) { await confirmacao(p).waitFor({ state: "hidden", timeout: 8000 }) }
 
@@ -119,6 +128,7 @@ try {
   await pa.getByRole("link", { name: "Produtos", exact: true }).first().click()
   await confirmacao(pa).waitFor()
   const textoSair = (await confirmacao(pa).innerText()).replace(/\s+/g, " ")
+  await focoAssentado(pa, true)
   const focoInicial = await foco(pa)
   await print(pa, "03-sair-sem-salvar", { fullPage: false })
   // Foco preso: 6 Tabs não saem da janela. A guarda de foco do Base UI devolve o foco
@@ -230,9 +240,11 @@ try {
   await confirmacao(pa).waitFor()
   const textoRemover = (await confirmacao(pa).innerText()).replace(/\s+/g, " ")
   await print(pa, "05-remover-campo", { fullPage: false })
+  await focoAssentado(pa, true)
   await pa.keyboard.press("Enter")
   await esperaFechar(pa)
   const naoRemoveu = (await pa.getByTestId("campo-editor").count()) === totalAntes
+  await focoAssentado(pa, false)
   const focoDevolvido = (await foco(pa)).rotulo
   await cartao("Nome personalizado").getByRole("button", { name: "Remover campo" }).click()
   await confirmacao(pa).getByRole("button", { name: "Remover campo" }).click()
@@ -303,6 +315,7 @@ try {
   await pa.getByTestId("onde-e-usada").waitFor()
   await pa.keyboard.press("Escape")
   await pa.getByTestId("onde-e-usada").waitFor({ state: "hidden" })
+  await focoAssentado(pa, false)
   const voltouAoBotao = (await foco(pa)).rotulo === `Onde ${NOME_COR} é usada`
   confere(B, "\"Onde é usada\": Esc fecha e o foco volta ao botão que abriu", voltouAoBotao)
 

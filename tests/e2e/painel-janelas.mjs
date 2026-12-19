@@ -122,12 +122,13 @@ try {
   const focoInicial = await foco(pa)
   await print(pa, "03-sair-sem-salvar", { fullPage: false })
   // Foco preso: 6 Tabs não saem da janela. A guarda de foco do Base UI devolve o foco
-  // de forma assíncrona: com teclas a 60 ms (repetição de tecla segurada), fica dentro;
-  // sem intervalo nenhum (só automação), passa um instante pela página.
+  // no quadro seguinte (requestAnimationFrame): com 16 ms ou mais entre as teclas, mesmo
+  // com o processador 4× mais lento, fica dentro (medido); sem intervalo nenhum, o que só
+  // a automação faz, passaria pela página. 33 ms = a repetição de tecla mais rápida.
   let preso = true
   for (let i = 0; i < 6; i++) {
     await pa.keyboard.press("Tab")
-    await pa.waitForTimeout(60)
+    await pa.waitForTimeout(33)
     if (!(await foco(pa)).naConfirmacao) preso = false
   }
   await pa.keyboard.press("Escape")
@@ -188,6 +189,25 @@ try {
   await aba2.close({ runBeforeUnload: true })
   for (let i = 0; i < 20 && nativos2.length === 0; i++) await pa.waitForTimeout(100)
   confere(B, "editor: fechar a aba com alterações continua com o aviso do próprio navegador (beforeunload)", nativos2.includes("beforeunload"), nativos2.join(","))
+
+  // 2f. Conflito → "Recarregar a versão atual": recarrega sem deixar a entrada extra do
+  // aviso no histórico (antes, era preciso um Voltar a mais).
+  await pa.goto(`${APP}/admin/produtos`)
+  await linhaP.getByTestId("botao-personalizacao").click()
+  await pa.waitForURL(EDITOR)
+  await cartao("Glitter").getByRole("button", { name: "Editar" }).click()
+  await cartao("Glitter").getByLabel("Texto de ajuda (opcional)").fill("Outra ajuda")
+  await situacao.filter({ hasText: "Alterações não salvas" }).waitFor()
+  sql(`UPDATE products SET personalizacao = jsonb_set(personalizacao, '{versao}', to_jsonb((personalizacao->>'versao')::int + 1)) WHERE id = '${P}'`)
+  await pa.getByRole("button", { name: "Salvar", exact: true }).click()
+  await pa.getByTestId("conflito-editor").waitFor()
+  await Promise.all([pa.waitForEvent("load"), pa.getByRole("button", { name: "Recarregar a versão atual" }).click()])
+  await pa.getByTestId("campo-editor").first().waitFor()
+  const semAvisoAoRecarregar = nativos.length === 0
+  await pa.evaluate(() => history.back())
+  await pa.waitForURL(`${APP}/admin/produtos`, { timeout: 8000 }).catch(() => {})
+  confere(B, "conflito: \"Recarregar a versão atual\" recarrega sem pergunta e sem a entrada extra do aviso; um Voltar leva à lista",
+    semAvisoAoRecarregar && pa.url() === `${APP}/admin/produtos`, pa.url().replace(APP, ""))
 
   // --- 3. Dica do nome, remover campo e descartar (itens 3 e 6) ----------------
   await pa.goto(EDITOR)

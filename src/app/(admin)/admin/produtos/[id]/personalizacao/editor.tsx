@@ -101,7 +101,8 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
   const { total: precoDaPrevia } = usePrevia(dadosDaPrevia)
 
   // Sair com alterações não salvas: pergunta antes (links, "Voltar", barra lateral; a aba, pelo navegador).
-  useAvisoDeSaida(
+  // `recarregar` recarrega de propósito, sem deixar a entrada extra do aviso no histórico.
+  const recarregar = useAvisoDeSaida(
     mudou,
     () => confirmar({
       titulo: "Sair sem salvar?",
@@ -223,7 +224,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
       if (!r.gravado) {
         // Gravado, mas a releitura falhou: recarrega (a edição estava travada; nada pendente).
         sairSemPerguntar.current = true
-        window.location.reload()
+        recarregar()
         return
       }
       setBase({ config: r.gravado.configuracao, vinculos: r.gravado.vinculos })
@@ -273,7 +274,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
           <p className="flex items-start gap-2 font-medium"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /> {estado.mensagem}</p>
           {estado.problemas?.map((p, k) => <p key={k} className="pl-6 text-xs">• {p.mensagem}</p>)}
           {estado.conflito && (
-            <button type="button" onClick={() => { sairSemPerguntar.current = true; window.location.reload() }} className="ml-6 flex items-center gap-1 rounded-md border border-destructive/40 px-3 py-1.5 text-xs font-medium hover:bg-destructive/10">
+            <button type="button" onClick={() => { sairSemPerguntar.current = true; recarregar() }} className="ml-6 flex items-center gap-1 rounded-md border border-destructive/40 px-3 py-1.5 text-xs font-medium hover:bg-destructive/10">
               <RefreshCw className="h-3.5 w-3.5" /> Recarregar a versão atual
             </button>
           )}

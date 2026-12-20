@@ -1176,3 +1176,86 @@ Autorizado depois do alinhamento sobre a divisão do F4 (2026-12-20), em etapa p
 - **Observação, sem mudança** [R]:
   - no app, o tratamento da dica `adicional_repetido` só servia ao formato antigo. Não pode mais acontecer e não atrapalha;
   - tirá-lo é uma limpeza do app, fora deste PR, que não muda o app.
+
+### 18.11 Publicação do F4a e do F4b (2026-12-20)
+
+Autorizada na etapa de publicação do F4, com a sequência proposta. Horários em UTC. Nenhum pedido criado; nenhum dado comercial alterado; a loja continua em modo demonstração.
+
+**1. Avaliação da sequência.** Não houve divergência material. Quatro ajustes técnicos:
+- **PR #81:** trouxe a `main` ao ramo com a estratégia `ours`, depois do squash do #80, como nas publicações empilhadas anteriores. O diff ficou idêntico ao revisado.
+- **Compatibilidade dos dados:** conferida de novo dentro da própria transação de cada migration, pela trava.
+- **Ensaio:** no banco local com a estrutura da produção e dados fictícios, porque o backup de produção tem dados pessoais.
+- **Publicação do app:** confirmada pelo registro de deploy do GitHub e pela troca dos pacotes no site.
+
+**2. Leitura da produção (somente leitura, 03:16).**
+- **Migrations:** 32, a última do F3.
+- **Funções:** as cinco que o F4a troca e a de pedido estão com o md5 esperado.
+- **Dados compatíveis com o F4a:**
+  - nenhuma cor sem amostra;
+  - nenhum produto sem configuração;
+  - `option_ids` exatamente igual aos 210 vínculos.
+- **Pedidos e estoque:** 14 pedidos cancelados, com 15 itens e 9 adicionais; estoque de 151 unidades em 5 linhas.
+- **Catálogo e loja:** versão do catálogo 39; modo demonstração ligado no banco; piso "qualquer".
+- **Linha de base** `linha-de-base-2026-12-20-03-16-22`: igual à de depois das ondas 1a e 1b.
+- **Advisors:** registrados.
+
+**3. Backup** `completo-producao-2026-12-20-03-16-40-2608`.
+- 52 tabelas e 439 linhas conferidas, mais 19 arquivos do Storage.
+- Permissões 700 na pasta e 600 nos arquivos.
+- Restauração da estrutura: 19/19.
+
+**4. Ensaio local** (estrutura da produção, 32 migrations, comparada campo a campo com a produção: idêntica).
+- **Scripts de aplicação:**
+  - trava de pré-condições: histórico, md5 das funções e dados (cores com amostra, produtos com configuração, `option_ids` igual aos vínculos);
+  - migration lida do commit revisado (md5 do arquivo: F4a `b9a5a545…`, F4b `39af9a37…`);
+  - registro no histórico;
+  - tudo numa transação.
+- **Controles:** o F4b antes do F4a e o F4a com uma cor sem amostra foram recusados pela trava, sem mudar nada.
+- **Aplicação e repetição:** o F4a aplicou em 32 ms e o F4b em 27 ms; as repetições foram recusadas.
+- **Reversão:** a do F4a foi recusada com o F4b aplicado; as reversões, na ordem, voltaram ao estado de antes, e a reaplicação deu a mesma estrutura.
+- **Dado local ajustado:** no banco recém-criado, `option_ids` estava desatualizada em 5 produtos, como na produção antes do F3. A trava recusou a aplicação, como devia. A coluna foi recalculada a partir dos vínculos, como está na produção.
+- **Falha do meu script de ensaio:**
+  - a primeira comparação de estrutura descartava as chaves internas (uso errado do `JSON.stringify`), então funções, colunas e restrições não foram de fato comparadas;
+  - refeita campo a campo, depois da aplicação do F4a e antes do F4b;
+  - a estrutura local com o F4a é igual à da produção com o F4a (5 funções, 9 colunas, 8 restrições e 6 gatilhos);
+  - a reversão do F4a devolve exatamente a estrutura da produção de antes;
+  - o F4b muda só a função de pedido e o histórico, e a reversão dele é exata.
+
+**5. Sequência executada.**
+1. **Base do #81 trocada para a `main`.** Verificações verdes nos commits a mesclar (`e2ce930` e `31ad328`).
+2. **#80 (F4a):**
+   - squash `f92b4f0` às 03:23:03, com a árvore idêntica à revisada;
+   - deploy de produção do `f92b4f0` às 03:23:30, pelo registro do GitHub; os pacotes da página inicial mudaram.
+3. **Migration do F4a às 03:24:48** (HTTP 201, 379 ms): 33 migrations; o histórico guarda o arquivo (md5 `b9a5a545…`). A linha de base não tinha mudado desde o backup.
+4. **Conferências do F4a:**
+   - **Estrutura:** igual à do ensaio.
+   - **Dados:** iguais aos de antes. São eles:
+     - os produtos, nas colunas que ficaram;
+     - as opções e os vínculos;
+     - os pedidos, os itens e os adicionais;
+     - o estoque, a versão do catálogo e o modo demonstração.
+   - **Piso:** F3.
+   - **Linha de base:** só o previsto. Entraram a migration, as quatro funções trocadas, a `vincular_opcao` removida, as colunas e as restrições, e o checksum de `products` (pela coluna removida).
+   - **Advisors:** segurança de 26 para 25 avisos; saiu o da `vincular_opcao`.
+   - **Loja:** 12/12, no computador e no iPhone, sem escrita.
+5. **#81 (F4b):**
+   - a `main` foi trazida com `ours` (`23f650b`), a árvore ficou igual à revisada (`31ad328`), e o diff no GitHub ficou idêntico ao revisado, com 32 arquivos;
+   - verificações verdes, inclusive `segredos`;
+   - squash `741ea22` às 03:27:24, com a árvore idêntica à revisada; deploy às 03:27:44.
+6. **Migration do F4b às 03:28:12** (HTTP 201, 425 ms): 34 migrations; md5 `39af9a37…`. A linha de base não tinha mudado desde o F4a.
+7. **Conferências do F4b:**
+   - **Estrutura:** igual à do ensaio (32 itens).
+   - **Dados:** iguais aos de depois do F4a.
+   - **Linha de base:** só a migration e a função de pedido.
+   - **Advisors:** iguais.
+   - **Loja:** 12/12, com o modo demonstração ligado no banco e no site.
+
+**Piso de reversão vigente: F3.**
+- A reversão começa pelo F4b, sem exigir nada do app, e segue pelo F4a, com o app no F3 ou depois.
+- A reversão do F4a recusa enquanto o F4b estiver aplicado.
+
+**Pendências:**
+- **Validação funcional pela Ana no painel:**
+  - o cadastro de cor com a amostra obrigatória;
+  - a gravação do produto e dos vínculos.
+- **Limpeza do app** [R]: o tratamento da dica `adicional_repetido`, que não ocorre mais. Fica para outra etapa.

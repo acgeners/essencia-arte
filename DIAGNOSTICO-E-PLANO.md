@@ -683,3 +683,23 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - **revisão (COE-25 e ordem das reversões):** os conversores dos testes davam id aleatório às escolhas de biblioteca, e a checagem do COE-25 tinha passado a aceitar o mesmo adicional repetido. Corrigido só nos testes: a mesma escolha repetida é recusada (banco e API); escolhas diferentes com o mesmo material somam preço, reservam e devolvem 2 unidades; a ordem das reversões e o piso F3 foram conferidos. Banco 446/446; F4b 12/12;
   - navegador verde nos dois modos; hidratação 13/13; backup 7/7.
 - **Detalhes:** `docs/PROPOSTA-PERSONALIZACAO.md` §18.10. |
+| 2026-12-20 | **Bloco F, F4a e F4b em produção** (autorizado; sem pedidos; dados comerciais intactos; modo demonstração mantido).
+- **Antes:**
+  - leitura da produção: estrutura e dados compatíveis;
+  - linha de base sem mudança desde as ondas;
+  - backup `completo-producao-2026-12-20-03-16-40-2608`, com a restauração da estrutura 19/19;
+  - ensaio local com travas, controles, reversão e reaplicação. A primeira comparação de estrutura do meu script estava incompleta; foi refeita campo a campo, sem nenhuma diferença.
+- **Sequência:**
+  - base do #81 trocada;
+  - #80 em squash `f92b4f0`, com deploy às 03:23:30;
+  - migration do F4a às 03:24:48;
+  - #81 em squash `741ea22`, depois da `main` trazida com `ours` e do diff idêntico ao revisado, com deploy às 03:27:44;
+  - migration do F4b às 03:28:12.
+- **Depois:**
+  - estrutura igual à do ensaio;
+  - dados iguais;
+  - linha de base só com o previsto;
+  - advisors com um aviso a menos;
+  - loja 12/12 em cada etapa;
+  - piso F3.
+- **Pendente:** a validação funcional pela Ana. `docs/PROPOSTA-PERSONALIZACAO.md` §18.11. |

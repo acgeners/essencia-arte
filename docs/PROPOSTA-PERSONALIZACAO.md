@@ -955,7 +955,7 @@ Autorizado na etapa de início do F4 (2026-12-20), com a reavaliação prévia d
 - **[F] O que é do catálogo independe do pedido** e cabe numa migration pequena: `option_ids`, os modos antigos de `salvar_produto` e `vincular_opcao`, a configuração padrão automática e o recurso ao `COLOR_MAP`.
 - **Divisão:**
   - **F4a (este):** o catálogo;
-  - **F4b (proposto, depende de alinhamento):** a função de pedido só com o instantâneo e a migração dos testes.
+  - **F4b (proposto, depende de alinhamento):** a função de pedido só com o instantâneo e a migração dos testes. Aprovado em seguida, antes da onda 3 (§18.10).
 
 **2. Pré-requisitos revistos.**
 - **"F3 publicado":**
@@ -1062,3 +1062,117 @@ Autorizado na etapa de início do F4 (2026-12-20), com a reavaliação prévia d
 - **Definição da coluna:** `uuid[]`, nula, padrão `ARRAY[]::uuid[]`. A reversão a recria igual, só que no fim da tabela.
 - **Piso:** "qualquer".
 - **Pedidos:** 14 pedidos, todos cancelados, com 15 itens, todos sem instantâneo. O último foi criado em 2026-12-13, antes do F2b.
+
+### 18.10 F4b: a função de pedido só com o instantâneo (local; PR próprio, sobre o F4a)
+
+Autorizado depois do alinhamento sobre a divisão do F4 (2026-12-20), em etapa própria: primeiro os testes, depois a migration.
+
+**1. Consumidores do formato que sai** (fatos verificados).
+- **App:**
+  - só `src/app/(public)/pedido/confirmacao/actions.ts` chama a função;
+  - toda peça vai com o instantâneo e a versão do catálogo (`instantaneoDaPeca`), e sem a versão o app nem chama;
+  - a sacola antiga é convertida antes, no app (`legado.ts`);
+  - o código publicado (`main`) é igual nesses arquivos;
+  - em modo demonstração, a compra é recusada antes de qualquer acesso ao banco.
+- **Banco de produção** (leitura de 2026-12-20, transação `READ ONLY`):
+  - uma só função, idêntica ao corpo do F1 (md5);
+  - nenhuma função do banco e nenhuma rotina agendada a chama;
+  - os 15 itens existentes estão no formato antigo, em 14 pedidos de teste cancelados, o último de 2026-12-13 (antes do F2b); `order_item_extras` tem 9 linhas.
+- **Scripts:** `backup-restaurar-local.mjs` só confere que o visitante não executa a função (42501), o que não depende do formato.
+- **Testes:** os que criavam pedidos no formato antigo foram migrados (item 3).
+- [I] **Prévias antigas da Vercel** (atrás de login) que ainda apontem para a produção seriam recusadas com `formato_antigo`, sem gravar nada.
+
+**2. Migration `20261225000000_pedido_so_instantaneo`.**
+- `create_order_from_cart` tem a mesma assinatura (19 parâmetros) e as mesmas permissões (só service role). É o corpo do F1 com o mínimo trocado:
+  - peça sem instantâneo é recusada (`22023`, dica `formato_antigo`), sozinha ou misturada com peças com instantâneo, sem gravar nada nem tocar no estoque;
+  - a versão do catálogo passa a ser sempre exigida;
+  - saem a checagem do adicional repetido do formato antigo (`adicional_repetido`), a contagem do estoque pelos campos fixos e pelos adicionais, e a gravação deles. No instantâneo, a mesma escolha repetida no campo já era recusada pela regra do instantâneo (escolhas com ids distintos), desde o F1.
+- **Mantido de propósito:**
+  - a chamada de 13 parâmetros continua com `EA004` ("o site foi atualizado"), porque a recusa nova vem depois dela;
+  - as colunas dos campos fixos e `order_item_extras` ficam, porque guardam os pedidos antigos.
+- **Considerado e descartado:** uma regra de tabela exigindo o instantâneo. Mesmo `NOT VALID`, ela valeria na atualização de um item antigo, como na anonimização.
+- **Reversão:**
+  - devolve o corpo do F1, idêntico;
+  - nada a perder ou converter;
+  - a reversão do F4a passa a recusar enquanto o F4b estiver aplicado, e a pilha do bloco F continua linear;
+  - o piso continua o do F4a (F3), acima do F2b que o F4b exige.
+
+**3. Testes migrados, com os objetivos preservados.**
+- **Peça antiga convertida em instantâneo equivalente:** as mesmas opções como escolhas de campos de biblioteca, com o id da opção como id da escolha e o nome dela como rótulo, como o app grava (`motor.ts`). Também a mesma reserva de estoque e o mesmo preço. São dois conversores:
+  - na suíte do banco, `pg_temp.instantaneos` e `pg_temp.com_versao` em `_harness.sql`;
+  - nos scripts, `comInstantaneo`, `corpoDaCompra` e a detecção da camada em `tests/helpers/compra-sql.mjs`.
+- **Testes históricos (38 e 39b):** tiram o bloco F e continuam no formato da época. O auxiliar detecta a camada aplicada.
+- **Testes da 39c (devolução, livro e fluxos):** "o app publicado criando pedidos" passa a ser o app de hoje, com o instantâneo.
+- **Pedidos antigos de verdade:**
+  - criados pelo próprio código do F1, copiado da migration para uma função temporária da sessão (`pg_temp.pedido_legado`, `tests/helpers/pedido-legado.mjs`), sem nada no esquema `public`;
+  - o teste de compatibilidade confere que ela grava exatamente o que a função do F1 de verdade grava;
+  - usados onde o cenário é sobre dados antigos:
+    - itens alterados depois do pedido e opção da reserva apagada (`pedidos.sql`);
+    - material removido do catálogo (`devolucao.sql`);
+    - "o pedido antigo continua aparecendo como antes" (`test:instantaneo`);
+    - o backup e a restauração (`test:backup-registros`).
+- **COE-25:** a mesma escolha repetida continua recusada (corrigido na revisão, item 7).
+- **Checagens que perderam o sentido sem aviso,** porque apagavam linhas de `order_item_extras` que o pedido novo não tem: passaram a usar pedidos antigos.
+- **Restauração de backups anteriores:**
+  - [F] o script recria a estrutura a partir do próprio dump. O F4b só troca uma função e não muda tabelas, então os dados de pedidos antigos voltam iguais;
+  - `test:backup-registros` passa a levar um pedido antigo pelo backup e pela restauração.
+
+**4. Publicação proposta** (quando autorizada).
+- O F4b não muda o app. É só a migration, aplicada depois da do F4a.
+- O app publicado já manda o instantâneo em toda peça.
+- A reversão pode ser feita a qualquer momento, sem exigir nada do app.
+
+**5. Testes (local; banco recriado com as 34 migrations).**
+- **Dois commits:** primeiro os testes migrados e depois a migration.
+  - Os testes migrados passam também no estado do F4a: banco 442/442, corridas 53/53, compatibilidade verde, `test:instantaneo` 5/5 e `test:checkout` 21/21.
+  - Com o F4b, o banco passa 443/443: o item novo é a recusa do formato antigo. Depois da revisão (item 7), 446/446.
+- **Concorrência:** 53/53 corridas.
+- **Compatibilidade:**
+  - 39b 6/6, 38 15/15, 39c-1 12/12, 39c-2a 9/9 e 39c-2b 9/9;
+  - paridade 699/699;
+  - reversões do F1 7/7, do F3 4/4 e do F4a 6/6, com a recusa nova;
+  - F4b 10/10; 12/12 depois da revisão (item 7).
+- **Controle negativo:** sem a recusa do formato antigo, o teste do F4b cai para 7/10 e o checkout do banco para 44/45.
+- **Unidade:** 513/513; `tsc` sem erros; tipos gerados iguais.
+- **Navegador, modo comum:**
+  - instantâneo 5/5 e checkout 21/21;
+  - catálogo 15/15, personalização 16/16, janelas 18/18, melhorias 7/7 e montagem 10/10;
+  - vitrine 4/4, conta 7/7, painel 7/7, revisão 11/11 e limites 11/11;
+  - devolução 8/8, pagamentos 8/8 e fluxos 10/10;
+  - demonstração com a trava do banco 4/4.
+- **Navegador, modo demonstração:** demonstração 16/16, janelas 18/18, melhorias 7/7, montagem 10/10, personalização 16/16 e instantâneo 5/5. Hidratação 13/13.
+- **Backup e restauração** (`test:backup-registros`): 7/7, com o pedido antigo; a restauração passou 22/22.
+
+**6. Limitações.**
+- **Intermitência:** a primeira rodada de `test:instantaneo`, com o servidor recém-iniciado, leu a lista de pedidos antes de ela chegar. O item não depende do formato. O roteiro passou a esperar a linha do pedido.
+- **Pedidos antigos nos testes:** saem da cópia do código do F1 tirada do arquivo da migration. Se esse arquivo mudasse, o que não se faz com migration aplicada, a cópia mudaria junto, e o teste de compatibilidade acusaria a diferença.
+- **Nos estados do F1 ao F4a,** os testes passam a usar só o formato novo. O formato antigo nesses estados fica coberto pelos testes de reversão e pelos testes históricos.
+- **As colunas dos campos fixos e `order_item_extras` continuam** (pedidos antigos). Tirá-las exigiria migrar os dados e não está proposto.
+- **Não verificado aqui:** a produção, além da leitura. Nada foi aplicado nem publicado; o F4b não foi enviado ao GitHub.
+
+**7. Revisão: COE-25 e a ordem das reversões (2026-12-20).**
+- **A ressalva procede** [F]:
+  - a regra vigente (item 38; §4.2) separa a mesma escolha repetida no campo, que é recusada, de escolhas diferentes com o mesmo material, que são legítimas e consomem uma unidade cada (D5);
+  - no app, a escolha de um campo de biblioteca tem o id da opção (`motor.ts`), e o servidor recusa a repetição (código `repetida`) antes do banco;
+  - o banco recusa porque o instantâneo exige ids de escolha distintos no campo (`instantaneo_valido`; `22023`, dica `personalizacao_invalida`).
+- **O erro estava só nos testes:**
+  - os conversores do item 3 davam um id aleatório a cada adicional. O mesmo adicional duas vezes virava, assim, duas escolhas diferentes com o mesmo material;
+  - a checagem do COE-25 tinha passado a afirmar que isso era aceito;
+  - nenhuma regra do banco nem do app mudou.
+- **Correções (só testes):**
+  - **Conversores:** as escolhas de biblioteca têm o id da opção, como no app.
+  - **COE-25 (`checkout.sql`):** o mesmo adicional duas vezes no mesmo item é recusado (`22023`), sem pedido gravado e com o estoque intacto. Também pela API (`pedido-reversao.mjs`), com a dica `personalizacao_invalida`.
+  - **Mesma escolha repetida (`personalizacao.sql`):** a mesma escolha de lista duas vezes no campo, com o preço batendo, é recusada, sem pedido gravado e com o material intacto.
+  - **Escolhas diferentes com o mesmo material** (o exemplo do §4.2: o adicional e uma escolha de lista ligada a ele, em campos diferentes, em `checkout.sql`):
+    - o preço inclui as duas; o item sem uma delas é recusado pela soma (`personalizacao_invalida`);
+    - a reserva e a baixa contam 2 unidades;
+    - o cancelamento devolve as 2.
+  - O caso no mesmo campo já estava coberto (`personalizacao.sql`, §5).
+- **Ordem das reversões e piso** (`pedido-reversao.mjs`, novo item 0):
+  - com as quatro camadas aplicadas, o piso é o F3 (pela estrutura), acima do F2b que o F4b exige;
+  - as reversões do F4a, do F3 e do F1 são recusadas, cada uma pela camada de cima, e nada muda;
+  - revertido o F4b, o piso continua o F3, o do F4a;
+  - a recusa do F3 enquanto o F4a estiver aplicado não tinha teste, e agora tem.
+- **Observação, sem mudança** [R]:
+  - no app, o tratamento da dica `adicional_repetido` só servia ao formato antigo. Não pode mais acontecer e não atrapalha;
+  - tirá-lo é uma limpeza do app, fora deste PR, que não muda o app.

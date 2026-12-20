@@ -23,7 +23,7 @@ import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 
 confereBancoLocal()
-const [F1, F3, F4A] = CAMADAS
+const [F1, F3, F4A, F4B] = CAMADAS
 if (!naHistoria(F4A.versao)) throw new Error("O F4a não está aplicado: rode pnpm db:reset.")
 
 /** O corpo de uma função (entre as aspas $$) num arquivo de migration. */
@@ -110,6 +110,20 @@ function corSemAmostra() {
 }
 
 try {
+  // 0. Com o F4b (20261225000000) aplicado por cima, a reversão do F4a é recusada e
+  //    nada muda; o teste tira o F4b antes e o recoloca no fim.
+  if (naHistoria(F4B.versao)) {
+    const antesDaRecusa = estrutura()
+    let recusa = "(aceita)"
+    try {
+      retirarCamada(F4A)
+    } catch (e) {
+      recusa = String(e.message).split("\n")[0]
+    }
+    confere("com o F4b aplicado por cima, a reversão do F4a é recusada e nada muda",
+      /F4b/.test(recusa) && estrutura() === antesDaRecusa && naHistoria(F4A.versao), recusa.slice(0, 160))
+    retirarCamada(F4B)
+  }
   // Vínculos mudados com o F4a aplicado (sem option_ids): pela diferença do editor,
   // pela página de opções e por fora (embalagem, COE-34). Ficam COR2 e a embalagem.
   const EMB = sql("SELECT id FROM public.options WHERE type = 'packaging' ORDER BY name LIMIT 1")
@@ -163,6 +177,7 @@ try {
 } finally {
   recolocarCamada(F3)
   recolocarCamada(F4A)
+  recolocarCamada(F4B)
   sql(`DELETE FROM public.products WHERE category_id = '${CAT}'; DELETE FROM public.categories WHERE id = '${CAT}'; DELETE FROM auth.users WHERE id = '${ADMIN}';`)
 }
 const ok = resultados.filter(Boolean).length

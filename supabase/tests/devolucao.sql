@@ -53,15 +53,15 @@ RETURNS uuid LANGUAGE plpgsql AS $f$
 DECLARE
   v_id uuid;
 BEGIN
-  EXECUTE format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s)',
+  EXECUTE format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s%s)',
     'Teste pedidos', pg_temp.telefone_teste(), p_cliente,
-    pg_temp.com_linhas((SELECT jsonb_agg(jsonb_build_object(
+    pg_temp.instantaneos(pg_temp.com_linhas((SELECT jsonb_agg(jsonb_build_object(
        'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
        'primary_color_id', p_cor,
        'price', 10,
        'extras', coalesce((SELECT jsonb_agg(jsonb_build_object('id', e, 'price', 0)) FROM unnest(p_extras) e), '[]'::jsonb)))
-       FROM generate_series(1, p_itens))),
-    pg_temp.args_compra(5)) INTO v_id;
+       FROM generate_series(1, p_itens)))),
+    pg_temp.args_compra(5), pg_temp.com_versao()) INTO v_id;
   RETURN v_id;
 END
 $f$;
@@ -217,13 +217,18 @@ BEGIN
   -- 5. Material removido do catálogo --------------------------------------------------
   INSERT INTO public.options (id, name, type, price, is_tangible, is_active) VALUES (gen_random_uuid(), 'Teste removido', 'extra', 0, true, true) RETURNING id INTO c;
   INSERT INTO public.inventory (option_id, quantity) VALUES (c, 10);
-  p := pg_temp.novo_pedido(ARRAY[a, c]);
+  -- Pedido antigo (F1, com order_item_extras), como os que já existem.
+  EXECUTE format('SELECT pg_temp.pedido_legado(%L, %L, NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s)',
+    'Teste pedidos', pg_temp.telefone_teste(),
+    pg_temp.com_linhas(jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 10,
+      'extras', jsonb_build_array(jsonb_build_object('id', a, 'price', 0), jsonb_build_object('id', c, 'price', 0))))),
+    pg_temp.args_compra(5)) INTO p;
   qa := pg_temp.estoque(a);
   DELETE FROM public.order_item_extras WHERE extra_option_id = c;
   DELETE FROM public.inventory WHERE option_id = c;
   DELETE FROM public.options WHERE id = c;
   x := pg_temp.cancelar(adm, p, 'pending_payment', NULL);
-  PERFORM pg_temp.registra('admin', 'aguardando, com material removido do catálogo: o resto volta; o removido fica como não devolvido',
+  PERFORM pg_temp.registra('admin', 'aguardando (pedido antigo), com material removido do catálogo: o resto volta; o removido fica como não devolvido',
     format('ok|%s|1|0|1', qa + 1),
     x || '|' || pg_temp.estoque(a) || '|' || pg_temp.dev(p, ARRAY['materiais', a::text]) || '|' || pg_temp.dev(p, ARRAY['materiais', c::text]) || '|' ||
     pg_temp.dev(p, ARRAY['nao_devolvidos', c::text]));
@@ -231,7 +236,7 @@ BEGIN
   INSERT INTO public.inventory (option_id, quantity) VALUES (c, 10);
   p := pg_temp.novo_pedido(ARRAY[a, c]);
   PERFORM pg_temp.leva(p, 'in_production');
-  DELETE FROM public.order_item_extras WHERE extra_option_id = c;
+  -- Pedido com instantâneo (F4b): não há order_item_extras; a opção sai direto.
   DELETE FROM public.inventory WHERE option_id = c;
   DELETE FROM public.options WHERE id = c;
   PERFORM pg_temp.registra('admin', 'em produção, devolver material removido do catálogo é recusado; com 0 para ele, cancela',

@@ -52,8 +52,9 @@ CREATE FUNCTION pg_temp.hash(p text) RETURNS text LANGUAGE sql AS $f$
   SELECT encode(extensions.digest(p, 'sha256'), 'hex')
 $f$;
 
--- Uma compra como o servidor faz (service role). p_origem NULL = chamada de 17
--- parâmetros (app anterior à 39b). Devolve o id do pedido ou 'erro SQLSTATE'.
+-- Uma compra como o servidor faz (service role). p_origem NULL = sem a origem,
+-- como o app anterior à 39b. Desde o F4b, com o instantâneo e a versão do
+-- catálogo (pg_temp.instantaneos). Devolve o id do pedido ou 'erro SQLSTATE'.
 CREATE FUNCTION pg_temp.pedido(p_tel text, p_origem jsonb DEFAULT NULL, p_linhas text[] DEFAULT NULL,
                                p_conteudo text DEFAULT NULL)
 RETURNS text LANGUAGE plpgsql AS $f$
@@ -64,14 +65,15 @@ DECLARE
   v text;
 BEGIN
   v_sql := format(
-    'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb, %L, %L, %L, %L%s)',
+    'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb, %L, %L, %L, %L%s%s)',
     'Teste limites', p_tel,
-    (SELECT jsonb_agg(jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
+    pg_temp.instantaneos((SELECT jsonb_agg(jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
                                          'price', 10.0 / cardinality(linhas), 'linha_hash', pg_temp.hash('linha:' || l)))
-       FROM unnest(linhas) l),
+       FROM unnest(linhas) l)),
     pg_temp.hash(coalesce(p_conteudo, gen_random_uuid()::text)), c,
     pg_temp.br_code(replace(c, '-', ''), 5), replace(c, '-', ''),
-    CASE WHEN p_origem IS NULL THEN '' ELSE format(', %L::jsonb', p_origem) END);
+    CASE WHEN p_origem IS NULL THEN '' ELSE format(', %L::jsonb', p_origem) END,
+    pg_temp.com_versao());
   BEGIN
     PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
     SET LOCAL ROLE service_role;
@@ -188,8 +190,9 @@ BEGIN
     PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
     SET LOCAL ROLE service_role;
     PERFORM public.create_order_from_cart('X', '31999990005', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
-      jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10, 'linha_hash', pg_temp.hash('linha:msg'))),
-      pg_temp.hash('msg'), 'PED-MSGAAAA2', pg_temp.br_code('PEDMSGAAAA2', 5), 'PEDMSGAAAA2', pg_temp.ok(h4));
+      pg_temp.instantaneos(jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10, 'linha_hash', pg_temp.hash('linha:msg')))),
+      pg_temp.hash('msg'), 'PED-MSGAAAA2', pg_temp.br_code('PEDMSGAAAA2', 5), 'PEDMSGAAAA2', pg_temp.ok(h4),
+      p_catalogo_versao => (SELECT versao FROM public.catalogo_versao));
     RESET ROLE;
     msg := 'passou';
   EXCEPTION WHEN OTHERS THEN

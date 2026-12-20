@@ -59,24 +59,26 @@ $f$;
 
 -- SQL da chamada do checkout novo: uma compra com as linhas dadas (um item por
 -- linha, cada um com os adicionais p_extras), entrada p_entrada, código p_code.
--- p_conteudo distingue "o mesmo conteúdo" de "outro conteúdo".
+-- p_conteudo distingue "o mesmo conteúdo" de "outro conteúdo". Desde o F4b, as
+-- peças vão com o instantâneo (pg_temp.instantaneos) e a versão do catálogo.
 CREATE FUNCTION pg_temp.sql_compra(
   p_linhas text[], p_code text, p_conteudo text DEFAULT 'conteudo-1', p_extras uuid[] DEFAULT '{}',
   p_entrada numeric DEFAULT 5, p_pix text DEFAULT NULL, p_txid text DEFAULT NULL, p_cliente uuid DEFAULT NULL)
 RETURNS text LANGUAGE sql AS $f$
   SELECT format(
-    'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, %s, 0, %s, %s, %s, NULL, NULL, %L::jsonb, %L, %L, %L, %L)',
+    'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, %s, 0, %s, %s, %s, NULL, NULL, %L::jsonb, %L, %L, %L, %L%s)',
     'Teste checkout', pg_temp.telefone_teste(), p_cliente, p_entrada * 2, p_entrada * 2, p_entrada, p_entrada,
-    (SELECT jsonb_agg(jsonb_build_object(
+    pg_temp.instantaneos((SELECT jsonb_agg(jsonb_build_object(
        'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
        'price', p_entrada * 2 / cardinality(p_linhas),
        'linha_hash', pg_temp.linha(l),
        'extras', coalesce((SELECT jsonb_agg(jsonb_build_object('id', e, 'price', 0)) FROM unnest(p_extras) e), '[]'::jsonb)))
-       FROM unnest(p_linhas) l),
+       FROM unnest(p_linhas) l)),
     encode(extensions.digest(p_conteudo, 'sha256'), 'hex'),
     p_code,
     coalesce(p_pix, pg_temp.br_code(coalesce(p_txid, replace(p_code, '-', '')), p_entrada)),
-    coalesce(p_txid, replace(p_code, '-', '')))
+    coalesce(p_txid, replace(p_code, '-', '')),
+    pg_temp.com_versao())
 $f$;
 
 -- Cria como o servidor (service role) e devolve o id, ou 'erro SQLSTATE'.
@@ -221,10 +223,55 @@ BEGIN
   -- 5. Validações -------------------------------------------------------------
   n_pedidos := (SELECT count(*) FROM public.orders);
   qa := pg_temp.estoque(a);
+  -- COE-25 (recusar, não deduplicar): o mesmo adicional duas vezes no mesmo item é a
+  -- MESMA escolha repetida no campo (o id da escolha de biblioteca é o da opção, como o
+  -- app grava). Desde o bloco F, quem recusa é a regra do instantâneo (escolhas com ids
+  -- distintos no campo): 22023, nada gravado, estoque intacto. O servidor recusa antes
+  -- (motor: "repetida"). Escolhas DIFERENTES com o mesmo material são legítimas (abaixo).
   r := pg_temp.erro_da_compra(ARRAY['R1'], 'PED-REPETAA2', 'c', ARRAY[a, a]);
-  PERFORM pg_temp.registra('servidor', 'COE-25: adicional repetido no mesmo item: 22023 com mensagem própria, nada gravado',
-    '22023|Adicional repetido no mesmo item|' || qa || '|' || n_pedidos,
+  PERFORM pg_temp.registra('servidor', 'COE-25: o mesmo adicional duas vezes no mesmo item (a mesma escolha repetida no campo): 22023, nada gravado, estoque intacto',
+    '22023|Personalização da peça inválida|' || qa || '|' || n_pedidos,
     split_part(r, '|', 1) || '|' || split_part(r, '|', 2) || '|' || pg_temp.estoque(a) || '|' || (SELECT count(*) FROM public.orders));
+  -- §4.2 (D5): escolhas DIFERENTES com o mesmo material, em campos diferentes (o
+  -- adicional e uma escolha de lista ligada a ele): preço somado, uma unidade cada
+  -- na reserva e na baixa, e o cancelamento devolve as duas.
+  DECLARE
+    item jsonb := jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 13,
+      'linha_hash', pg_temp.linha('MM1'),
+      'personalizacao', jsonb_build_object('v', 1, 'config_versao', 1, 'catalogo_versao', (SELECT versao FROM public.catalogo_versao),
+        'produto', jsonb_build_object('id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'nome', 'Produto do teste', 'preco_base', 10),
+        'campos', jsonb_build_array(
+          jsonb_build_object('id', gen_random_uuid(), 'rotulo', 'Adicionais', 'tipo', 'escolha', 'preco', 1,
+            'escolhas', jsonb_build_array(jsonb_build_object('id', a, 'rotulo', 'Adicional', 'opcao', a, 'preco', 1))),
+          jsonb_build_object('id', gen_random_uuid(), 'rotulo', 'Acabamento', 'tipo', 'escolha', 'preco', 2,
+            'escolhas', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'rotulo', 'Com o mesmo material', 'opcao', a, 'preco', 2))))));
+    v_sql text := format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, NULL, 13, 0, 13, 6.5, 6.5, NULL, NULL, %L::jsonb, %L, %L, %L, %L%s)',
+      'Teste checkout', pg_temp.telefone_teste(), jsonb_build_array(item), encode(extensions.digest('mm', 'sha256'), 'hex'),
+      'PED-MESMHMA2', pg_temp.br_code('PEDMESMHMA2', 6.5), 'PEDMESMHMA2', pg_temp.com_versao());
+    errado text;
+    dica text;
+    pm uuid;
+  BEGIN
+    BEGIN
+      -- O preço do item sem uma das escolhas (12): não bate com a soma do instantâneo.
+      EXECUTE replace(v_sql, '"price": 13', '"price": 12') INTO pm;
+      errado := 'gravou';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS dica = PG_EXCEPTION_HINT;
+      errado := 'erro ' || SQLSTATE || ' ' || dica;
+    END;
+    PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    SET LOCAL ROLE service_role;
+    EXECUTE v_sql INTO pm;
+    RESET ROLE;
+    PERFORM pg_temp.registra('servidor', '§4.2: escolhas diferentes com o mesmo material (adicional e escolha de lista): preço com as duas (item sem uma delas recusado), 2 unidades na reserva e na baixa',
+      'erro 22023 personalizacao_invalida|2|' || (qa - 2),
+      errado || '|' || (SELECT estoque_reservado->>a::text FROM public.orders WHERE id = pm) || '|' || pg_temp.estoque(a));
+    UPDATE public.orders SET status = 'cancelled' WHERE id = pm;
+    PERFORM pg_temp.registra('admin', '§4.2: cancelar devolve as 2 unidades do mesmo material', qa::text, pg_temp.estoque(a)::text);
+  END;
+  n_pedidos := (SELECT count(*) FROM public.orders);
+  qa := pg_temp.estoque(a);
   PERFORM pg_temp.registra('servidor', 'o mesmo adicional em itens diferentes continua permitido', 'true',
     (pg_temp.compra(ARRAY['R2', 'R3'], 'PED-REPETAA3', 'c', ARRAY[a]) !~ '^erro')::text);
   PERFORM pg_temp.registra('servidor', 'linha repetida na mesma compra: recusada', 'erro 22023',
@@ -318,6 +365,41 @@ BEGIN
       jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10, 'linha_hash', %L)))$$, pg_temp.linha('x'))) || '|' ||
     pg_temp.executa('servidor', NULL, $$SELECT public.create_order_from_cart('X', '11999999999', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
       jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10)), p_code => 'PED-AAAAAAA9')$$));
+  -- 10. F4b (20261225000000): o formato antigo (sem o instantâneo) é recusado com a
+  --     chamada completa (conteúdo, linha, PIX e versão), sozinho ou misturado com
+  --     uma peça com instantâneo. Nada gravado, estoque intacto.
+  qa := pg_temp.estoque(a);
+  n := (SELECT count(*) FROM public.orders);
+  DECLARE
+    antiga text := regexp_replace(pg_temp.sql_compra(ARRAY['A1'], 'PED-ANTIGAA2', 'antiga', ARRAY[a]),
+                                  '''\[.*\]''::jsonb', quote_literal(jsonb_build_array(jsonb_build_object(
+                                    'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 5, 'linha_hash', pg_temp.linha('A1'),
+                                    'extras', jsonb_build_array(jsonb_build_object('id', a, 'price', 0))))) || '::jsonb');
+    mista text := regexp_replace(pg_temp.sql_compra(ARRAY['M1'], 'PED-MISTAAA2', 'mista', ARRAY[a]),
+                                 '''\[(.*)\]''::jsonb', '''[\1, ' || replace(jsonb_build_object(
+                                    'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 5, 'linha_hash', pg_temp.linha('M2'),
+                                    'extras', jsonb_build_array(jsonb_build_object('id', a, 'price', 0)))::text, '''', '''''') || ']''::jsonb');
+    ra text;
+    rm text;
+  BEGIN
+    BEGIN
+      EXECUTE antiga INTO ra;
+      ra := 'gravou';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS ra = PG_EXCEPTION_HINT;
+      ra := SQLSTATE || ' ' || ra;
+    END;
+    BEGIN
+      EXECUTE mista INTO rm;
+      rm := 'gravou';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS rm = PG_EXCEPTION_HINT;
+      rm := SQLSTATE || ' ' || rm;
+    END;
+    PERFORM pg_temp.registra('servidor', 'F4b: peça no formato antigo (campos fixos e adicionais, sem instantâneo), sozinha ou com outra com instantâneo: recusada (formato_antigo), nada gravado, estoque intacto',
+      '22023 formato_antigo|22023 formato_antigo|0|' || qa,
+      ra || '|' || rm || '|' || ((SELECT count(*) FROM public.orders) - n) || '|' || pg_temp.estoque(a));
+  END;
   PERFORM pg_temp.registra('banco', 'a função continua só da service role (19 parâmetros desde a versão do catálogo, bloco F)',
     '19|{postgres=X/postgres,service_role=X/postgres}',
     (SELECT pronargs || '|' || proacl::text FROM pg_proc WHERE proname = 'create_order_from_cart' AND pronamespace = 'public'::regnamespace));

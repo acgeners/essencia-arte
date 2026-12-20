@@ -18,7 +18,7 @@ import { existsSync } from "node:fs"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { brCode, hash, liberaConfirmacoes, sqlApagaLancamentos } from "../helpers/compra-sql.mjs"
+import { brCode, COM_VERSAO, comInstantaneo, hash, liberaConfirmacoes, sqlApagaLancamentos } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho, gravarAntesDoApp } from "../helpers/aparelho.mjs"
 import { criarEvidencias } from "../helpers/evidencias.mjs"
 
@@ -436,8 +436,8 @@ try {
     const code = "PED-" + Array.from(randomBytes(8), (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("")
     const entrada = Math.ceil(TOTAL * 50) / 100
     sql(`SET ROLE service_role; SELECT public.create_order_from_cart('${n7}', '${telefoneDe(n7)}', NULL, NULL, NULL, ${TOTAL}, 0, ${TOTAL}, ${entrada}, ${TOTAL - entrada}, '${RETIRADA}', NULL,
-      '${JSON.stringify([{ product_id: PRODUTO, primary_color_id: COR, price: TOTAL, linha_hash: hash(`linha:${linha.id}`), extras: [{ id: EXTRA, price: PRECO_EXTRA }] }])}'::jsonb,
-      '${hash("e2e")}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}')`)
+      '${JSON.stringify([comInstantaneo({ product_id: PRODUTO, primary_color_id: COR, price: TOTAL, linha_hash: hash(`linha:${linha.id}`), extras: [{ id: EXTRA, price: PRECO_EXTRA }] })])}'::jsonb,
+      '${hash("e2e")}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}'${COM_VERSAO})`)
     const registro = (id, linhas, ha) => ({
       id, linhas, estado: "enviando", criadaEm: Date.now() - ha, ultimoEnvioEm: Date.now() - ha, incertoDesde: null,
       envio: { itens: linhas.map((l) => ({ linha: l, peca: peca() })), entrega, cliente: { name: n7, phone: telefoneDe(n7), email: "", notes: "" }, exibido: { subtotal: 0, frete: 0, total: 0, entrada: 0 } },
@@ -574,8 +574,8 @@ try {
     const criarPedido = (linhaId) => {
       const cod = "PED-" + Array.from(randomBytes(8), (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("")
       sql(`SET ROLE service_role; SELECT public.create_order_from_cart('${n11}', '${telefoneDe(n11)}', NULL, NULL, NULL, ${TOTAL}, 0, ${TOTAL}, ${entrada}, ${TOTAL - entrada}, '${RETIRADA}', NULL,
-        '${JSON.stringify([{ product_id: PRODUTO, primary_color_id: COR, price: TOTAL, linha_hash: hash(`linha:${linhaId}`), extras: [{ id: EXTRA, price: PRECO_EXTRA }] }])}'::jsonb,
-        '${hash("e2e-" + linhaId)}', '${cod}', '${brCode(cod.replace("-", ""), entrada)}', '${cod.replace("-", "")}')`)
+        '${JSON.stringify([comInstantaneo({ product_id: PRODUTO, primary_color_id: COR, price: TOTAL, linha_hash: hash(`linha:${linhaId}`), extras: [{ id: EXTRA, price: PRECO_EXTRA }] })])}'::jsonb,
+        '${hash("e2e-" + linhaId)}', '${cod}', '${brCode(cod.replace("-", ""), entrada)}', '${cod.replace("-", "")}'${COM_VERSAO})`)
       return cod
     }
     const lx = itemDaSacola()

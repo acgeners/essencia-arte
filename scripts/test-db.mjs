@@ -9,6 +9,9 @@
 // produção. Se um dia for preciso conferir uma migration contra os dados reais,
 // é um procedimento à parte, com autorização explícita (ver README, "Testes").
 //
+// Depois da base, a função temporária pg_temp.pedido_legado (o código de pedido do
+// F1, para os testes sobre pedidos antigos; tests/helpers/pedido-legado.mjs).
+//
 // Falha (código 1) se um arquivo não devolver o resultado esperado ou não
 // executar nenhuma verificação: "nenhum resultado" nunca conta como sucesso.
 //
@@ -19,6 +22,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { confereBancoLocal, sql } from "./banco-local.mjs"
+import { FUNCAO_LEGADA } from "../tests/helpers/pedido-legado.mjs"
 
 const DIR = "supabase/tests"
 confereBancoLocal()
@@ -43,7 +47,7 @@ for (const file of files) {
   let out
   try {
     out = sql(null, {
-      entrada: `BEGIN;\n${harness}\n${body}\nSELECT '${MARCA}' || coalesce(jsonb_agg(to_jsonb(r) ORDER BY n), '[]'::jsonb)::text FROM _rls r;\nROLLBACK;\n`,
+      entrada: `BEGIN;\n${harness}\n${FUNCAO_LEGADA}\n${body}\nSELECT '${MARCA}' || coalesce(jsonb_agg(to_jsonb(r) ORDER BY n), '[]'::jsonb)::text FROM _rls r;\nROLLBACK;\n`,
     })
   } catch (err) {
     falha(`${file} falhou ao rodar:\n${String(err.stderr || err.message)}`)

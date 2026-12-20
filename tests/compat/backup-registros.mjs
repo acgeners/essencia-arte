@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Backup e restauração preservam os registros imutáveis (itens 39c-1, 39c-2a e 39c-2b),
-// no Supabase LOCAL: cria pedidos de teste com lançamentos no livro financeiro
+// no Supabase LOCAL: cria pedidos de teste (um deles no formato anterior ao F4b) com lançamentos no livro financeiro
 // (recebimento, devolução do PIX, saída, anulação) e com o registro da
 // devolução de materiais; faz o backup completo local; restaura num Supabase
 // local novo (scripts/backup-restaurar-local.mjs) e confere que o conteúdo dos
@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { adicionaisXY, apagarPedidos, liberaConfirmacoes, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { adicionaisXY, apagarPedidos, liberaConfirmacoes, sqlPedidoDeApoio, sqlPedidoLegado } from "../helpers/compra-sql.mjs"
 
 confereBancoLocal()
 const NOME = "Teste backup registros"
@@ -59,6 +59,12 @@ try {
   sql(`${COMO_ADMIN} SELECT public.confirmar_pagamento('${p5}', 'pending_payment', jsonb_build_object('valor', 5, 'data', '${HOJE}', 'meio', 'dinheiro'), '${randomUUID()}', false);`)
   sql(`${liberaConfirmacoes(p5)} UPDATE public.orders SET status = 'in_production' WHERE id = '${p5}'; UPDATE public.orders SET status = 'ready' WHERE id = '${p5}'; UPDATE public.orders SET status = 'shipped' WHERE id = '${p5}';`)
   sql(`${COMO_ADMIN} SELECT public.confirmar_entrega('${p5}', 'shipped', NULL, '${randomUUID()}', true, false, 'cliente recebeu e pagará o restante depois');`)
+  // Pedido 6 (F4b): no formato antigo (sem instantâneo, adicional em order_item_extras),
+  // como os que já existem, pelo código de pedido do F1; o backup e a restauração o levam igual.
+  const p6 = sql(sqlPedidoLegado(NOME, [X])).split("\n").pop()
+  confere("pedido antigo (formato anterior ao F4b) entra no backup: item sem instantâneo e um adicional em order_item_extras", sql(`SELECT
+      (SELECT bool_and(personalizacao IS NULL) FROM public.order_items WHERE order_id = '${p6}')::text || '|' ||
+      (SELECT count(*) FROM public.order_item_extras x JOIN public.order_items i ON i.id = x.order_item_id WHERE i.order_id = '${p6}')`) === "true|1")
   const n = sql(`SELECT count(*) FROM public.movimentos_do_pedido m JOIN public.orders o ON o.id = m.order_id WHERE o.customer_name = '${NOME}'`)
   const nc = sql(`SELECT count(*) FROM public.confirmacoes_do_pedido c JOIN public.orders o ON o.id = c.order_id WHERE o.customer_name = '${NOME}'`)
   const dev = sql(`SELECT count(*) FROM public.orders WHERE customer_name = '${NOME}' AND devolucao_estoque IS NOT NULL`)

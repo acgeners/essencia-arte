@@ -18,7 +18,7 @@ O F4 vem antes das ondas 3 e 4 porque tira os caminhos antigos da função de pe
 
 **Reavaliação de 2026-12-20:** o F4 foi dividido (`docs/PROPOSTA-PERSONALIZACAO.md` §18.9).
 - **F4a (catálogo):** tira os caminhos antigos de `salvar_produto`, `vincular_opcao`, `option_ids`, a configuração padrão automática e o `COLOR_MAP`.
-- **F4b (pedido):** o fim do formato antigo na função de pedido, com a migração dos testes. Aguarda alinhamento.
+- **F4b (pedido):** o fim do formato antigo na função de pedido, com a migração dos testes. Aprovado em seguida, antes da onda 3; implementado no local (§18.10).
 - [I] A onda 3 não depende do F4b: a recusa de produto não publicado entra na parte comum da função de pedido. Mas as duas mudanças reescrevem a mesma função e precisam vir em sequência.
 
 ## 2. Decisões da Ana (2026-12-19)

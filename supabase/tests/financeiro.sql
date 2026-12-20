@@ -26,11 +26,11 @@ $f$;
 CREATE FUNCTION pg_temp.novo_pedido() RETURNS uuid LANGUAGE plpgsql AS $f$
 DECLARE v_id uuid;
 BEGIN
-  EXECUTE format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s)',
+  EXECUTE format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s%s)',
     'Teste livro', pg_temp.telefone_teste(),
-    pg_temp.com_linhas(jsonb_build_array(jsonb_build_object(
-      'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 10, 'extras', '[]'::jsonb))),
-    pg_temp.args_compra(5)) INTO v_id;
+    pg_temp.instantaneos(pg_temp.com_linhas(jsonb_build_array(jsonb_build_object(
+      'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 10, 'extras', '[]'::jsonb)))),
+    pg_temp.args_compra(5), pg_temp.com_versao()) INTO v_id;
   RETURN v_id;
 END
 $f$;

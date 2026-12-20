@@ -25,6 +25,7 @@ SELECT '55555555-5555-4555-8555-555555555555', '44444444-4444-4444-8444-44444444
 
 -- Pedido da sacola inteira (COE-13): dois produtos, um frete, um endereço.
 -- p_extra entra nos dois itens (NULL = sem adicionais). Devolve o id do pedido.
+-- Desde o F4b, com o instantâneo de cada peça e a versão do catálogo.
 CREATE FUNCTION pg_temp.sql_cria_pedido_sacola(p_nome text DEFAULT 'RLS', p_extra uuid DEFAULT NULL)
 RETURNS text LANGUAGE plpgsql AS $f$
 DECLARE
@@ -38,11 +39,12 @@ BEGIN
     p_total => 32.90, p_deposit => 16.45, p_balance => 16.45, p_shipping_id => NULL,
     p_shipping_address => '{"zip_code":"13140735","street":" Rua Teste ","number":"12","complement":"","district":"Centro","city":"Paulinia","state":"SP"}'::jsonb,
     p_items => %L::jsonb,
-    p_conteudo_hash => %L, p_code => %L, p_pix_copia_e_cola => %L, p_pix_txid => %L)::text$q$,
+    p_conteudo_hash => %L, p_code => %L, p_pix_copia_e_cola => %L, p_pix_txid => %L,
+    p_catalogo_versao => (SELECT versao FROM public.catalogo_versao))::text$q$,
     p_nome, pg_temp.telefone_teste(),
-    pg_temp.com_linhas(jsonb_build_array(
+    pg_temp.instantaneos(pg_temp.com_linhas(jsonb_build_array(
       jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 10, 'extras', v_extras),
-      jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name OFFSET 1 LIMIT 1), 'price', 10, 'extras', v_extras))),
+      jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name OFFSET 1 LIMIT 1), 'price', 10, 'extras', v_extras)))),
     encode(extensions.digest(gen_random_uuid()::text, 'sha256'), 'hex'),
     v_code, pg_temp.br_code(replace(v_code, '-', ''), 16.45), replace(v_code, '-', ''));
 END

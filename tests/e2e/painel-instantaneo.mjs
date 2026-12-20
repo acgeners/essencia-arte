@@ -14,7 +14,7 @@ import { existsSync } from "node:fs"
 import { randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
-import { apagarPedidos, brCode, codigo, hash, sqlPedidoDeApoio, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { apagarPedidos, brCode, codigo, hash, sqlPedidoLegado, telefoneAleatorio } from "../helpers/compra-sql.mjs"
 
 const APP = "http://localhost:3200"
 const RODADA = randomBytes(3).toString("hex")
@@ -66,11 +66,12 @@ const code = codigo()
 const itens = [{ product_id: PROD, price: 41.5, linha_hash: hash(`linha:${randomUUID()}`), personalizacao: snap }]
 const pedido = sql(`SET ROLE service_role; SELECT public.create_order_from_cart('${NOME}', '${telefoneAleatorio()}', NULL, NULL, NULL, 41.5, 0, 41.5, 20.75, 20.75, NULL, NULL,
   '${JSON.stringify(itens).replace(/'/g, "''")}'::jsonb, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), 20.75)}', '${code.replace("-", "")}', NULL, ${versao})`).split("\n").pop()
-// Pedido antigo, sem instantâneo (o app anterior), com um adicional.
+// Pedido antigo, sem instantâneo (o app anterior), com um adicional, criado pelo código
+// de pedido do F1 (desde o F4b, a função não aceita mais o formato antigo).
 const X = sql(`SELECT o.id FROM options o JOIN inventory i ON i.option_id = o.id WHERE o.is_tangible AND o.type = 'extra' ORDER BY o.name LIMIT 1`)
 const nomeX = sql(`SELECT name FROM options WHERE id = '${X}'`)
 const estoqueX = Number(sql(`SELECT quantity FROM inventory WHERE option_id = '${X}'`))
-const antigo = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [X])}`).split("\n").pop()
+const antigo = sql(sqlPedidoLegado(NOME, [X])).split("\n").pop()
 
 await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   method: "POST",
@@ -107,6 +108,8 @@ try {
     depois === antes && tituloDepois.includes(`Placa contratada ${RODADA}`), depois)
 
   await p.goto(`${APP}/admin/pedidos?q=${encodeURIComponent(NOME)}`)
+  // A lista pode chegar depois do carregamento (servidor recém-iniciado): espera a linha do pedido.
+  await p.getByText(code).first().waitFor({ timeout: 15000 }).catch(() => {})
   const lista = (await p.locator("body").innerText()).replace(/ /g, " ")
   confere("lista de pedidos: o nome contratado, não o renomeado",
     lista.includes(`Placa contratada ${RODADA}`) && !lista.includes(`Placa renomeada ${RODADA}`))

@@ -98,7 +98,7 @@ export function ResumoDeUsos({
                         <span key={p.produtoId}>
                           {i > 0 && ", "}
                           {comLinks ? (
-                            <Link href={`/admin/produtos/${p.produtoId}/personalizacao`} className="hover:text-primary hover:underline">{p.produto}</Link>
+                            <Link href={p.padrao ? `/admin/categorias/${p.padrao.categoria}/personalizacao` : `/admin/produtos/${p.produtoId}/personalizacao`} className="hover:text-primary hover:underline">{p.produto}</Link>
                           ) : (
                             p.produto
                           )}

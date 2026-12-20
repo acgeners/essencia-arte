@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
-import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
+import { HERANCA_EM_OUTRA_TELA, PADRAO_EM_OUTRA_TELA, SEGUE_O_PADRAO, mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
+import { podeTerGravado } from "@/lib/supabase/erros"
 import { problemasDaConfiguracao, TIPOS_BIBLIOTECA, ehUuid, type Configuracao } from "@/lib/montagem/configuracao"
 import { diferenca, explicarProblemas, paraGravar, type Apontamento } from "@/lib/montagem/editor"
 import type { Json } from "@/types/database"
@@ -69,6 +70,8 @@ export async function salvarPersonalizacao(envio: EnvioDaPersonalizacao): Promis
   })
   if (error) {
     if (error.code === "EA009") return { ok: false, erro: PRODUTO_ALTERADO_EM_OUTRA_TELA, conflito: true }
+    // Onda 4: o produto passou a seguir o padrão em outra tela (a versão já teria mudado; aqui, por garantia).
+    if (error.code === "EA012") return { ok: false, erro: SEGUE_O_PADRAO, conflito: true }
     if (error.code === "23503" && /personalizacao_referencias/.test(`${error.message} ${error.details ?? ""}`)) {
       console.error("salvarPersonalizacao: 23503")
       return { ok: false, erro: CONDICAO_SEM_VINCULO, conflito: true }
@@ -89,4 +92,75 @@ export async function salvarPersonalizacao(envio: EnvioDaPersonalizacao): Promis
       }
     : null
   return { ok: true, versao: versao + 1, gravado }
+}
+
+// ---------------------------------------------------------------------------
+// Onda 4: seguir o padrão da categoria e tornar independente
+// ---------------------------------------------------------------------------
+
+export type ResultadoDaHeranca = { ok: true } | { ok: false; erro: string; conflito?: boolean }
+
+const INCERTO = "Não deu para confirmar a gravação. Recarregue a página para ver a situação atual antes de tentar de novo."
+const mapaValido = (v: unknown): v is Record<string, string> =>
+  typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).length <= 1000 &&
+  Object.entries(v).every(([k, x]) => ehUuid(k) && ehUuid(x))
+
+function revalidarProduto(id: string) {
+  revalidatePath("/")
+  revalidatePath("/pedido/novo")
+  revalidatePath("/admin/produtos")
+  revalidatePath("/admin/categorias")
+  revalidatePath("/admin/opcoes")
+  revalidatePath(`/admin/produtos/${id}/personalizacao`)
+}
+
+function erroDaHeranca(error: { code?: string; hint?: string; message?: string; details?: string }): ResultadoDaHeranca {
+  if (podeTerGravado(error)) return { ok: false, erro: INCERTO, conflito: true }
+  if (error.code === "EA009") {
+    const erro = error.hint === "padrao_alterado" ? PADRAO_EM_OUTRA_TELA : error.hint === "vinculo_alterado" ? HERANCA_EM_OUTRA_TELA : PRODUTO_ALTERADO_EM_OUTRA_TELA
+    return { ok: false, erro, conflito: true }
+  }
+  return { ok: false, erro: mensagemDoCatalogo(error, "seguir_padrao") }
+}
+
+/**
+ * O produto passa a seguir o padrão da categoria, com a correspondência que a
+ * prévia mostrou (o mapa) e as versões do produto e do padrão daquela prévia: se
+ * algum dos dois mudou depois, o banco recusa (EA009) e nada muda. O banco também
+ * confere o mapa (formato, ids do padrão, repetição, papel e tipo).
+ */
+export async function seguirPadrao(envio: { produtoId: string; versaoProduto: number; versaoPadrao: number; mapa: Record<string, string> }): Promise<ResultadoDaHeranca> {
+  const admin = await requireAdmin()
+  if (!admin) return { ok: false, erro: NAO_AUTORIZADO.error }
+  const vProduto = versaoLida(envio?.versaoProduto)
+  const vPadrao = versaoLida(envio?.versaoPadrao)
+  if (!envio || !ehUuid(envio.produtoId) || vProduto === null || vPadrao === null || !mapaValido(envio.mapa)) {
+    return { ok: false, erro: "Os dados enviados estão incompletos. Recarregue a página e tente de novo. Nada foi alterado." }
+  }
+  let resposta
+  try {
+    resposta = await admin.supabase.rpc("seguir_padrao", { p_produto: envio.produtoId, p_mapa: envio.mapa, p_versao_produto: vProduto, p_versao_padrao: vPadrao })
+  } catch {
+    return { ok: false, erro: INCERTO, conflito: true }
+  }
+  if (resposta.error) return erroDaHeranca(resposta.error)
+  revalidarProduto(envio.produtoId)
+  return { ok: true }
+}
+
+/** O produto deixa de seguir o padrão e fica com a personalização e as opções que tem (a loja não muda). */
+export async function tornarIndependente(produtoId: string, versao: unknown): Promise<ResultadoDaHeranca> {
+  const admin = await requireAdmin()
+  if (!admin) return { ok: false, erro: NAO_AUTORIZADO.error }
+  const v = versaoLida(versao)
+  if (!ehUuid(produtoId) || v === null) return { ok: false, erro: "Recarregue a página e tente de novo. Nada foi alterado." }
+  let resposta
+  try {
+    resposta = await admin.supabase.rpc("tornar_independente", { p_produto: produtoId, p_versao_produto: v })
+  } catch {
+    return { ok: false, erro: INCERTO, conflito: true }
+  }
+  if (resposta.error) return erroDaHeranca(resposta.error)
+  revalidarProduto(produtoId)
+  return { ok: true }
 }

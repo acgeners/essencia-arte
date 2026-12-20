@@ -29,11 +29,15 @@ export type Product = {
   product_options: { option_id: string; options: { id: string; type: string } | null }[]
   /** A configuração da personalização (bloco F): o painel mostra quantos campos e usa a versão ao gravar. */
   personalizacao: { versao: number; campos: unknown[] } | null
+  /** Onda 4: segue o padrão da categoria, tem a própria numa categoria com padrão, ou a categoria não tem padrão (null). */
+  heranca?: "padrao" | "propria" | null
 }
 
 export type Category = {
   id: string
   name: string
+  /** Onda 4: o padrão de personalização da categoria (a criação pode segui-lo). */
+  padrao?: { versao: number; campos: number } | null
 }
 
 /** Quantos campos a personalização tem, como a lista mostra. */
@@ -49,10 +53,11 @@ function resumoDaPersonalizacao(n: number): string {
 function BotaoDaPersonalizacao({ product, largo = false }: { product: Product; largo?: boolean }) {
   const n = product.personalizacao?.campos?.length ?? 0
   const resumo = resumoDaPersonalizacao(n)
+  const heranca = product.heranca === "padrao" ? ", segue o padrão da categoria" : product.heranca === "propria" ? ", própria" : ""
   return (
     <Link
       href={`/admin/produtos/${product.id}/personalizacao`}
-      aria-label={`Personalização de ${product.name}: ${resumo.toLowerCase()}`}
+      aria-label={`Personalização de ${product.name}: ${resumo.toLowerCase()}${heranca}`}
       data-testid="botao-personalizacao"
       className={cn(
         "inline-flex items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
@@ -63,8 +68,19 @@ function BotaoDaPersonalizacao({ product, largo = false }: { product: Product; l
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <SlidersHorizontal className="h-4 w-4" aria-hidden /> Personalização
       </span>
-      <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", n === 0 ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>
-        {resumo}
+      <span className="inline-flex items-center gap-1">
+        {product.heranca && (
+          <span
+            className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", product.heranca === "padrao" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}
+            data-testid="heranca-produto"
+            title={product.heranca === "padrao" ? "Segue o padrão de personalização da categoria" : "Personalização própria (a categoria tem um padrão)"}
+          >
+            {product.heranca === "padrao" ? "Padrão" : "Própria"}
+          </span>
+        )}
+        <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", n === 0 ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>
+          {resumo}
+        </span>
       </span>
     </Link>
   )

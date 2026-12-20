@@ -29,8 +29,8 @@ const TIPOS = new Map(catalogo.opcoes.map((o) => [o.id, o.type]))
 const NOMES = new Map(catalogo.opcoes.map((o) => [o.id, o.name]))
 const nome = (id: string) => NOMES.get(id)
 const PADRAO = configuracaoPadrao("eeeeeeee")
-const CANETA = catalogo.products.find((p) => p.id === ID.caneta)!.personalizacao
-const semVersao = ({ versao: _v, ...resto }: Configuracao) => resto
+const CANETA = catalogo.products.find((p) => p.id === ID.caneta)!.personalizacao as Configuracao
+const semVersao = (c: Configuracao) => ({ formato: c.formato, campos: c.campos })
 const ids = (c: Configuracao) => c.campos.map((x) => x.id)
 const comCampos = (base: Configuracao, campos: Campo[]): Configuracao => ({ ...base, campos })
 const pid = (n: number) => `99999999-0000-4000-8000-${String(n).padStart(12, "0")}`
@@ -85,7 +85,7 @@ describe("casamento na adoção", () => {
     expect(antes.ok && depois.ok).toBe(true)
     if (!antes.ok || !depois.ok) return
     expect(depois.problemas).toEqual([])
-    expect(depois.preco.total).toBe(antes.preco.total)
+    expect(depois.preco.totalCentavos).toBe(antes.preco.totalCentavos)
   })
 
   it("mudança de preço no padrão: campo alterado; a peça segue válida, com o preço recalculado", () => {
@@ -98,7 +98,7 @@ describe("casamento na adoção", () => {
     const depois = avaliarPeca(pecaNova(RESPOSTAS), comCaneta(derivada(p, c.mapa, 2)), { estrito: true })
     if (!antes.ok || !depois.ok) throw new Error("avaliação")
     expect(depois.problemas).toEqual([])
-    expect(depois.preco.total).toBeCloseTo(antes.preco.total + 1, 2)
+    expect(depois.preco.totalCentavos).toBe(antes.preco.totalCentavos + 100)
   })
 
   it("limite menor no padrão: a regra de sempre aponta o texto longo (revisar)", () => {
@@ -122,7 +122,8 @@ describe("casamento na adoção", () => {
   })
 
   it("sem a marca: casa por tipo, origem e nome (sem diferença de maiúsculas e espaços), único dos dois lados", () => {
-    const padraoSem = comCampos(PADRAO, PADRAO.campos.map(({ legado: _l, ...x }) => ({ ...x, rotulo: ` ${x.rotulo.toUpperCase()} ` }) as Campo))
+    const semMarca = (x: Campo): Campo => { const c = { ...x, rotulo: ` ${x.rotulo.toUpperCase()} ` }; delete c.legado; return c }
+    const padraoSem = comCampos(PADRAO, PADRAO.campos.map(semMarca))
     const c = confereCasamento(padraoSem, CANETA)
     expect(Object.values(c.mapa).sort()).toEqual(ids(CANETA).sort())
   })

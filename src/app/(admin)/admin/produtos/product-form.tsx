@@ -25,7 +25,17 @@ type Product = {
   personalizacao: { versao: number } | null
   /** Onda 3: publicado exige imagem; a situação muda na lista. */
   situacao: Situacao
+  /** Onda 4: segue o padrão da categoria (mudar de categoria o deixa independente). */
+  heranca?: "padrao" | "propria" | null
 }
+
+/** Onda 4: como a personalização do produto novo começa, numa categoria com padrão. */
+type ModoDaPersonalizacao = "seguir" | "copiar" | "vazio"
+const MODOS: { modo: ModoDaPersonalizacao; titulo: string; dica: string }[] = [
+  { modo: "seguir", titulo: "Seguir o padrão da categoria (recomendado)", dica: "Usa os campos e as opções do padrão e recebe as mudanças futuras dele." },
+  { modo: "copiar", titulo: "Copiar o padrão e editar à parte", dica: "Começa igual ao padrão, com personalização própria: as mudanças do padrão não valem para ele." },
+  { modo: "vazio", titulo: "Começar sem personalização", dica: "Sem campos; você configura depois, ou adota o padrão." },
+]
 
 const NOTA_DA_SITUACAO: Record<Situacao, string> = {
   publicado: "Está na loja: o que você salvar aparece lá. Para tirá-lo da loja, arquive na lista de produtos.",
@@ -33,7 +43,7 @@ const NOTA_DA_SITUACAO: Record<Situacao, string> = {
   arquivado: "Fora da loja. Para voltar a vendê-lo, restaure e publique de novo na lista de produtos.",
 }
 
-type Category = { id: string; name: string }
+type Category = { id: string; name: string; padrao?: { versao: number; campos: number } | null }
 
 type Preview =
   | { src: string; isExisting: true }
@@ -101,6 +111,10 @@ export function ProductForm({
   const [alterado, setAlterado] = useState(false)
   /** Mensagens por campo (onda 1b): as mesmas regras da tela e do servidor. */
   const [erros, setErros] = useState<Erros>({})
+  /** Onda 4: a personalização do produto novo, se a categoria tiver padrão. */
+  const [modo, setModo] = useState<ModoDaPersonalizacao>("seguir")
+  const padraoDaCategoria = localCategories.find((c) => c.id === selectedCategoryId)?.padrao ?? null
+  const saiDoPadrao = product?.heranca === "padrao" && !!selectedCategoryId && selectedCategoryId !== product.category_id
 
   function mostrarErros(novos: Erros) {
     setErros(novos)
@@ -206,6 +220,11 @@ export function ProductForm({
       }
     })
     if (product) formData.append("versaoPersonalizacao", String(product.personalizacao?.versao ?? ""))
+    // Onda 4: na criação, numa categoria com padrão, como a personalização começa.
+    if (!product && padraoDaCategoria) {
+      formData.append("modoPersonalizacao", modo)
+      formData.append("versaoDoPadrao", String(padraoDaCategoria.versao))
+    }
 
     let result: { success: boolean; error?: string; id?: string | null; erros?: Erros }
     try {
@@ -220,7 +239,11 @@ export function ProductForm({
     if (result.success) {
       if (!product && result.id) {
         // D3: o produto novo começa sem personalização; segue para configurá-la.
-        toast.success("Produto criado! Agora configure a personalização (ou copie de outro produto).")
+        toast.success(padraoDaCategoria && modo === "seguir"
+          ? "Produto criado, seguindo o padrão da categoria. Confira a personalização."
+          : padraoDaCategoria && modo === "copiar"
+            ? "Produto criado com uma cópia do padrão. Confira e ajuste a personalização."
+            : "Produto criado! Agora configure a personalização (ou copie de outro produto).")
         router.push(`/admin/produtos/${result.id}/personalizacao`)
         return
       }
@@ -442,6 +465,12 @@ export function ProductForm({
                   ))}
                 </select>
                 <MensagemDoCampo campo="categoria" erros={erros} />
+                {saiDoPadrao && (
+                  <p className="mt-1 rounded-md bg-warning/10 px-2 py-1.5 text-xs text-foreground" data-testid="aviso-troca-categoria">
+                    Este produto segue o padrão da categoria atual. Na outra categoria, ele fica independente, com a personalização que tem
+                    agora (depois, pode seguir o padrão da nova categoria, se ela tiver).
+                  </p>
+                )}
 
                 {showNewCategory ? (
                   <div className="flex items-center gap-2 mt-2">
@@ -489,6 +518,23 @@ export function ProductForm({
             {/* Coluna direita */}
             <div className="space-y-4">
               {/* Personalização (F3): cores, glitters, adicionais e os demais campos. */}
+              {!product && padraoDaCategoria && (
+                <fieldset className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-3" data-testid="modo-personalizacao">
+                  <legend className="px-1 text-sm font-medium text-foreground">Personalização do produto novo</legend>
+                  <p className="text-xs text-muted-foreground">
+                    A categoria tem um padrão de personalização ({padraoDaCategoria.campos === 1 ? "1 campo" : `${padraoDaCategoria.campos} campos`}).
+                  </p>
+                  {MODOS.map((m) => (
+                    <label key={m.modo} className={cn("flex cursor-pointer items-start gap-2 rounded-md border bg-background p-2 text-sm", modo === m.modo ? "border-primary" : "border-border")}>
+                      <input type="radio" name="modo" value={m.modo} checked={modo === m.modo} onChange={() => setModo(m.modo)} className="mt-0.5" />
+                      <span>
+                        <span className="font-medium text-foreground">{m.titulo}</span>
+                        <span className="block text-xs text-muted-foreground">{m.dica}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               <div className="rounded-md border border-border bg-muted/30 p-3" data-testid="aviso-personalizacao">
                 <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
                   <SlidersHorizontal className="h-4 w-4" /> Personalização <span className="text-xs font-normal text-muted-foreground">(opcional)</span>

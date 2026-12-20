@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
+import { cn } from "@/lib/utils"
 import { Plus, Power, Link as LinkIcon, Pencil, MapPin } from "lucide-react"
 import { formatBRL } from "@/lib/format"
 import { COR_SEM_AMOSTRA } from "@/lib/colors"
@@ -27,6 +29,8 @@ type Option = {
 type Product = {
   id: string
   name: string
+  /** Onda 4: segue o padrão da categoria; o vínculo das opções da personalização muda só pelo padrão. */
+  padrao?: { categoria: string; nome: string } | null
 }
 
 const COM_COR = new Set(["color", "tassel_color"])
@@ -334,10 +338,14 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
             </p>
 
             <div className="max-h-[300px] overflow-y-auto space-y-2 border border-border rounded-md p-2">
-              {products.map(p => (
-                <label key={p.id} className="flex items-center gap-3 p-2 hover:bg-muted rounded-md cursor-pointer">
+              {products.map(p => {
+                // Onda 4: envio e embalagem não vêm do padrão; as opções da personalização, sim.
+                const herdado = !!p.padrao && !["shipping", "packaging"].includes(linkingOption.type)
+                return (
+                <label key={p.id} className={cn("flex items-center gap-3 p-2 rounded-md", herdado ? "cursor-not-allowed opacity-80" : "cursor-pointer hover:bg-muted")} data-testid={herdado ? "produto-segue-padrao" : undefined}>
                   <input
                     type="checkbox"
+                    disabled={herdado}
                     checked={selectedProducts.has(p.id)}
                     onChange={(e) => {
                       const newSet = new Set(selectedProducts)
@@ -348,11 +356,17 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
                     className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
                   />
                   <span className="text-sm font-medium text-foreground">{p.name}</span>
-                  {presaEm(linkingOption.id).has(p.id) && (
+                  {herdado ? (
+                    <span className="ml-auto text-right text-[11px] text-muted-foreground">
+                      segue o padrão de &quot;{p.padrao!.nome}&quot;:{" "}
+                      <Link href={`/admin/categorias/${p.padrao!.categoria}/personalizacao`} className="text-primary hover:underline">altere no padrão</Link>
+                    </span>
+                  ) : presaEm(linkingOption.id).has(p.id) && (
                     <span className="ml-auto text-[11px] text-warning">usada numa condição: não pode ser desmarcada</span>
                   )}
                 </label>
-              ))}
+                )
+              })}
             </div>
 
             <div className="flex justify-end gap-3 pt-6">

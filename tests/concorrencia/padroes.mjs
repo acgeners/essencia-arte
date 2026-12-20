@@ -128,10 +128,10 @@ try {
     const r = await corrida("o4-padrao-3", COMO_ADMIN, sqlPadrao("Brilho 3", vp), "o4-seguir", COMO_ADMIN, sqlSeguir(P2, vp))
     const p2DepoisDaPrimeira = segue(P2)
     const r2 = await corrida("o4-seguir-2", COMO_ADMIN, sqlSeguir(P2), "o4-padrao-4", COMO_ADMIN, sqlPadrao("Brilho 4"))
-    confere(r.bEsperou && /R:padrao/.test(r.a) && /EA009|alterado/.test(r.b) && !p2DepoisDaPrimeira &&
+    confere(r.bEsperou && /R:padrao/.test(r.a) && /EA009|mudou depois da prévia/.test(r.b) && !p2DepoisDaPrimeira &&
         r2.bEsperou && /R:seguir/.test(r2.a) && /R:padrao .*"alterados": 2/.test(r2.b) && segue(P2) && rotuloDoGlitter(P2) === "Brilho 4" && incoerentes() === 0,
       "gravação do padrão × adoção: a adoção com a versão da prévia, depois da gravação, recebe EA009 (nada muda); a gravação depois da adoção propaga também para quem acabou de aderir",
-      `esperou: ${r.bEsperou}/${r2.bEsperou} | ${r.b.slice(0, 60)} | ${r2.b.slice(0, 60)}`)
+      `esperou: ${r.bEsperou}/${r2.bEsperou} | ${r.b.slice(0, 60)} | ${r2.a.slice(0, 30)} | ${r2.b.slice(0, 60)} | segue: ${segue(P2)} | glitter: ${rotuloDoGlitter(P2)} | fora: ${incoerentes()}`)
   }
 
   // 3. Gravação do padrão × gravação do seguidor (tela aberta antes).

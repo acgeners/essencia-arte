@@ -720,6 +720,150 @@ export type Database = {
           },
         ]
       }
+      padrao_opcoes: {
+        Row: {
+          categoria: string
+          opcao: string
+        }
+        Insert: {
+          categoria: string
+          opcao: string
+        }
+        Update: {
+          categoria?: string
+          opcao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "padrao_opcoes_categoria_fkey"
+            columns: ["categoria"]
+            isOneToOne: false
+            referencedRelation: "padroes_personalizacao"
+            referencedColumns: ["categoria"]
+          },
+          {
+            foreignKeyName: "padrao_opcoes_opcao_fkey"
+            columns: ["opcao"]
+            isOneToOne: false
+            referencedRelation: "options"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      padrao_referencias: {
+        Row: {
+          campo: string
+          categoria: string
+          id: number
+          opcao: string
+          uso: string
+          vinculo_categoria: string | null
+        }
+        Insert: {
+          campo: string
+          categoria: string
+          id?: never
+          opcao: string
+          uso: string
+          vinculo_categoria?: string | null
+        }
+        Update: {
+          campo?: string
+          categoria?: string
+          id?: never
+          opcao?: string
+          uso?: string
+          vinculo_categoria?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "padrao_referencias_categoria_fkey"
+            columns: ["categoria"]
+            isOneToOne: false
+            referencedRelation: "padroes_personalizacao"
+            referencedColumns: ["categoria"]
+          },
+          {
+            foreignKeyName: "padrao_referencias_opcao_fkey"
+            columns: ["opcao"]
+            isOneToOne: false
+            referencedRelation: "options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "padrao_referencias_vinculo_fkey"
+            columns: ["vinculo_categoria", "opcao"]
+            isOneToOne: false
+            referencedRelation: "padrao_opcoes"
+            referencedColumns: ["categoria", "opcao"]
+          },
+        ]
+      }
+      padrao_seguidores: {
+        Row: {
+          categoria: string
+          desde: string
+          mapa: Json
+          produto: string
+        }
+        Insert: {
+          categoria: string
+          desde?: string
+          mapa?: Json
+          produto: string
+        }
+        Update: {
+          categoria?: string
+          desde?: string
+          mapa?: Json
+          produto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "padrao_seguidores_categoria_fkey"
+            columns: ["categoria"]
+            isOneToOne: false
+            referencedRelation: "padroes_personalizacao"
+            referencedColumns: ["categoria"]
+          },
+          {
+            foreignKeyName: "padrao_seguidores_produto_fkey"
+            columns: ["produto", "categoria"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id", "category_id"]
+          },
+        ]
+      }
+      padroes_personalizacao: {
+        Row: {
+          alterado_em: string
+          categoria: string
+          criado_em: string
+          personalizacao: Json
+        }
+        Insert: {
+          alterado_em?: string
+          categoria: string
+          criado_em?: string
+          personalizacao: Json
+        }
+        Update: {
+          alterado_em?: string
+          categoria?: string
+          criado_em?: string
+          personalizacao?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "padroes_personalizacao_categoria_fkey"
+            columns: ["categoria"]
+            isOneToOne: true
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       personalizacao_historico: {
         Row: {
           configuracao: Json
@@ -1022,6 +1166,10 @@ export type Database = {
         }
         Returns: string
       }
+      criar_padrao_do_produto: {
+        Args: { p_produto: string; p_seguir: boolean; p_versao_produto: number }
+        Returns: number
+      }
       devolucao_estoque_valida: { Args: { d: Json }; Returns: boolean }
       entrada_recebida: {
         Args: { p_codigos: string[] }
@@ -1067,6 +1215,23 @@ export type Database = {
         Returns: string
       }
       movimento_efetivo: { Args: { p_id: string }; Returns: boolean }
+      padrao_confere_vinculo: {
+        Args: { p_entra: boolean; p_opcao: string; p_produto: string }
+        Returns: undefined
+      }
+      padrao_mapa_problemas: {
+        Args: { p_atual: Json; p_mapa: Json; p_padrao: Json }
+        Returns: string[]
+      }
+      padrao_propagar: { Args: { p_categoria: string }; Returns: number }
+      padrao_sincronizar_vinculos: {
+        Args: { p_categoria: string; p_produto: string }
+        Returns: boolean
+      }
+      padrao_vinculos_diferentes: {
+        Args: { p_categoria: string; p_produto: string }
+        Returns: boolean
+      }
       pendencias_financeiras: { Args: { p_situacoes: string[] }; Returns: Json }
       personalizacao_condicao_problemas: {
         Args: { p_cond: Json; p_onde: string; p_vistos: Json }
@@ -1079,12 +1244,35 @@ export type Database = {
       }
       personalizacao_modelo: { Args: { p_ids: string[] }; Returns: Json }
       personalizacao_padrao: { Args: never; Returns: Json }
+      personalizacao_papeis: {
+        Args: { p_config: Json }
+        Returns: {
+          campo: string
+          id: string
+          ordem: number
+          papel: string
+          tipo: string
+        }[]
+      }
       personalizacao_preco: { Args: { j: Json }; Returns: boolean }
       personalizacao_problemas: { Args: { p_doc: Json }; Returns: string[] }
+      personalizacao_remapeada: {
+        Args: { p_config: Json; p_mapa: Json }
+        Returns: Json
+      }
+      personalizacao_remapear_condicao: {
+        Args: { p_cond: Json; p_mapa: Json }
+        Returns: Json
+      }
+      personalizacao_remapear_id: {
+        Args: { p_id: Json; p_mapa: Json }
+        Returns: Json
+      }
       personalizacao_texto: {
         Args: { j: Json; maximo: number; minimo: number }
         Returns: boolean
       }
+      personalizacao_tipos: { Args: never; Returns: string[] }
       personalizacao_uuid: { Args: { j: Json }; Returns: boolean }
       piso_de_reversao: { Args: never; Returns: Json }
       pix_confere: {
@@ -1129,6 +1317,10 @@ export type Database = {
         }
         Returns: Json
       }
+      remover_padrao: {
+        Args: { p_categoria: string; p_versao_padrao: number }
+        Returns: number
+      }
       reservar_imagens_para_remocao: {
         Args: { p_limite: number }
         Returns: {
@@ -1140,6 +1332,16 @@ export type Database = {
         Args: { p_ate: string; p_de: string }
         Returns: Json
       }
+      salvar_padrao: {
+        Args: {
+          p_categoria: string
+          p_personalizacao: Json
+          p_versao_esperada: number
+          p_vinculos_adicionar: string[]
+          p_vinculos_remover: string[]
+        }
+        Returns: Json
+      }
       salvar_produto: {
         Args: {
           p_dados: Json
@@ -1149,8 +1351,21 @@ export type Database = {
         }
         Returns: string
       }
+      seguir_padrao: {
+        Args: {
+          p_mapa: Json
+          p_produto: string
+          p_versao_padrao: number
+          p_versao_produto: number
+        }
+        Returns: number
+      }
       telefone_normalizado: { Args: { p: string }; Returns: string }
       tem_imagem: { Args: { p_imagens: string[] }; Returns: boolean }
+      tornar_independente: {
+        Args: { p_produto: string; p_versao_produto: number }
+        Returns: number
+      }
       track_order: {
         Args: { p_code: string }
         Returns: {

@@ -19,6 +19,7 @@
 //      permissões), as políticas e a permissão de exclusão de antes, sem a coluna,
 //      as funções e a fila; fora do histórico; piso F3;
 //   6. reaplicada: a estrutura do passo 1.
+// A onda 4 (por cima) sai antes e volta no fim.
 // Termina com o banco local igual ao do branch.
 //
 // Uso: pnpm db:local; node tests/compat/situacao-reversao.mjs
@@ -31,8 +32,10 @@ import { apagarPedidos, brCode, codigo, hash, itemComInstantaneo, telefoneAleato
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
 if (new URL(status.API_URL).hostname !== "127.0.0.1") throw new Error("Só no Supabase local.")
-const [, , , F4B, O3] = CAMADAS
+const [, , , F4B, O3, O4] = CAMADAS
 if (!O3 || !naHistoria(O3.versao)) throw new Error("A onda 3 não está aplicada: rode pnpm db:reset.")
+// A onda 4 fica por cima da 3 (troca o piso e salvar_produto): sai antes e volta no fim.
+const comO4 = O4 ? retirarCamada(O4) : false
 
 const NOME = "Teste compat O3"
 const RODADA = randomUUID().slice(0, 6)
@@ -248,6 +251,7 @@ try {
   }
 } finally {
   recolocarCamada(O3)
+  if (comO4) recolocarCamada(O4)
   apagarPedidos(NOME)
   await fetch(`${status.API_URL}/storage/v1/object/essencia_arte`, {
     method: "DELETE",

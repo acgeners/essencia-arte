@@ -40,7 +40,7 @@ if (!O4 || !naHistoria(O4.versao)) throw new Error("A onda 4 não está aplicada
 const RODADA = randomUUID().slice(0, 6)
 /** O corpo de uma função no texto de uma migration (a última definição), como o pg_proc.prosrc. */
 function corpo(texto, nome) {
-  const i = texto.lastIndexOf(`FUNCTION public.${nome}(`)
+  const i = Math.max(texto.lastIndexOf(`CREATE OR REPLACE FUNCTION public.${nome}(`), texto.lastIndexOf(`CREATE FUNCTION public.${nome}(`))
   const as = texto.slice(i).match(/\bAS (\$[a-z_]*\$)/)
   const inicio = i + as.index + as[0].length
   return texto.slice(inicio, texto.indexOf(as[1], inicio))

@@ -33,6 +33,8 @@ export type UsoNoProduto = {
   usos: Uso[]
   /** O que muda na loja se a opção for desativada (mensagens do editor, por campo). */
   aoDesativar: string[]
+  /** Onda 4: o uso é do padrão de uma categoria (o link vai para o editor do padrão). */
+  padrao?: { categoria: string }
 }
 
 export type UsosDasOpcoes = Record<string, UsoNoProduto[]>
@@ -42,6 +44,8 @@ export type LinhasDosUsos = {
   produtos: { id: string; name: string; personalizacao: unknown; categoria: string | null; situacao?: string }[]
   vinculos: { product_id: string; option_id: string }[]
   opcoes: OpcaoDoPainel[]
+  /** Onda 4: os padrões das categorias (vínculos e referências próprias). */
+  padroes?: { categoria: string; nome: string; personalizacao: unknown; vinculos: string[]; refs: { opcao: string; uso: string; campo: string }[] }[]
 }
 
 type CampoLido = { id: string; rotulo: string; origem?: { biblioteca?: string; lista?: { id: string; rotulo?: string; material?: string }[] } }
@@ -129,12 +133,41 @@ export function montarUsos(l: LinhasDosUsos): UsosDasOpcoes {
       })
   }
 
+  // Onda 4: os padrões, como "produtos" à parte (sem efeito direto na loja: os
+  // seguidores aparecem como produtos, com os avisos deles).
+  const chaveDoPadrao = (categoria: string) => `padrao:${categoria}`
+  const padroes = new Map((l.padroes ?? []).map((p) => [chaveDoPadrao(p.categoria), p]))
+  for (const p of l.padroes ?? []) {
+    const camposDoPadrao = ((p.personalizacao as { campos?: CampoLido[] } | null)?.campos ?? [])
+    const id = chaveDoPadrao(p.categoria)
+    for (const opcao of p.vinculos) {
+      const tipo = tipoDe.get(opcao)
+      const queUsam = camposDoPadrao.filter((c) => c.origem?.biblioteca === tipo)
+      if (queUsam.length === 0) anotar(opcao, id, { tipo: "sem_campo" })
+      for (const c of queUsam) anotar(opcao, id, { tipo: "campo", campo: c.rotulo })
+    }
+    for (const r of p.refs) {
+      const c = camposDoPadrao.find((x) => x.id === r.campo)
+      const nome = c?.rotulo ?? "(campo)"
+      if (r.uso === "material") {
+        const escolhas = (c?.origem?.lista ?? []).filter((e) => e.material === r.opcao).map((e) => e.rotulo || "sem nome próprio")
+        anotar(r.opcao, id, { tipo: "material", campo: nome, escolhas })
+      } else {
+        anotar(r.opcao, id, { tipo: "condicao", campo: nome })
+      }
+    }
+  }
+
   return Object.fromEntries(
     [...usos.entries()].map(([opcao, m]) => [
       opcao,
       [...m.entries()]
         .map(([id, u]) => {
           const lista = [...u.values()]
+          const doPadrao = padroes.get(id)
+          if (doPadrao) {
+            return { produtoId: id, produto: "Padrão da categoria", categoria: doPadrao.nome, usos: lista, aoDesativar: [], padrao: { categoria: doPadrao.categoria } }
+          }
           return {
             produtoId: id,
             produto: produto.get(id)?.name ?? "(produto)",

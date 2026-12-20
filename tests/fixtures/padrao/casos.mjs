@@ -91,7 +91,7 @@ export const atual = () => ({
 /** Problemas do mapa: { nome, mapa, atual?, esperado } (padrão = padrao(); atual = atual() se omitido). */
 export const CASOS_MAPA = [
   { nome: "mapa vazio, sem ids em comum", mapa: {}, esperado: [] },
-  { nome: "casamento correto (campos, lista e escolhas)", esperado: [],
+  { nome: "correspondência correta (campos, lista e escolhas)", esperado: [],
     mapa: { [P.cores]: A.cores, [P.glitter]: A.glitter, [P.nome]: A.nome, [P.tamanho]: A.tamanho, [P.pequeno]: A.pequeno, [P.grande]: A.grande } },
   { nome: "ids novos (fora do produto) são aceitos", mapa: { [P.tassel]: A.novo, [P.tamanho]: A.tamanho, [P.grande]: A.novoItem }, esperado: [] },
   { nome: "não é objeto", mapa: [P.cores], esperado: ["mapa"] },

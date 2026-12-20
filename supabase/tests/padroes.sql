@@ -158,7 +158,7 @@ DECLARE
   ver int;
   vp int;
   cat_antes bigint;
-  mapa jsonb;
+  mp jsonb;
   pat jsonb;
 BEGIN
   INSERT INTO public.categories (id, name, slug) VALUES
@@ -239,9 +239,9 @@ BEGIN
     pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, %L::jsonb, ARRAY[''color''], %s)', p1,
       jsonb_build_object('vinculos_adicionar', jsonb_build_array(c3)), ver))
       || '|' || pg_temp.vinculos(p1, ARRAY['color']));
+  v := pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, ''{"name": "Padrão P1 editado", "base_price": 22}''::jsonb, ''{}''::text[], %s)', p1, ver));
   PERFORM pg_temp.registra('admin', 'os dados próprios do seguidor continuam editáveis (nome, preço); a personalização fica', 'ok|Padrão P1 editado|true',
-    CASE WHEN pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, ''{"name": "Padrão P1 editado", "base_price": 22}''::jsonb, ''{}''::text[], %s)', p1, ver))
-         = p1::text THEN 'ok' ELSE 'falhou' END
+    CASE WHEN v = p1::text THEN 'ok' ELSE v END
       || '|' || (SELECT name FROM public.products WHERE id = p1) || '|' || (pg_temp.conteudo(p1) = antes)::text);
   ver := pg_temp.versao(p1);
   PERFORM pg_temp.registra('admin', 'envio é do produto, não do padrão: marcar pelo salvar_produto é aceito', 'ok|P Envio 1,P Envio 2',
@@ -277,46 +277,46 @@ BEGIN
   vp := pg_temp.versao_do_padrao(cat);
   ids_antes := pg_temp.ids(p2);
   antes := pg_temp.conteudo(p2);
-  mapa := pg_temp.mapa_pela_marca(cat, p2);
-  PERFORM pg_temp.registra('banco', 'o mapa de P2 pela marca casa os cinco campos', '5', (SELECT count(*)::text FROM jsonb_object_keys(mapa)));
+  mp := pg_temp.mapa_pela_marca(cat, p2);
+  PERFORM pg_temp.registra('banco', 'o mapa de P2 pela marca casa os cinco campos', '5', (SELECT count(*)::text FROM jsonb_object_keys(mp)));
   PERFORM pg_temp.registra('cliente', 'cliente não adota', 'erro 42501',
-    pg_temp.executa('cliente', cli, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mapa, ver, vp)));
+    pg_temp.executa('cliente', cli, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mp, ver, vp)));
   PERFORM pg_temp.registra('admin', 'versão do padrão diferente da prévia: EA009 (padrao_alterado), nada muda', 'erro EA009|padrao_alterado|independente',
-    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mapa, ver, vp + 1))
+    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mp, ver, vp + 1))
       || '|' || pg_temp.dica() || '|' || pg_temp.segue(p2));
   PERFORM pg_temp.registra('admin', 'versão do produto diferente da prévia: EA009 (produto_alterado), nada muda', 'erro EA009|produto_alterado|independente',
-    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mapa, ver - 1, vp))
+    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mp, ver - 1, vp))
       || '|' || pg_temp.dica() || '|' || pg_temp.segue(p2));
   PERFORM pg_temp.registra('admin', 'mapa com chave fora do padrão: 22023 (mapa_invalido)', 'erro 22023|mapa_invalido|mapa_chave@' || p2::text,
-    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mapa || jsonb_build_object(p2, novo), ver, vp))
+    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mp || jsonb_build_object(p2, novo), ver, vp))
       || '|' || pg_temp.dica() || '|' || pg_temp.detalhe());
   pat := (SELECT personalizacao FROM public.padroes_personalizacao WHERE categoria = cat);
-  PERFORM pg_temp.registra('admin', 'mapa com dois campos do padrão no mesmo campo do produto: 22023', 'erro 22023|mapa_repetido',
+  PERFORM pg_temp.registra('admin', 'mapa com dois campos do padrão no mesmo id: 22023', 'erro 22023|mapa_repetido',
     pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2,
-      mapa || jsonb_build_object(pat->'campos'->1->>'id', mapa->>(pat->'campos'->0->>'id')), ver, vp))
+      mp || jsonb_build_object(pat->'campos'->0->>'id', novo, pat->'campos'->1->>'id', novo), ver, vp))
       || '|' || pg_temp.detalhe());
   PERFORM pg_temp.registra('admin', 'mapa que liga o texto do padrão a um campo de escolha do produto: 22023 (papel)', 'erro 22023|mapa_papel@' || (pat->'campos'->3->>'id'),
     pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2,
-      mapa || jsonb_build_object(pat->'campos'->3->>'id', mapa->>(pat->'campos'->4->>'id'), pat->'campos'->4->>'id', novo), ver, vp))
+      mp || jsonb_build_object(pat->'campos'->3->>'id', mp->>(pat->'campos'->4->>'id'), pat->'campos'->4->>'id', novo), ver, vp))
       || '|' || pg_temp.detalhe());
   PERFORM pg_temp.registra('admin', 'mapa vazio com P2: os ids do padrão entram; aceito (sem colisão), mas desfeito aqui', 'ok',
     CASE WHEN cardinality(public.padrao_mapa_problemas(pat, '{}', (SELECT personalizacao FROM public.products WHERE id = p2))) = 0 THEN 'ok' ELSE 'falhou' END);
   PERFORM pg_temp.registra('admin', 'P2 (rascunho) segue o padrão com o mapa pela marca', (ver + 1)::text,
-    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mapa, ver, vp)));
+    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mp, ver, vp)));
   PERFORM pg_temp.registra('banco', 'P2: mesmos ids e conteúdo (configuração efetiva igual); vínculos da personalização = os do padrão',
     'true|true|P Cor 1,P Cor 2,P Glitter|' || cat::text,
     (pg_temp.ids(p2) = ids_antes)::text || '|' || (pg_temp.conteudo(p2) = antes)::text
       || '|' || pg_temp.vinculos(p2, ARRAY['color', 'glitter', 'tassel_color', 'extra', 'material']) || '|' || pg_temp.segue(p2));
   PERFORM pg_temp.registra('admin', 'seguir de novo (outra tela já adotou): EA009 (vinculo_alterado)', 'erro EA009|vinculo_alterado',
-    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mapa, pg_temp.versao(p2), vp)) || '|' || pg_temp.dica());
+    pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p2, mp, pg_temp.versao(p2), vp)) || '|' || pg_temp.dica());
   PERFORM pg_temp.registra('admin', 'categoria sem padrão: EA009 (padrao_alterado)', 'erro EA009|padrao_alterado',
     pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, ''{}''::jsonb, %s, 1)', p4, pg_temp.versao(p4))) || '|' || pg_temp.dica());
   -- P3 (arquivado): só o nome casa (marca); a lista própria sai; os outros campos vêm com os ids do padrão.
-  mapa := pg_temp.mapa_pela_marca(cat, p3);
+  mp := pg_temp.mapa_pela_marca(cat, p3);
+  v := pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p3, mp, pg_temp.versao(p3), vp));
   PERFORM pg_temp.registra('admin', 'P3 (arquivado) segue o padrão: o nome mantém o id; a lista própria sai; vínculo próprio sai',
     'true|false|5|P Cor 1,P Cor 2,P Glitter',
-    CASE WHEN pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, %L::jsonb, %s, %s)', p3, mapa, pg_temp.versao(p3), vp)) ~ '^\d+$'
-         THEN (pg_temp.ids(p3) LIKE '%' || n1::text || '%')::text ELSE 'falhou' END
+    CASE WHEN v ~ '^\d+$' THEN (pg_temp.ids(p3) LIKE '%' || n1::text || '%')::text ELSE v END
       || '|' || (pg_temp.ids(p3) LIKE '%' || t1::text || '%')::text
       || '|' || (SELECT jsonb_array_length(personalizacao->'campos') FROM public.products WHERE id = p3)
       || '|' || pg_temp.vinculos(p3, ARRAY['color', 'glitter', 'tassel_color', 'extra', 'material']));
@@ -418,9 +418,10 @@ BEGIN
       'images', '[]'::jsonb, 'personalizacao', public.personalizacao_padrao(), 'vinculos_adicionar', jsonb_build_array(c1, g1))))::uuid;
   PERFORM pg_temp.registra('banco', 'criado como cópia: independente, com os vínculos mandados', 'independente|P Cor 1,P Glitter',
     pg_temp.segue(p6) || '|' || pg_temp.vinculos(p6, ARRAY['color', 'glitter']));
-  PERFORM pg_temp.registra('admin', 'excluir um seguidor (rascunho, sem pedido): aceito; sai dos seguidores', '|0',
-    pg_temp.executa('admin', adm, format('SELECT public.excluir_produto(%L, %s)', p5, pg_temp.versao(p5)))
-      || '|' || (SELECT count(*)::text FROM public.padrao_seguidores WHERE produto = p5));
+  v := pg_temp.executa('admin', adm, format('SELECT public.excluir_produto(%L, %s)', p5, pg_temp.versao(p5)));
+  PERFORM pg_temp.registra('admin', 'excluir um seguidor (rascunho, sem pedido): aceito; sai dos seguidores e os vínculos saem', '|0|0',
+    v || '|' || (SELECT count(*)::text FROM public.padrao_seguidores WHERE produto = p5)
+      || '|' || (SELECT count(*)::text FROM public.product_options WHERE product_id = p5));
 
   -- 7. Tornar independente e mudar de categoria ---------------------------------------------------
   ver := pg_temp.versao(p2);
@@ -444,17 +445,18 @@ BEGIN
 
   -- 8. Remover o padrão ----------------------------------------------------------------------------------
   PERFORM pg_temp.registra('admin', 'piso com padrão em uso: O4 pelos dados, O3 pela estrutura, O4 no total', 'O4|O3|O4|1|1',
-    (SELECT (r->>'piso_pelos_dados') || '|' || (r->>'piso_pela_estrutura') || '|' || (r->>'piso') || '|'
-            || (r->>'padroes') || '|' || (r->>'produtos_que_seguem') FROM (SELECT public.piso_de_reversao() r) x));
+    (SELECT (pz->>'piso_pelos_dados') || '|' || (pz->>'piso_pela_estrutura') || '|' || (pz->>'piso') || '|'
+            || (pz->>'padroes') || '|' || (pz->>'produtos_que_seguem') FROM (SELECT public.piso_de_reversao() pz) x));
   vp := pg_temp.versao_do_padrao(cat);
   ver := pg_temp.versao(p1);
   antes := pg_temp.conteudo(p1);
   PERFORM pg_temp.registra('admin', 'remover com a versão do padrão desatualizada: EA009, nada muda', 'erro EA009|padrao_alterado|1',
     pg_temp.executa('admin', adm, format('SELECT public.remover_padrao(%L, %s)', cat, vp - 1)) || '|' || pg_temp.dica()
       || '|' || (SELECT count(*)::text FROM public.padroes_personalizacao WHERE categoria = cat));
+  v := pg_temp.executa('admin', adm, format('SELECT public.remover_padrao(%L, %s)', cat, vp));
   PERFORM pg_temp.registra('admin', 'remover o padrão: um seguidor liberado; P1 fica com a configuração e os vínculos; a versão sobe',
     '1|independente|true|P Cor 1,P Glitter|' || (ver + 1)::text || '|0|0',
-    pg_temp.executa('admin', adm, format('SELECT public.remover_padrao(%L, %s)', cat, vp)) || '|' || pg_temp.segue(p1)
+    v || '|' || pg_temp.segue(p1)
       || '|' || (pg_temp.conteudo(p1) = antes)::text || '|' || pg_temp.vinculos(p1, ARRAY['color', 'glitter'])
       || '|' || pg_temp.versao(p1) || '|' || (SELECT count(*)::text FROM public.padrao_opcoes WHERE categoria = cat)
       || '|' || (SELECT count(*)::text FROM public.padrao_referencias WHERE categoria = cat));
@@ -468,18 +470,19 @@ BEGIN
   PERFORM pg_temp.registra('admin', 'criar do zero com versão esperada (o editor achava que existia): EA009', 'erro EA009|padrao_alterado',
     pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, ''{"formato": 1, "versao": 1, "campos": []}''::jsonb, ''{}''::uuid[], ''{}''::uuid[], 1)', cat3))
       || '|' || pg_temp.dica());
+  v := pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, ''{"formato": 1, "versao": 1, "campos": []}''::jsonb, ARRAY[%L]::uuid[], ''{}''::uuid[], NULL)', cat3, c1));
   PERFORM pg_temp.registra('admin', 'criar do zero (versão 1, sem campos, com uma cor)', '1|0|P Cor 1',
-    (pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, ''{"formato": 1, "versao": 1, "campos": []}''::jsonb, ARRAY[%L]::uuid[], ''{}''::uuid[], NULL)', cat3, c1))::jsonb->>'versao')
+    coalesce(CASE WHEN v LIKE 'erro%' THEN v ELSE v::jsonb->>'versao' END, 'null')
       || '|' || (SELECT jsonb_array_length(personalizacao->'campos')::text FROM public.padroes_personalizacao WHERE categoria = cat3)
       || '|' || pg_temp.vinculos_do_padrao(cat3));
   PERFORM pg_temp.registra('admin', 'categoria inexistente: P0002', 'erro P0002',
     pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, ''{"formato": 1, "versao": 1, "campos": []}''::jsonb, ''{}''::uuid[], ''{}''::uuid[], NULL)', gen_random_uuid())));
+  v := pg_temp.executa('admin', adm, format('DELETE FROM public.categories WHERE id = %L', cat3));
   PERFORM pg_temp.registra('admin', 'excluir a categoria sem produtos: o padrão sai junto', '1|0',
-    pg_temp.executa('admin', adm, format('DELETE FROM public.categories WHERE id = %L', cat3))
-      || '|' || (SELECT count(*)::text FROM public.padroes_personalizacao WHERE categoria = cat3));
+    v || '|' || (SELECT count(*)::text FROM public.padroes_personalizacao WHERE categoria = cat3));
 
   -- 10. Piso sem padrão em uso ---------------------------------------------------------------------------------
   PERFORM pg_temp.registra('admin', 'piso sem seguidores: O3 pela estrutura e no total', 'O3|O3|0',
-    (SELECT (r->>'piso_pela_estrutura') || '|' || (r->>'piso') || '|' || (r->>'produtos_que_seguem') FROM (SELECT public.piso_de_reversao() r) x));
+    (SELECT (pz->>'piso_pela_estrutura') || '|' || (pz->>'piso') || '|' || (pz->>'produtos_que_seguem') FROM (SELECT public.piso_de_reversao() pz) x));
 END
 $t$;

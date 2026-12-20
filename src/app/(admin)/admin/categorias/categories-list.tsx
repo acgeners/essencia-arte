@@ -6,10 +6,9 @@ import { deleteCategory } from "./actions"
 import { CategoryForm } from "./category-form"
 import { toast } from "sonner"
 import { useConfirmacao } from "@/components/ui/confirmacao"
+import { PadraoDaCategoria, type CategoriaComPadrao } from "./padrao-da-categoria"
 
-type Category = {
-  id: string
-  name: string
+type Category = CategoriaComPadrao & {
   slug: string
   productsCount: number
 }
@@ -40,7 +39,9 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
     // recusar (ex.: um produto entrou nela por outra aba, COE-31), a mensagem aparece nela.
     await confirmar({
       titulo: `Excluir a categoria "${cat.name}"?`,
-      descricao: "Ela sai do painel e da loja. A exclusão não pode ser desfeita.",
+      descricao: cat.padrao
+        ? "Ela sai do painel e da loja, junto com o padrão de personalização dela. A exclusão não pode ser desfeita."
+        : "Ela sai do painel e da loja. A exclusão não pode ser desfeita.",
       confirmar: "Excluir categoria",
       executando: "Excluindo...",
       destrutiva: true,
@@ -105,6 +106,10 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
                 {cat.productsCount}
               </span>
             </div>
+            <div className="mt-3 flex items-start justify-between gap-3 border-t border-border pt-3 text-sm">
+              <span className="text-muted-foreground">Personalização</span>
+              <PadraoDaCategoria categoria={cat} />
+            </div>
           </article>
         ))}
         {categories.length === 0 && (
@@ -122,12 +127,13 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
                 <th className="px-6 py-4 font-semibold">Nome da Categoria</th>
                 <th className="px-6 py-4 font-semibold">Slug (URL)</th>
                 <th className="px-6 py-4 font-semibold text-center">Produtos Vinculados</th>
+                <th className="px-6 py-4 font-semibold">Personalização</th>
                 <th className="px-6 py-4 font-semibold text-right">Ações</th>
               </tr>
             </thead>
             <tbody>
               {categories.map((cat) => (
-                <tr key={cat.id} className="border-b border-border hover:bg-muted/20">
+                <tr key={cat.id} className="border-b border-border hover:bg-muted/20" data-testid="linha-categoria">
                   <td className="px-6 py-4 font-medium text-foreground">
                     {cat.name}
                   </td>
@@ -138,6 +144,9 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
                     <span className="inline-flex items-center rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
                       {cat.productsCount}
                     </span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <PadraoDaCategoria categoria={cat} />
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex justify-end gap-2">
@@ -164,7 +173,7 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
               ))}
               {categories.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-6 py-8 text-center">
+                  <td colSpan={5} className="px-6 py-8 text-center">
                     Nenhuma categoria cadastrada.
                   </td>
                 </tr>

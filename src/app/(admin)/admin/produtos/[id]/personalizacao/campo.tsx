@@ -59,7 +59,7 @@ const Aviso = ({ a, tipo }: { a: Apontamento; tipo: "problema" | "aviso" }) => (
 )
 
 export function CartaoDoCampo({
-  campo, salvo, indice, total, anteriores, opcoes, vinculos, problemas, avisos, aberto, onAlternar, acoes,
+  campo, salvo, indice, total, anteriores, opcoes, vinculos, problemas, avisos, aberto, onAlternar, acoes, somenteLeitura = false,
 }: {
   campo: Campo
   /** O mesmo campo como está gravado (ausente num campo novo). */
@@ -74,6 +74,8 @@ export function CartaoDoCampo({
   aberto: boolean
   onAlternar: () => void
   acoes: AcoesDoCampo
+  /** Onda 4: produto que segue o padrão da categoria. Dá para abrir e ver; nada se edita. */
+  somenteLeitura?: boolean
 }) {
   const doCampo = (lista: Apontamento[]) => lista.filter((a) => a.campo === campo.id && a.escolha === null)
   return (
@@ -100,13 +102,15 @@ export function CartaoDoCampo({
           <span className="mt-0.5 block text-xs text-muted-foreground">{resumoDoCampo(campo, opcoes, vinculos)}</span>
         </button>
         <div className="flex shrink-0 items-center gap-1">
+          {!somenteLeitura && (<>
           <button type="button" title="Mover para cima" aria-label="Mover para cima" disabled={indice === 0} onClick={() => acoes.mover(-1)}
             className="rounded p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
           <button type="button" title="Mover para baixo" aria-label="Mover para baixo" disabled={indice === total - 1} onClick={() => acoes.mover(1)}
             className="rounded p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
           <button type="button" title="Remover campo" aria-label="Remover campo" onClick={acoes.remover}
             className="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
-          <button type="button" title={aberto ? "Fechar" : "Editar"} aria-label={aberto ? "Fechar" : "Editar"} onClick={onAlternar}
+          </>)}
+          <button type="button" title={aberto ? "Fechar" : somenteLeitura ? "Ver" : "Editar"} aria-label={aberto ? "Fechar" : somenteLeitura ? "Ver" : "Editar"} onClick={onAlternar}
             className="rounded p-1.5 text-muted-foreground hover:bg-muted">{aberto ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</button>
         </div>
       </div>
@@ -117,7 +121,7 @@ export function CartaoDoCampo({
         </div>
       )}
       {aberto && (
-        <div className="space-y-4 border-t border-border p-4">
+        <fieldset disabled={somenteLeitura} className="m-0 min-w-0 space-y-4 border-0 border-t border-border p-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <Rotulado rotulo="Nome do campo (aparece na loja)" htmlFor={`rotulo-${campo.id}`}>
               <input id={`rotulo-${campo.id}`} type="text" maxLength={LIMITES.rotulo} value={campo.rotulo}
@@ -157,7 +161,7 @@ export function CartaoDoCampo({
           {campo.legado && (
             <p className="text-[11px] text-muted-foreground">Campo da configuração inicial: as sacolas montadas antes do bloco F usam este campo para as peças antigas.</p>
           )}
-        </div>
+        </fieldset>
       )}
     </section>
   )

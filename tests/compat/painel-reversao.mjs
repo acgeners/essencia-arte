@@ -16,7 +16,7 @@ import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 
 confereBancoLocal()
-const [F1, F3, F4A, F4B, O3] = CAMADAS
+const [F1, F3, F4A, F4B, O3, O4] = CAMADAS
 if (!naHistoria(F3.versao)) throw new Error("O F3 não está aplicado: rode pnpm db:reset.")
 
 /** O corpo de salvar_produto (entre as aspas $$) num arquivo de migration. */
@@ -59,6 +59,8 @@ function gravacaoAntiga(nome) {
 try {
   // A onda 3 e o F4b vêm por cima do F4a, que troca as mesmas funções: saem antes,
   // e o estado "com o F3" é o de antes deles.
+  // A onda 4 (por cima da 3) sai antes.
+  retirarCamada(O4)
   retirarCamada(O3)
   retirarCamada(F4B)
   retirarCamada(F4A)
@@ -85,6 +87,7 @@ try {
   recolocarCamada(F4A)
   recolocarCamada(F4B)
   recolocarCamada(O3)
+  recolocarCamada(O4)
   sql(`DELETE FROM public.products WHERE id = '${PROD}'; DELETE FROM public.categories WHERE id = '${CAT}'; DELETE FROM auth.users WHERE id = '${ADMIN}';`)
 }
 const ok = resultados.filter(Boolean).length

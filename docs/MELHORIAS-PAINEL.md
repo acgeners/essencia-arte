@@ -639,3 +639,124 @@ Nenhum pedido criado, nenhum dado comercial alterado e os cinco arquivos antigos
 - A reversão da migration segue a pilha: onda 3, F4b, F4a, F3. A da onda 3 é recusada enquanto houver produto fora da loja.
 
 **Validação funcional pela Ana** (o painel exige login): pode ocorrer durante o uso normal do painel.
+
+## 9. Onda 4: personalização por categoria (local; migration `20261227000000`)
+
+Proposta aprovada em 2026-12-20, com as cinco decisões recomendadas e cinco complementos da Ana. Implementação só no local, com os testes primeiro (commit `ba9fe5a`): nada foi enviado nem publicado.
+
+### 9.1 Decisões aprovadas
+
+1. **Ids:** cada produto que segue o padrão guarda um mapa "id do padrão → id do produto", montado na adoção. Os produtos de hoje mantêm os ids.
+2. **Produto que muda de categoria:** fica independente, com a personalização atual.
+3. **Padrão removido:** quem o seguia fica independente, sem mudar a loja.
+4. **Vínculo de um seguidor:** só pelo editor do padrão; a página de opções mostra, sem permitir alterar.
+5. **Piso:** O3 pela estrutura; O4 pelos dados quando houver produto seguindo um padrão.
+
+Fora do escopo: histórico próprio dos padrões e padrão herdado entre categorias.
+
+### 9.2 Complementos e como foram tratados
+
+**1. Correspondência só com equivalência inequívoca.** O painel casa os campos na adoção (`casarComPadrao`, `src/lib/montagem/padrao.ts`), nesta ordem:
+1. o mesmo id, com o mesmo tipo (o produto já veio do padrão);
+2. a marca da configuração inicial (`legado`), com o mesmo tipo;
+3. o mesmo tipo, a mesma origem e o mesmo nome (sem diferença de maiúsculas e espaços), único dos dois lados.
+
+- Nas escolhas de uma lista casada: o mesmo id, ou o nome e o material juntos, únicos dos dois lados.
+- **Ambiguidade:** dois candidatos com a mesma assinatura não casam; a prévia diz qual nome ficou sem correspondência.
+- **Colisão:** um id do padrão que o produto usa para outra coisa ganha um id novo.
+- **Reutilização indevida:** o banco confere o mapa (`padrao_mapa_problemas`): só ids do padrão, nenhum id do produto para dois do padrão, e o mesmo papel e tipo (campo × escolha, texto × lista × biblioteca de outro tipo, escolha do campo certo).
+- [I] Interpretação de "sem presumir equivalência apenas pelo nome ou material": o nome nunca decide sozinho num campo (tipo e origem também), e numa escolha de lista vale junto com o material, dentro de um campo já casado. [R] Se preferirem mais rigor, a escolha sem material pode deixar de casar pelo nome: a sacola com ela passaria a pedir revisão na adoção.
+
+**2. Sacolas sem revisão quando a configuração efetiva continua equivalente.** [F] Com os ids preservados e o conteúdo igual, a peça guardada antes da adoção finaliza sem revisão (unidade, pelo motor da loja, e navegador, com uma compra de verdade no local). Mudanças de conteúdo seguem as regras de sempre: o preço é recalculado, o limite menor aponta o texto longo, e a resposta a um campo que saiu pede revisão.
+
+**3. Versões conferidas e vínculo de herança protegido.**
+- A adoção vai com o mapa mostrado na prévia e as versões do produto e do padrão daquela prévia; qualquer mudança depois é recusada (EA009), e nada muda.
+- Toda mudança no vínculo de herança (seguir, tornar independente, remover o padrão, mudar de categoria) sobe a versão da configuração do produto, mesmo com o conteúdo igual: uma tela aberta antes recebe EA009 ao salvar.
+- Os outros caminhos ficam fechados no banco (EA012, `segue_padrao`): `salvar_produto`, a página de opções e a gravação direta pela API. A personalização de um seguidor só pode ficar igual à derivada do padrão, e os vínculos da personalização só entram ou saem pelo padrão. As tabelas do padrão só são gravadas pelas funções.
+
+**4. Bloqueio só no que é herdado.** [F] Nome, preço, prazos, imagens, categoria e situação de um seguidor continuam editáveis; os vínculos de envio e de embalagem também (não fazem parte do padrão).
+
+**5. Criar o padrão a partir de um produto.** A janela exige a escolha "passa a seguir" ou "continua independente" (sem valor inicial; o botão só habilita depois). Um resumo diz o que acontece antes da confirmação, e o banco recusa a chamada sem a escolha.
+
+### 9.3 Divergências e pontos de atenção
+
+- **D1. A versão sobe mesmo sem mudança de conteúdo** quando o vínculo de herança muda. A recomendação antiga da §3 era "adoção sem mudança efetiva não regrava a configuração". O conteúdo não é regravado; só a versão sobe, para cumprir o complemento 3. As sacolas não dependem da versão: [F] continuam válidas.
+- **D2. O banco confere a integridade do mapa, não a equivalência.** A equivalência é calculada no painel e mostrada na prévia; o banco garante papel, tipo e unicidade. Uma chamada montada à mão pela API (só a administração) poderia ligar, por exemplo, dois campos de texto de nomes diferentes. [R] Manter assim: refazer a correspondência no banco duplicaria a regra em SQL sem ganho de segurança.
+
+### 9.4 Banco (migration `20261227000000_padrao_por_categoria`)
+
+- **Tabelas, só da administração (leitura) e gravadas só pelas funções:**
+  - `padroes_personalizacao` (uma por categoria; validada como a do produto; versão de 1 em 1);
+  - `padrao_opcoes` (os vínculos da biblioteca);
+  - `padrao_referencias` (protege as opções usadas como material ou em condição, como o índice do produto);
+  - `padrao_seguidores` (produto, categoria e mapa; a chave (produto, categoria) → `products(id, category_id)` garante que o seguidor é da categoria).
+- **Funções do painel**, todas com a trava da versão do catálogo antes de qualquer outra:
+  - `criar_padrao_do_produto`, `salvar_padrao` (cria ou grava e propaga), `seguir_padrao`, `tornar_independente`, `remover_padrao`;
+  - `salvar_produto` aceita `seguir_padrao` na criação (com a versão do padrão que a tela mostrou).
+- **Propagação:** em ordem de id, para rascunhos e arquivados também; a versão de um seguidor sobe só se a configuração derivada ou os vínculos dele mudam.
+- **Gatilhos:** a personalização e os vínculos herdados de um seguidor (EA012); mudar de categoria deixa o produto independente. Excluir o produto ou a opção continua possível.
+- **Espelhos no app:** `personalizacao_remapeada` e `padrao_mapa_problemas`, com paridade testada.
+- **Piso:** O3 pela estrutura; pelos dados, O4 com algum seguidor (`produtos_que_seguem`).
+- **Reversão:** `supabase/rollbacks/20261227000000_padrao_por_categoria_down.sql`.
+  - Com padrão gravado, só com a declaração de que foi exportado (`SET essencia.padroes_exportados = 'sim'`).
+  - Os seguidores ficam com a configuração e os vínculos.
+  - `salvar_produto` volta idêntica à do F4a e o piso, à da onda 3.
+  - A reversão da onda 3 passa a recusar enquanto a O4 estiver aplicada.
+
+### 9.5 App
+
+- **Categorias:** a coluna "Personalização" (padrão, campos e quantos seguem). Criar (do zero ou de um produto, com a escolha explícita), editar e remover (com a contagem de quem fica independente).
+- **Editor do padrão** (`/admin/categorias/[id]/personalizacao`): o mesmo editor do produto. Antes de gravar, mostra o efeito em cada seguidor (rascunho, publicado e arquivado). Sem padrão, abre vazio; a primeira gravação cria.
+- **Personalização do produto:**
+  - seguidor: só leitura (abre e mostra, sem editar), com "Editar o padrão" e "Tornar independente";
+  - independente numa categoria com padrão: "Seguir o padrão", com a prévia (iguais, mudam, entram, saem, ambíguos, opções que entram e saem). Só sem alterações pendentes.
+- **Produtos:** a etiqueta "Padrão" ou "Própria". Na criação numa categoria com padrão, três caminhos: seguir (recomendado), copiar e editar à parte, ou começar vazio. Na edição de um seguidor, o aviso de que mudar de categoria o deixa independente.
+- **Opções:** o vínculo de um seguidor aparece sem poder mudar, com o caminho para o padrão; "Onde é usada" lista também os padrões.
+
+### 9.6 Testes
+
+- **Banco** (`supabase/tests/padroes.sql`, 71 verificações): estrutura e leitura; criação com a escolha explícita; recusas por todos os caminhos; dados próprios editáveis; adoção com versões e mapa conferidos e ids preservados; propagação para rascunho e arquivado, com a versão subindo só em quem muda; proteção das opções; criação seguindo ou como cópia; independência, troca de categoria, exclusão, remoção do padrão e da categoria; piso.
+- **Corridas** (`tests/concorrencia/padroes.mjs`, 6): padrão × compra, × adoção, × gravação do seguidor, × página de opções, × independência, nas duas ordens, e um laço de seis sessões. Nenhum impasse; no fim, todo seguidor igual ao derivado do padrão.
+- **Paridade** (`tests/compat/padroes-paridade.mjs`, 624): remapeamento e mapa no app e no banco, nos casos compartilhados e em 300 casamentos aleatórios (todos aceitos pelo banco).
+- **Reversão e compatibilidade** (`tests/compat/padroes-reversao.mjs`, 10): ordem das camadas; estrutura e md5; API (visitante, cliente, administração); o app da onda 3 com a O4; reversão recusada sem a declaração; revertida e reaplicada.
+- **Unidade** (`tests/unit/padrao.test.ts`, 44): casamento (marca, nome, ambiguidade, tipo, colisão, listas, condições), sacola pelo motor, prévia, vínculos e efeito nos seguidores.
+- **Navegador** (`tests/e2e/painel-padroes.mjs`, 12), com capturas.
+- **Regressão:** banco 589/589; corridas 67/67; compatibilidade toda verde (as reversões antigas tiram a O4 antes da O3 e a recolocam no fim); unidade 573/573; navegador sem regressão (catálogo 15/15, personalização 16/16, melhorias 7/7, janelas 18/18, situação 16/16, montagem 10/10, vitrine 4/4, checkout 21/21, instantâneo 5/5); build de produção sem erro.
+
+### 9.7 Limitações
+
+- **Padrão criado do zero, sem as marcas da configuração inicial:** um produto que o adota perde as marcas. Peças muito antigas na sacola (de antes do bloco F, em campos fixos) pedem revisão nesse produto. A prévia mostra "ajuste interno". O padrão criado a partir de um produto de hoje mantém as marcas.
+- **Sem histórico próprio do padrão** (fora do escopo): o histórico de cada seguidor registra cada versão dele.
+- **Mudança de categoria pela gravação direta na API:** deixa o produto independente, mas não sobe a versão (como a mudança de situação direta na onda 3). O painel usa `salvar_produto`, que sobe.
+- **A prévia da adoção é calculada no navegador.** O banco garante a integridade (D2).
+- **Laço das corridas:** sob escrita contínua do catálogo, as compras do laço recebem EA010 (a versão mudou durante a espera), o que é o comportamento certo. Compra × padrão está nas corridas dedicadas.
+- **Entre a migration e o app novo** (minutos): o painel anterior não vê os padrões. Como nenhum produto segue um padrão até o app novo ser usado, nada muda para ele.
+
+### 9.8 Publicação proposta (etapa futura, com autorização)
+
+1. **Leitura da produção:** migrations até a onda 3; `salvar_produto` com o md5 do F4a e o piso com o da onda 3; tabelas do padrão ausentes; linha de base e advisors.
+2. **Backup completo,** com a restauração da estrutura.
+3. **Ensaio local na estrutura da produção:** aplicação, travas, reversão (com e sem padrão gravado) e reaplicação.
+4. **Migration primeiro,** num script com trava: onda 3 aplicada e tabelas do padrão ausentes. Nenhum produto passa a seguir um padrão.
+5. **Merge do PR e publicação do app.**
+6. **Conferências:**
+   - estrutura igual à do ensaio;
+   - dados iguais (configurações e vínculos de todos os produtos, pelo md5);
+   - linha de base só com o previsto;
+   - advisors: [I] esperados cinco avisos novos das funções `SECURITY DEFINER` executáveis por usuário logado (as cinco do painel; conferem a administração por dentro);
+   - loja 12/12; modo demonstração; piso O3.
+7. **Primeiro uso (pela Ana, no painel, depois da publicação):** criar o padrão da categoria com 3 produtos a partir de um deles e adotar nos outros dois pela prévia. [I] Esperado: todos os campos "ficam iguais" (mesma estrutura e mesmos vínculos), sem mudança na loja.
+
+**Reversão:**
+- **Do app:** volta ao da onda 3. Com seguidores, a personalização deles fica bloqueada para o app anterior (o banco recusa, nada se perde).
+- **Da migration:** pela pilha (onda 4 antes da 3). Com padrão gravado, exige o backup dos padrões e a declaração; os seguidores ficam com o que têm.
+
+### 9.9 Capturas
+
+Banco local, dados de teste: `docs/capturas/onda-4/`.
+- Criar o padrão com a escolha explícita e o editor do padrão.
+- O seguidor só para leitura; a adoção com a prévia; a sacola de antes da adoção finalizada.
+- A gravação do padrão com o efeito em cada seguidor; a adoção de um arquivado com o campo que sai.
+- A etiqueta na lista, os três caminhos da criação e o vínculo do seguidor na página de opções.
+- A prévia desatualizada recusada, o produto de volta a independente e a remoção do padrão.
+- As categorias no celular.

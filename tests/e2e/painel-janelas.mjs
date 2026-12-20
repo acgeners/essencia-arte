@@ -68,7 +68,7 @@ let codigo = 1
 const sessoes = []
 try {
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT}', 'Categoria J ${RODADA}', 'categoria-j-${RODADA}');
-       INSERT INTO products (id, category_id, name, base_price) VALUES ('${P}', '${CAT}', '${NOME_P}', 20);
+       INSERT INTO products (id, category_id, name, base_price, personalizacao) VALUES ('${P}', '${CAT}', '${NOME_P}', 20, public.personalizacao_padrao());
        INSERT INTO products (id, category_id, name, base_price, personalizacao)
          VALUES ('${V}', '${CAT}', '${NOME_V}', 15, '{"formato": 1, "versao": 1, "campos": []}');
        INSERT INTO product_options (product_id, option_id)

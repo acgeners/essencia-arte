@@ -3,7 +3,8 @@
 // as três telas do painel que gravam produtos e vínculos (formulário do produto,
 // editor da personalização e página de opções), entre sessões de verdade.
 //   0. controle negativo: o jeito anterior (o conjunto inteiro, a partir de uma
-//      leitura feita antes) desfaz o vínculo que outra tela gravou no meio tempo;
+//      leitura feita antes) desfazia o vínculo que outra tela gravou no meio tempo;
+//      desde o F4a (20261224000000) o banco o recusa, e o vínculo fica;
 //   1. editor (diferença) em andamento × página de opções: a opções espera, e as
 //      duas mudanças ficam; e na ordem inversa;
 //   2. remoções simultâneas em pares diferentes: as duas valem;
@@ -63,8 +64,8 @@ async function corrida(nomeA, sqlA, nomeB, sqlB) {
 
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${ADMIN}', 'corrida-f3-${ADMIN.slice(0, 6)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}');
      INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Corrida F3', 'corrida-f3-${CAT.slice(0, 8)}');
-     INSERT INTO public.products (id, category_id, name, base_price) VALUES ('${P}', '${CAT}', 'Produto corrida F3', 10), ('${P2}', '${CAT}', 'Produto corrida F3 (2)', 10);
-     INSERT INTO public.options (id, type, name, price) VALUES ${OPCOES.map((o) => `('${o.id}', 'color', '${o.nome}', 0)`).join(", ")};`)
+     INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES ('${P}', '${CAT}', 'Produto corrida F3', 10, public.personalizacao_padrao()), ('${P2}', '${CAT}', 'Produto corrida F3 (2)', 10, public.personalizacao_padrao());
+     INSERT INTO public.options (id, type, name, price, cor_hex) VALUES ${OPCOES.map((o) => `('${o.id}', 'color', '${o.nome}', 0, '#336699')`).join(", ")};`)
 
 try {
   // 0. Controle negativo: o conjunto inteiro, montado com uma leitura de antes.
@@ -73,13 +74,20 @@ try {
     const lidos = sql(`SELECT string_agg(option_id::text, ',') FROM public.product_options WHERE product_id = '${P}'`).split(",")
     // Outra tela (página de opções) vincula Y a P depois da leitura.
     sql(`${COMO_ADMIN} ${sqlOpcao(Y.id, [P])}`)
-    // A tela manda o conjunto lido + a sua mudança (Z), como o app fazia.
+    // A tela manda o conjunto lido + a sua mudança (Z), como o app anterior ao F3 fazia.
+    // Até o F3, isso DESFAZIA o vínculo com Y (o problema corrigido); desde o F4a
+    // (20261224000000), o banco recusa o conjunto inteiro, e nada se perde.
     const dados = { vinculos: [...lidos, Z.id] }
-    sql(`${COMO_ADMIN} SELECT public.salvar_produto('${P}', '${JSON.stringify(dados)}'::jsonb, ${BIBLIOTECA});`)
+    let recusa = ""
+    try {
+      sql(`${COMO_ADMIN} SELECT public.salvar_produto('${P}', '${JSON.stringify(dados)}'::jsonb, ${BIBLIOTECA});`)
+    } catch (e) {
+      recusa = String(e.stderr ?? e).split("\n").filter((l) => /ERROR|HINT/.test(l)).join(" / ")
+    }
     const final = vinculosDe(P)
-    confere(final === `${X.nome},${Z.nome}`,
-      "controle negativo: o conjunto inteiro montado com uma leitura de antes DESFAZ o vínculo que outra tela gravou no meio tempo (o problema corrigido)",
-      `final: ${final} (o vínculo com ${Y.nome}, gravado no meio tempo, sumiu)`)
+    confere(/modo_antigo/.test(recusa) && final === [X, Y].map((o) => o.nome).sort().join(","),
+      "controle negativo: o conjunto inteiro montado com uma leitura de antes (o jeito que desfazia o vínculo gravado no meio tempo) é recusado pelo banco desde o F4a, e o vínculo fica",
+      `recusa: ${recusa.slice(0, 120)} | final: ${final}`)
   }
 
   // 1. Editor (diferença) em andamento × página de opções; e na ordem inversa.

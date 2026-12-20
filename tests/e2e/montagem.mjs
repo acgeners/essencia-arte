@@ -32,7 +32,7 @@ const COR2 = um(`${vinculada("color", `AND o.id <> '${COR}'`)} LIMIT 1`)
 const COR3 = um(`${vinculada("color", `AND o.id NOT IN ('${COR}', '${COR2}')`)} LIMIT 1`)
 // COE-35: uma cor física sem linha de estoque. Desde o bloco F o "físico" de uma
 // opção não muda depois de criada (EA011): a cor é criada só para o teste e apagada no fim.
-const COR_FISICA = um(`WITH o AS (INSERT INTO options (type, name, price, is_tangible) VALUES ('color', 'Cor física (teste)', 0, true) RETURNING id),
+const COR_FISICA = um(`WITH o AS (INSERT INTO options (type, name, price, is_tangible, cor_hex) VALUES ('color', 'Cor física (teste)', 0, true, '#336699') RETURNING id),
   v AS (INSERT INTO product_options (product_id, option_id) SELECT '${c.PRODUTO}', id FROM o) SELECT id FROM o`)
 const GLITTER = um(`${vinculada("glitter")} LIMIT 1`)
 const TASSEL = um(`${vinculada("tassel_color")} LIMIT 1`)
@@ -134,7 +134,7 @@ try {
 
   // B: um produto com outra configuração (sem código).
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT_B}', 'Montagem B ${RODADA}', 'montagem-b-${RODADA}');
-       INSERT INTO products (id, category_id, name, base_price) VALUES ('${PROD_B}', '${CAT_B}', 'Chaveiro configurado ${RODADA}', 20);
+       INSERT INTO products (id, category_id, name, base_price, personalizacao) VALUES ('${PROD_B}', '${CAT_B}', 'Chaveiro configurado ${RODADA}', 20, public.personalizacao_padrao());
        UPDATE products SET personalizacao = jsonb_build_object('formato', 1, 'versao', 2, 'campos', jsonb_build_array(
          jsonb_build_object('id', '${F_PROF}', 'tipo', 'escolha', 'rotulo', 'Profissão', 'min', 1, 'max', 1, 'ativo', true,
            'origem', jsonb_build_object('lista', jsonb_build_array(

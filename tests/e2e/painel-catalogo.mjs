@@ -83,8 +83,7 @@ try {
   // fora, um vínculo com uma embalagem (como os 12 da produção); salvar pela
   // tela não pode apagá-lo, e o formulário não mostra embalagens.
   const EMBALAGEM = um("SELECT id FROM options WHERE type = 'packaging' ORDER BY name LIMIT 1")
-  sql(`INSERT INTO product_options (product_id, option_id) VALUES ('${P}', '${EMBALAGEM}');
-       UPDATE products SET option_ids = array_append(option_ids, '${EMBALAGEM}') WHERE id = '${P}';`)
+  sql(`INSERT INTO product_options (product_id, option_id) VALUES ('${P}', '${EMBALAGEM}');`)
   await pa.goto(APP + "/admin/produtos")
   await pa.locator("tr", { hasText: "TESTE" }).getByTitle("Editar").first().click()
   const grupoEmbalagem = await pa.getByRole("button", { name: "Embalagens", exact: true }).count()
@@ -93,10 +92,10 @@ try {
   await pa.locator('input[type="file"]').setInputFiles(IMG)
   await pa.getByRole("button", { name: "Salvar" }).click()
   for (let i = 0; i < 60 && um(`SELECT base_price FROM products WHERE id = '${P}'`) !== "25.00"; i++) await pa.waitForTimeout(250)
-  const vinculoEmbalagem = um(`SELECT count(*) FROM product_options WHERE product_id = '${P}' AND option_id = '${EMBALAGEM}'`) +
-    "|" + um(`SELECT ('${EMBALAGEM}' = ANY (option_ids))::text FROM products WHERE id = '${P}'`)
+  // Desde o F4a (20261224000000) o vínculo mora só em product_options (option_ids saiu).
+  const vinculoEmbalagem = um(`SELECT count(*) FROM product_options WHERE product_id = '${P}' AND option_id = '${EMBALAGEM}'`)
   confere(B, "COE-34: o formulário não mostra embalagens, e salvar o produto preserva o vínculo existente com uma embalagem",
-    grupoEmbalagem === 0 && vinculoEmbalagem === "1|true", `grupo na tela: ${grupoEmbalagem}; vínculo|option_ids: ${vinculoEmbalagem}`)
+    grupoEmbalagem === 0 && vinculoEmbalagem === "1", `grupo na tela: ${grupoEmbalagem}; vínculos: ${vinculoEmbalagem}`)
   await pa.goto(APP + "/admin/opcoes")
   await pa.getByRole("button", { name: /Nova Opção/ }).first().click()
   const tiposDeOpcao = await pa.locator("select#type option").allInnerTexts()

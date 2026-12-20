@@ -812,7 +812,6 @@ export type Database = {
           id: string
           images: string[] | null
           name: string
-          option_ids: string[] | null
           personalizacao: Json
           production_days_max: number
           production_days_min: number
@@ -824,7 +823,6 @@ export type Database = {
           id?: string
           images?: string[] | null
           name: string
-          option_ids?: string[] | null
           personalizacao: Json
           production_days_max?: number
           production_days_min?: number
@@ -836,7 +834,6 @@ export type Database = {
           id?: string
           images?: string[] | null
           name?: string
-          option_ids?: string[] | null
           personalizacao?: Json
           production_days_max?: number
           production_days_min?: number
@@ -1100,10 +1097,6 @@ export type Database = {
           product_name: string
           status: string
         }[]
-      }
-      vincular_opcao: {
-        Args: { p_opcao: string; p_produtos: string[] }
-        Returns: undefined
       }
     }
     Enums: {

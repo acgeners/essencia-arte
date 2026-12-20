@@ -15,6 +15,9 @@ const ADMIN = "22222222-2222-4222-8222-2222c0e31c0e"
 const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
 const PREFIXO = "Corrida COE-31"
 const existe = (tabela, id) => sql(`SELECT count(*) FROM public.${tabela} WHERE id = '${id}'`) === "1"
+// Desde o F4a (20261224000000) o produto nasce com a configuração (o banco não põe mais o
+// padrão sozinho). O admin não chama personalizacao_padrao(); o texto vem da sessão de apoio.
+const PADRAO = sql("SELECT public.personalizacao_padrao()::text").replaceAll("'", "''")
 
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      VALUES ('${ADMIN}', 'corrida-catalogo@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')`)
@@ -25,7 +28,7 @@ try {
     const cat = randomUUID()
     const prod = randomUUID()
     sql(`INSERT INTO public.categories (id, name, slug) VALUES ('${cat}', '${PREFIXO} ${primeiro}', 'corrida-coe31-${cat.slice(0, 8)}')`)
-    const incluir = `INSERT INTO public.products (id, category_id, name, base_price) VALUES ('${prod}', '${cat}', '${PREFIXO} produto', 10) RETURNING 'R:incluiu';`
+    const incluir = `INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES ('${prod}', '${cat}', '${PREFIXO} produto', 10, '${PADRAO}'::jsonb) RETURNING 'R:incluiu';`
     const excluir = `WITH d AS (DELETE FROM public.categories WHERE id = '${cat}' RETURNING 1) SELECT 'R:excluiu ' || count(*) FROM d;`
     const [a, b] = [sessao(`cat-A-${primeiro}`), sessao(`cat-B-${primeiro}`)]
     // A faz a primeira operação e segura a transação; B tenta a outra e espera a trava.

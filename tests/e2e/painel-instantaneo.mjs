@@ -43,7 +43,7 @@ const CAMPO_FRASE = randomUUID()
 const CAMPO_LISTA = randomUUID()
 const ESC = randomUUID()
 sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT}', 'E2E instantâneo', 'e2e-instantaneo-${RODADA}');
-     INSERT INTO products (id, category_id, name, base_price) VALUES ('${PROD}', '${CAT}', 'Placa contratada ${RODADA}', 30);`)
+     INSERT INTO products (id, category_id, name, base_price, personalizacao) VALUES ('${PROD}', '${CAT}', 'Placa contratada ${RODADA}', 30, public.personalizacao_padrao());`)
 const MAT = sql(`INSERT INTO options (type, name, price, is_tangible) VALUES ('material', 'Moldura dourada ${RODADA}', 7.5, true) RETURNING id`)
 sql(`INSERT INTO inventory (option_id, quantity) VALUES ('${MAT}', 10);
      UPDATE products SET personalizacao = jsonb_build_object('formato', 1, 'versao', 2, 'campos', jsonb_build_array(

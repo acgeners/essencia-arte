@@ -45,7 +45,7 @@ function sqlPedido(v) {
 }
 
 function sqlSalvar(versaoEsperada, nome = "Produto corrida F") {
-  const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [], vinculos: [] }
+  const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [] }
   return `SELECT 'R:salvou ' || public.salvar_produto('${PROD}', '${JSON.stringify(dados)}'::jsonb, ARRAY['color'], ${versaoEsperada ?? "NULL"});`
 }
 
@@ -62,7 +62,7 @@ function confere(ok, titulo, detalhe) {
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      VALUES ('${ADMIN}', 'corrida-personalizacao@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}');
      INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Corrida F', 'corrida-f-${CAT.slice(0, 8)}');
-     INSERT INTO public.products (id, category_id, name, base_price) VALUES ('${PROD}', '${CAT}', 'Produto corrida F', 10);`)
+     INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES ('${PROD}', '${CAT}', 'Produto corrida F', 10, public.personalizacao_padrao());`)
 MAT = sql(`INSERT INTO public.options (type, name, price, is_tangible) VALUES ('material', 'Material corrida', 0, true) RETURNING id`)
 sql(`INSERT INTO public.inventory (option_id, quantity) VALUES ('${MAT}', 100000);
      UPDATE public.products SET personalizacao = jsonb_build_object('formato', 1, 'versao', 2, 'campos', jsonb_build_array(
@@ -126,7 +126,7 @@ try {
     const vc = versaoConfig()
     const config = sql(`SELECT jsonb_set(personalizacao, '{versao}', '${vc + 1}')::text FROM public.products WHERE id = '${PROD}'`)
     const salvarCom = (nome) => {
-      const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [], vinculos: [], personalizacao: JSON.parse(config) }
+      const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [], personalizacao: JSON.parse(config) }
       return `SELECT 'R:salvou ' || public.salvar_produto('${PROD}', '${JSON.stringify(dados)}'::jsonb, ARRAY['color'], ${vc});`
     }
     const [a, b] = [sessao("pers-A-salvar"), sessao("pers-B-salvar")]
@@ -154,7 +154,7 @@ try {
       const ops = [
         { nome: `pers-L-pedido-${i}`, sql: `BEGIN; ${sqlPedido(v)} COMMIT;`, esperado: /^R:[0-9a-f-]{36}|EA010|catálogo mudou/ },
         { nome: `pers-L-salvar-${i}`, sql: `BEGIN; ${COMO_ADMIN} ${sqlSalvar(null)} COMMIT;`, esperado: /R:salvou/ },
-        { nome: `pers-L-vinculo-${i}`, sql: `BEGIN; ${COMO_ADMIN} SELECT 'R:vinculou ' || public.vincular_opcao('${MAT}', ARRAY['${PROD}']::uuid[]); COMMIT;`, esperado: /R:vinculou/ },
+        { nome: `pers-L-vinculo-${i}`, sql: `BEGIN; ${COMO_ADMIN} SELECT 'R:vinculou ' || public.alterar_vinculos_da_opcao('${MAT}', ARRAY['${PROD}']::uuid[], ARRAY[]::uuid[]); COMMIT;`, esperado: /R:vinculou/ },
         { nome: `pers-L-estoque-${i}`, sql: `BEGIN; UPDATE public.inventory SET quantity = quantity WHERE option_id = '${MAT}' RETURNING 'R:estoque'; COMMIT;`, esperado: /R:estoque/ },
       ].sort(() => Math.random() - 0.5)
       const sessoes = ops.map((o) => ({ ...o, s: sessao(o.nome) }))

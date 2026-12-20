@@ -15,7 +15,7 @@ import { AlertTriangle, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatBRL } from "@/lib/format"
 import { ColorSwatch } from "@/components/ui/color-swatch"
-import { getHexColor } from "@/lib/colors"
+import { COR_SEM_AMOSTRA } from "@/lib/colors"
 import { caracteres, type Configuracao } from "@/lib/montagem/configuracao"
 import {
   problemasDaPeca,
@@ -201,7 +201,7 @@ function CampoDeEscolha({ c, escolhidas, onChange }: { c: CampoResolvido; escolh
           {c.escolhas.map((e) => (
             <div key={e.id} className="relative flex flex-col items-center gap-1">
               <ColorSwatch
-                color={e.corHex ?? getHexColor(e.rotulo)}
+                color={e.corHex ?? COR_SEM_AMOSTRA}
                 name={!e.disponivel ? `${e.rotulo} (sem estoque)` : e.rotulo}
                 selected={escolhidas.includes(e.id)}
                 disabled={!e.disponivel && !escolhidas.includes(e.id)}

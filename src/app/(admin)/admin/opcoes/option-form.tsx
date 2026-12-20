@@ -1,7 +1,7 @@
 "use client"
 
 import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
-import { getHexColor } from "@/lib/colors"
+import { COR_SEM_AMOSTRA } from "@/lib/colors"
 import { useState } from "react"
 import { createOption, updateOption } from "./actions"
 import { toast } from "sonner"
@@ -120,12 +120,12 @@ export function OptionForm({ opcao, onClose }: { opcao?: OpcaoEditavel; onClose:
 
           {COM_COR.has(tipo) && (
             <div>
-              <label htmlFor="corHex" className="block text-sm font-medium text-foreground mb-1">Cor da amostra</label>
+              <label htmlFor="corHex" className="block text-sm font-medium text-foreground mb-1">Cor da amostra (obrigatória)</label>
               <div className="flex items-center gap-3">
                 <input
                   type="color"
                   aria-label="Escolher a cor"
-                  value={(/^#[0-9a-fA-F]{6}$/.test(cor) ? cor : getHexColor(opcao?.name ?? "")).toLowerCase()}
+                  value={(/^#[0-9a-fA-F]{6}$/.test(cor) ? cor : COR_SEM_AMOSTRA).toLowerCase()}
                   onChange={(e) => setCor(e.target.value.toUpperCase())}
                   className="h-9 w-12 cursor-pointer rounded border border-input bg-background"
                 />
@@ -134,12 +134,15 @@ export function OptionForm({ opcao, onClose }: { opcao?: OpcaoEditavel; onClose:
                   name="corHex"
                   type="text"
                   value={cor}
-                  placeholder="#RRGGBB (vazio = pelo nome)"
+                  placeholder="#RRGGBB"
+                  required
+                  pattern="#[0-9a-fA-F]{6}"
+                  title="Escolha a cor no seletor ou digite no formato #RRGGBB"
                   onChange={(e) => setCor(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">É a bolinha de cor que o cliente vê na montagem.</p>
+              <p className="mt-1 text-xs text-muted-foreground">É a bolinha de cor que o cliente vê na montagem. Escolha no seletor ou digite o código.</p>
             </div>
           )}
 

@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { Plus, Power, Link as LinkIcon, Pencil, MapPin } from "lucide-react"
 import { formatBRL } from "@/lib/format"
-import { getHexColor } from "@/lib/colors"
+import { COR_SEM_AMOSTRA } from "@/lib/colors"
 import { toggleOptionActive, updateOptionProducts } from "./actions"
 import { toast } from "sonner"
 import { OptionForm } from "./option-form"
@@ -35,7 +35,7 @@ const mesmoConjunto = (a: ReadonlySet<string>, b: readonly string[]) => a.size =
 /** Amostra de cor ao lado do nome (cores e cores do tassel). */
 function Amostra({ opt }: { opt: Option }) {
   if (!COM_COR.has(opt.type)) return null
-  return <span className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-border align-middle" style={{ backgroundColor: opt.cor_hex ?? getHexColor(opt.name) }} />
+  return <span className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-border align-middle" style={{ backgroundColor: opt.cor_hex ?? COR_SEM_AMOSTRA }} />
 }
 
 /** Quantidade em estoque de uma opção física (a relação pode vir como objeto ou lista). */
@@ -293,7 +293,7 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
             {/* A opção: amostra, tipo, preço, estoque e situação (onda 1b, item 8). */}
             <div className="mb-4 flex items-center gap-3 rounded-md bg-muted/40 p-3" data-testid="cabecalho-da-opcao">
               {COM_COR.has(vendoUsos.type) && (
-                <span className="h-8 w-8 shrink-0 rounded-full border border-border" style={{ backgroundColor: vendoUsos.cor_hex ?? getHexColor(vendoUsos.name) }} aria-hidden />
+                <span className="h-8 w-8 shrink-0 rounded-full border border-border" style={{ backgroundColor: vendoUsos.cor_hex ?? COR_SEM_AMOSTRA }} aria-hidden />
               )}
               <div className="min-w-0 text-xs text-muted-foreground">
                 <p className="text-sm font-semibold text-foreground">{vendoUsos.name}</p>

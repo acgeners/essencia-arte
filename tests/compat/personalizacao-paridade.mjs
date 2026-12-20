@@ -79,11 +79,13 @@ for (let i = 0; i < VARIACOES; i++) docs.push({ nome: `variação ${i + 1}`, doc
 
 // Um só psql: cria a biblioteca de teste, avalia tudo e desfaz.
 const literal = (v) => "'" + JSON.stringify(v).replace(/'/g, "''") + "'"
-const opcoes = Object.values(BIBLIOTECA).map((o) => `('${o.id}', '${o.type}', 'Paridade ${o.type}', 0, false)`).join(", ")
+// Desde o F4a (20261224000000), as cores da biblioteca precisam da amostra.
+const comAmostra = (tipo) => (tipo === "color" || tipo === "tassel_color" ? "'#808080'" : "NULL")
+const opcoes = Object.values(BIBLIOTECA).map((o) => `('${o.id}', '${o.type}', 'Paridade ${o.type}', 0, false, ${comAmostra(o.type)})`).join(", ")
 const MARCA = "@@paridade@@"
 const saida = sql(null, {
   entrada: `BEGIN;
-INSERT INTO public.options (id, type, name, price, is_tangible) VALUES ${opcoes};
+INSERT INTO public.options (id, type, name, price, is_tangible, cor_hex) VALUES ${opcoes};
 SELECT '${MARCA}' || jsonb_agg(jsonb_build_object('p', public.personalizacao_problemas(d.doc), 't', length(d.doc::text)) ORDER BY d.n)::text
   FROM jsonb_array_elements(${literal(docs.map((x) => x.doc))}::jsonb) WITH ORDINALITY AS d(doc, n);
 ROLLBACK;`,

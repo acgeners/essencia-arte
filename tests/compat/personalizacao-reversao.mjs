@@ -9,7 +9,8 @@
 //      e a chamada do app anterior continua gravando;
 //   4. reaplicada, a migration volta inteira (configuração inicial, piso "qualquer").
 // Com o F3 (20261223000000) aplicado por cima, a reversão do F1 é recusada; o
-// teste tira o F3 antes e o recoloca no fim. Termina com o banco local igual ao do branch.
+// teste tira o F4a (20261224000000) e o F3 antes, e os recoloca no fim. Termina com o
+// banco local igual ao do branch.
 //
 // Uso: pnpm db:local; node tests/compat/personalizacao-reversao.mjs
 import { execFileSync } from "node:child_process"
@@ -63,12 +64,13 @@ function pedidoComInstantaneo() {
     '${JSON.stringify(itens).replace(/'/g, "''")}'::jsonb, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}', NULL, ${v})`)
 }
 
-// 0. Com o F3 aplicado, a reversão do F1 recusa (o F3 sai antes).
-const F3 = CAMADAS[1]
+// 0. Com o F3 aplicado, a reversão do F1 recusa (o F4a e o F3 saem antes).
+const [F1, F3, F4A] = CAMADAS
 const r0 = naHistoria(F3.versao) ? psql(REVERSAO) : { ok: false, saida: "(F3 não aplicado)" }
 confere("com o F3 aplicado por cima, a reversão do F1 é recusada e nada muda",
   !r0.ok && /F3/.test(r0.saida) && personalizacaoNaHistoria() && naHistoria(F3.versao),
   r0.saida.split("\n").find((l) => /ERROR/.test(l))?.slice(0, 110))
+retirarCamada(F4A)
 retirarCamada(F3)
 
 const antes = { funcao: funcao(), objetos: objetosF1() }
@@ -117,8 +119,8 @@ try {
   confere("revertido: a chamada do app anterior grava", /^[0-9a-f-]{36}$/.test(legado), legado.slice(0, 40))
   apagarPedidos(NOME)
 
-  // 4. Reaplicada.
-  recolocarPersonalizacao()
+  // 4. Reaplicada (só o F1; o F3 e o F4a voltam no fim).
+  recolocarCamada(F1)
   confere("reaplicada: função do F1 de volta, configuração inicial em todos os produtos, piso \"qualquer\"",
     funcao() === antes.funcao && objetosF1() === antes.objetos && personalizacaoNaHistoria() &&
       sql("SELECT count(*) FROM public.products WHERE personalizacao->>'versao' <> '1'") === "0" &&
@@ -126,8 +128,7 @@ try {
     `função igual: ${funcao() === antes.funcao} | objetos ${objetosF1()}`)
 } finally {
   apagarPedidos(NOME)
-  if (!personalizacaoNaHistoria()) recolocarPersonalizacao()
-  recolocarCamada(F3)
+  recolocarPersonalizacao()
 }
 const ok = resultados.filter(Boolean).length
 console.log(`\n${ok} de ${resultados.length} verificações da reversão do F1 passaram (Supabase local).`)

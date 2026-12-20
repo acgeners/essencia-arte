@@ -1,21 +1,9 @@
-export const COLOR_MAP: Record<string, string> = {
-  "Rosa Claro": "#F4C2C2",
-  "Rosa Escuro": "#C97A7A",
-  "Vermelho": "#C0392B",
-  "Coral": "#E8836B",
-  "Lilás": "#C39BD3",
-  "Roxo": "#7D3C98",
-  "Azul": "#5DADE2",
-  "Verde": "#58D68D",
-  "Amarelo": "#F7DC6F",
-  "Branco": "#FDFEFE",
-  "Preto": "#2C3E50",
-  "Dourado": "#D4AC0D",
-  "Rosa": "#F4C2C2",
-  "Prata": "#BDC3C7",
-  "Holográfico": "#E8DAEF",
-}
-
-export function getHexColor(name: string): string {
-  return COLOR_MAP[name] || "#CCCCCC"
-}
+/**
+ * Cor neutra para uma amostra sem cor cadastrada.
+ *
+ * F4a (bloco F): acabou o recurso ao COLOR_MAP (a cor tirada do NOME da opção). As
+ * cores e cores do tassel têm sempre a sua (options.cor_hex, obrigatória no banco
+ * desde a migration 20261224000000); isto só cobre um dado inesperado, sem inventar
+ * a cor pelo nome. É o cinza que a tabela antiga usava para nome desconhecido.
+ */
+export const COR_SEM_AMOSTRA = "#CCCCCC"

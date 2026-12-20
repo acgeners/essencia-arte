@@ -652,3 +652,16 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
 - **Merges:** #77 em squash `af55431`; base do #78 redirecionada antes; #78 em squash `ffdef76`. Árvores idênticas às revisadas.
 - **Publicação:** às 00:35:22 UTC. Conferências sem escrita: páginas e modo demonstração; linha de base sem mudança; loja 12/12.
 - **Pendente:** a validação funcional pela Ana. `docs/MELHORIAS-PAINEL.md` §7. |
+| 2026-12-20 | **Bloco F, F4a: limpeza do catálogo, só no local** (migration local; nada publicado; sem push).
+- **Reavaliação prévia:** o F4 foi dividido. [F] O fim do formato antigo na função de pedido exige migrar cerca de 35 arquivos de teste e de apoio, inclusive os de compatibilidade das camadas anteriores, que chamam as versões antigas da função. Por isso virou o **F4b**, que aguarda alinhamento.
+- **F4a:** migration `20261224000000`:
+  - `salvar_produto` sem o modo antigo (`modo_antigo`);
+  - `vincular_opcao` e `products.option_ids` fora;
+  - produto sem configuração recusado;
+  - cor da amostra obrigatória;
+  - piso F3 pela estrutura.
+- **App e reversão:** o app sem o `COLOR_MAP` e com a amostra exigida no cadastro. A reversão tem trava; a do F3 recusa enquanto o F4a estiver aplicado.
+- **Publicação proposta:** o app antes da migration.
+- **Testes:** banco 441/441; corridas 53/53; compatibilidade toda verde (reversão do F4a 5/5, com a reconstrução dos vínculos e controle negativo); unidade 513/513; navegador verde nos dois modos; hidratação 13/13.
+- **Produção (só leitura):** dados compatíveis com as regras novas; a lista de vínculos é idêntica à que a reversão reconstrói; as funções de produção são as que a reversão restaura (md5 e permissões).
+- **Impacto nas ondas 3 e 4:** `docs/PROPOSTA-PERSONALIZACAO.md` §18.9. |

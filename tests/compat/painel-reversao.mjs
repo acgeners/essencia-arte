@@ -6,6 +6,7 @@
 //   2. o app anterior ao F3 (o conjunto inteiro dos vínculos) continua gravando;
 //   3. reaplicada: salvar_produto idêntica à do F3, a função nova de volta, com
 //      as permissões; o app anterior ao F3 também grava sobre o F3.
+// Desde o F4a (20261224000000), que fica por cima do F3, ele sai antes e volta no fim.
 // Termina com o banco local igual ao do branch.
 //
 // Uso: pnpm db:local; node tests/compat/painel-reversao.mjs
@@ -14,7 +15,7 @@ import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 
 confereBancoLocal()
-const [F1, F3] = CAMADAS
+const [F1, F3, F4A] = CAMADAS
 if (!naHistoria(F3.versao)) throw new Error("O F3 não está aplicado: rode pnpm db:reset.")
 
 /** O corpo de salvar_produto (entre as aspas $$) num arquivo de migration. */
@@ -40,7 +41,7 @@ const CAT = randomUUID()
 const PROD = randomUUID()
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${ADMIN}', 'reversao-f3-${ADMIN.slice(0, 6)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}');
      INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Reversão F3', 'reversao-f3-${CAT.slice(0, 8)}');
-     INSERT INTO public.products (id, category_id, name, base_price) VALUES ('${PROD}', '${CAT}', 'Produto reversão F3', 10);`)
+     INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES ('${PROD}', '${CAT}', 'Produto reversão F3', 10, public.personalizacao_padrao());`)
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1")
 function gravacaoAntiga(nome) {
   const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [], vinculos: [COR] }
@@ -53,6 +54,8 @@ function gravacaoAntiga(nome) {
 }
 
 try {
+  // O F4a troca as mesmas funções: sai antes, e o estado "com o F3" é o de antes dele.
+  retirarCamada(F4A)
   const comF3 = salvar()
   retirarCamada(F3)
   const [m1, acl1] = salvar().split("|")
@@ -73,6 +76,7 @@ try {
     r3 === PROD && sql(`SELECT name FROM public.products WHERE id = '${PROD}'`) === "Produto reversão F3 (com o F3)", r3)
 } finally {
   recolocarCamada(F3)
+  recolocarCamada(F4A)
   sql(`DELETE FROM public.products WHERE id = '${PROD}'; DELETE FROM public.categories WHERE id = '${CAT}'; DELETE FROM auth.users WHERE id = '${ADMIN}';`)
 }
 const ok = resultados.filter(Boolean).length

@@ -2,7 +2,6 @@
 
 import { cn } from "@/lib/utils"
 import { Check } from "lucide-react"
-import { getHexColor } from "@/lib/colors"
 
 interface ColorSwatchProps {
   color: string
@@ -62,61 +61,6 @@ export function ColorSwatch({
   )
 }
 
-interface ColorSwatchGroupProps {
-  colors: Array<{
-    id: string
-    name: string
-    /** COE-35: false = esgotado (opção física sem estoque); aparece desabilitado. */
-    inStock?: boolean
-  }>
-  selectedId: string | null
-  onSelect: (id: string) => void
-  disabled?: boolean
-  size?: "sm" | "md" | "lg"
-  className?: string
-}
-
-export function ColorSwatchGroup({
-  colors,
-  selectedId,
-  onSelect,
-  disabled = false,
-  size = "md",
-  className,
-}: ColorSwatchGroupProps) {
-  return (
-    <div
-      className={cn("flex flex-wrap gap-2", className)}
-      role="radiogroup"
-      aria-label="Seleção de cor"
-    >
-      {colors.map((color) => (
-        <div key={color.id} className="flex flex-col items-center gap-1">
-          <ColorSwatch
-            color={getHexColor(color.name)}
-            name={color.inStock === false ? `${color.name} (sem estoque)` : color.name}
-            selected={selectedId === color.id}
-            disabled={disabled || color.inStock === false}
-            size={size}
-            onClick={() => color.inStock !== false && onSelect(color.id)}
-          />
-          {size !== "sm" && (
-            <span className="text-[10px] text-muted-foreground">
-              {color.name}
-            </span>
-          )}
-          {color.inStock === false && (
-            <span className="text-[9px] font-medium text-destructive">Sem estoque</span>
-          )}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/**
- * Check if a hex color is light (for contrast calculation).
- */
 function isLightColor(hex: string): boolean {
   const c = hex.replace("#", "")
   const r = parseInt(c.substring(0, 2), 16)

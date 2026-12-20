@@ -73,10 +73,11 @@ DECLARE
   vinculos CONSTANT text := 'SELECT string_agg(o.name, '','' ORDER BY o.name) FROM public.product_options po JOIN public.options o ON o.id = po.option_id WHERE po.product_id = %L';
 BEGIN
   INSERT INTO public.categories (id, name, slug) VALUES (cat, 'Painel F3', 'painel-f3-teste');
-  INSERT INTO public.products (id, category_id, name, base_price) VALUES (p, cat, 'Painel P', 10), (p2, cat, 'Painel P2', 10);
-  INSERT INTO public.options (type, name, price) VALUES ('color', 'F3 A', 0) RETURNING id INTO a;
-  INSERT INTO public.options (type, name, price) VALUES ('color', 'F3 B', 0) RETURNING id INTO b;
-  INSERT INTO public.options (type, name, price) VALUES ('color', 'F3 C', 0) RETURNING id INTO c;
+  INSERT INTO public.products (id, category_id, name, base_price, personalizacao)
+    VALUES (p, cat, 'Painel P', 10, public.personalizacao_padrao()), (p2, cat, 'Painel P2', 10, public.personalizacao_padrao());
+  INSERT INTO public.options (type, name, price, cor_hex) VALUES ('color', 'F3 A', 0, '#AA0000') RETURNING id INTO a;
+  INSERT INTO public.options (type, name, price, cor_hex) VALUES ('color', 'F3 B', 0, '#00BB00') RETURNING id INTO b;
+  INSERT INTO public.options (type, name, price, cor_hex) VALUES ('color', 'F3 C', 0, '#0000CC') RETURNING id INTO c;
   INSERT INTO public.options (type, name, price) VALUES ('shipping', 'F3 Envio', 0) RETURNING id INTO s;
   INSERT INTO public.options (type, name, price) VALUES ('packaging', 'F3 Embalagem', 0) RETURNING id INTO e;
   INSERT INTO public.product_options (product_id, option_id) VALUES (p, a), (p, s), (p, e), (p2, a);
@@ -108,19 +109,26 @@ BEGIN
       p, jsonb_build_object('name', 'Por cima'), v)) || '|' || (SELECT name FROM public.products WHERE id = p) || '|' ||
       (SELECT personalizacao->>'versao' FROM public.products WHERE id = p));
 
-  -- 4. Modo antigo (app anterior ao F3): o conjunto inteiro dos tipos editados.
+  -- 4. Modo antigo (o conjunto inteiro dos tipos editados, app anterior ao F3):
+  --    recusado desde o F4a (20261224000000), sem mudar nada. A diferença faz o mesmo.
   v := v + 1;
+  PERFORM pg_temp.registra('admin', 'F4a: modo antigo (conjunto inteiro) recusado (modo_antigo); vínculos e versão não mudam',
+    'erro 22023 modo_antigo|F3 B,F3 Embalagem|' || v,
+    pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, %L::jsonb, ARRAY[''color'', ''glitter'', ''tassel_color'', ''extra'', ''shipping''])::text',
+      p, jsonb_build_object('name', 'Painel P', 'base_price', 12, 'production_days_min', 3, 'production_days_max', 5,
+        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(c, s)))) || ' ' || pg_temp.dica() || '|' ||
+    pg_temp.executa('admin', adm, format(vinculos, p)) || '|' || (SELECT personalizacao->>'versao' FROM public.products WHERE id = p));
   r := pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, %L::jsonb, ARRAY[''color'', ''glitter'', ''tassel_color'', ''extra'', ''shipping''])::text',
          p, jsonb_build_object('name', 'Painel P', 'base_price', 12, 'production_days_min', 3, 'production_days_max', 5,
-           'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(c, s))));
-  PERFORM pg_temp.registra('admin', 'modo antigo continua: conjunto inteiro (B sai, C e envio entram, embalagem fica); versão + 1 também',
+           'category_id', cat, 'images', '[]'::jsonb, 'vinculos_adicionar', jsonb_build_array(c, s), 'vinculos_remover', jsonb_build_array(b))));
+  PERFORM pg_temp.registra('admin', 'a mesma mudança pela diferença: B sai, C e envio entram, embalagem fica; versão + 1',
     'F3 C,F3 Embalagem,F3 Envio|12.00|' || (v + 1),
     pg_temp.executa('admin', adm, format(vinculos, p)) || '|' || (SELECT base_price FROM public.products WHERE id = p) || '|' ||
       (SELECT personalizacao->>'versao' FROM public.products WHERE id = p));
 
   -- 5. Entradas inválidas: nada muda.
   vc := (SELECT versao FROM public.catalogo_versao);
-  PERFORM pg_temp.registra('admin', 'os dois modos juntos, o mesmo id em marcar e desmarcar, id que não é uuid, opção inexistente a marcar: recusados',
+  PERFORM pg_temp.registra('admin', 'o conjunto inteiro junto com a diferença, o mesmo id em marcar e desmarcar, id que não é uuid, opção inexistente a marcar: recusados',
     'erro 22023|erro 22023 vinculo_invalido|erro 22023 vinculo_invalido|erro 22023 vinculo_invalido',
     pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, %L::jsonb, ARRAY[''color''])::text', p,
       jsonb_build_object('vinculos', jsonb_build_array(c), 'vinculos_adicionar', jsonb_build_array(b)))) || '|' ||
@@ -153,10 +161,9 @@ BEGIN
 
   -- 7. alterar_vinculos_da_opcao: a diferença dos produtos de uma opção.
   r := pg_temp.executa('admin', adm, format('SELECT public.alterar_vinculos_da_opcao(%L, ARRAY[%L]::uuid[], ARRAY[%L]::uuid[])::text', b, p, p2));
-  PERFORM pg_temp.registra('admin', 'opção B: marca P e desmarca P2 (que nem tinha); os outros vínculos de P e P2 ficam; option_ids acompanha',
-    'F3 B,F3 C,F3 Embalagem,F3 Envio|F3 A|true',
-    pg_temp.executa('admin', adm, format(vinculos, p)) || '|' || pg_temp.executa('admin', adm, format(vinculos, p2)) || '|' ||
-    (SELECT (b = ANY (option_ids))::text FROM public.products WHERE id = p));
+  PERFORM pg_temp.registra('admin', 'opção B: marca P e desmarca P2 (que nem tinha); os outros vínculos de P e P2 ficam',
+    'F3 B,F3 C,F3 Embalagem,F3 Envio|F3 A',
+    pg_temp.executa('admin', adm, format(vinculos, p)) || '|' || pg_temp.executa('admin', adm, format(vinculos, p2)));
   PERFORM pg_temp.registra('admin', 'opção: mesmo produto em marcar e desmarcar (22023), produto inexistente (23503), opção inexistente (P0002)',
     'erro 22023|erro 23503|erro P0002',
     pg_temp.executa('admin', adm, format('SELECT public.alterar_vinculos_da_opcao(%L, ARRAY[%L]::uuid[], ARRAY[%L]::uuid[])::text', b, p2, p2)) || '|' ||

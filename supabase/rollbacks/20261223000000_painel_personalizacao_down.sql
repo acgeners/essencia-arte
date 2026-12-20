@@ -5,11 +5,20 @@
 -- funções.
 --
 -- ANTES: o app no ar tem de ser anterior ao F3 (o F3 manda a diferença dos
--- vínculos e chama alterar_vinculos_da_opcao). Tudo numa transação.
+-- vínculos e chama alterar_vinculos_da_opcao), e o F4a, revertido. Tudo numa transação.
 
 BEGIN;
 
 SET LOCAL lock_timeout = '5s';
+
+-- O F4a (20261224000000) troca as mesmas funções e tira option_ids: sai antes.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261224000000') THEN
+    RAISE EXCEPTION 'A migration do F4a (20261224000000) está aplicada: reverta-a antes (supabase/rollbacks/20261224000000_limpeza_catalogo_down.sql).';
+  END IF;
+END
+$$;
 
 DROP FUNCTION public.alterar_vinculos_da_opcao(uuid, uuid[], uuid[]);
 

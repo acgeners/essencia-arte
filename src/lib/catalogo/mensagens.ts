@@ -56,6 +56,8 @@ export function mensagemDoCatalogo(erro: ErroBanco | null | undefined, operacao:
       if (erro?.hint === "personalizacao_invalida" || erro?.hint === "personalizacao_versao") {
         return "A configuração de personalização deste produto é inválida. Nada foi alterado."
       }
+      // F4a: a cor da amostra é obrigatória nas cores (options_cor_obrigatoria).
+      if (/options_cor_obrigatoria/.test(texto)) return "Escolha a cor da amostra (no seletor ou no formato #RRGGBB). Nada foi alterado."
       const preco = /base_price|price_valido|preco/i.test(texto)
       if (preco) return "Preço inválido: o do produto tem de ser maior que zero, o da opção não pode ser negativo, e os dois vão até R$ 99.999,99. Nada foi alterado."
       if (operacao === "salvar_produto") return "Prazo inválido: o mínimo deve ser maior que zero e não pode passar do máximo. Nada foi alterado."

@@ -85,6 +85,12 @@ O F4 vem antes das ondas 3 e 4 porque tira os caminhos antigos da função de pe
   - **depois de salvar ou descartar:** a sentinela sai do histórico, e o Voltar sai de primeira;
   - **fechar ou recarregar a aba, ou sair do site:** continua o aviso do navegador, porque nenhum navegador permite janela própria nesse caso.
 - **Gaveta do celular:** passa a fechar quando a página muda, inclusive numa saída confirmada.
+- **Revisão antes do merge (2026-12-19): dois eventos de histórico.**
+  - [F] O Next trata o `popstate` antes deste aviso: no próprio `window`, o Chromium chama os ouvintes na ordem de registro, e o do Next vem primeiro. Então o aviso não consegue impedi-lo, só reagir depois.
+  - [F] Com a pergunta aberta, um 2º Voltar levava o Next para a página anterior: o editor saía da tela e o rascunho se perdia sem pergunta. Com a pergunta de um link pendente, um Voltar perdia a sentinela, e o Voltar seguinte saía sem perguntar.
+  - **Correção:** a página nunca fica parada na entrada original. A cada Voltar, volta na hora para a sentinela, então o Next só restaura este mesmo editor. A pergunta é uma só; cancelando, a proteção continua; confirmando, o histórico segue para a página anterior.
+  - **Teste:** cenários novos em `test:janelas`. Com o código antigo, o roteiro quebra no 2º Voltar (controle negativo).
+  - **Limitação:** um salto de vários passos pelo menu do histórico (segurando o botão Voltar e escolhendo uma página mais antiga) vai direto para a página escolhida, sem pergunta, e o rascunho se perde. Já era assim antes. Interceptá-lo pediria outra estratégia (a Navigation API, que ainda não existe em todos os navegadores, ou guardar o rascunho no navegador), a alinhar.
 
 ### 4.3 Acesso à Personalização na lista (item 1)
 

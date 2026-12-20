@@ -11,6 +11,7 @@ const sim = vi.hoisted(() => ({
   erroDaReserva: null as null | { code: string; message: string },
   removidos: [] as string[][],
   erroDoStorage: null as null | { message: string },
+  storageLanca: false,
   erroDaLapide: null as null | { code: string; message: string },
   atualizacoes: [] as { valores: Record<string, unknown>; onde: string | string[] }[],
 }))
@@ -34,6 +35,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       from: () => ({
         remove: async (caminhos: string[]) => {
           sim.removidos.push(caminhos)
+          if (sim.storageLanca) throw new TypeError("fetch failed")
           return sim.erroDoStorage ? { data: null, error: sim.erroDoStorage } : { data: caminhos.map((name) => ({ name })), error: null }
         },
       }),
@@ -44,7 +46,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 const { limparImagensDescartadas } = await import("@/server/catalogo/imagens")
 
 beforeEach(() => {
-  Object.assign(sim, { reservadas: [], erroDaReserva: null, removidos: [], erroDoStorage: null, erroDaLapide: null, atualizacoes: [] })
+  Object.assign(sim, { reservadas: [], erroDaReserva: null, removidos: [], erroDoStorage: null, storageLanca: false, erroDaLapide: null, atualizacoes: [] })
   vi.spyOn(console, "error").mockImplementation(() => {})
 })
 
@@ -87,11 +89,25 @@ describe("limpeza da fila: só o que o banco reservou sai, e fica a lápide", ()
     expect(r.falha).toBe("reserva: 55P03")
   })
 
-  it("falha do Storage: o arquivo fica, a reserva é liberada com a tentativa e o erro; sem lápide", async () => {
+  // Resultado incerto (a remoção pode ter acontecido sem a resposta): a reserva FICA,
+  // e a referência ao caminho continua recusada pelo banco; nada de lápide.
+  it("erro devolvido pelo Storage: a reserva fica (não volta a null), com a tentativa e o erro; sem lápide", async () => {
     sim.reservadas = [{ caminho: "products/a.webp", tentativas: 2 }]
     sim.erroDoStorage = { message: "indisponível" }
     const r = await limparImagensDescartadas()
-    expect(sim.atualizacoes).toEqual([{ valores: { reservada_em: null, tentativas: 3, ultimo_erro: "storage: indisponível" }, onde: "products/a.webp" }])
+    expect(sim.atualizacoes).toEqual([{ valores: { tentativas: 3, ultimo_erro: "storage: indisponível" }, onde: "products/a.webp" }])
+    expect(sim.atualizacoes.some((a) => "reservada_em" in a.valores || "removida_em" in a.valores)).toBe(false)
+    expect(r).toEqual({ removidas: 0, falha: "storage" })
+  })
+
+  it("falha de comunicação com o Storage (exceção): a reserva fica, com a tentativa e o erro; sem lápide", async () => {
+    sim.reservadas = [{ caminho: "products/a.webp", tentativas: 0 }, { caminho: "products/b.webp", tentativas: 4 }]
+    sim.storageLanca = true
+    const r = await limparImagensDescartadas()
+    expect(sim.atualizacoes).toEqual([
+      { valores: { tentativas: 1, ultimo_erro: "storage: fetch failed" }, onde: "products/a.webp" },
+      { valores: { tentativas: 5, ultimo_erro: "storage: fetch failed" }, onde: "products/b.webp" },
+    ])
     expect(r).toEqual({ removidas: 0, falha: "storage" })
   })
 

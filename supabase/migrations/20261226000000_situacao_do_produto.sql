@@ -598,8 +598,9 @@ $$;
 --   2. o servidor remove o arquivo do Storage;
 --   3. a linha vira lápide (removida_em) e fica.
 -- Um caminho reservado ou removido não volta a ser referenciado (o gatilho
--- recusa). Na dúvida, o arquivo fica: envio incerto nunca é reservado; falha do
--- Storage libera a reserva, com a tentativa e o erro. Só o servidor lê.
+-- recusa). Na dúvida, o arquivo fica: envio incerto nunca é reservado; com falha
+-- do Storage (resultado incerto), a reserva fica, com a tentativa e o erro, e a
+-- referência continua recusada até a remoção confirmada. Só o servidor lê.
 CREATE TABLE public.imagens_descartadas (
   caminho text PRIMARY KEY CHECK (caminho ~ '^products/[^/?#]+$'),
   motivo text NOT NULL CHECK (motivo IN ('retirada', 'produto_excluido', 'envio_sem_gravacao', 'envio_incerto')),

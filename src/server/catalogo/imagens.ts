@@ -17,8 +17,10 @@
  *   - envio cujo salvamento ficou INCERTO: registrado e nunca reservado (a linha
  *     sai se o produto passar a usá-lo; senão, o relatório o lista:
  *     pnpm imagens:orfas);
- *   - falha do Storage: a reserva é liberada e a linha fica, com a tentativa e o
- *     erro; os dados do produto não dependem dela.
+ *   - falha do Storage (resultado incerto: a remoção pode ter acontecido): a
+ *     reserva fica, com a tentativa e o erro, e a referência ao caminho continua
+ *     recusada; a nova tentativa vem com a reserva parada há mais de 10 minutos.
+ *     Os dados do produto não dependem dela.
  */
 import { randomUUID } from "node:crypto"
 import { createAdminClient } from "@/lib/supabase/admin"
@@ -71,15 +73,24 @@ export async function limparImagensDescartadas(): Promise<ResultadoDaLimpeza> {
   if (reservadas.length === 0) return { removidas: 0, falha: null }
   const caminhos = reservadas.map((r) => r.caminho)
 
-  const { error } = await admin.storage.from(BUCKET).remove(caminhos)
-  if (error) {
-    // O arquivo fica; a reserva é liberada (a referência volta a ser possível) com a tentativa e o erro.
+  // Erro do Storage, devolvido ou lançado: o resultado é incerto (a remoção pode ter
+  // acontecido mesmo sem a resposta). A reserva FICA: a referência ao caminho
+  // continua recusada, também durante as novas tentativas (a reserva parada há mais
+  // de 10 minutos é refeita); só a tentativa e o erro são registrados.
+  let erro: string | null = null
+  try {
+    const { error } = await admin.storage.from(BUCKET).remove(caminhos)
+    if (error) erro = error.message
+  } catch (e) {
+    erro = e instanceof Error ? e.message : "falha de comunicação"
+  }
+  if (erro !== null) {
     for (const r of reservadas) {
       await admin.from("imagens_descartadas")
-        .update({ reservada_em: null, tentativas: r.tentativas + 1, ultimo_erro: `storage: ${error.message}`.slice(0, 300) })
+        .update({ tentativas: r.tentativas + 1, ultimo_erro: `storage: ${erro}`.slice(0, 300) })
         .eq("caminho", r.caminho)
     }
-    console.error(`imagens: o Storage recusou a remoção de ${caminhos.length} arquivo(s); ficam na fila:`, error.message)
+    console.error(`imagens: remoção de ${caminhos.length} arquivo(s) sem confirmação do Storage; seguem reservados:`, erro)
     return { removidas: 0, falha: "storage" }
   }
   // Removido agora, ou já não estava no Storage: lápide (a referência continua recusada).

@@ -726,6 +726,7 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - D2: vínculos pela página de opções;
   - D3: HTTP 200 com `noindex`.
 - **Revisão antes da publicação (§8.10):** a política do cliente virou a função só com id e nome; a mudança de situação sobe a versão; a remoção de imagens com reserva e lápide. A falha intermitente do checkout vem do roteiro (resposta retida e outra aba fechada), não do app; sem regressão.
-- **Testes:** banco 512/512; corridas 61/61; compatibilidade toda verde (onda 3 11/11); unidade 527/527; navegador verde nos dois modos (situação 16/16); hidratação 13/13; backup 7/7. O checkout teve a falha intermitente numa rodada e passou 21/21 nas cinco seguintes.
+- **Ressalva da revisão do PR #83:** com falha do Storage (resultado incerto), a reserva fica, e a referência continua recusada durante as novas tentativas.
+- **Testes:** banco 518/518; corridas 61/61; compatibilidade toda verde (onda 3 11/11); unidade 528/528; navegador verde nos dois modos (situação 16/16); hidratação 13/13; backup 7/7. O checkout teve a falha intermitente numa rodada e passou 21/21 nas cinco seguintes.
 - **Produção:** só leituras de contagem e de catálogo.
 - **Detalhes:** `docs/MELHORIAS-PAINEL.md` §8. |

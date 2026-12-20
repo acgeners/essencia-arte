@@ -463,7 +463,7 @@ Também aprovadas: a política de leitura combinada com o filtro explícito nas 
 
 Os testes foram escritos primeiro e falharam contra o estado anterior: por exemplo, `situacao.sql` parou na primeira verificação, sem a coluna. Resultados com a onda 3, todos no local:
 
-- **Banco:** 512/512; o arquivo novo `situacao.sql` tem 66 verificações.
+- **Banco:** 518/518; o arquivo novo `situacao.sql` tem 72 verificações (com a falha do Storage: reserva mantida, referência recusada, nova tentativa depois de 10 minutos).
   - Ajustes de regra: o piso esperado em `personalizacao.sql`. Em `rls.sql`, "o cliente não apaga produtos" passou a ser barrado pela permissão (42501).
 - **Corridas:** 61/61, das quais 8 novas em `situacao.mjs`:
   - ordem das travas;
@@ -481,8 +481,8 @@ Os testes foram escritos primeiro e falharam contra o estado anterior: por exemp
   - função do F4b idêntica depois da reversão;
   - reaplicação.
   - As reversões do F1, do F3, do F4a e do F4b tiram a onda 3 antes.
-- **Unidade:** 527/527, com 14 novos (`situacao.test.ts` e `imagens-limpeza.test.ts`).
-  - A limpeza é testada com banco e Storage simulados: só sai o que o banco reservou, e fica a lápide; falha da reserva não remove nada; falha do Storage libera a reserva com a tentativa e o erro.
+- **Unidade:** 528/528, com 15 novos (`situacao.test.ts` e `imagens-limpeza.test.ts`).
+  - A limpeza é testada com banco e Storage simulados: só sai o que o banco reservou, e fica a lápide; falha da reserva não remove nada; falha do Storage (erro devolvido ou exceção) mantém a reserva, com a tentativa e o erro.
 - **Navegador:**
   - **`test:situacao`:** 16/16 nos dois modos (com a edição aberta no rascunho e a publicação por outra aba).
   - **Demais roteiros:** verdes nos dois modos.
@@ -570,9 +570,9 @@ Três pontos levantados pela Ana na aprovação de D1 a D3, mais a falha intermi
 - **Lápide:** depois da remoção do Storage, a linha fica com `removida_em`. Uma referência nova continua recusada, o que evita endereço para arquivo inexistente.
 - **Na dúvida, o arquivo fica:**
   - envio incerto nunca é reservado;
-  - falha do Storage libera a reserva, com a tentativa e o erro;
+  - falha do Storage, devolvida ou lançada, deixa o resultado incerto (a remoção pode ter acontecido). A reserva fica, com a tentativa e o erro, e a referência continua recusada, inclusive durante as novas tentativas. Isso atende à ressalva da Ana na revisão do PR #83; antes, a reserva era liberada;
   - sem a lápide gravada, a reserva continua (recusando referências) e a próxima rodada refaz;
-  - uma reserva parada há mais de 10 minutos é refeita.
+  - uma reserva parada há mais de 10 minutos é refeita, ainda reservada.
 - Testado nas duas ordens da corrida: com a referência em andamento, a reserva espera e não reserva; com a reserva em andamento, a referência espera e é recusada.
 - [I] Fica fora da garantia só quem desliga os gatilhos, como na restauração de backup (`session_replication_role = replica`), que é um procedimento à parte.
 

@@ -351,6 +351,31 @@ BEGIN
   PERFORM pg_temp.registra('servidor', 'reservar de novo: a lápide e o incerto não voltam (nada reservado)', '0',
     pg_temp.executa('servidor', NULL, 'SELECT count(*) FROM public.reservar_imagens_para_remocao(100)'));
 
+  -- Falha do Storage (resultado incerto): o servidor mantém a reserva e só registra a
+  -- tentativa e o erro. A referência continua recusada, também durante a nova tentativa.
+  INSERT INTO public.imagens_descartadas (caminho, motivo) VALUES ('products/situacao-falha.webp', 'retirada');
+  PERFORM pg_temp.registra('servidor', 'falha do Storage: o caminho foi reservado', 'products/situacao-falha.webp',
+    pg_temp.executa('servidor', NULL, 'SELECT string_agg(caminho, '','') FROM public.reservar_imagens_para_remocao(100)'));
+  PERFORM pg_temp.executa('servidor', NULL,
+    'UPDATE public.imagens_descartadas SET tentativas = tentativas + 1, ultimo_erro = ''storage: fetch failed'' WHERE caminho = ''products/situacao-falha.webp''');
+  ver := (SELECT (personalizacao->>'versao')::int FROM public.products WHERE id = px);
+  PERFORM pg_temp.registra('admin', 'reserva mantida depois da falha: a referência continua recusada (imagem_removida)', 'erro 22023|imagem_removida|1|storage: fetch failed',
+    pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, %L::jsonb, ''{}''::text[], %s)', px,
+      jsonb_build_object('images', jsonb_build_array(pg_temp.url('products/situacao-falha.webp'))), ver))
+      || '|' || pg_temp.dica()
+      || '|' || (SELECT tentativas::text || '|' || ultimo_erro FROM public.imagens_descartadas WHERE caminho = 'products/situacao-falha.webp'));
+  PERFORM pg_temp.registra('servidor', 'reserva recente (menos de 10 minutos) não é refeita', '0',
+    pg_temp.executa('servidor', NULL, 'SELECT count(*) FROM public.reservar_imagens_para_remocao(100)'));
+  UPDATE public.imagens_descartadas SET reservada_em = now() - interval '11 minutes' WHERE caminho = 'products/situacao-falha.webp';
+  PERFORM pg_temp.registra('servidor', 'nova tentativa: a reserva parada há mais de 10 minutos é refeita', 'products/situacao-falha.webp',
+    pg_temp.executa('servidor', NULL, 'SELECT string_agg(caminho, '','') FROM public.reservar_imagens_para_remocao(100)'));
+  PERFORM pg_temp.registra('banco', 'refeita, a reserva continua (renovada, sem lápide)', 'reservada',
+    (SELECT CASE WHEN reservada_em > now() - interval '1 minute' AND removida_em IS NULL THEN 'reservada' ELSE 'outra' END
+       FROM public.imagens_descartadas WHERE caminho = 'products/situacao-falha.webp'));
+  PERFORM pg_temp.registra('admin', 'durante a nova tentativa, a referência continua recusada', 'erro 22023|imagem_removida',
+    pg_temp.executa('admin', adm, format('UPDATE public.products SET images = ARRAY[%L] WHERE id = %L', pg_temp.url('products/situacao-falha.webp'), px))
+      || '|' || pg_temp.dica());
+
   -- 10. Piso de reversão ----------------------------------------------------------------------
   PERFORM pg_temp.registra('admin', 'piso: O3 pela estrutura; pelos dados, O3 com produto fora da loja', 'O3|O3|O3|true',
     (SELECT (r->>'piso') || '|' || (r->>'piso_pela_estrutura') || '|' || (r->>'piso_pelos_dados') || '|'

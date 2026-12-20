@@ -1,18 +1,22 @@
 #!/usr/bin/env node
 // Compatibilidade e reversão do F4b (20261225000000; docs/PROPOSTA-PERSONALIZACAO.md
 // §18.10), no Supabase LOCAL, com a API de verdade (PostgREST) onde o app a usa:
+//   0. a ordem das reversões e o piso: com as quatro camadas aplicadas, o piso é o F3
+//      (acima do F2b, que o F4b exige do app); as reversões do F4a, do F3 e do F1 são
+//      recusadas (cada uma pela camada de cima) e nada muda;
 //   1. com o F4b: a função é a do arquivo (md5), com 19 parâmetros, só da service
 //      role; a chamada do app pela API (instantâneo e versão do catálogo) grava; o
 //      formato antigo, sozinho ou com uma peça com instantâneo, é recusado
 //      (formato_antigo) sem gravar nada nem tocar no estoque; a chamada de 13
-//      parâmetros continua EA004; sem a versão do catálogo, recusada;
+//      parâmetros continua EA004; sem a versão do catálogo, recusada; o mesmo
+//      adicional duas vezes no mesmo item (a mesma escolha repetida) é recusado (COE-25);
 //   2. pedidos antigos (criados pela função do F1 de verdade, com o F4b tirado):
 //      o código antigo dos testes (pg_temp.pedido_legado) grava exatamente o mesmo;
 //      com o F4b de volta, o pedido antigo continua no acompanhamento e no painel
 //      (itens e adicionais), cancela com o estoque de volta, e a repetição da
 //      compra pelo app de agora devolve o pedido antigo sem tocar no estoque;
 //   3. revertida: a função do F1 volta idêntica (md5 e permissões), fora do
-//      histórico, e o formato antigo grava de novo;
+//      histórico, e o formato antigo grava de novo; o piso continua o F3 (do F4a);
 //   4. reaplicada: a estrutura do passo 1.
 // Termina com o banco local igual ao do branch.
 //
@@ -28,7 +32,7 @@ import {
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
 if (new URL(status.API_URL).hostname !== "127.0.0.1") throw new Error("Só no Supabase local.")
-const [F1, , , F4B] = CAMADAS
+const [F1, F3, F4A, F4B] = CAMADAS
 if (!naHistoria(F4B.versao)) throw new Error("O F4b não está aplicado: rode pnpm db:reset.")
 
 const NOME = "Teste compat F4b"
@@ -42,6 +46,23 @@ const md5 = (t) => execFileSync("md5", ["-q"], { input: t, encoding: "utf8" }).t
 const funcao = () => sql(`SELECT md5(prosrc) || '|' || pronargs || '|' || proacl::text FROM pg_proc
                            WHERE proname = 'create_order_from_cart' AND pronamespace = 'public'::regnamespace`)
 const pedidos = () => Number(sql(`SELECT count(*) FROM public.orders WHERE customer_name = '${NOME}'`))
+const piso = () => sql("SELECT (public.piso_de_reversao()->>'piso') || '|' || (public.piso_de_reversao()->>'piso_pela_estrutura')")
+/** O que as reversões mexeriam: o histórico do bloco F e as funções e colunas de cada camada. */
+const estrutura = () => sql(`SELECT json_build_object(
+    'historico', (SELECT json_agg(version ORDER BY version) FROM supabase_migrations.schema_migrations WHERE version >= '20261222000000'),
+    'funcoes', (SELECT json_object_agg(proname, md5(prosrc) ORDER BY proname) FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+                 AND proname IN ('create_order_from_cart', 'salvar_produto', 'alterar_vinculos_da_opcao', 'vincular_opcao', 'piso_de_reversao', 'products_personalizacao_guarda')),
+    'option_ids', (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'option_ids'),
+    'personalizacao', (SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'personalizacao'))::text`)
+/** Tenta uma reversão que deve ser recusada; devolve a primeira linha do erro, ou "(aceita)". */
+function recusaDe(camada) {
+  try {
+    retirarCamada(camada)
+    return "(aceita)"
+  } catch (e) {
+    return String(e.message).match(/ERROR:\s+(.*)/)?.[1]?.slice(0, 120) ?? String(e.message).slice(0, 120)
+  }
+}
 
 async function api(caminho, corpoDaChamada) {
   const r = await fetch(`${status.API_URL}/rest/v1/${caminho}`, {
@@ -98,6 +119,14 @@ const comoAdmin = (q) => sql(`SELECT set_config('request.jwt.claims', '{"sub":"$
 
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${ADMIN}', 'compat-f4b-${ADMIN.slice(0, 6)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')`)
 try {
+  // 0. Ordem das reversões e piso. ----------------------------------------------
+  const antes = estrutura()
+  const pisoComTudo = piso()
+  const recusas = { F4A: recusaDe(F4A), F3: recusaDe(F3), F1: recusaDe(F1) }
+  confere("ordem das reversões: com as quatro camadas, o piso é o F3 (pela estrutura); as reversões do F4a, do F3 e do F1 são recusadas pela camada de cima, e nada muda",
+    pisoComTudo === "F3|F3" && /F4b/.test(recusas.F4A) && /F4a/.test(recusas.F3) && /F3/.test(recusas.F1) && estrutura() === antes,
+    `piso ${pisoComTudo} | F4a: ${recusas.F4A} | F3: ${recusas.F3} | F1: ${recusas.F1}`)
+
   // 1. Com o F4b. ---------------------------------------------------------------
   const comF4b = funcao()
   confere("com o F4b: a função é a do arquivo (md5), 19 parâmetros, só da service role",
@@ -122,6 +151,13 @@ try {
     antigaApi.status === 400 && antigaApi.corpo?.hint === "formato_antigo" && mistaApi.status === 400 && mistaApi.corpo?.hint === "formato_antigo" &&
       pedidos() === n0 && estoque(X) === x0,
     `${antigaApi.status} ${antigaApi.corpo?.hint} | ${mistaApi.status} ${mistaApi.corpo?.hint} | pedidos +${pedidos() - n0} | estoque ${x0} → ${estoque(X)}`)
+
+  // COE-25 pela API, no formato de agora: o mesmo adicional duas vezes no mesmo item é a
+  // mesma escolha repetida no campo (o id da escolha de biblioteca é o da opção).
+  const repetida = await api("rpc/create_order_from_cart", corpoDaCompra({ nome: NOME, produtoId: PROD, extras: [X, X] }))
+  confere("com o F4b: o mesmo adicional duas vezes no mesmo item (a mesma escolha repetida, com o instantâneo) é recusado pela API (personalizacao_invalida); nada gravado, estoque intacto",
+    repetida.status === 400 && repetida.corpo?.hint === "personalizacao_invalida" && pedidos() === n0 && estoque(X) === x0,
+    `${repetida.status} ${repetida.corpo?.hint} | pedidos +${pedidos() - n0} | estoque ${x0} → ${estoque(X)}`)
 
   const treze = tenta(`SET ROLE service_role; ${sqlCompraAnterior(NOME, [[X]]).replace(/;\s*$/, "")}`)
   const semVersao = tenta(`SET ROLE service_role; SELECT public.create_order_from_cart('${NOME}', '${telefoneAleatorio()}', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
@@ -175,8 +211,9 @@ try {
   retirarCamada(F4B)
   const revertida = funcao()
   const volta = tenta(`SET ROLE service_role; ${sqlAntiga("public.create_order_from_cart")}`)
-  confere("revertida: a função do F1 volta idêntica (md5 e permissões), fora do histórico; o formato antigo grava de novo",
-    revertida === `${md5(corpo(F1.migration))}|19|${ACL}` && !naHistoria(F4B.versao) && /^[0-9a-f-]{36}$/.test(volta), `${revertida} | ${volta}`)
+  confere("revertida: a função do F1 volta idêntica (md5 e permissões), fora do histórico; o formato antigo grava de novo; o piso continua o F3 (do F4a)",
+    revertida === `${md5(corpo(F1.migration))}|19|${ACL}` && !naHistoria(F4B.versao) && /^[0-9a-f-]{36}$/.test(volta) && piso() === "F3|F3",
+    `${revertida} | ${volta} | piso ${piso()}`)
 
   // 4. Reaplicada. ----------------------------------------------------------------
   recolocarCamada(F4B)

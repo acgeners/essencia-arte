@@ -60,9 +60,12 @@ const FIXOS = [["primary_color_id", "Cor principal"], ["secondary_color_id", "Co
 /**
  * A peça montada como antes (campos fixos, "extras", nome) com o instantâneo
  * equivalente (formato do servidor), como o conversor da suíte do banco
- * (pg_temp.instantaneos): as mesmas opções como escolhas, com o nome da opção
- * como rótulo (o painel o mostra), a mesma reserva (cada opção física escolhida
- * conta uma unidade) e o mesmo preço (o preço base é o do item menos os adicionais).
+ * (pg_temp.instantaneos): as mesmas opções como escolhas de campos de biblioteca,
+ * com o id da opção como id da escolha e o nome dela como rótulo, como o app grava
+ * (motor.ts). A mesma opção repetida no mesmo campo continua sendo a mesma escolha
+ * repetida, que o banco recusa (COE-25). A mesma reserva (cada opção física
+ * escolhida conta uma unidade) e o mesmo preço (o preço base é o do item menos os
+ * adicionais).
  */
 export function comInstantaneo(item) {
   const extras = item.extras ?? []
@@ -73,12 +76,12 @@ export function comInstantaneo(item) {
                               FROM public.products WHERE id = '${item.product_id}'`))
   const somaExtras = extras.reduce((t, e) => t + (e.price ?? 0), 0)
   const campos = fixos.map(([k, rotulo]) => ({
-    id: randomUUID(), rotulo, tipo: "escolha", preco: 0, escolhas: [{ id: randomUUID(), rotulo: p.opcoes[item[k]] ?? rotulo, opcao: item[k], preco: 0 }],
+    id: randomUUID(), rotulo, tipo: "escolha", preco: 0, escolhas: [{ id: item[k], rotulo: p.opcoes[item[k]] ?? rotulo, opcao: item[k], preco: 0 }],
   }))
   if (extras.length > 0) {
     campos.push({
       id: randomUUID(), rotulo: "Adicionais", tipo: "escolha", preco: somaExtras,
-      escolhas: extras.map((e) => ({ id: randomUUID(), rotulo: p.opcoes[e.id] ?? "Adicional", opcao: e.id, preco: e.price ?? 0 })),
+      escolhas: extras.map((e) => ({ id: e.id, rotulo: p.opcoes[e.id] ?? "Adicional", opcao: e.id, preco: e.price ?? 0 })),
     })
   }
   if (item.personalization_name?.trim()) campos.push({ id: randomUUID(), rotulo: "Nome", tipo: "texto", preco: 0, texto: item.personalization_name.trim() })

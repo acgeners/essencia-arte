@@ -680,5 +680,6 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - os testes históricos no formato da época.
 - **Resultados:**
   - banco 443/443, corridas 53/53, compatibilidade verde (F4b 10/10, com controle negativo), unidade 513/513;
+  - **revisão (COE-25 e ordem das reversões):** os conversores dos testes davam id aleatório às escolhas de biblioteca, e a checagem do COE-25 tinha passado a aceitar o mesmo adicional repetido. Corrigido só nos testes: a mesma escolha repetida é recusada (banco e API); escolhas diferentes com o mesmo material somam preço, reservam e devolvem 2 unidades; a ordem das reversões e o piso F3 foram conferidos. Banco 446/446; F4b 12/12;
   - navegador verde nos dois modos; hidratação 13/13; backup 7/7.
 - **Detalhes:** `docs/PROPOSTA-PERSONALIZACAO.md` §18.10. |

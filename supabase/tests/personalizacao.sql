@@ -123,6 +123,7 @@ DECLARE
   mat_rem uuid;
   item2 jsonb;
   pid2 uuid;
+  n_pedidos bigint;
   prod_f3 uuid;
   modelo jsonb;
 BEGIN
@@ -323,6 +324,17 @@ BEGIN
   UPDATE public.options SET is_active = true WHERE id = mat;
   PERFORM pg_temp.registra('servidor', 'instantâneo malformado (texto com quebra de linha) é recusado', 'erro 22023',
     pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(jsonb_set(item, '{personalizacao,campos,0,texto}', '"A\nB"'))), pg_temp.versao_catalogo()));
+  -- §4.2 (COE-25): a MESMA escolha repetida no mesmo campo (o mesmo id, com o preço
+  -- batendo) é recusada; as escolhas diferentes com o mesmo material (o item acima) não.
+  n_pedidos := (SELECT count(*) FROM public.orders);
+  r := pg_temp.pedido(pg_temp.com_linhas(jsonb_build_array(
+         jsonb_set(jsonb_set(jsonb_set(item,
+           '{personalizacao,campos,1,escolhas}', jsonb_build_array(item->'personalizacao'->'campos'->1->'escolhas'->0, item->'personalizacao'->'campos'->1->'escolhas'->0)),
+           '{personalizacao,campos,1,preco}', '6'),
+           '{price}', to_jsonb((SELECT base_price FROM public.products WHERE id = prod) + 8)))), pg_temp.versao_catalogo());
+  PERFORM pg_temp.registra('servidor', 'a mesma escolha duas vezes no mesmo campo (preço batendo): recusada, nada gravado, material intacto',
+    'erro 22023|personalizacao_invalida|0|' || (SELECT quantity FROM public.inventory WHERE option_id = mat),
+    r || '|' || pg_temp.dica() || '|' || ((SELECT count(*) FROM public.orders) - n_pedidos) || '|' || (SELECT quantity FROM public.inventory WHERE option_id = mat));
 
   UPDATE public.inventory SET quantity = 1 WHERE option_id = mat;
   PERFORM pg_temp.registra('servidor', 'material repetido conta 2 unidades: com 1 em estoque, EA002', 'erro EA002',

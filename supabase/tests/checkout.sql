@@ -223,14 +223,53 @@ BEGIN
   -- 5. Validações -------------------------------------------------------------
   n_pedidos := (SELECT count(*) FROM public.orders);
   qa := pg_temp.estoque(a);
-  -- COE-25: antes, o adicional repetido no mesmo item esbarrava na chave de
-  -- order_item_extras no meio da gravação. Desde o F4b só existe o instantâneo:
-  -- cada escolha conta uma unidade (como o material repetido), sem erro genérico.
-  r := pg_temp.compra(ARRAY['R1'], 'PED-REPETAA2', 'c', ARRAY[a, a]);
-  PERFORM pg_temp.registra('servidor', 'COE-25 (F4b): adicional repetido no mesmo item conta 2 unidades, sem erro genérico nem order_item_extras',
-    'true|' || (qa - 2) || '|' || (n_pedidos + 1) || '|0',
-    (r ~ '^[0-9a-f-]{36}$')::text || '|' || pg_temp.estoque(a) || '|' || (SELECT count(*) FROM public.orders) || '|' ||
-    (SELECT count(*) FROM public.order_item_extras x JOIN public.order_items i ON i.id = x.order_item_id WHERE i.order_id::text = r));
+  -- COE-25 (recusar, não deduplicar): o mesmo adicional duas vezes no mesmo item é a
+  -- MESMA escolha repetida no campo (o id da escolha de biblioteca é o da opção, como o
+  -- app grava). Desde o bloco F, quem recusa é a regra do instantâneo (escolhas com ids
+  -- distintos no campo): 22023, nada gravado, estoque intacto. O servidor recusa antes
+  -- (motor: "repetida"). Escolhas DIFERENTES com o mesmo material são legítimas (abaixo).
+  r := pg_temp.erro_da_compra(ARRAY['R1'], 'PED-REPETAA2', 'c', ARRAY[a, a]);
+  PERFORM pg_temp.registra('servidor', 'COE-25: o mesmo adicional duas vezes no mesmo item (a mesma escolha repetida no campo): 22023, nada gravado, estoque intacto',
+    '22023|Personalização da peça inválida|' || qa || '|' || n_pedidos,
+    split_part(r, '|', 1) || '|' || split_part(r, '|', 2) || '|' || pg_temp.estoque(a) || '|' || (SELECT count(*) FROM public.orders));
+  -- §4.2 (D5): escolhas DIFERENTES com o mesmo material, em campos diferentes (o
+  -- adicional e uma escolha de lista ligada a ele): preço somado, uma unidade cada
+  -- na reserva e na baixa, e o cancelamento devolve as duas.
+  DECLARE
+    item jsonb := jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 13,
+      'linha_hash', pg_temp.linha('MM1'),
+      'personalizacao', jsonb_build_object('v', 1, 'config_versao', 1, 'catalogo_versao', (SELECT versao FROM public.catalogo_versao),
+        'produto', jsonb_build_object('id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'nome', 'Produto do teste', 'preco_base', 10),
+        'campos', jsonb_build_array(
+          jsonb_build_object('id', gen_random_uuid(), 'rotulo', 'Adicionais', 'tipo', 'escolha', 'preco', 1,
+            'escolhas', jsonb_build_array(jsonb_build_object('id', a, 'rotulo', 'Adicional', 'opcao', a, 'preco', 1))),
+          jsonb_build_object('id', gen_random_uuid(), 'rotulo', 'Acabamento', 'tipo', 'escolha', 'preco', 2,
+            'escolhas', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'rotulo', 'Com o mesmo material', 'opcao', a, 'preco', 2))))));
+    v_sql text := format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, NULL, 13, 0, 13, 6.5, 6.5, NULL, NULL, %L::jsonb, %L, %L, %L, %L%s)',
+      'Teste checkout', pg_temp.telefone_teste(), jsonb_build_array(item), encode(extensions.digest('mm', 'sha256'), 'hex'),
+      'PED-MESMHMA2', pg_temp.br_code('PEDMESMHMA2', 6.5), 'PEDMESMHMA2', pg_temp.com_versao());
+    errado text;
+    dica text;
+    pm uuid;
+  BEGIN
+    BEGIN
+      -- O preço do item sem uma das escolhas (12): não bate com a soma do instantâneo.
+      EXECUTE replace(v_sql, '"price": 13', '"price": 12') INTO pm;
+      errado := 'gravou';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS dica = PG_EXCEPTION_HINT;
+      errado := 'erro ' || SQLSTATE || ' ' || dica;
+    END;
+    PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    SET LOCAL ROLE service_role;
+    EXECUTE v_sql INTO pm;
+    RESET ROLE;
+    PERFORM pg_temp.registra('servidor', '§4.2: escolhas diferentes com o mesmo material (adicional e escolha de lista): preço com as duas (item sem uma delas recusado), 2 unidades na reserva e na baixa',
+      'erro 22023 personalizacao_invalida|2|' || (qa - 2),
+      errado || '|' || (SELECT estoque_reservado->>a::text FROM public.orders WHERE id = pm) || '|' || pg_temp.estoque(a));
+    UPDATE public.orders SET status = 'cancelled' WHERE id = pm;
+    PERFORM pg_temp.registra('admin', '§4.2: cancelar devolve as 2 unidades do mesmo material', qa::text, pg_temp.estoque(a)::text);
+  END;
   n_pedidos := (SELECT count(*) FROM public.orders);
   qa := pg_temp.estoque(a);
   PERFORM pg_temp.registra('servidor', 'o mesmo adicional em itens diferentes continua permitido', 'true',

@@ -144,9 +144,12 @@ $f$;
 -- Bloco F, F4b (20261225000000): a função de pedido só aceita peças com o
 -- instantâneo. Os testes que montam a peça como antes (campos fixos, "extras",
 -- nome) passam por aqui: cada item vira o instantâneo equivalente, com as mesmas
--- opções como escolhas, com o nome da opção como rótulo (a mesma reserva de
--- estoque: cada opção física escolhida conta uma unidade) e o mesmo preço (o preço
--- base é o do item menos os adicionais).
+-- opções como escolhas de campos de biblioteca: o id da escolha é o da opção e o
+-- rótulo é o nome dela, como o app grava (motor.ts). Assim a mesma opção repetida
+-- no mesmo campo continua sendo a MESMA escolha repetida, que o banco recusa
+-- (COE-25; PROPOSTA-PERSONALIZACAO.md §4.2); a mesma reserva de estoque (cada
+-- opção física escolhida conta uma unidade) e o mesmo preço (o preço base é o do
+-- item menos os adicionais).
 CREATE FUNCTION pg_temp.instantaneos(p_itens jsonb) RETURNS jsonb LANGUAGE sql AS $f$
   SELECT jsonb_agg(
     (i - ARRAY['primary_color_id', 'secondary_color_id', 'glitter_id', 'tassel_color_id', 'packaging_id', 'extras', 'personalization_name'])
@@ -161,7 +164,7 @@ CREATE FUNCTION pg_temp.instantaneos(p_itens jsonb) RETURNS jsonb LANGUAGE sql A
                           - coalesce((SELECT sum((e->>'price')::numeric) FROM jsonb_array_elements(coalesce(i->'extras', '[]')) e), 0)),
          'campos', coalesce((SELECT jsonb_agg(c.campo ORDER BY c.ordem) FROM (
             SELECT f.ordem, jsonb_build_object('id', gen_random_uuid(), 'rotulo', f.rotulo, 'tipo', 'escolha', 'preco', 0,
-                     'escolhas', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
+                     'escolhas', jsonb_build_array(jsonb_build_object('id', i->>f.chave,
                         'rotulo', coalesce((SELECT o.name FROM public.options o WHERE o.id = (i->>f.chave)::uuid), f.rotulo), 'opcao', i->>f.chave, 'preco', 0))) AS campo
               FROM (VALUES (1, 'primary_color_id', 'Cor principal'), (2, 'secondary_color_id', 'Cor secundária'), (3, 'glitter_id', 'Glitter'),
                            (4, 'tassel_color_id', 'Cor do tassel'), (5, 'packaging_id', 'Embalagem')) AS f(ordem, chave, rotulo)
@@ -169,7 +172,7 @@ CREATE FUNCTION pg_temp.instantaneos(p_itens jsonb) RETURNS jsonb LANGUAGE sql A
             UNION ALL
             SELECT 6, jsonb_build_object('id', gen_random_uuid(), 'rotulo', 'Adicionais', 'tipo', 'escolha',
                      'preco', (SELECT sum((e->>'price')::numeric) FROM jsonb_array_elements(i->'extras') e),
-                     'escolhas', (SELECT jsonb_agg(jsonb_build_object('id', gen_random_uuid(),
+                     'escolhas', (SELECT jsonb_agg(jsonb_build_object('id', e->>'id',
                         'rotulo', coalesce((SELECT o.name FROM public.options o WHERE o.id = (e->>'id')::uuid), 'Adicional'), 'opcao', e->>'id', 'preco', (e->>'price')::numeric))
                                     FROM jsonb_array_elements(i->'extras') e))
              WHERE jsonb_array_length(coalesce(i->'extras', '[]')) > 0

@@ -5,6 +5,7 @@ import { Pencil, Trash2, Plus } from "lucide-react"
 import { deleteCategory } from "./actions"
 import { CategoryForm } from "./category-form"
 import { toast } from "sonner"
+import { useConfirmacao } from "@/components/ui/confirmacao"
 
 type Category = {
   id: string
@@ -17,6 +18,7 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [isDeleting, setIsDeleting] = useState<string | null>(null)
+  const [confirmar, confirmacao] = useConfirmacao()
 
   const handleEdit = (category: Category) => {
     setEditingCategory(category)
@@ -28,22 +30,32 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
     setIsFormOpen(true)
   }
 
-  const handleDelete = async (id: string, count: number) => {
-    if (count > 0) {
+  const handleDelete = async (cat: Category) => {
+    if (cat.productsCount > 0) {
       toast.error("Não é possível excluir uma categoria que já tem produtos vinculados.")
       return
     }
 
-    if (!confirm("Tem certeza que deseja excluir esta categoria?")) return
-
-    setIsDeleting(id)
-    const result = await deleteCategory(id)
-    if (result.success) {
-      toast.success("Categoria excluída com sucesso!")
-    } else {
-      toast.error(result.error || "Erro ao excluir categoria")
-    }
-    setIsDeleting(null)
+    // Onda 1a: confirmação própria. A exclusão roda com a janela aberta; se o banco
+    // recusar (ex.: um produto entrou nela por outra aba, COE-31), a mensagem aparece nela.
+    await confirmar({
+      titulo: `Excluir a categoria "${cat.name}"?`,
+      descricao: "Ela sai do painel e da loja. A exclusão não pode ser desfeita.",
+      confirmar: "Excluir categoria",
+      executando: "Excluindo...",
+      destrutiva: true,
+      executar: async () => {
+        setIsDeleting(cat.id)
+        try {
+          const result = await deleteCategory(cat.id)
+          if (!result.success) return result.error || "Erro ao excluir categoria"
+          toast.success("Categoria excluída com sucesso!")
+          return null
+        } finally {
+          setIsDeleting(null)
+        }
+      },
+    })
   }
 
   return (
@@ -72,14 +84,16 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
                   onClick={() => handleEdit(cat)}
                   className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
                   title="Editar"
+                  aria-label={`Editar ${cat.name}`}
                 >
                   <Pencil className="h-4 w-4" />
                 </button>
                 <button
-                  onClick={() => handleDelete(cat.id, cat.productsCount)}
+                  onClick={() => handleDelete(cat)}
                   disabled={isDeleting === cat.id}
                   className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                   title="Excluir"
+                  aria-label={`Excluir ${cat.name}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -131,14 +145,16 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
                         onClick={() => handleEdit(cat)}
                         className="p-2 text-muted-foreground hover:text-primary transition-colors rounded-md hover:bg-primary/10"
                         title="Editar"
+                        aria-label={`Editar ${cat.name}`}
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
-                        onClick={() => handleDelete(cat.id, cat.productsCount)}
+                        onClick={() => handleDelete(cat)}
                         disabled={isDeleting === cat.id}
                         className="p-2 text-muted-foreground hover:text-destructive transition-colors rounded-md hover:bg-destructive/10 disabled:opacity-50"
                         title="Excluir"
+                        aria-label={`Excluir ${cat.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -164,6 +180,7 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
           onClose={() => setIsFormOpen(false)} 
         />
       )}
+      {confirmacao}
     </div>
   )
 }

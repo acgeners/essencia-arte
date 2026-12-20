@@ -5,7 +5,7 @@ import { getHexColor } from "@/lib/colors"
 import { useState } from "react"
 import { createOption, updateOption } from "./actions"
 import { toast } from "sonner"
-import { X } from "lucide-react"
+import { Janela } from "@/components/ui/dialog"
 
 export type OpcaoEditavel = {
   id: string
@@ -31,6 +31,8 @@ export function OptionForm({ opcao, onClose }: { opcao?: OpcaoEditavel; onClose:
   const [isLoading, setIsLoading] = useState(false)
   const [tipo, setTipo] = useState(opcao?.type ?? "")
   const [cor, setCor] = useState(opcao?.cor_hex ?? "")
+  /** Algo foi preenchido ou mudado: Esc pergunta antes de fechar (onda 1a). */
+  const [alterado, setAlterado] = useState(false)
   const editando = !!opcao
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -57,16 +59,8 @@ export function OptionForm({ opcao, onClose }: { opcao?: OpcaoEditavel; onClose:
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-xl bg-card p-6 shadow-xl border border-border" role="dialog" aria-modal="true" aria-label={editando ? "Editar opção" : "Nova opção"}>
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-foreground">{editando ? "Editar Opção" : "Nova Opção"}</h2>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground" aria-label="Fechar">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+    <Janela titulo={editando ? "Editar Opção" : "Nova Opção"} aoFechar={onClose} alterado={alterado} ocupado={isLoading}>
+        <form onSubmit={handleSubmit} onChange={() => setAlterado(true)} className="space-y-4">
           <div>
             <label htmlFor="name" className="block text-sm font-medium text-foreground mb-1">
               Nome (Ex: Dourado, Tassel Rosa)
@@ -183,7 +177,6 @@ export function OptionForm({ opcao, onClose }: { opcao?: OpcaoEditavel; onClose:
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Janela>
   )
 }

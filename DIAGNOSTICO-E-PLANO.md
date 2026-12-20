@@ -633,3 +633,9 @@ Testes:
 Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), estoque e pedidos preservados. Advisors só com o previsto.
 
 **Piso: "qualquer"** (passa a F2b na primeira configuração editada). Falta a validação funcional do painel pela Ana. `docs/PROPOSTA-PERSONALIZACAO.md` §18.8. |
+| 2026-12-19 | **Validação do F3 pela Ana e melhorias do painel: onda 1a só no local** (sem migration; nada publicado).
+- **Validação:** sem falha funcional. Conferência só de leitura na produção: só a versão do catálogo mudou (20 → 39); produto de teste sem sobras; os 6 produtos na configuração inicial; 210 vínculos; piso "qualquer".
+- **Propostas:** oito melhorias avaliadas; sequência em quatro ondas e decisões da Ana aprovadas (`docs/MELHORIAS-PAINEL.md`).
+- **Achado:** sair do editor por link interno perdia o rascunho sem pergunta (falha funcional do F3).
+- **Onda 1a:** diálogos próprios (6 nativos e 6 janelas feitas à mão); aviso de saída por link, barra lateral e "Voltar"; botão "Personalização" na lista; dica do nome apagado.
+- **Testes:** unidade 500/500; `test:janelas` 16/16 nos dois modos; catálogo, personalização e conta ajustados e verdes; regressões verdes. |

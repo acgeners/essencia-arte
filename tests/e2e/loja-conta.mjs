@@ -62,7 +62,6 @@ try {
   confere(B, "senha: com a atual certa, troca (\"Senha alterada com sucesso!\") e a nova passa a valer", senhaOk && entraComNova === 200, `mensagem: ${senhaOk}; entrar com a nova: HTTP ${entraComNova}`)
 
   // Endereços (HIG-25): criar dois, marcar o padrão, editar e remover.
-  q.on("dialog", (d) => d.accept())
   await q.getByRole("button", { name: "Endereços", exact: true }).click()
   const novoEndereco = async (apelido, numero) => {
     await q.getByRole("button", { name: /Novo endereço/ }).first().click()
@@ -87,10 +86,13 @@ try {
   await q.locator("form").filter({ has: q.locator("#zip_code") }).getByRole("button", { name: "Salvar" }).click()
   const editado = await esperarEnderecos(q, "Casa:20:false,Trabalho:200:true")
   await cartao("Casa").getByTitle("Remover").click()
+  // Onda 1a: confirmação própria, com o endereço identificado.
+  const pedidoRemover = await c.responderConfirmacao(q, "Remover endereço").catch(() => "")
   const removido = await esperarEnderecos(q, "Trabalho:200:true")
   confere(B, "endereços: cria dois, marca o padrão, edita e remove; o banco acompanha cada passo",
-    criou1 && criou2 && dois === "Casa:10:false,Trabalho:200:false" && padrao.endsWith("Trabalho:200:true") && editado === "Casa:20:false,Trabalho:200:true" && removido === "Trabalho:200:true",
-    `criou: ${criou1}/${criou2}; ${dois} → ${padrao} → ${editado} → ${removido}`)
+    criou1 && criou2 && dois === "Casa:10:false,Trabalho:200:false" && padrao.endsWith("Trabalho:200:true") && editado === "Casa:20:false,Trabalho:200:true" && removido === "Trabalho:200:true" &&
+      /Remover o endereço "Casa"\?/.test(pedidoRemover),
+    `criou: ${criou1}/${criou2}; ${dois} → ${padrao} → ${editado} → ${removido}; confirmação: ${pedidoRemover.split("\n")[0]}`)
 
   const lugares = await q.locator("[data-sonner-toaster]").count()
   confere(B, "UI-11: um só lugar de mensagens na página (nada repetido)", lugares === 1, `${lugares}`)

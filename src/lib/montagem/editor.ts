@@ -471,3 +471,12 @@ export function avisosDaConfiguracao(config: Configuracao, opcoes: OpcaoDoPainel
 
 /** id → tipo de toda a biblioteca (para o validador). */
 export const tiposDasOpcoes = (opcoes: { id: string; type: string }[]): Map<string, string> => new Map(opcoes.map((o) => [o.id, o.type]))
+
+/**
+ * Dica do nome (onda 1a, item 3): apagado o nome de um campo ou de uma opção já
+ * salvos, a dica em cinza mostra o nome salvo, como referência visual. É só dica:
+ * o valor continua vazio, e a validação ("Dê um nome...") continua impedindo salvar.
+ */
+export function dicaDoNome(salvo: string | undefined, exemplo: string): string {
+  return salvo?.trim() || exemplo
+}

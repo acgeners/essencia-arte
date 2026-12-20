@@ -3,31 +3,41 @@
 import { useState } from "react"
 import { createCategory, updateCategory } from "./actions"
 import { toast } from "sonner"
-import { X } from "lucide-react"
+import { Janela } from "@/components/ui/dialog"
 
 type Category = {
   id: string
   name: string
 }
 
-export function CategoryForm({ 
-  category, 
-  onClose 
-}: { 
-  category: Category | null, 
-  onClose: () => void 
+export function CategoryForm({
+  category,
+  onClose
+}: {
+  category: Category | null,
+  onClose: () => void
 }) {
   const [isLoading, setIsLoading] = useState(false)
+  /** Algo foi digitado: Esc pergunta antes de fechar (onda 1a). */
+  const [alterado, setAlterado] = useState(false)
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setIsLoading(true)
 
     const formData = new FormData(e.currentTarget)
-    
-    const result = category 
-      ? await updateCategory(category.id, formData)
-      : await createCategory(formData)
+
+    let result: Awaited<ReturnType<typeof createCategory>>
+    try {
+      result = category
+        ? await updateCategory(category.id, formData)
+        : await createCategory(formData)
+    } catch {
+      // Falha de comunicação: a tela destrava (a gravação pode ter acontecido).
+      toast.error("Falha de comunicação: não deu para confirmar. Recarregue a página para conferir antes de tentar de novo.")
+      setIsLoading(false)
+      return
+    }
 
     if (result.success) {
       toast.success(category ? "Categoria atualizada!" : "Categoria criada!")
@@ -39,18 +49,8 @@ export function CategoryForm({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-xl bg-card p-6 shadow-xl border border-border">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-foreground">
-            {category ? "Editar Categoria" : "Nova Categoria"}
-          </h2>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+    <Janela titulo={category ? "Editar Categoria" : "Nova Categoria"} aoFechar={onClose} alterado={alterado} ocupado={isLoading}>
+        <form onSubmit={handleSubmit} onChange={() => setAlterado(true)} className="space-y-4">
           <div>
             <label htmlFor="name" className="block text-sm font-medium text-foreground mb-1">
               Nome da Categoria
@@ -62,9 +62,10 @@ export function CategoryForm({
               defaultValue={category?.name}
               placeholder="Ex: Chaveiros Resinados"
               required
+              aria-describedby="categoria-slug"
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            <p className="mt-1 text-[10px] text-muted-foreground">
+            <p id="categoria-slug" className="mt-1 text-[10px] text-muted-foreground">
               O slug (URL) será gerado automaticamente a partir do nome.
             </p>
           </div>
@@ -73,6 +74,7 @@ export function CategoryForm({
             <button
               type="button"
               onClick={onClose}
+              disabled={isLoading}
               className="rounded-md px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-muted"
             >
               Cancelar
@@ -86,7 +88,6 @@ export function CategoryForm({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Janela>
   )
 }

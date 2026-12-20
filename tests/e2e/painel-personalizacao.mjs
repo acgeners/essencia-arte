@@ -83,7 +83,7 @@ try {
   await cartao("Nome personalizado").getByRole("button", { name: "Editar" }).click()
   const nomeCampo = cartao("Nome personalizado").getByLabel("Nome do campo (aparece na loja)")
   await nomeCampo.fill("")
-  const vazio = pa.locator('section[aria-label="Campo "]')
+  const vazio = pa.locator('section[aria-label="Campo sem nome"]')
   const msgVazio = await vazio.getByTestId("problema-editor").first().innerText().catch(() => "")
   const bloqueado = await salvar.isDisabled()
   const resumoProblemas = await pa.getByTestId("resumo-problemas").innerText().catch(() => "")
@@ -235,12 +235,9 @@ try {
   await pa.getByRole("button", { name: "Salvar", exact: true }).click()
   await pa.getByRole("button", { name: `Editar ${NOME_COR} b` }).waitFor()
   const editada = um(`SELECT name || '|' || price || '|' || cor_hex || '|' || type FROM options WHERE id = '${COR_T}'`)
-  aceitar = false
-  dialogos.length = 0
+  // Onda 1a: a pergunta vem na janela própria; "Cancelar" não muda nada.
   await pa.locator("tr", { hasText: NOME_COR1 }).first().getByTitle("Desativar").click()
-  await pa.waitForTimeout(300)
-  const avisoDesativar = dialogos[0] ?? ""
-  aceitar = true
+  const avisoDesativar = await c.responderConfirmacao(pa, "Cancelar").catch(() => "")
   confere(B, "opção: cor criada com a amostra; nome, preço e cor editados (tipo travado); desativar uma cor usada pergunta antes, listando onde (cancelado: nada muda)",
     corCriada === "#123456" && editada === `${NOME_COR} b|0.50|#ABCDEF|color` && tipoTravado &&
       avisoDesativar.includes(NOME_P) && avisoDesativar.includes("condição") && um(`SELECT is_active FROM options WHERE id = '${COR1}'`) === "t",

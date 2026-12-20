@@ -26,6 +26,7 @@ import { useCartStore } from "@/stores/cart-store"
 import { cn } from "@/lib/utils"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
 import { toast } from "sonner"
+import { useConfirmacao } from "@/components/ui/confirmacao"
 import {
   updateProfile,
   updatePassword,
@@ -466,6 +467,7 @@ function AddressesTab() {
   const [loading, setLoading] = useState(true)
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<CustomerAddress | null>(null)
+  const [confirmar, confirmacao] = useConfirmacao()
 
   async function load() {
     setLoading(true)
@@ -476,15 +478,24 @@ function AddressesTab() {
 
   useEffect(() => { load() }, [])
 
-  async function handleDelete(id: string) {
-    if (!confirm("Remover este endereço?")) return
-    const result = await deleteAddress(id)
-    if (result.error) {
-      toast.error(result.error)
-    } else {
-      toast.success("Endereço removido.")
-      load()
-    }
+  // Onda 1a: confirmação própria, com o endereço identificado; a remoção roda com a
+  // janela aberta, e um erro aparece nela.
+  async function handleDelete(addr: CustomerAddress) {
+    const nome = addr.label?.trim() || `${addr.street}, ${addr.number}`
+    await confirmar({
+      titulo: `Remover o endereço "${nome}"?`,
+      descricao: `${addr.street}, ${addr.number}${addr.complement ? ` (${addr.complement})` : ""} · ${addr.district}, ${addr.city}/${addr.state}`,
+      confirmar: "Remover endereço",
+      executando: "Removendo...",
+      destrutiva: true,
+      executar: async () => {
+        const result = await deleteAddress(addr.id)
+        if (result.error) return result.error
+        toast.success("Endereço removido.")
+        load()
+        return null
+      },
+    })
   }
 
   async function handleSetDefault(id: string) {
@@ -599,7 +610,7 @@ function AddressesTab() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(addr.id)}
+                    onClick={() => handleDelete(addr)}
                     title="Remover"
                     className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                   >
@@ -615,6 +626,7 @@ function AddressesTab() {
       {formOpen && (
         <AddressFormModal address={editing} onClose={handleFormClose} />
       )}
+      {confirmacao}
     </div>
   )
 }

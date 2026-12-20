@@ -1,7 +1,7 @@
 // Onda 1b, item 8: "Onde é usada" com dados estruturados (src/lib/catalogo/usos.ts)
 // e o que muda na loja ao desativar, pela regra dos avisos do editor.
 import { describe, expect, it } from "vitest"
-import { agruparUsos, descreverUso, montarUsos, protegidaPorCondicao, temEfeitoNaLoja, type LinhasDosUsos } from "@/lib/catalogo/usos"
+import { agruparUsos, descreverUso, montarUsos, protegidaPorCondicao, separarUsos, temEfeitoNaLoja, textoDaContagem, type LinhasDosUsos } from "@/lib/catalogo/usos"
 import { configuracaoValida } from "@/lib/montagem/configuracao"
 import type { OpcaoDoPainel } from "@/lib/montagem/editor"
 
@@ -111,5 +111,46 @@ describe("onde é usada: usos estruturados", () => {
       ["Canetas", ["Caneta B+Caneta C"]],
       ["Placas", ["Placa"]],
     ])
+  })
+})
+
+// Onda 4: os padrões de categoria em "Onde é usada", inclusive sem produtos seguidores.
+describe("onde é usada: padrões de categoria", () => {
+  const CAT = u(41)
+  const DOURADO = u(5)
+  /** Um padrão sem seguidores, na categoria "Canetas": a cor Dourado num campo, a Fita como material e a Rosa numa condição. */
+  const comPadrao = (): LinhasDosUsos => {
+    const l = linhas()
+    l.opcoes.push(op(DOURADO, "color", "Dourado"))
+    l.padroes = [{
+      categoria: CAT, nome: "Canetas", vinculos: [DOURADO, ROSA],
+      personalizacao: config([
+        coresObrigatorio,
+        { id: PROF, tipo: "escolha", rotulo: "Acabamento", min: 0, max: 1, ativo: true,
+          origem: { lista: [{ id: u(32), rotulo: "Com fita", material: FITA, preco: 2, ativo: true }] } },
+        { id: FRASE, tipo: "texto", rotulo: "Frase", obrigatorio: false, limite: 20, preco: 0, ativo: true,
+          condicao: { campo: CORES, operador: "inclui", escolhas: [ROSA] } },
+      ]),
+      refs: [{ opcao: FITA, uso: "material", campo: PROF }, { opcao: ROSA, uso: "condicao", campo: FRASE }],
+    }]
+    return l
+  }
+
+  it("o padrão sem seguidores aparece, com o link para o editor dele, sem efeito direto na loja", () => {
+    const usos = montarUsos(comPadrao())
+    expect(usos[DOURADO]).toEqual([{
+      produtoId: `padrao:${CAT}`, produto: "Padrão da categoria", categoria: "Canetas",
+      usos: [{ tipo: "campo", campo: "Cores" }], aoDesativar: [], padrao: { categoria: CAT },
+    }])
+    expect(usos[FITA]!.find((p) => p.padrao)?.usos).toEqual([{ tipo: "material", campo: "Acabamento", escolhas: ["Com fita"] }])
+    expect(usos[ROSA]!.find((p) => p.padrao)?.usos.map((x) => x.tipo).sort()).toEqual(["campo", "condicao"])
+  })
+
+  it("contagens: o padrão não conta como produto", () => {
+    const usos = montarUsos(comPadrao())
+    expect(separarUsos(usos[ROSA]!).produtos.map((p) => p.produto)).toEqual(["Caneta A", "Caneta B", "Placa"])
+    expect(textoDaContagem(usos[ROSA]!)).toBe("em 3 produtos e no padrão de 1 categoria")
+    expect(textoDaContagem(usos[DOURADO]!)).toBe("no padrão de 1 categoria")
+    expect(textoDaContagem(usos[ENVIO]!)).toBe("em 1 produto")
   })
 })

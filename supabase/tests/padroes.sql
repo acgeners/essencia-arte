@@ -146,6 +146,7 @@ DECLARE
   p4 uuid := gen_random_uuid();  -- outra categoria, independente
   p5 uuid;                       -- criado seguindo o padrão
   p6 uuid;                       -- criado como cópia do padrão (editado à parte)
+  p7 uuid;                       -- seguidor que muda de categoria pela gravação direta
   t1 uuid := gen_random_uuid();
   t11 uuid := gen_random_uuid();
   n1 uuid := gen_random_uuid();
@@ -443,6 +444,20 @@ BEGIN
       jsonb_build_object('category_id', cat2), pg_temp.versao(p3))) = p3::text THEN 'ok' ELSE 'falhou' END
       || '|' || pg_temp.segue(p3) || '|' || (pg_temp.conteudo(p3) = antes)::text);
 
+  -- Pela gravação direta (API): só a categoria, sem subir a versão, é recusado (uma tela
+  -- aberta antes não saberia que o produto ficou independente); com a versão seguinte, aceito.
+  p7 := pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(NULL, %L::jsonb, ''{}''::text[])',
+    jsonb_build_object('name', 'Padrão P7', 'base_price', 20, 'production_days_min', 3, 'production_days_max', 5, 'category_id', cat,
+      'images', '[]'::jsonb, 'seguir_padrao', pg_temp.versao_do_padrao(cat))))::uuid;
+  ver := pg_temp.versao(p7);
+  antes := pg_temp.conteudo(p7);
+  PERFORM pg_temp.registra('admin', 'gravação direta só da categoria de um seguidor (sem subir a versão): recusada, continua seguindo', 'erro 22023|categoria_sem_versao|' || cat::text,
+    pg_temp.executa('admin', adm, format('UPDATE public.products SET category_id = %L WHERE id = %L', cat2, p7)) || '|' || pg_temp.dica() || '|' || pg_temp.segue(p7));
+  v := pg_temp.executa('admin', adm, format('UPDATE public.products SET category_id = %L, personalizacao = jsonb_set(personalizacao, ''{versao}'', to_jsonb(%s)) WHERE id = %L', cat2, ver + 1, p7));
+  PERFORM pg_temp.registra('admin', 'gravação direta com a categoria e a versão seguinte: aceita; independente, mesma configuração, versão nova no histórico', '1|independente|true|' || (ver + 1)::text || '|1',
+    v || '|' || pg_temp.segue(p7) || '|' || (pg_temp.conteudo(p7) = antes)::text || '|' || pg_temp.versao(p7)
+      || '|' || (SELECT count(*)::text FROM public.personalizacao_historico WHERE produto = p7 AND versao = ver + 1));
+
   -- 8. Remover o padrão ----------------------------------------------------------------------------------
   PERFORM pg_temp.registra('admin', 'piso com padrão em uso: O4 pelos dados, O3 pela estrutura, O4 no total', 'O4|O3|O4|1|1',
     (SELECT (pz->>'piso_pelos_dados') || '|' || (pz->>'piso_pela_estrutura') || '|' || (pz->>'piso') || '|'
@@ -475,14 +490,17 @@ BEGIN
     coalesce(CASE WHEN v LIKE 'erro%' THEN v ELSE v::jsonb->>'versao' END, 'null')
       || '|' || (SELECT jsonb_array_length(personalizacao->'campos')::text FROM public.padroes_personalizacao WHERE categoria = cat3)
       || '|' || pg_temp.vinculos_do_padrao(cat3));
+  PERFORM pg_temp.registra('admin', 'piso com um padrão sem seguidores: O4 pelos dados e no total (o app anterior não o vê, e a exclusão da categoria o apagaria)', 'O4|O3|O4|1|0',
+    (SELECT (pz->>'piso_pelos_dados') || '|' || (pz->>'piso_pela_estrutura') || '|' || (pz->>'piso') || '|'
+            || (pz->>'padroes') || '|' || (pz->>'produtos_que_seguem') FROM (SELECT public.piso_de_reversao() pz) x));
   PERFORM pg_temp.registra('admin', 'categoria inexistente: P0002', 'erro P0002',
     pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, ''{"formato": 1, "versao": 1, "campos": []}''::jsonb, ''{}''::uuid[], ''{}''::uuid[], NULL)', gen_random_uuid())));
   v := pg_temp.executa('admin', adm, format('DELETE FROM public.categories WHERE id = %L', cat3));
   PERFORM pg_temp.registra('admin', 'excluir a categoria sem produtos: o padrão sai junto', '1|0',
     v || '|' || (SELECT count(*)::text FROM public.padroes_personalizacao WHERE categoria = cat3));
 
-  -- 10. Piso sem padrão em uso ---------------------------------------------------------------------------------
-  PERFORM pg_temp.registra('admin', 'piso sem seguidores: O3 pela estrutura e no total', 'O3|O3|0',
-    (SELECT (pz->>'piso_pela_estrutura') || '|' || (pz->>'piso') || '|' || (pz->>'produtos_que_seguem') FROM (SELECT public.piso_de_reversao() pz) x));
+  -- 10. Piso sem padrões ----------------------------------------------------------------------------------------
+  PERFORM pg_temp.registra('admin', 'piso sem padrões: O3 pela estrutura e no total', 'O3|O3|0|0',
+    (SELECT (pz->>'piso_pela_estrutura') || '|' || (pz->>'piso') || '|' || (pz->>'padroes') || '|' || (pz->>'produtos_que_seguem') FROM (SELECT public.piso_de_reversao() pz) x));
 END
 $t$;

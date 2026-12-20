@@ -233,6 +233,7 @@ try {
   if (!naHistoria(O4.versao)) recolocarCamada(O4)
   sql(`DELETE FROM public.products WHERE category_id = '${CAT}';
        DELETE FROM public.categories WHERE id = '${CAT}';
+       DELETE FROM public.imagens_descartadas WHERE caminho LIKE 'products/compat-o4-%';
        DELETE FROM auth.users WHERE email LIKE 'compat-o4-%-${RODADA}@teste.invalid';`)
 }
 

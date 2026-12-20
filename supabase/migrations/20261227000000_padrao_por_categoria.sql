@@ -35,7 +35,8 @@
 --      com a versão do padrão que a tela mostrou);
 --   7. piso de reversão: O3 pela estrutura (o app anterior funciona; a
 --      personalização de um seguidor é recusada a ele); pelos dados, O4 com algum
---      produto seguindo um padrão.
+--      padrão gravado, mesmo sem seguidor (o app anterior não o vê nem o edita, e a
+--      exclusão de uma categoria sem produtos o apagaria sem aviso).
 --
 -- Compatibilidade: nenhum produto passa a seguir um padrão nesta migration.
 -- Publicação: esta migration ANTES do app da onda 4.
@@ -382,6 +383,10 @@ CREATE TRIGGER products_padrao_guarda
 
 -- Mudar de categoria: o produto fica independente, com a configuração que tem. Vem
 -- antes da conferência acima (ordem dos nomes) e da chave (produto, categoria).
+-- Deixar de seguir é mudança no vínculo de herança: a mesma gravação tem de subir a
+-- versão da configuração (salvar_produto sobe; o gatilho da configuração confere o
+-- +1 e registra no histórico), para uma tela aberta antes receber EA009. A gravação
+-- direta só da categoria (pela API, sem a configuração) não subiria: recusada.
 CREATE FUNCTION public.products_padrao_categoria()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -389,7 +394,12 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  IF NEW.category_id IS DISTINCT FROM OLD.category_id THEN
+  IF NEW.category_id IS DISTINCT FROM OLD.category_id
+     AND EXISTS (SELECT 1 FROM public.padrao_seguidores WHERE produto = OLD.id) THEN
+    IF NEW.personalizacao IS NOT DISTINCT FROM OLD.personalizacao THEN
+      RAISE EXCEPTION 'Este produto segue o padrão da categoria: para mudá-lo de categoria, grave junto a configuração com a versão seguinte (como o painel faz) ou torne-o independente antes'
+        USING ERRCODE = '22023', HINT = 'categoria_sem_versao';
+    END IF;
     DELETE FROM public.padrao_seguidores WHERE produto = OLD.id;
   END IF;
   RETURN NEW;
@@ -952,11 +962,12 @@ BEGIN
   SELECT count(*) INTO v_configuracoes FROM public.products WHERE NOT public.personalizacao_e_inicial(personalizacao);
   -- Onda 3: produto fora da loja não sobrevive a uma volta abaixo dela.
   SELECT count(*) INTO v_fora FROM public.products WHERE situacao <> 'publicado';
-  -- Onda 4: com um produto seguindo o padrão, o app anterior não edita a
-  -- personalização dele (o banco recusa) nem o padrão.
+  -- Onda 4: com um padrão gravado (com ou sem seguidor), o app anterior não o vê
+  -- nem o edita, recusa a personalização dos seguidores, e a exclusão de uma
+  -- categoria sem produtos apagaria o padrão sem aviso.
   SELECT count(*) INTO v_padroes FROM public.padroes_personalizacao;
   SELECT count(*) INTO v_seguidores FROM public.padrao_seguidores;
-  v_pelos_dados := CASE WHEN v_seguidores > 0 THEN 'O4' WHEN v_fora > 0 THEN 'O3' WHEN v_configuracoes > 0 THEN 'F2b'
+  v_pelos_dados := CASE WHEN v_padroes > 0 THEN 'O4' WHEN v_fora > 0 THEN 'O3' WHEN v_configuracoes > 0 THEN 'F2b'
                         WHEN v_pedidos > 0 THEN 'F2a' ELSE 'qualquer' END;
   RETURN jsonb_build_object(
     'pedidos_com_instantaneo', v_pedidos,
@@ -968,7 +979,7 @@ BEGIN
     -- funciona com esta estrutura; o padrão só existe para o da onda 4).
     'piso_pelos_dados', v_pelos_dados,
     'piso_pela_estrutura', 'O3',
-    'piso', CASE WHEN v_seguidores > 0 THEN 'O4' ELSE 'O3' END);
+    'piso', CASE WHEN v_padroes > 0 THEN 'O4' ELSE 'O3' END);
 END
 $$;
 REVOKE ALL ON FUNCTION public.piso_de_reversao() FROM PUBLIC, anon, authenticated, service_role;

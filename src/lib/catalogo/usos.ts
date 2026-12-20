@@ -52,6 +52,23 @@ type CampoLido = { id: string; rotulo: string; origem?: { biblioteca?: string; l
 
 /** Usos com efeito na loja (os que a desativação mexe). Envio e embalagem não têm efeito por produto. */
 export const temEfeitoNaLoja = (u: Uso) => u.tipo === "campo" || u.tipo === "material" || u.tipo === "condicao"
+/**
+ * Onda 4: os usos de produtos e os de padrões de categoria, separados. O padrão não é
+ * produto: não entra nas contagens de produtos nem no "some da loja" (só os produtos
+ * que o seguem, que já aparecem como produtos). Um padrão sem seguidores aparece
+ * aqui do mesmo jeito.
+ */
+export function separarUsos(lista: UsoNoProduto[]): { produtos: UsoNoProduto[]; padroes: UsoNoProduto[] } {
+  return { produtos: lista.filter((u) => !u.padrao), padroes: lista.filter((u) => !!u.padrao) }
+}
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
+/** "em N produtos" e "no padrão de K categorias", na ordem e só o que houver (depois de "Usada"). */
+export function textoDaContagem(lista: UsoNoProduto[]): string {
+  const { produtos, padroes } = separarUsos(lista)
+  return [produtos.length > 0 || padroes.length === 0 ? `em ${plural(produtos.length, "produto", "produtos")}` : null,
+    padroes.length > 0 ? `no padrão de ${plural(padroes.length, "categoria", "categorias")}` : null].filter(Boolean).join(" e ")
+}
+
 /** A opção está numa condição deste produto: não pode ser desmarcada dele (o banco recusa). */
 export const protegidaPorCondicao = (p: UsoNoProduto) => p.usos.some((u) => u.tipo === "condicao")
 

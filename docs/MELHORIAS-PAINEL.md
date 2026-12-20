@@ -650,7 +650,7 @@ Proposta aprovada em 2026-12-20, com as cinco decisões recomendadas e cinco com
 2. **Produto que muda de categoria:** fica independente, com a personalização atual.
 3. **Padrão removido:** quem o seguia fica independente, sem mudar a loja.
 4. **Vínculo de um seguidor:** só pelo editor do padrão; a página de opções mostra, sem permitir alterar.
-5. **Piso:** O3 pela estrutura; O4 pelos dados quando houver produto seguindo um padrão.
+5. **Piso:** O3 pela estrutura; O4 pelos dados quando houver padrão gravado, com ou sem seguidor (§9.10).
 
 Fora do escopo: histórico próprio dos padrões e padrão herdado entre categorias.
 
@@ -671,7 +671,7 @@ Fora do escopo: histórico próprio dos padrões e padrão herdado entre categor
 
 **3. Versões conferidas e vínculo de herança protegido.**
 - A adoção vai com o mapa mostrado na prévia e as versões do produto e do padrão daquela prévia; qualquer mudança depois é recusada (EA009), e nada muda.
-- Toda mudança no vínculo de herança (seguir, tornar independente, remover o padrão, mudar de categoria) sobe a versão da configuração do produto, mesmo com o conteúdo igual: uma tela aberta antes recebe EA009 ao salvar.
+- Toda mudança no vínculo de herança (seguir, tornar independente, remover o padrão, mudar de categoria) sobe a versão da configuração do produto, mesmo com o conteúdo igual: uma tela aberta antes recebe EA009 ao salvar. Pela gravação direta na API, mudar a categoria de um seguidor só é aceito com a versão seguinte na mesma gravação (§9.10).
 - Os outros caminhos ficam fechados no banco (EA012, `segue_padrao`): `salvar_produto`, a página de opções e a gravação direta pela API. A personalização de um seguidor só pode ficar igual à derivada do padrão, e os vínculos da personalização só entram ou saem pelo padrão. As tabelas do padrão só são gravadas pelas funções.
 
 **4. Bloqueio só no que é herdado.** [F] Nome, preço, prazos, imagens, categoria e situação de um seguidor continuam editáveis; os vínculos de envio e de embalagem também (não fazem parte do padrão).
@@ -694,9 +694,9 @@ Fora do escopo: histórico próprio dos padrões e padrão herdado entre categor
   - `criar_padrao_do_produto`, `salvar_padrao` (cria ou grava e propaga), `seguir_padrao`, `tornar_independente`, `remover_padrao`;
   - `salvar_produto` aceita `seguir_padrao` na criação (com a versão do padrão que a tela mostrou).
 - **Propagação:** em ordem de id, para rascunhos e arquivados também; a versão de um seguidor sobe só se a configuração derivada ou os vínculos dele mudam.
-- **Gatilhos:** a personalização e os vínculos herdados de um seguidor (EA012); mudar de categoria deixa o produto independente. Excluir o produto ou a opção continua possível.
+- **Gatilhos:** a personalização e os vínculos herdados de um seguidor (EA012); mudar de categoria deixa o produto independente, desde que a mesma gravação suba a versão (`categoria_sem_versao`). Excluir o produto ou a opção continua possível.
 - **Espelhos no app:** `personalizacao_remapeada` e `padrao_mapa_problemas`, com paridade testada.
-- **Piso:** O3 pela estrutura; pelos dados, O4 com algum seguidor (`produtos_que_seguem`).
+- **Piso:** O3 pela estrutura; pelos dados, O4 com algum padrão gravado (`padroes`), mesmo sem seguidor.
 - **Reversão:** `supabase/rollbacks/20261227000000_padrao_por_categoria_down.sql`.
   - Com padrão gravado, só com a declaração de que foi exportado (`SET essencia.padroes_exportados = 'sim'`).
   - Os seguidores ficam com a configuração e os vínculos.
@@ -711,23 +711,22 @@ Fora do escopo: histórico próprio dos padrões e padrão herdado entre categor
   - seguidor: só leitura (abre e mostra, sem editar), com "Editar o padrão" e "Tornar independente";
   - independente numa categoria com padrão: "Seguir o padrão", com a prévia (iguais, mudam, entram, saem, ambíguos, opções que entram e saem). Só sem alterações pendentes.
 - **Produtos:** a etiqueta "Padrão" ou "Própria". Na criação numa categoria com padrão, três caminhos: seguir (recomendado), copiar e editar à parte, ou começar vazio. Na edição de um seguidor, o aviso de que mudar de categoria o deixa independente.
-- **Opções:** o vínculo de um seguidor aparece sem poder mudar, com o caminho para o padrão; "Onde é usada" lista também os padrões.
+- **Opções:** o vínculo de um seguidor aparece sem poder mudar, com o caminho para o padrão. "Onde é usada" lista também os padrões, inclusive sem seguidores, sem contá-los como produtos; a confirmação de desativar faz a mesma distinção.
 
 ### 9.6 Testes
 
-- **Banco** (`supabase/tests/padroes.sql`, 71 verificações): estrutura e leitura; criação com a escolha explícita; recusas por todos os caminhos; dados próprios editáveis; adoção com versões e mapa conferidos e ids preservados; propagação para rascunho e arquivado, com a versão subindo só em quem muda; proteção das opções; criação seguindo ou como cópia; independência, troca de categoria, exclusão, remoção do padrão e da categoria; piso.
+- **Banco** (`supabase/tests/padroes.sql`, 74 verificações): estrutura e leitura; criação com a escolha explícita; recusas por todos os caminhos; dados próprios editáveis; adoção com versões e mapa conferidos e ids preservados; propagação para rascunho e arquivado, com a versão subindo só em quem muda; proteção das opções; criação seguindo ou como cópia; independência, troca de categoria (pelo painel e pela gravação direta), exclusão, remoção do padrão e da categoria; piso com e sem seguidor.
 - **Corridas** (`tests/concorrencia/padroes.mjs`, 6): padrão × compra, × adoção, × gravação do seguidor, × página de opções, × independência, nas duas ordens, e um laço de seis sessões. Nenhum impasse; no fim, todo seguidor igual ao derivado do padrão.
 - **Paridade** (`tests/compat/padroes-paridade.mjs`, 624): remapeamento e mapa no app e no banco, nos casos compartilhados e em 300 casamentos aleatórios (todos aceitos pelo banco).
 - **Reversão e compatibilidade** (`tests/compat/padroes-reversao.mjs`, 10): ordem das camadas; estrutura e md5; API (visitante, cliente, administração); o app da onda 3 com a O4; reversão recusada sem a declaração; revertida e reaplicada.
-- **Unidade** (`tests/unit/padrao.test.ts`, 44): casamento (marca, nome, ambiguidade, tipo, colisão, listas, condições), sacola pelo motor, prévia, vínculos e efeito nos seguidores.
-- **Navegador** (`tests/e2e/painel-padroes.mjs`, 12), com capturas.
-- **Regressão:** banco 589/589; corridas 67/67; compatibilidade toda verde (as reversões antigas tiram a O4 antes da O3 e a recolocam no fim); unidade 573/573; navegador sem regressão (catálogo 15/15, personalização 16/16, melhorias 7/7, janelas 18/18, situação 16/16, montagem 10/10, vitrine 4/4, checkout 21/21, instantâneo 5/5); build de produção sem erro.
+- **Unidade** (`tests/unit/padrao.test.ts`, 44): casamento (marca, nome, ambiguidade, tipo, colisão, listas, condições), sacola pelo motor, prévia, vínculos e efeito nos seguidores. Mais 2 em `tests/unit/usos-das-opcoes.test.ts`: o padrão sem seguidores em "Onde é usada", fora das contagens de produtos.
+- **Navegador** (`tests/e2e/painel-padroes.mjs`, 13), com capturas.
+- **Regressão:** banco 592/592; corridas 67/67; compatibilidade toda verde (as reversões antigas tiram a O4 antes da O3 e a recolocam no fim); unidade 575/575; navegador sem regressão (catálogo 15/15, personalização 16/16, melhorias 7/7, janelas 18/18, situação 16/16, montagem 10/10, vitrine 4/4, checkout 21/21, instantâneo 5/5); build de produção sem erro.
 
 ### 9.7 Limitações
 
 - **Padrão criado do zero, sem as marcas da configuração inicial:** um produto que o adota perde as marcas. Peças muito antigas na sacola (de antes do bloco F, em campos fixos) pedem revisão nesse produto. A prévia mostra "ajuste interno". O padrão criado a partir de um produto de hoje mantém as marcas.
 - **Sem histórico próprio do padrão** (fora do escopo): o histórico de cada seguidor registra cada versão dele.
-- **Mudança de categoria pela gravação direta na API:** deixa o produto independente, mas não sobe a versão (como a mudança de situação direta na onda 3). O painel usa `salvar_produto`, que sobe.
 - **A prévia da adoção é calculada no navegador.** O banco garante a integridade (D2).
 - **Laço das corridas:** sob escrita contínua do catálogo, as compras do laço recebem EA010 (a versão mudou durante a espera), o que é o comportamento certo. Compra × padrão está nas corridas dedicadas.
 - **Entre a migration e o app novo** (minutos): o painel anterior não vê os padrões. Como nenhum produto segue um padrão até o app novo ser usado, nada muda para ele.
@@ -744,8 +743,8 @@ Fora do escopo: histórico próprio dos padrões e padrão herdado entre categor
    - dados iguais (configurações e vínculos de todos os produtos, pelo md5);
    - linha de base só com o previsto;
    - advisors: [I] esperados cinco avisos novos das funções `SECURITY DEFINER` executáveis por usuário logado (as cinco do painel; conferem a administração por dentro);
-   - loja 12/12; modo demonstração; piso O3.
-7. **Primeiro uso (pela Ana, no painel, depois da publicação):** criar o padrão da categoria com 3 produtos a partir de um deles e adotar nos outros dois pela prévia. [I] Esperado: todos os campos "ficam iguais" (mesma estrutura e mesmos vínculos), sem mudança na loja.
+   - loja 12/12; modo demonstração; piso O3 (nenhum padrão ainda).
+7. **Primeiro uso (pela Ana, no painel, depois da publicação):** criar o padrão da categoria com 3 produtos a partir de um deles e adotar nos outros dois pela prévia. [I] Esperado: todos os campos "ficam iguais" (mesma estrutura e mesmos vínculos), sem mudança na loja. A partir do primeiro padrão gravado, o piso passa a O4.
 
 **Reversão:**
 - **Do app:** volta ao da onda 3. Com seguidores, a personalização deles fica bloqueada para o app anterior (o banco recusa, nada se perde).
@@ -759,4 +758,29 @@ Banco local, dados de teste: `docs/capturas/onda-4/`.
 - A gravação do padrão com o efeito em cada seguidor; a adoção de um arquivado com o campo que sai.
 - A etiqueta na lista, os três caminhos da criação e o vínculo do seguidor na página de opções.
 - A prévia desatualizada recusada, o produto de volta a independente e a remoção do padrão.
+- "Onde é usada" de uma opção que só um padrão sem seguidores usa.
 - As categorias no celular.
+
+### 9.10 Ajustes antes do PR (2026-12-20)
+
+Aprovadas a implementação, as divergências D1 e D2 e a correspondência pelo nome das opções de lista sem material. Três pontos avaliados antes do PR:
+
+1. **Mudança de categoria pela gravação direta na API.** [F] O gatilho deixava o seguidor independente sem subir a versão: uma tela aberta antes não receberia EA009.
+   - Ajuste: a mudança de categoria de um seguidor só é aceita se a mesma gravação subir a versão da configuração. `salvar_produto` (o painel) já sobe; a gravação direta precisa mandar a configuração com a versão seguinte, e só a categoria é recusada (`categoria_sem_versao`).
+   - [R] Por que não subir a versão dentro do gatilho: os gatilhos da configuração só disparam quando a gravação a inclui, então a versão nova ficaria fora do histórico. Recusar mantém uma regra só.
+2. **Piso com padrão sem seguidores.** [F] A proposta aprovada dizia "O4 pelos dados quando existir padrão ou produto que o siga"; a implementação contava só os seguidores. Divergência minha, corrigida.
+   - Com padrão gravado, o app anterior não o vê nem o edita. A exclusão de uma categoria sem produtos apagaria o padrão sem aviso (o app atual avisa na confirmação).
+   - Agora: piso O4 pelos dados e no total com qualquer padrão gravado, com ou sem seguidor.
+   - [R] Não adotado: trocar a exclusão em cascata do padrão por recusa. O piso já impede o app anterior com padrões, e a recusa acrescentaria um passo à exclusão de categoria no app atual.
+3. **"Onde é usada".** [F] Os dados já incluíam os padrões, inclusive sem seguidores; a tela os contava como produtos ("Usada em 1 produto"; "some da loja em 1 produto").
+   - Ajuste: a contagem e os cabeçalhos separam produtos e padrões ("Usada no padrão de 1 categoria"; "em 3 produtos e no padrão de 1 categoria").
+   - Desativar uma opção que só um padrão usa diz que nenhum produto a oferece agora e que ela está no padrão.
+
+**Testes direcionados:**
+- banco: gravação direta só da categoria recusada e, com a versão seguinte, aceita e registrada no histórico; piso O4 com um padrão sem seguidores; O3 sem padrões;
+- unidade: o padrão sem seguidores nos usos e nas contagens;
+- navegador: "Onde é usada" e "Desativar" de uma opção que só um padrão usa.
+
+**Isolamento dos testes:**
+- os testes novos de reversão e de corridas passaram a limpar a fila das imagens descartadas, como os da onda 3;
+- a conferência "excluir um produto sem imagem não registra nada" (`supabase/tests/situacao.sql`) passou a contar só o que o próprio teste registra. Antes, falhava se rodasse depois de outro teste que deixa na fila um produto excluído (dependência de ordem que já existia).

@@ -115,6 +115,8 @@ DECLARE
   ver int;
   cat_antes bigint;
   n_pedidos bigint;
+  -- A fila de antes (outros testes deixam lápides de produtos excluídos): só o deste arquivo conta.
+  fila_antes bigint := (SELECT count(*) FROM public.imagens_descartadas WHERE motivo = 'produto_excluido');
 BEGIN
   SELECT id INTO cat FROM public.categories ORDER BY name LIMIT 1;
   SELECT id INTO cor FROM public.options WHERE type = 'color' AND is_active ORDER BY name LIMIT 1;
@@ -302,7 +304,7 @@ BEGIN
 
   -- 9. Imagens descartadas (fila para a limpeza do Storage) -----------------------------
   PERFORM pg_temp.registra('banco', 'excluir um produto sem imagem não registra nada', '0',
-    (SELECT count(*)::text FROM public.imagens_descartadas WHERE motivo = 'produto_excluido'));
+    (SELECT (count(*) - fila_antes)::text FROM public.imagens_descartadas WHERE motivo = 'produto_excluido'));
   INSERT INTO public.products (category_id, name, base_price, personalizacao, images)
   VALUES (cat, 'Situação Imagens', 20, public.personalizacao_padrao(),
           ARRAY[pg_temp.url('products/situacao-a.webp'), pg_temp.url('Canetas/manual.jpeg'), 'https://exemplo.invalid/x.webp'])

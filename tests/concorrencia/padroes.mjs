@@ -209,6 +209,7 @@ try {
 } finally {
   apagarPedidos(NOME)
   sql(`DELETE FROM public.products WHERE category_id = '${CAT}';
+       DELETE FROM public.imagens_descartadas WHERE caminho = 'products/corrida-padrao.webp';
        DELETE FROM public.categories WHERE id = '${CAT}';
        DELETE FROM public.options WHERE id IN ('${COR}', '${COR2}');
        DELETE FROM auth.users WHERE id = '${ADMIN}';`)

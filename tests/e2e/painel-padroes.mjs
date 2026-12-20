@@ -18,7 +18,9 @@
 //      janela, e nada muda;
 //   9. tornar independente: volta a ser editável, com a mesma personalização;
 //  10. remover o padrão: os seguidores ficam independentes, com o que têm;
-//  11. categorias no celular.
+//  11. "Onde é usada" e "Desativar" de uma opção usada só por um padrão sem
+//      seguidores: o padrão aparece (com o link), sem contar como produto;
+//  12. categorias no celular.
 //
 // Uso: pnpm db:local; pnpm dev:local; pnpm test:padroes
 // Capturas de tela (opcional): PRINTS=/pasta pnpm test:padroes
@@ -43,7 +45,8 @@ const NOME_B = `Publicado O4 ${RODADA}`
 const NOME_C = `Arquivado O4 ${RODADA}`
 const NOME_NOVO = `Novo O4 ${RODADA}`
 const CLIENTE = `Cliente O4 ${RODADA}`
-const [COR1, COR2, GLITTER] = [randomUUID(), randomUUID(), randomUUID()]
+const [COR1, COR2, GLITTER, EXCLUSIVA] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+const NOME_EXCLUSIVA = `Só do padrão O4 ${RODADA}`
 const NOME_COR1 = `Rosa O4 ${RODADA}`
 const NOME_COR2 = `Azul O4 ${RODADA}`
 const ids = (p) => um(`SELECT string_agg(c->>'id', ',' ORDER BY n) FROM products, jsonb_array_elements(personalizacao->'campos') WITH ORDINALITY x(c, n) WHERE id = '${p}'`)
@@ -254,7 +257,29 @@ try {
       um(`SELECT count(*) FROM padroes_personalizacao WHERE categoria = '${CAT}'`) === "0" && !segue(A) && !segue(PC) && conteudo(A) === antesA,
     textoRemover.replace(/\s+/g, " ").slice(0, 200))
 
-  // --- 11. Categorias no celular ----------------------------------------------------------------------------
+  // --- 11. Opção usada só por um padrão sem seguidores ------------------------------------------------------
+  sql(`INSERT INTO options (id, name, type, price, is_active, cor_hex) VALUES ('${EXCLUSIVA}', '${NOME_EXCLUSIVA}', 'color', 0, true, '#123456');
+       SELECT set_config('request.jwt.claims', '{"sub":"${sessao.id}","role":"authenticated"}', false); SET ROLE authenticated;
+       SELECT public.salvar_padrao('${CAT}', '${JSON.stringify({ formato: 1, versao: 1, campos: [{ id: randomUUID(), tipo: "escolha", rotulo: "Cores", origem: { biblioteca: "color" }, min: 1, max: 1, ativo: true }] })}'::jsonb,
+         ARRAY['${EXCLUSIVA}']::uuid[], '{}'::uuid[], NULL);`)
+  await pa.goto(`${APP}/admin/opcoes`)
+  const linhaExclusiva = pa.locator("tr").filter({ hasText: NOME_EXCLUSIVA }).first()
+  await linhaExclusiva.getByRole("button", { name: `Onde ${NOME_EXCLUSIVA} é usada` }).click()
+  await pa.getByTestId("contagem-de-usos").waitFor()
+  const onde = await janela(pa).innerText()
+  const link = await janela(pa).getByRole("link", { name: "Padrão da categoria" }).getAttribute("href")
+  await print(pa, "15-onde-e-usada-padrao-sem-seguidores")
+  await janela(pa).getByRole("button", { name: "Fechar" }).first().click()
+  await linhaExclusiva.getByTitle("Desativar").click()
+  const desativar = await pa.getByTestId("confirmacao").innerText()
+  await pa.getByTestId("confirmacao").getByRole("button", { name: "Cancelar", exact: true }).click()
+  confere(B, "opção usada só por um padrão sem seguidores: \"Onde é usada\" mostra o padrão (com o link para o editor), sem contá-lo como produto; desativar explica que nenhum produto a oferece e que ela está no padrão",
+    /Usada no padrão de 1 categoria/.test(onde) && link === `/admin/categorias/${CAT}/personalizacao` &&
+      /Nenhum produto a oferece na loja agora/.test(desativar) && /padrão de 1 categoria/.test(desativar) &&
+      um(`SELECT is_active::text FROM options WHERE id = '${EXCLUSIVA}'`) === "true",
+    `${onde.replace(/\s+/g, " ").slice(0, 160)} | ${desativar.replace(/\s+/g, " ").slice(0, 160)}`)
+
+  // --- 12. Categorias no celular ----------------------------------------------------------------------------
   const cel = await c.admin({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   sessoes.push(cel)
   await cel.pa.goto(`${APP}/admin/categorias`)
@@ -262,13 +287,13 @@ try {
   await cartao.getByTestId("padrao-da-categoria").waitFor()
   await cartao.scrollIntoViewIfNeeded()
   await print(cel.pa, "14-categorias-celular")
-  confere(B, "categorias no celular: a personalização da categoria no cartão (criar padrão)", /Criar padrão/.test(await cartao.innerText()))
+  confere(B, "categorias no celular: a personalização da categoria no cartão (padrão, campos e quantos seguem)", /Padrão · 1 campo · 0 de 4 seguem/.test(await cartao.innerText()), (await cartao.innerText()).replace(/\s+/g, " ").slice(0, 160))
 } finally {
   for (const s of sessoes) await s.sair().catch(() => null)
   apagarPedidos(CLIENTE)
   sql(`DELETE FROM products WHERE category_id = '${CAT}';
        DELETE FROM categories WHERE id = '${CAT}';
-       DELETE FROM options WHERE id IN ('${COR1}', '${COR2}', '${GLITTER}');`)
+       DELETE FROM options WHERE id IN ('${COR1}', '${COR2}', '${GLITTER}', '${EXCLUSIVA}');`)
   await c.browser.close()
 }
 process.exit(c.resumo())

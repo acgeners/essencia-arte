@@ -11,7 +11,7 @@ import { toast } from "sonner"
 import { OptionForm } from "./option-form"
 import { Janela } from "@/components/ui/dialog"
 import { useConfirmacao } from "@/components/ui/confirmacao"
-import { protegidaPorCondicao, temEfeitoNaLoja, type UsosDasOpcoes } from "@/lib/catalogo/usos"
+import { protegidaPorCondicao, separarUsos, temEfeitoNaLoja, type UsosDasOpcoes } from "@/lib/catalogo/usos"
 import { ContagemDeUsos, ResumoDeUsos } from "./resumo-de-usos"
 
 type Option = {
@@ -81,9 +81,17 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
     if (currentStatus && lista.length > 0) {
       const nome = options.find((o) => o.id === id)?.name ?? ""
       const afetados = lista.filter((u) => u.aoDesativar.length > 0).length
+      // Onda 4: o padrão de uma categoria não é produto (não conta no "some da loja").
+      const { produtos, padroes } = separarUsos(lista)
+      const naLoja = produtos.length > 0
+        ? `Ela some da loja em ${produtos.length} produto${produtos.length === 1 ? "" : "s"}.`
+        : "Nenhum produto a oferece na loja agora."
+      const noPadrao = padroes.length > 0
+        ? ` Ela também está no padrão de ${padroes.length === 1 ? "1 categoria" : `${padroes.length} categorias`}: enquanto desativada, não aparece nos produtos que seguem o padrão.`
+        : ""
       const ok = await confirmar({
         titulo: `Desativar "${nome}"?`,
-        descricao: `Ela some da loja em ${lista.length} produto${lista.length === 1 ? "" : "s"}. A opção fica cadastrada, e dá para reativar depois.`,
+        descricao: `${naLoja}${noPadrao} A opção fica cadastrada, e dá para reativar depois.`,
         detalhes: (
           <div className="space-y-2">
             {afetados > 0 && (
@@ -309,7 +317,7 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
               </div>
             </div>
             {usosDe(vendoUsos.id).length === 0 ? (
-              <p className="text-sm text-muted-foreground">Não é usada em nenhum produto.</p>
+              <p className="text-sm text-muted-foreground">Não é usada em nenhum produto nem em padrão de categoria.</p>
             ) : (
               <div className="space-y-4">
                 <ContagemDeUsos lista={usosDe(vendoUsos.id)} />

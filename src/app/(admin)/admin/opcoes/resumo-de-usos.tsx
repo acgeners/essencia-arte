@@ -9,7 +9,7 @@
 import Link from "next/link"
 import { AlertTriangle, ShieldCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { agruparUsos, descreverUso, temEfeitoNaLoja, type TipoDeUso, type Uso, type UsoNoProduto } from "@/lib/catalogo/usos"
+import { agruparUsos, descreverUso, separarUsos, temEfeitoNaLoja, textoDaContagem, type TipoDeUso, type Uso, type UsoNoProduto } from "@/lib/catalogo/usos"
 
 const ESTILO: Record<TipoDeUso, string> = {
   campo: "bg-primary/10 text-primary",
@@ -35,10 +35,11 @@ function Selo({ uso }: { uso: Uso }) {
   )
 }
 
-/** "Usada em N produtos (M na loja)" e a contagem por tipo de uso. */
+/** "Usada em N produtos (M na loja)" e a contagem por tipo de uso. Onda 4: os padrões de categoria à parte. */
 export function ContagemDeUsos({ lista }: { lista: UsoNoProduto[] }) {
-  const naLoja = lista.filter((p) => p.usos.some(temEfeitoNaLoja)).length
-  const conta = (t: TipoDeUso) => lista.filter((p) => p.usos.some((u) => u.tipo === t)).length
+  const { produtos } = separarUsos(lista)
+  const naLoja = produtos.filter((p) => p.usos.some(temEfeitoNaLoja)).length
+  const conta = (t: TipoDeUso) => produtos.filter((p) => p.usos.some((u) => u.tipo === t)).length
   const itens: [string, number][] = [
     ["em campos", conta("campo")],
     ["como material", conta("material")],
@@ -50,8 +51,8 @@ export function ContagemDeUsos({ lista }: { lista: UsoNoProduto[] }) {
   return (
     <div className="space-y-1.5" data-testid="contagem-de-usos">
       <p className="text-sm text-foreground">
-        Usada em <strong>{lista.length} produto{lista.length === 1 ? "" : "s"}</strong>
-        {naLoja !== lista.length && <> ({naLoja} com efeito na loja)</>}.
+        Usada <strong>{textoDaContagem(lista)}</strong>
+        {naLoja !== produtos.length && <> ({naLoja} com efeito na loja)</>}.
       </p>
       <p className="text-xs text-muted-foreground">
         {itens.filter(([, n]) => n > 0).map(([t, n]) => `${n} ${t}`).join(" · ")}
@@ -82,11 +83,16 @@ export function ResumoDeUsos({
   return (
     <div className="space-y-4" data-testid="resumo-de-usos">
       {categorias.map(({ categoria, grupos }) => {
-        const total = grupos.reduce((n, g) => n + g.produtos.length, 0)
+        // Onda 4: numa categoria há no máximo um padrão; ele não conta como produto.
+        const { produtos, padroes } = separarUsos(grupos.flatMap((g) => g.produtos))
+        const partes = [
+          produtos.length > 0 || padroes.length === 0 ? `${produtos.length} produto${produtos.length === 1 ? "" : "s"}` : null,
+          padroes.length > 0 ? "padrão da categoria" : null,
+        ].filter(Boolean)
         return (
           <section key={categoria} aria-label={`Categoria ${categoria}`}>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              {categoria} · {total} produto{total === 1 ? "" : "s"}
+              {categoria} · {partes.join(" · ")}
             </h3>
             <ul className="mt-1.5 space-y-2">
               {grupos.map((g, k) => {

@@ -301,3 +301,21 @@ Banco local, dados de teste: `docs/capturas/onda-1b/`. Itens 01 a 08: o roteiro 
   - a pasta fica em `$EVIDENCIAS`, ou na pasta temporária do sistema, e o caminho sai na própria mensagem da falha.
 - **Conferido:** com uma falha simulada (`CHECKOUT_FALHA_SIMULADA=<etapa>`), a pasta saiu completa, com tela, HTML, console e o rastreamento de 83 arquivos.
 - **Sem custo perceptível:** a rodada normal levou 34 s (antes, cerca de 46 s), com 21/21.
+
+## 7. Publicação das ondas 1a e 1b (2026-12-20)
+
+Autorizada depois da verificação dos dois eventos de histórico (§4.2). Sem migration; nenhum dado de produção alterado; a loja segue em modo demonstração. Horários em UTC.
+
+1. **Verificações sobre os commits finais** (1a `c8744b5`, 1b `8082b1b`): modo comum, demonstração (16/16), `test:janelas` 18/18 e `test:personalizacao` 15/15 nos dois modos, `test:melhorias` 7/7 nos dois modos, checkout 21/21, hidratação 13/13 nos dois ramos; no GitHub, segredos e prévias da Vercel verdes.
+2. **Linha de base antes** (00:33): sem mudança desde a conferência da validação do F3.
+3. **Merges:**
+   - a base do #78 foi redirecionada para a `main` antes do merge do #77;
+   - o #77 foi mesclado em squash (`af55431`), com a árvore idêntica a `c8744b5`;
+   - a `main` foi trazida para o ramo da 1b com `merge -s ours` (`b2d3af0`), sem mudar o conteúdo, e o diff do #78 ficou idêntico ao revisado (42 arquivos, +1538 −421);
+   - o #78 foi mesclado em squash (`ffdef76`), com a árvore idêntica a `8082b1b`.
+4. **Publicação:** a implantação de produção de `ffdef76` terminou às 00:35:22.
+5. **Conferências sem escrita:**
+   - páginas públicas com 200, em modo demonstração; o painel redireciona quem não está logado;
+   - linha de base depois (00:35) sem nenhuma mudança: estrutura, migrations e dados;
+   - conferência da loja 12/12: sacola antiga e peça nova simuladas sem "novos valores", no computador e no celular; proteções da demonstração intactas; só leituras e a simulação.
+6. **Validação funcional pela Ana** (o painel exige login): pendente.

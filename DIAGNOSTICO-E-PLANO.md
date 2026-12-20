@@ -647,3 +647,8 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - Docker Desktop reiniciado com autorização (o motor tinha desligado às 19:19); banco local íntegro;
   - limitações investigadas: o Tab rápido não tem impacto real; o Voltar a mais depois de recarregar foi corrigido.
 - **Testes da 1b:** unidade 512/512; `test:melhorias` 7/7 e `test:janelas` 17/17 nos dois modos; 9 resoluções; regressões verdes; banco 436/436. `docs/MELHORIAS-PAINEL.md` §5 e §6. |
+| 2026-12-20 | **Melhorias do painel, ondas 1a e 1b em produção** (autorizado; sem migration; nenhum dado alterado).
+- **Antes do merge:** corrigido o aviso de saída com dois eventos de histórico. [F] O Next trata o `popstate` antes do aviso, e um 2º Voltar com a pergunta aberta perdia o rascunho. Cenários novos em `test:janelas`.
+- **Merges:** #77 em squash `af55431`; base do #78 redirecionada antes; #78 em squash `ffdef76`. Árvores idênticas às revisadas.
+- **Publicação:** às 00:35:22 UTC. Conferências sem escrita: páginas e modo demonstração; linha de base sem mudança; loja 12/12.
+- **Pendente:** a validação funcional pela Ana. `docs/MELHORIAS-PAINEL.md` §7. |

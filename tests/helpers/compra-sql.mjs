@@ -38,7 +38,10 @@ export function brCode(txid, valor) {
 /** Telefone aleatório (o limite de 3 pedidos aguardando pagamento por telefone, item 39b, tem testes próprios). */
 export const telefoneAleatorio = () => "119" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0")
 
-export const produto = () => sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
+// Onda 3 (20261226000000): só produto publicado é vendido. A condição pela linha em
+// JSON vale com e sem a coluna (os testes de reversão tiram a camada).
+export const NA_LOJA = "coalesce(to_jsonb(p)->>'situacao', 'publicado') = 'publicado'"
+export const produto = () => sql(`SELECT id FROM public.products p WHERE ${NA_LOJA} ORDER BY name LIMIT 1`)
 
 /**
  * O bloco F está aplicado? Desde o F4b (20261225000000), a função de pedido só

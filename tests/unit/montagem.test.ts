@@ -23,6 +23,8 @@ const banco = vi.hoisted(() => ({
   erroRpc: null as null | { code: string; message: string; details?: string; hint?: string },
 }))
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+// Onda 3: a limpeza das imagens roda em after(), que só existe dentro de uma requisição.
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: vi.fn() }))
 vi.mock("@/server/auth", () => ({
   NAO_AUTORIZADO: { success: false, error: "Acesso restrito a administradores." },
   requireAdmin: vi.fn(async () => ({

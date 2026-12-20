@@ -297,7 +297,7 @@ describe("finalizarCompra: o que é recusado antes do banco", () => {
     ["sacola vazia", { itens: [] }, "Sua sacola está vazia."],
     ["linha sem id válido", { itens: [{ linha: "x", peca: peca() }] }, "identificar as peças"],
     ["a mesma linha duas vezes", { itens: [{ linha: L1, peca: peca() }, { linha: L1, peca: peca() }] }, "identificar as peças"],
-    ["produto inexistente", { itens: [{ linha: L1, peca: peca({ productId: "nao-existe" }) }] }, "Produto não encontrado."],
+    ["produto inexistente ou fora da loja (onda 3)", { itens: [{ linha: L1, peca: peca({ productId: "nao-existe" }) }] }, "Este produto não está mais disponível. Remova-o da sacola para continuar."],
     ["adicional de outro produto", { itens: [{ linha: L1, peca: peca({ extras: [ID.extraSoChaveiro] }) }] }, "não está mais disponível"],
     ["cor de outro produto", { itens: [{ linha: L1, peca: peca({ primaryId: ID.corSoChaveiro }) }] }, "não está mais disponível"],
     // Bloco F: as mensagens vêm do motor, pela configuração do produto (e a peça é indicada para revisão).

@@ -23,7 +23,7 @@ import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 
 confereBancoLocal()
-const [F1, F3, F4A, F4B] = CAMADAS
+const [F1, F3, F4A, F4B, O3] = CAMADAS
 if (!naHistoria(F4A.versao)) throw new Error("O F4a não está aplicado: rode pnpm db:reset.")
 
 /** O corpo de uma função (entre as aspas $$) num arquivo de migration. */
@@ -73,7 +73,9 @@ const PROD = randomUUID()
 const SEM = randomUUID()
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${ADMIN}', 'reversao-f4a-${ADMIN.slice(0, 6)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}');
      INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Reversão F4a', 'reversao-f4a-${CAT.slice(0, 8)}');
-     INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES ('${PROD}', '${CAT}', 'Produto reversão F4a', 10, public.personalizacao_padrao());`)
+     -- Publicado (com imagem): a reversão da onda 3, que sai antes, recusa produto fora da loja.
+     INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images, situacao)
+       VALUES ('${PROD}', '${CAT}', 'Produto reversão F4a', 10, public.personalizacao_padrao(), ARRAY['imagem-de-teste'], 'publicado');`)
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1")
 const COR2 = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name OFFSET 1 LIMIT 1")
 const comoAdmin = (q) => sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated; ${q}`).split("\n").pop()
@@ -109,6 +111,8 @@ function corSemAmostra() {
   }
 }
 
+// A onda 3 (20261226000000) vem por cima de tudo: sai antes e volta no fim.
+retirarCamada(O3)
 try {
   // 0. Com o F4b (20261225000000) aplicado por cima, a reversão do F4a é recusada e
   //    nada muda; o teste tira o F4b antes e o recoloca no fim.
@@ -178,6 +182,7 @@ try {
   recolocarCamada(F3)
   recolocarCamada(F4A)
   recolocarCamada(F4B)
+  recolocarCamada(O3)
   sql(`DELETE FROM public.products WHERE category_id = '${CAT}'; DELETE FROM public.categories WHERE id = '${CAT}'; DELETE FROM auth.users WHERE id = '${ADMIN}';`)
 }
 const ok = resultados.filter(Boolean).length

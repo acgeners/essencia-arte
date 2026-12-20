@@ -39,7 +39,7 @@ const ITEM37 = readFileSync("supabase/migrations/20261210000000_status_e_estoque
 const NOME = "Teste compat devolução"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0d39c"
 const CLIENTE = "33333333-3333-4333-8333-3333c0c0d39c"
-const PRODUTO = sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
+const PRODUTO = sql("SELECT id FROM public.products p WHERE coalesce(to_jsonb(p)->>'situacao', 'publicado') = 'publicado' ORDER BY name LIMIT 1")
 const [X] = adicionaisXY()
 const estoqueInicial = estoque(X)
 

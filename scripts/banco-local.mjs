@@ -29,6 +29,17 @@ export const CONEXAO = `${BASE} user=postgres`
 export const CONEXAO_ADMIN = `${BASE} user=supabase_admin`
 export const MARCADOR = { nome: "essencia.ambiente", valor: "teste-local" }
 
+/**
+ * Imagem de exemplo, SÓ do ambiente local (onda 3, docs/MELHORIAS-PAINEL.md §8):
+ * produto publicado precisa de imagem, e o catálogo fictício das migrations não
+ * tem nenhuma. Vai embutida no endereço (data:), sem arquivo no Storage e sem
+ * nada na pasta public/ (não chega à produção). O next/image não otimiza data:.
+ */
+export const IMAGEM_DE_EXEMPLO = "data:image/svg+xml;base64," + Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><rect width="600" height="600" fill="#f3e8e2"/>' +
+  '<text x="300" y="312" font-family="sans-serif" font-size="34" text-anchor="middle" fill="#8a6a5e">Imagem de exemplo</text></svg>'
+).toString("base64")
+
 /** process.env sem nenhuma variável PG*. */
 export function ambienteLimpo() {
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PG")))

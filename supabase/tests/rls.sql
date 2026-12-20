@@ -99,7 +99,8 @@ BEGIN
   PERFORM pg_temp.verifica('cliente', c, 'não cria categoria', pg_temp.conta($$INSERT INTO categories (name, slug) VALUES ('rls', 'rls-teste')$$), 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'não altera categorias', pg_temp.conta('UPDATE categories SET name = name'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não altera produtos', pg_temp.conta('UPDATE products SET base_price = base_price'), '0');
-  PERFORM pg_temp.verifica('cliente', c, 'não apaga produtos', pg_temp.conta('DELETE FROM products'), '0');
+  -- Onda 3 (20261226000000): a exclusão direta saiu (só pela função excluir_produto).
+  PERFORM pg_temp.verifica('cliente', c, 'não apaga produtos (sem permissão de exclusão direta)', pg_temp.conta('DELETE FROM products'), 'erro 42501');
   PERFORM pg_temp.verifica('cliente', c, 'não altera opções', pg_temp.conta('UPDATE options SET price = price'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não altera opções por produto', pg_temp.conta('UPDATE product_options SET option_id = option_id'), '0');
   PERFORM pg_temp.verifica('cliente', c, 'não altera estoque', pg_temp.conta('UPDATE inventory SET quantity = quantity + 100'), '0');

@@ -25,6 +25,7 @@
 import { randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import * as c from "../helpers/painel-local.mjs"
+import { IMAGEM_DE_EXEMPLO } from "../../scripts/banco-local.mjs"
 
 const { sql, um, APP, confere } = c
 const B = "janelas"
@@ -68,9 +69,11 @@ let codigo = 1
 const sessoes = []
 try {
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT}', 'Categoria J ${RODADA}', 'categoria-j-${RODADA}');
-       INSERT INTO products (id, category_id, name, base_price, personalizacao) VALUES ('${P}', '${CAT}', '${NOME_P}', 20, public.personalizacao_padrao());
-       INSERT INTO products (id, category_id, name, base_price, personalizacao)
-         VALUES ('${V}', '${CAT}', '${NOME_V}', 15, '{"formato": 1, "versao": 1, "campos": []}');
+       -- Publicado (com a imagem de exemplo), como antes da onda 3: o teste não é sobre a situação.
+       INSERT INTO products (id, category_id, name, base_price, personalizacao, images, situacao)
+         VALUES ('${P}', '${CAT}', '${NOME_P}', 20, public.personalizacao_padrao(), ARRAY['${IMAGEM_DE_EXEMPLO}'], 'publicado');
+       INSERT INTO products (id, category_id, name, base_price, personalizacao, images, situacao)
+         VALUES ('${V}', '${CAT}', '${NOME_V}', 15, '{"formato": 1, "versao": 1, "campos": []}', ARRAY['${IMAGEM_DE_EXEMPLO}'], 'publicado');
        INSERT INTO product_options (product_id, option_id)
          SELECT '${P}', id FROM options WHERE is_active AND type IN ('color', 'glitter', 'tassel_color');`)
 
@@ -82,9 +85,11 @@ try {
 
   // --- 1. Lista de produtos: acesso à Personalização (item 1) ------------------
   await pa.goto(`${APP}/admin/produtos`)
-  await pa.getByRole("cell", { name: NOME_P, exact: true }).waitFor()
-  const linhaP = pa.locator("tr", { has: pa.getByRole("cell", { name: NOME_P, exact: true }) })
-  const linhaV = pa.locator("tr", { has: pa.getByRole("cell", { name: NOME_V, exact: true }) })
+  // Onda 3: a célula do nome traz também a etiqueta da situação ("Publicado").
+  const celula = (nome) => pa.getByRole("cell", { name: new RegExp(`^${nome}( (Publicado|Rascunho|Arquivado))?( Sem imagem)?$`) })
+  await celula(NOME_P).waitFor()
+  const linhaP = pa.locator("tr", { has: celula(NOME_P) })
+  const linhaV = pa.locator("tr", { has: celula(NOME_V) })
   const botaoP = linhaP.getByTestId("botao-personalizacao")
   const botaoV = linhaV.getByTestId("botao-personalizacao")
   const textoP = (await botaoP.innerText()).replace(/\s+/g, " ").trim()
@@ -359,7 +364,9 @@ try {
   confere(B, "\"Onde é usada\": Esc fecha e o foco volta ao botão que abriu", voltouAoBotao)
 
   // --- 6. Excluir produto (sem pedidos): confirmação com o nome ---------------
-  await pa.goto(`${APP}/admin/produtos`)
+  // Onda 3: publicado não se exclui; o produto é arquivado antes (aqui, direto no banco).
+  sql(`UPDATE products SET situacao = 'arquivado' WHERE id = '${V}'`)
+  await pa.goto(`${APP}/admin/produtos?situacao=arquivado`)
   await linhaV.getByTitle("Excluir").click()
   await confirmacao(pa).waitFor()
   const textoExcluir = (await confirmacao(pa).innerText()).replace(/\s+/g, " ")
@@ -367,7 +374,7 @@ try {
   const r = await c.confirmarAcao(pa, "Excluir produto")
   for (let i = 0; i < 40 && um(`SELECT count(*) FROM products WHERE id = '${V}'`) !== "0"; i++) await pa.waitForTimeout(250)
   confere(B, "excluir produto: janela própria com o nome e as consequências; confirmando, o produto sai",
-    new RegExp(`Excluir o produto "${NOME_V}"\\?`).test(textoExcluir) && /pedidos não pode ser excluído/.test(textoExcluir) && r.ok &&
+    new RegExp(`Excluir definitivamente "${NOME_V}"\\?`).test(textoExcluir) && /pedidos não pode ser excluído/.test(textoExcluir) && r.ok &&
       um(`SELECT count(*) FROM products WHERE id = '${V}'`) === "0")
 
   // --- 7. Celular: sair do editor pela gaveta do menu ---------------------------

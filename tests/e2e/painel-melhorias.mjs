@@ -21,6 +21,7 @@
 import { randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import * as c from "../helpers/painel-local.mjs"
+import { IMAGEM_DE_EXEMPLO } from "../../scripts/banco-local.mjs"
 
 const { sql, um, APP, confere, reais, semNbsp } = c
 const B = "melhorias"
@@ -43,7 +44,9 @@ let codigo = 1
 const sessoes = []
 try {
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT}', '${NOME_CAT}', 'categoria-m-${RODADA}');
-       INSERT INTO products (id, category_id, name, base_price, personalizacao) VALUES ('${P}', '${CAT}', '${NOME_P}', 20, public.personalizacao_padrao());
+       -- Publicado (com a imagem de exemplo), como antes da onda 3: o teste não é sobre a situação.
+       INSERT INTO products (id, category_id, name, base_price, personalizacao, images, situacao)
+         VALUES ('${P}', '${CAT}', '${NOME_P}', 20, public.personalizacao_padrao(), ARRAY['${IMAGEM_DE_EXEMPLO}'], 'publicado');
        INSERT INTO product_options (product_id, option_id)
          SELECT '${P}', id FROM options WHERE id IN ('${COR}', ${ENVIOS.map((e) => `'${e}'`).join(", ")})
             OR (is_active AND type IN ('glitter', 'tassel_color'));`)

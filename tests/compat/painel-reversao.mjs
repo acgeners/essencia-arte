@@ -16,7 +16,7 @@ import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 
 confereBancoLocal()
-const [F1, F3, F4A, F4B] = CAMADAS
+const [F1, F3, F4A, F4B, O3] = CAMADAS
 if (!naHistoria(F3.versao)) throw new Error("O F3 não está aplicado: rode pnpm db:reset.")
 
 /** O corpo de salvar_produto (entre as aspas $$) num arquivo de migration. */
@@ -42,7 +42,9 @@ const CAT = randomUUID()
 const PROD = randomUUID()
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${ADMIN}', 'reversao-f3-${ADMIN.slice(0, 6)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}');
      INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Reversão F3', 'reversao-f3-${CAT.slice(0, 8)}');
-     INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES ('${PROD}', '${CAT}', 'Produto reversão F3', 10, public.personalizacao_padrao());`)
+     -- Publicado (com imagem): a reversão da onda 3, que sai antes, recusa produto fora da loja.
+     INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images, situacao)
+       VALUES ('${PROD}', '${CAT}', 'Produto reversão F3', 10, public.personalizacao_padrao(), ARRAY['imagem-de-teste'], 'publicado');`)
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1")
 function gravacaoAntiga(nome) {
   const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [], vinculos: [COR] }
@@ -55,8 +57,9 @@ function gravacaoAntiga(nome) {
 }
 
 try {
-  // O F4b vem por cima do F4a, que troca as mesmas funções: saem antes, e o estado
-  // "com o F3" é o de antes deles.
+  // A onda 3 e o F4b vêm por cima do F4a, que troca as mesmas funções: saem antes,
+  // e o estado "com o F3" é o de antes deles.
+  retirarCamada(O3)
   retirarCamada(F4B)
   retirarCamada(F4A)
   const comF3 = salvar()
@@ -81,6 +84,7 @@ try {
   recolocarCamada(F3)
   recolocarCamada(F4A)
   recolocarCamada(F4B)
+  recolocarCamada(O3)
   sql(`DELETE FROM public.products WHERE id = '${PROD}'; DELETE FROM public.categories WHERE id = '${CAT}'; DELETE FROM auth.users WHERE id = '${ADMIN}';`)
 }
 const ok = resultados.filter(Boolean).length

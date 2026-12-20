@@ -149,8 +149,10 @@ BEGIN
     (SELECT count(*)::text FROM public.personalizacao_historico WHERE versao = 1));
   PERFORM pg_temp.registra('banco', 'cores e cores de tassel atuais têm cor_hex', '0',
     (SELECT count(*)::text FROM public.options WHERE type IN ('color', 'tassel_color') AND cor_hex IS NULL));
-  -- Desde o F4a (20261224000000), o piso tem também a regra da estrutura: F3.
-  PERFORM pg_temp.registra('banco', 'piso pelos dados logo depois da migração: qualquer versão; pela estrutura (F4a): F3', 'qualquer|F3',
+  -- Desde o F4a (20261224000000), o piso tem também a regra da estrutura: F3; desde a
+  -- onda 3 (20261226000000), O3. Os produtos que este arquivo cria para a regra dos
+  -- dados vão publicados (com imagem): um rascunho levaria o piso pelos dados à O3.
+  PERFORM pg_temp.registra('banco', 'piso pelos dados logo depois da migração: qualquer versão; pela estrutura (onda 3): O3', 'qualquer|O3',
     (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'piso'));
   -- F4a: acabou a configuração padrão automática (C5): quem cria o produto manda a dele.
   BEGIN
@@ -160,7 +162,8 @@ BEGIN
     r := 'erro ' || SQLSTATE;
   END;
   PERFORM pg_temp.registra('banco', 'F4a: produto inserido sem configuração é recusado (23502)', 'erro 23502', r);
-  INSERT INTO public.products (category_id, name, base_price, personalizacao) VALUES (cat, 'Produto F1 inicial', 10, public.personalizacao_padrao())
+  INSERT INTO public.products (category_id, name, base_price, personalizacao, images, situacao)
+    VALUES (cat, 'Produto F1 inicial', 10, public.personalizacao_padrao(), ARRAY['imagem-de-teste'], 'publicado')
     RETURNING (personalizacao->'campos'->0->>'rotulo') || '|' || (personalizacao->>'versao') INTO r;
   PERFORM pg_temp.registra('banco', 'produto inserido com a configuração inicial', 'Cores|1', r);
   -- D3 (vigente): a configuração vazia é válida. O F4a recusa só a ausência dela.
@@ -196,7 +199,7 @@ BEGIN
   PERFORM pg_temp.registra('banco', 'editada e ainda igual à inicial (versão 2): o piso pelos dados continua "qualquer"', 'qualquer|0',
     (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'configuracoes_proprias'));
   -- Como o F3 fará: produto criado JÁ com outra configuração, na versão 1.
-  INSERT INTO public.products (category_id, name, base_price, personalizacao) VALUES (cat, 'Produto F1 criado configurado', 10,
+  INSERT INTO public.products (category_id, name, base_price, images, situacao, personalizacao) VALUES (cat, 'Produto F1 criado configurado', 10, ARRAY['imagem-de-teste'], 'publicado',
     jsonb_build_object('formato', 1, 'versao', 1, 'campos', jsonb_build_array(
       jsonb_build_object('id', gen_random_uuid(), 'tipo', 'texto', 'rotulo', 'Frase', 'obrigatorio', true, 'limite', 20, 'preco', 0, 'ativo', true))))
     RETURNING id INTO prod_f3;
@@ -204,7 +207,7 @@ BEGIN
     (SELECT personalizacao->>'versao' FROM public.products WHERE id = prod_f3) || '|' ||
     (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'configuracoes_proprias'));
   DELETE FROM public.products WHERE id = prod_f3;
-  PERFORM pg_temp.registra('banco', 'sem ele, o piso pelos dados volta a "qualquer" (o piso final segue F3)', 'qualquer|F3',
+  PERFORM pg_temp.registra('banco', 'sem ele, o piso pelos dados volta a "qualquer" (o piso final segue O3)', 'qualquer|O3',
     (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'piso'));
 
   -- 2. Versão do catálogo ----------------------------------------------------

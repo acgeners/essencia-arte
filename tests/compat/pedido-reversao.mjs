@@ -32,7 +32,7 @@ import {
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
 if (new URL(status.API_URL).hostname !== "127.0.0.1") throw new Error("Só no Supabase local.")
-const [F1, F3, F4A, F4B, O3] = CAMADAS
+const [F1, F3, F4A, F4B, O3, O4] = CAMADAS
 if (!naHistoria(F4B.versao)) throw new Error("O F4b não está aplicado: rode pnpm db:reset.")
 
 const NOME = "Teste compat F4b"
@@ -120,6 +120,8 @@ const comoAdmin = (q) => sql(`SELECT set_config('request.jwt.claims', '{"sub":"$
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${ADMIN}', 'compat-f4b-${ADMIN.slice(0, 6)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')`)
 // A onda 3 (20261226000000) vem por cima do F4b: sai antes e volta no fim
 // (tests/compat/situacao-reversao.mjs confere a recusa com ela aplicada).
+// A onda 4 (por cima da 3) sai antes.
+retirarCamada(O4)
 retirarCamada(O3)
 try {
   // 0. Ordem das reversões e piso. ----------------------------------------------
@@ -224,6 +226,7 @@ try {
 } finally {
   recolocarCamada(F4B)
   recolocarCamada(O3)
+  recolocarCamada(O4)
   apagarPedidos(NOME)
   sql(`UPDATE public.inventory SET quantity = ${estoqueAntes.X} WHERE option_id = '${X}';
        UPDATE public.inventory SET quantity = ${estoqueAntes.Y} WHERE option_id = '${Y}';

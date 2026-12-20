@@ -18,11 +18,19 @@
  * Saída com alterações não salvas (onda 1a): links internos, o "Voltar" do
  * navegador e a barra lateral perguntam pela janela própria; fechar ou recarregar
  * a aba continua com o aviso do navegador (aviso-de-saida.ts).
+ *
+ * Onda 4 (padrão por categoria; docs/MELHORIAS-PAINEL.md §9): o mesmo editor serve
+ * ao padrão da categoria (`alvo.tipo === "padrao"`; a gravação propaga para quem o
+ * segue, com a confirmação do efeito em cada um). Num produto que segue o padrão,
+ * a personalização fica só para leitura, com "Editar o padrão" e "Tornar
+ * independente"; num independente de uma categoria com padrão, "Seguir o padrão",
+ * com a prévia.
  */
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { ArrowLeft, Copy, Eye, Plus, Save, Undo2, CircleAlert, RefreshCw } from "lucide-react"
+import { ArrowLeft, Copy, Eye, Plus, Save, Undo2, CircleAlert, RefreshCw, Layers, Unlink } from "lucide-react"
 import { formatBRL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { LIMITES, TIPOS_BIBLIOTECA, problemasDaConfiguracao, type Campo, type Configuracao, type TipoBiblioteca } from "@/lib/montagem/configuracao"
@@ -51,9 +59,13 @@ import {
   type Resultado,
 } from "@/lib/montagem/editor"
 import type { DadosDoEditor, ProdutoParaCopia } from "@/server/queries/admin/personalizacao"
+import { efeitoNosSeguidores, type Seguidor } from "@/lib/montagem/padrao"
+import { ROTULO_DA_SITUACAO, ehSituacao } from "@/lib/catalogo/situacao"
 import { useConfirmacao } from "@/components/ui/confirmacao"
 import { useAvisoDeSaida } from "@/components/admin/aviso-de-saida"
-import { salvarPersonalizacao, type ResultadoDaGravacao } from "./actions"
+import { salvarPersonalizacao, tornarIndependente, type ResultadoDaGravacao } from "./actions"
+import { salvarPadrao } from "@/app/(admin)/admin/categorias/[id]/personalizacao/actions"
+import { DialogoDeAdocao } from "./adocao"
 import { CartaoDoCampo, type AcoesDoCampo } from "./campo"
 import { DialogoDeCopia } from "./copiar"
 import { Previa, gravarRecolhida, usePrevia, useRecolhida, useTelaLarga, type DadosDaPrevia } from "./previa"
@@ -64,8 +76,22 @@ const mesmoConjunto = (a: ReadonlySet<string>, b: readonly string[]) => a.size =
 export const PRAZO_DA_GRAVACAO = 30_000
 const INCERTO = "Ela pode ter sido feita ou não: recarregue a página para conferir antes de continuar."
 
-export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
-  const { produto, opcoes, outros } = dados
+/** O que o editor edita: a personalização de um produto ou o padrão de uma categoria (onda 4). */
+export type AlvoDoEditor =
+  | { tipo: "produto" }
+  | { tipo: "padrao"; categoria: { id: string; name: string }; existe: boolean; seguidores: Seguidor[]; produtosDaCategoria: number }
+
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
+const situacaoDe = (s: string) => (ehSituacao(s) ? ROTULO_DA_SITUACAO[s].toLowerCase() : s)
+
+export function EditorDaPersonalizacao({ dados, alvo = { tipo: "produto" } }: { dados: DadosDoEditor; alvo?: AlvoDoEditor }) {
+  const { produto, opcoes, outros, heranca } = dados
+  const router = useRouter()
+  const ehPadrao = alvo.tipo === "padrao"
+  /** Onda 4: o produto segue o padrão da categoria; a personalização só muda pelo padrão. */
+  const somenteLeitura = !ehPadrao && heranca.segue
+  const [padraoExiste, setPadraoExiste] = useState(alvo.tipo === "padrao" ? alvo.existe : true)
+  const [adotando, setAdotando] = useState(false)
   const tipos = useMemo(() => tiposDasOpcoes(opcoes), [opcoes])
   const nomes = useMemo(() => new Map(opcoes.map((o) => [o.id, o.name])), [opcoes])
 
@@ -195,18 +221,59 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
   }
 
   async function salvar() {
+    // Onda 4: no padrão, antes de gravar, o que muda em cada produto que o segue.
+    if (alvo.tipo === "padrao" && alvo.seguidores.length > 0) {
+      const daBiblioteca = [...vinculos].filter((id) => (TIPOS_BIBLIOTECA as readonly string[]).includes(tipos.get(id) ?? ""))
+      const efeitos = efeitoNosSeguidores(paraGravar(config, gravada.versao + 1), daBiblioteca, alvo.seguidores, tipos, (id) => nomes.get(id))
+      const mudam = efeitos.filter((e) => e.muda)
+      const ok = await confirmar({
+        titulo: `Salvar o padrão de "${alvo.categoria.name}"?`,
+        descricao: mudam.length === 0
+          ? `Nenhum dos ${plural(alvo.seguidores.length, "produto que segue", "produtos que seguem")} o padrão muda.`
+          : `${plural(mudam.length, "produto muda", "produtos mudam")} (de ${alvo.seguidores.length} que seguem o padrão, contando rascunhos e arquivados). A loja passa a mostrar a personalização nova nos publicados.`,
+        detalhes: (
+          <ul className="max-h-[40vh] space-y-1.5 overflow-y-auto rounded-md bg-muted/40 p-3 text-xs" data-testid="efeito-nos-seguidores">
+            {efeitos.map((e) => (
+              <li key={e.id}>
+                <span className="font-medium text-foreground">{e.nome}</span>
+                <span className="text-muted-foreground"> ({situacaoDe(e.situacao)}): </span>
+                {e.muda ? (
+                  <span className="text-foreground">
+                    {[e.configuracaoMuda && "a personalização muda",
+                      e.vinculos.entram.length > 0 && `passam a ser oferecidas ${e.vinculos.entram.join(", ")}`,
+                      e.vinculos.saem.length > 0 && `deixam de ser oferecidas ${e.vinculos.saem.join(", ")}`].filter(Boolean).join("; ")}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">sem mudança</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ),
+        confirmar: "Salvar e aplicar",
+      })
+      if (!ok) return
+    }
     setSalvando(true)
     setEstado(null)
-    let r: ResultadoDaGravacao
+    let r: ResultadoDaGravacao & { alterados?: number }
     try {
       r = await comPrazo(
-        salvarPersonalizacao({
-          produtoId: produto.id,
-          versaoCarregada: gravada.versao,
-          configuracao: config,
-          vinculosAntes: base.vinculos,
-          vinculosDepois: [...vinculos],
-        }),
+        alvo.tipo === "padrao"
+          ? salvarPadrao({
+              categoriaId: alvo.categoria.id,
+              versaoCarregada: padraoExiste ? gravada.versao : null,
+              configuracao: config,
+              vinculosAntes: base.vinculos,
+              vinculosDepois: [...vinculos],
+            })
+          : salvarPersonalizacao({
+              produtoId: produto.id,
+              versaoCarregada: gravada.versao,
+              configuracao: config,
+              vinculosAntes: base.vinculos,
+              vinculosDepois: [...vinculos],
+            }),
         PRAZO_DA_GRAVACAO
       )
     } catch (e) {
@@ -232,6 +299,14 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
       setVinculos(new Set(r.gravado.vinculos))
       setInvalidos(new Set())
       setGeracao((g) => g + 1)
+      if (alvo.tipo === "padrao") {
+        setPadraoExiste(true)
+        // Os seguidores mudaram: a página relê (sem remontar o editor) para a próxima confirmação.
+        router.refresh()
+        const n = r.alterados ?? 0
+        toast.success(n === 0 ? "Padrão salvo. Nenhum produto precisou mudar." : `Padrão salvo e aplicado a ${plural(n, "produto", "produtos")}.`)
+        return
+      }
       toast.success("Personalização salva. A loja já mostra a nova versão.")
       return
     }
@@ -239,20 +314,88 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
     toast.error(r.erro, { duration: 8000 })
   }
 
-  const podeSalvar = mudou && problemas.length === 0 && entradasInvalidas.length === 0 && !salvando
+  const podeSalvar = mudou && problemas.length === 0 && entradasInvalidas.length === 0 && !salvando && !somenteLeitura
+
+  /** Onda 4: o produto deixa de seguir o padrão (fica com o que tem; a loja não muda). */
+  async function independente() {
+    await confirmar({
+      titulo: `Tornar "${produto.name}" independente?`,
+      descricao: `Ele deixa de seguir o padrão de "${heranca.categoria?.name ?? "categoria"}" e fica com a personalização e as opções que tem agora: a loja não muda. Depois, a personalização dele se edita aqui, e as mudanças do padrão deixam de valer para ele.`,
+      confirmar: "Tornar independente",
+      executando: "Aplicando...",
+      executar: async () => {
+        const r = await tornarIndependente(produto.id, gravada.versao)
+        if (!r.ok) return r.erro
+        toast.success("Agora o produto tem personalização própria.")
+        sairSemPerguntar.current = true
+        recarregar()
+        return null
+      },
+    })
+  }
 
   return (
     <div className={cn("mx-auto max-w-7xl space-y-5 p-0 sm:p-6", !telaLarga && "pb-24")}>
       <div>
-        <Link href="/admin/produtos" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-3.5 w-3.5" /> Produtos
+        <Link href={ehPadrao ? "/admin/categorias" : "/admin/produtos"} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-3.5 w-3.5" /> {ehPadrao ? "Categorias" : "Produtos"}
         </Link>
-        <h1 className="mt-1 text-2xl font-bold text-foreground">Personalização: {produto.name}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Os campos que o cliente preenche ao montar a peça, na ordem em que aparecem. Preço do produto: {formatBRL(produto.base_price)}.
-        </p>
+        {alvo.tipo === "padrao" ? (
+          <>
+            <h1 className="mt-1 text-2xl font-bold text-foreground">Padrão de personalização: {alvo.categoria.name}</h1>
+            <p className="mt-1 text-sm text-muted-foreground" data-testid="explicacao-padrao">
+              Os produtos da categoria que seguem o padrão recebem estes campos e estas opções, inclusive rascunhos e arquivados.{" "}
+              {padraoExiste
+                ? `Seguem agora: ${alvo.seguidores.length} de ${plural(alvo.produtosDaCategoria, "produto", "produtos")}.`
+                : "O padrão é criado quando você salvar; nenhum produto passa a segui-lo sozinho."}{" "}
+              A prévia mostra só o preço da personalização (cada produto tem o seu preço).
+            </p>
+          </>
+        ) : (
+          <>
+            <h1 className="mt-1 text-2xl font-bold text-foreground">Personalização: {produto.name}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Os campos que o cliente preenche ao montar a peça, na ordem em que aparecem. Preço do produto: {formatBRL(produto.base_price)}.
+            </p>
+          </>
+        )}
+        {/* Onda 4: seguidor (só leitura) ou independente numa categoria com padrão. */}
+        {somenteLeitura && heranca.categoria && (
+          <div className="mt-3 space-y-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm text-foreground" data-testid="aviso-segue-padrao">
+            <p className="flex items-start gap-2">
+              <Layers className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+              <span>
+                Este produto segue o padrão de &quot;{heranca.categoria.name}&quot;: a personalização e as opções dela vêm do padrão e
+                se editam lá (valem para todos os produtos que o seguem). Nome, preço, imagens e os demais dados continuam editáveis
+                na lista de produtos.
+              </span>
+            </p>
+            <div className="flex flex-wrap gap-2 pl-6">
+              <Link href={`/admin/categorias/${heranca.categoria.id}/personalizacao`} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover">
+                Editar o padrão
+              </Link>
+              <button type="button" onClick={independente} className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">
+                <Unlink className="h-3.5 w-3.5" aria-hidden /> Tornar independente
+              </button>
+            </div>
+          </div>
+        )}
+        {!ehPadrao && !heranca.segue && heranca.padrao && heranca.categoria && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm text-foreground" data-testid="aviso-padrao-disponivel">
+            <Layers className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1">
+              Personalização própria. A categoria &quot;{heranca.categoria.name}&quot; tem um padrão ({plural(heranca.padrao.config.campos.length, "campo", "campos")}).
+            </span>
+            <button type="button" disabled={mudou || salvando} onClick={() => setAdotando(true)}
+              title={mudou ? "Salve ou descarte as alterações antes" : undefined}
+              className="rounded-md border border-primary/50 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 disabled:opacity-50">
+              Seguir o padrão
+            </button>
+            {mudou && <span className="w-full pl-6 text-xs text-muted-foreground">Salve ou descarte as alterações antes de seguir o padrão.</span>}
+          </div>
+        )}
         {/* Onda 3: rascunho e arquivado ficam fora da loja; publicar é na lista de produtos. */}
-        {produto.situacao !== "publicado" && (
+        {!ehPadrao && produto.situacao !== "publicado" && (
           <p className="mt-3 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-foreground" data-testid="aviso-rascunho">
             {produto.situacao === "arquivado"
               ? "Este produto está arquivado: fora da loja. Para voltar a vendê-lo, restaure-o e publique de novo na "
@@ -266,18 +409,24 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
       {/* Presa no topo ao rolar, no computador. No celular fica no lugar: presa, ocuparia
           duas linhas da tela, e o preço já fica na barra do pé (onda 1b). */}
       <div className="z-20 -mx-1 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-border bg-card/95 p-3 backdrop-blur lg:sticky lg:top-0">
-        <button type="button" onClick={() => setCopiando(true)} disabled={salvando} className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-40">
-          <Copy className="h-4 w-4" /> Copiar de outro produto
-        </button>
+        {!somenteLeitura && (
+          <button type="button" onClick={() => setCopiando(true)} disabled={salvando} className="flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-40">
+            <Copy className="h-4 w-4" /> Copiar de outro produto
+          </button>
+        )}
         <span className="ml-auto text-xs text-muted-foreground" data-testid="situacao-editor">
-          {salvando ? "Salvando... (a edição fica travada até terminar)" : mudou ? "Alterações não salvas" : "Tudo salvo"}
+          {somenteLeitura ? "Segue o padrão da categoria (só leitura)" : salvando ? "Salvando... (a edição fica travada até terminar)" : mudou ? "Alterações não salvas" : "Tudo salvo"}
         </span>
-        <button type="button" onClick={descartar} disabled={!mudou || salvando} className="flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted disabled:opacity-40">
-          <Undo2 className="h-4 w-4" /> Descartar
-        </button>
-        <button type="button" onClick={salvar} disabled={!podeSalvar} className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
-          <Save className="h-4 w-4" /> Salvar
-        </button>
+        {!somenteLeitura && (
+          <>
+            <button type="button" onClick={descartar} disabled={!mudou || salvando} className="flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted disabled:opacity-40">
+              <Undo2 className="h-4 w-4" /> Descartar
+            </button>
+            <button type="button" onClick={salvar} disabled={!podeSalvar} className="flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+              <Save className="h-4 w-4" /> Salvar
+            </button>
+          </>
+        )}
       </div>
 
       {estado && (
@@ -307,8 +456,8 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
         >
           {config.campos.length === 0 && (
             <div className="rounded-[var(--radius-lg)] border border-dashed border-border p-6 text-center text-sm text-muted-foreground" data-testid="sem-campos">
-              Este produto ainda não tem personalização: na loja, o cliente compra só o produto.
-              <br />Adicione um campo abaixo ou copie de outro produto.
+              {ehPadrao ? "O padrão ainda não tem campos." : "Este produto ainda não tem personalização: na loja, o cliente compra só o produto."}
+              {!somenteLeitura && <><br />Adicione um campo abaixo ou copie de outro produto.</>}
             </div>
           )}
           {config.campos.map((c, i) => (
@@ -326,8 +475,10 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
               aberto={abertos.has(c.id)}
               onAlternar={() => alternar(c.id)}
               acoes={acoesDo(i)}
+              somenteLeitura={somenteLeitura}
             />
           ))}
+          {!somenteLeitura && (
           <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-dashed border-border p-3" data-testid="adicionar-campo">
             <span className="text-xs font-semibold text-muted-foreground">Adicionar campo:</span>
             <button type="button" onClick={() => adicionar(campoDeTexto())} className="flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">
@@ -346,6 +497,7 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
               {TIPOS_BIBLIOTECA.map((t) => <option key={t} value={t}>{NOMES_DA_BIBLIOTECA[t].plural}</option>)}
             </select>
           </div>
+          )}
         </fieldset>
         {/* Computador: ao lado, presa abaixo da barra de ações, com rolagem própria (onda 1b). */}
         {telaLarga && (
@@ -383,6 +535,23 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
       )}
 
       {copiando && <DialogoDeCopia produtos={outros} onCopiar={copiar} onFechar={() => setCopiando(false)} />}
+      {adotando && heranca.padrao && heranca.categoria && (
+        <DialogoDeAdocao
+          produto={{ id: produto.id, name: produto.name }}
+          gravada={gravada}
+          vinculos={base.vinculos}
+          padrao={heranca.padrao}
+          categoria={heranca.categoria.name}
+          opcoes={opcoes}
+          onFechar={() => setAdotando(false)}
+          onAdotado={() => {
+            toast.success("O produto passou a seguir o padrão da categoria.")
+            sairSemPerguntar.current = true
+            recarregar()
+          }}
+          onRecarregar={() => { sairSemPerguntar.current = true; recarregar() }}
+        />
+      )}
       {confirmacao}
     </div>
   )

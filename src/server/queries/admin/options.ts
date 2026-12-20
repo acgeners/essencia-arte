@@ -17,13 +17,18 @@ export async function getAdminOptions() {
 
 export async function getBasicProducts() {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from("products")
-    .select("id, name")
-    .order("name")
-
+  const [{ data, error }, seguidores, categorias] = await Promise.all([
+    supabase.from("products").select("id, name").order("name"),
+    // Onda 4: quem segue o padrão (o vínculo da personalização dele muda só pelo padrão).
+    supabase.from("padrao_seguidores").select("produto, categoria"),
+    supabase.from("categories").select("id, name"),
+  ])
   if (error) throw error
-  return data
+  if (seguidores.error) throw seguidores.error
+  if (categorias.error) throw categorias.error
+  const nomeDa = new Map(categorias.data.map((c) => [c.id, c.name]))
+  const segue = new Map(seguidores.data.map((s) => [s.produto, { categoria: s.categoria, nome: nomeDa.get(s.categoria) ?? "categoria" }]))
+  return data.map((p) => ({ ...p, padrao: segue.get(p.id) ?? null }))
 }
 
 /**
@@ -33,13 +38,17 @@ export async function getBasicProducts() {
  */
 export async function getUsosDasOpcoes(): Promise<UsosDasOpcoes> {
   const supabase = await createClient()
-  const [refs, produtos, vinculos, opcoes] = await Promise.all([
+  const [refs, produtos, vinculos, opcoes, padroes, padraoOpcoes, padraoRefs] = await Promise.all([
     supabase.from("personalizacao_referencias").select("produto, opcao, uso, campo"),
     supabase.from("products").select("id, name, personalizacao, situacao, categories!products_category_id_fkey(name)"),
     supabase.from("product_options").select("product_id, option_id"),
     supabase.from("options").select("id, name, type, price, is_tangible, is_active, cor_hex, inventory(quantity)"),
+    // Onda 4: os padrões das categorias também usam opções (e as protegem).
+    supabase.from("padroes_personalizacao").select("categoria, personalizacao, categories(name)"),
+    supabase.from("padrao_opcoes").select("categoria, opcao"),
+    supabase.from("padrao_referencias").select("categoria, opcao, uso, campo"),
   ])
-  for (const r of [refs, produtos, vinculos, opcoes]) if (r.error) throw r.error
+  for (const r of [refs, produtos, vinculos, opcoes, padroes, padraoOpcoes, padraoRefs]) if (r.error) throw r.error
 
   return montarUsos({
     refs: (refs.data ?? []).map((r) => ({ produto: r.produto as string, opcao: r.opcao as string, uso: r.uso as string, campo: r.campo as string })),
@@ -49,5 +58,15 @@ export async function getUsosDasOpcoes(): Promise<UsosDasOpcoes> {
     }),
     vinculos: (vinculos.data ?? []).map((v) => ({ product_id: v.product_id as string, option_id: v.option_id as string })),
     opcoes: (opcoes.data ?? []).map((o) => ({ ...o, inventory: inventario(o.inventory) })) as OpcaoDoPainel[],
+    padroes: (padroes.data ?? []).map((p) => {
+      const c = p.categories as { name: string } | { name: string }[] | null
+      return {
+        categoria: p.categoria,
+        nome: (Array.isArray(c) ? c[0]?.name : c?.name) ?? "categoria",
+        personalizacao: p.personalizacao,
+        vinculos: (padraoOpcoes.data ?? []).filter((v) => v.categoria === p.categoria).map((v) => v.opcao),
+        refs: (padraoRefs.data ?? []).filter((r) => r.categoria === p.categoria).map((r) => ({ opcao: r.opcao, uso: r.uso, campo: r.campo })),
+      }
+    }),
   })
 }

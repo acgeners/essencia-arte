@@ -9,7 +9,9 @@ import { ehSituacao, podeMudar } from "@/lib/catalogo/situacao"
 import { destinoDosEnvios } from "@/lib/catalogo/imagens"
 import { podeTerGravado, type ErroBanco } from "@/lib/supabase/erros"
 import type { Json } from "@/types/database"
-import { configuracaoVazia } from "@/lib/montagem/editor"
+import { configuracaoVazia, copiarConfiguracao } from "@/lib/montagem/editor"
+import { TIPOS_BIBLIOTECA } from "@/lib/montagem/configuracao"
+import { lerPadrao } from "@/server/queries/admin/padroes"
 import { PRODUTO_ALTERADO_EM_OUTRA_TELA, versaoLida } from "@/server/catalogo/produto-atual"
 import { enviarImagem, limparImagensDescartadas, registrarEnvios, type ImagemEnviada } from "@/server/catalogo/imagens"
 
@@ -57,6 +59,10 @@ type DadosDoProduto = DadosDoProdutoValidos & {
   images: string[]
   /** Só no produto novo (D3: vazia). Na edição, o banco mantém a atual e sobe a versão. */
   personalizacao?: Json
+  /** Onda 4: o produto novo segue o padrão da categoria (a versão do padrão que a tela mostrou). */
+  seguir_padrao?: number
+  /** Onda 4: a cópia do padrão (os vínculos da personalização dele). */
+  vinculos_adicionar?: string[]
 }
 
 /** Os campos obrigatórios, validados como na tela (src/lib/catalogo/produto.ts). */
@@ -109,12 +115,13 @@ async function salvar(
   supabase: NonNullable<Awaited<ReturnType<typeof requireAdmin>>>["supabase"],
   id: string | null,
   dados: DadosDoProduto,
-  versaoEsperada?: number
+  versaoEsperada?: number,
+  tipos: string[] = TIPOS_DO_FORMULARIO
 ) {
   return supabase.rpc("salvar_produto", {
     p_produto: id as string,
     p_dados: dados,
-    p_tipos_editados: TIPOS_DO_FORMULARIO,
+    p_tipos_editados: tipos,
     ...(versaoEsperada !== undefined ? { p_versao_esperada: versaoEsperada } : {}),
   })
 }
@@ -125,12 +132,29 @@ export async function createProduct(formData: FormData) {
   const lido = lerFormulario(formData)
   if (!lido.ok) return { success: false, error: lido.erro, erros: lido.erros }
 
+  // Onda 4: numa categoria com padrão, a tela escolhe como a personalização começa:
+  // seguindo o padrão (o banco confere a versão que a tela mostrou), como cópia dele
+  // (ids novos e as opções dele; personalização própria) ou vazia (D3).
+  const modo = formData.get("modoPersonalizacao")
+  let personalizacao: Pick<DadosDoProduto, "personalizacao" | "seguir_padrao" | "vinculos_adicionar"> = { personalizacao: configuracaoVazia() as unknown as Json }
+  let tipos = TIPOS_DO_FORMULARIO
+  if (modo === "seguir") {
+    const versaoDoPadrao = versaoLida(formData.get("versaoDoPadrao"))
+    if (versaoDoPadrao === null) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
+    personalizacao = { seguir_padrao: versaoDoPadrao }
+  } else if (modo === "copiar") {
+    const padrao = await lerPadrao(admin.supabase, lido.dados.category_id).catch(() => null)
+    if (!padrao) return { success: false, error: "O padrão da categoria não foi encontrado (pode ter sido removido). Recarregue a página. Nada foi alterado." }
+    personalizacao = { personalizacao: copiarConfiguracao(padrao.config, 1) as unknown as Json, vinculos_adicionar: padrao.vinculos }
+    tipos = [...TIPOS_BIBLIOTECA]
+  }
+
   const enviadas = await enviarImagens(formData.getAll("imageFiles") as File[])
   // D3: produto novo começa sem personalização (o editor oferece copiar de outro).
   // Onda 3: nasce rascunho (o padrão da coluna); só vai para a loja publicado.
   const { data, error, incerto } = await salvarComResultado(admin.supabase, null, {
-    ...lido.dados, images: enviadas.map((e) => e.url), personalizacao: configuracaoVazia() as unknown as Json,
-  })
+    ...lido.dados, images: enviadas.map((e) => e.url), ...personalizacao,
+  }, undefined, tipos)
   await depoisDaGravacao(error, incerto, enviadas)
   if (incerto) return { success: false, error: INCERTO }
   if (error) return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }

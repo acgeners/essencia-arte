@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
+import { cn } from "@/lib/utils"
 import { Plus, Power, Link as LinkIcon, Pencil, MapPin } from "lucide-react"
 import { formatBRL } from "@/lib/format"
 import { COR_SEM_AMOSTRA } from "@/lib/colors"
@@ -9,7 +11,7 @@ import { toast } from "sonner"
 import { OptionForm } from "./option-form"
 import { Janela } from "@/components/ui/dialog"
 import { useConfirmacao } from "@/components/ui/confirmacao"
-import { protegidaPorCondicao, temEfeitoNaLoja, type UsosDasOpcoes } from "@/lib/catalogo/usos"
+import { protegidaPorCondicao, separarUsos, temEfeitoNaLoja, type UsosDasOpcoes } from "@/lib/catalogo/usos"
 import { ContagemDeUsos, ResumoDeUsos } from "./resumo-de-usos"
 
 type Option = {
@@ -27,6 +29,8 @@ type Option = {
 type Product = {
   id: string
   name: string
+  /** Onda 4: segue o padrão da categoria; o vínculo das opções da personalização muda só pelo padrão. */
+  padrao?: { categoria: string; nome: string } | null
 }
 
 const COM_COR = new Set(["color", "tassel_color"])
@@ -77,9 +81,17 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
     if (currentStatus && lista.length > 0) {
       const nome = options.find((o) => o.id === id)?.name ?? ""
       const afetados = lista.filter((u) => u.aoDesativar.length > 0).length
+      // Onda 4: o padrão de uma categoria não é produto (não conta no "some da loja").
+      const { produtos, padroes } = separarUsos(lista)
+      const naLoja = produtos.length > 0
+        ? `Ela some da loja em ${produtos.length} produto${produtos.length === 1 ? "" : "s"}.`
+        : "Nenhum produto a oferece na loja agora."
+      const noPadrao = padroes.length > 0
+        ? ` Ela também está no padrão de ${padroes.length === 1 ? "1 categoria" : `${padroes.length} categorias`}: enquanto desativada, não aparece nos produtos que seguem o padrão.`
+        : ""
       const ok = await confirmar({
         titulo: `Desativar "${nome}"?`,
-        descricao: `Ela some da loja em ${lista.length} produto${lista.length === 1 ? "" : "s"}. A opção fica cadastrada, e dá para reativar depois.`,
+        descricao: `${naLoja}${noPadrao} A opção fica cadastrada, e dá para reativar depois.`,
         detalhes: (
           <div className="space-y-2">
             {afetados > 0 && (
@@ -305,7 +317,7 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
               </div>
             </div>
             {usosDe(vendoUsos.id).length === 0 ? (
-              <p className="text-sm text-muted-foreground">Não é usada em nenhum produto.</p>
+              <p className="text-sm text-muted-foreground">Não é usada em nenhum produto nem em padrão de categoria.</p>
             ) : (
               <div className="space-y-4">
                 <ContagemDeUsos lista={usosDe(vendoUsos.id)} />
@@ -334,10 +346,14 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
             </p>
 
             <div className="max-h-[300px] overflow-y-auto space-y-2 border border-border rounded-md p-2">
-              {products.map(p => (
-                <label key={p.id} className="flex items-center gap-3 p-2 hover:bg-muted rounded-md cursor-pointer">
+              {products.map(p => {
+                // Onda 4: envio e embalagem não vêm do padrão; as opções da personalização, sim.
+                const herdado = !!p.padrao && !["shipping", "packaging"].includes(linkingOption.type)
+                return (
+                <label key={p.id} className={cn("flex items-center gap-3 p-2 rounded-md", herdado ? "cursor-not-allowed opacity-80" : "cursor-pointer hover:bg-muted")} data-testid={herdado ? "produto-segue-padrao" : undefined}>
                   <input
                     type="checkbox"
+                    disabled={herdado}
                     checked={selectedProducts.has(p.id)}
                     onChange={(e) => {
                       const newSet = new Set(selectedProducts)
@@ -348,11 +364,17 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
                     className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
                   />
                   <span className="text-sm font-medium text-foreground">{p.name}</span>
-                  {presaEm(linkingOption.id).has(p.id) && (
+                  {herdado ? (
+                    <span className="ml-auto text-right text-[11px] text-muted-foreground">
+                      segue o padrão de &quot;{p.padrao!.nome}&quot;:{" "}
+                      <Link href={`/admin/categorias/${p.padrao!.categoria}/personalizacao`} className="text-primary hover:underline">altere no padrão</Link>
+                    </span>
+                  ) : presaEm(linkingOption.id).has(p.id) && (
                     <span className="ml-auto text-[11px] text-warning">usada numa condição: não pode ser desmarcada</span>
                   )}
                 </label>
-              ))}
+                )
+              })}
             </div>
 
             <div className="flex justify-end gap-3 pt-6">

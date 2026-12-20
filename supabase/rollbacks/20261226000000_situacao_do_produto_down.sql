@@ -22,6 +22,16 @@ SET LOCAL lock_timeout = '5s';
 
 LOCK TABLE public.products, public.product_options IN ACCESS EXCLUSIVE MODE;
 
+-- A onda 4 (20261227000000, padrão por categoria) vem por cima e troca o piso e
+-- salvar_produto: sai antes (a pilha é linear).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261227000000') THEN
+    RAISE EXCEPTION 'A migration da onda 4 (20261227000000) está aplicada: reverta-a antes (supabase/rollbacks/20261227000000_padrao_por_categoria_down.sql).';
+  END IF;
+END
+$$;
+
 DO $$
 DECLARE
   v_rascunhos bigint;

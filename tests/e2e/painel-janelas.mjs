@@ -219,6 +219,45 @@ try {
   confere(B, "conflito: \"Recarregar a versão atual\" recarrega sem pergunta e sem a entrada extra do aviso; um Voltar leva à lista",
     semAvisoAoRecarregar && pa.url() === `${APP}/admin/produtos`, pa.url().replace(APP, ""))
 
+  // 2g. Revisão antes do merge: dois Voltar com a pergunta aberta, e Voltar com a pergunta
+  // de um link pendente. Como a administração navega (só por links, mesmo documento).
+  // O Next trata o popstate antes do aviso: a página tem de continuar no editor.
+  await pa.goto(`${APP}/admin/pedidos`)
+  await pa.locator("aside").getByRole("link", { name: "Produtos" }).first().click()
+  await pa.waitForURL(`${APP}/admin/produtos`)
+  await linhaP.getByTestId("botao-personalizacao").click()
+  await pa.waitForURL(EDITOR)
+  const ajudaGlitter = cartao("Glitter").getByLabel("Texto de ajuda (opcional)")
+  await cartao("Glitter").getByRole("button", { name: "Editar" }).click()
+  await ajudaGlitter.fill("Rascunho 2g")
+  await situacao.filter({ hasText: "Alterações não salvas" }).waitFor()
+  await pa.evaluate(() => history.back())
+  await confirmacao(pa).waitFor()
+  await pa.evaluate(() => history.back())
+  await pa.waitForTimeout(800)
+  const doisVoltar = pa.url() === EDITOR && (await confirmacao(pa).count()) === 1 && (await ajudaGlitter.inputValue()) === "Rascunho 2g"
+  await confirmacao(pa).getByRole("button", { name: "Continuar editando" }).click()
+  await esperaFechar(pa)
+  await pa.evaluate(() => history.back())
+  const perguntaDeNovo = await confirmacao(pa).waitFor({ timeout: 5000 }).then(() => true, () => false)
+  await confirmacao(pa).getByRole("button", { name: "Continuar editando" }).click()
+  await esperaFechar(pa)
+  // Link pendente + Voltar: continua no editor, uma pergunta só; cancelado, o Voltar ainda pergunta.
+  await pa.locator("aside").getByRole("link", { name: "Pedidos" }).first().click()
+  await confirmacao(pa).waitFor()
+  await pa.evaluate(() => history.back())
+  await pa.waitForTimeout(800)
+  const linkEVoltar = pa.url() === EDITOR && (await confirmacao(pa).count()) === 1
+  await confirmacao(pa).getByRole("button", { name: "Continuar editando" }).click()
+  await esperaFechar(pa)
+  await pa.evaluate(() => history.back())
+  const aindaProtegido = await confirmacao(pa).waitFor({ timeout: 5000 }).then(() => true, () => false)
+  await confirmacao(pa).getByRole("button", { name: "Sair sem salvar" }).click()
+  await pa.waitForURL(`${APP}/admin/produtos`, { timeout: 8000 }).catch(() => {})
+  confere(B, "dois Voltar com a pergunta aberta: fica no editor, com o rascunho e uma pergunta só; cancelado, o Voltar pergunta de novo; Voltar com a pergunta de um link pendente: fica no editor e continua protegido; confirmando, vai para a página anterior (a lista)",
+    doisVoltar && perguntaDeNovo && linkEVoltar && aindaProtegido && pa.url() === `${APP}/admin/produtos` && versao() >= 2,
+    `dois Voltar ${doisVoltar}; pergunta de novo ${perguntaDeNovo}; link + Voltar ${linkEVoltar}; ainda protegido ${aindaProtegido}; fim ${pa.url().replace(APP, "")}`)
+
   // --- 3. Dica do nome, remover campo e descartar (itens 3 e 6) ----------------
   await pa.goto(EDITOR)
   await cartao("Cores").getByRole("button", { name: "Editar" }).click()

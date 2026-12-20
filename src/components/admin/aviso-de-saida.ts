@@ -7,20 +7,23 @@
  * navegador (beforeunload) não dispara, e o rascunho se perdia sem pergunta. Com
  * `ativo`, este gancho:
  *   1. intercepta o clique em qualquer link interno (barra lateral, "Produtos",
- *      etc.) antes do Next e pergunta pela janela própria;
- *   2. põe uma entrada-sentinela no histórico (mesmo endereço): o "Voltar" do
- *      navegador cai nela sem sair da página, e a tela pergunta. Ficando, a
- *      sentinela volta; saindo, o histórico segue para a página anterior;
+ *      etc.) antes do Next (captura na janela) e pergunta pela janela própria;
+ *   2. põe uma entrada-sentinela no histórico (mesmo endereço, mesmo estado do Next)
+ *      e mantém a página SEMPRE nela: o "Voltar" do navegador cai na entrada
+ *      original, que é este mesmo editor, e a tela volta na hora para a sentinela e
+ *      pergunta. Saindo, o histórico segue para a página anterior;
  *   3. mantém o aviso do navegador para fechar a aba, recarregar ou sair do site
  *      (nenhum navegador permite janela própria nesse caso).
  * Ao deixar de estar ativo (salvou ou descartou), a sentinela sai do histórico.
  *
- * Devolve `recarregar`: recarrega a página SEM a sentinela (ela sai antes). Recarregar
- * direto deixava a sentinela no histórico, e era preciso um "Voltar" a mais.
+ * [F] Por que voltar na hora para a sentinela (revisão antes do merge): o Next trata
+ * o `popstate` ANTES deste gancho (no próprio `window`, o Chromium chama os ouvintes
+ * na ordem de registro, e o do Next vem primeiro), então não dá para impedi-lo. O
+ * que se garante é que ele só veja entradas deste mesmo editor (sentinela ou
+ * original), que ele restaura sem mudar nada. Antes, um 2º Voltar com a pergunta
+ * aberta levava o Next para a página anterior e o rascunho se perdia.
  *
- * O Next (16.5) aceita pushState externo e copia o próprio estado para a entrada
- * nova (app-router.js). Como ele pode reescrever o estado da entrada atual (num
- * refresh), a presença da sentinela é guardada aqui, e não no estado da entrada.
+ * Devolve `recarregar`: recarrega a página SEM a sentinela (ela sai antes).
  */
 import { useCallback, useEffect, useEffectEvent, useRef, type RefObject } from "react"
 import { useRouter } from "next/navigation"
@@ -39,20 +42,36 @@ export function useAvisoDeSaida(
 
   useEffect(() => {
     if (!ativo) return
-    const porSentinela = () => window.history.pushState({ __avisoDeSaida: true }, "", window.location.href)
-    porSentinela()
-    /** A entrada atual do histórico é a sentinela que este efeito pôs. */
-    let emSentinela = true
+    const urlDaPagina = window.location.href
+    // O estado do Next desta página vai junto: com ele (`__NA`), o Next não re-renderiza
+    // no pushState, e restaurar a sentinela é restaurar este mesmo editor.
+    const estadoDaPagina = (window.history.state ?? {}) as Record<string, unknown>
+    window.history.pushState({ ...estadoDaPagina, __avisoDeSaida: true }, "", urlDaPagina)
+
+    /** A entrada atual é a sentinela (fora do instante entre um Voltar e a correção). */
+    let naSentinela = true
+    /** Travessias desta tela para voltar à sentinela, ainda por chegar. */
+    let corrigindo = 0
     let ligado = true
     let decidindo = false
 
-    async function decidir(sair: () => void, ficar?: () => void) {
+    async function decidir(sair: () => void) {
       if (decidindo) return
       decidindo = true
       const pode = await pedir()
       decidindo = false
       if (pode) sair()
-      else ficar?.()
+    }
+    /** Volta `passos` entradas; as intermediárias são deste editor (o Next as restaura sem mudar nada). */
+    function voltar(passos: number) {
+      if (passos > 1) {
+        const intermediaria = () => {
+          window.removeEventListener("popstate", intermediaria, true)
+          voltar(passos - 1)
+        }
+        window.addEventListener("popstate", intermediaria, true)
+      }
+      window.history.back()
     }
 
     const antesDeDescarregar = (e: BeforeUnloadEvent) => {
@@ -69,51 +88,51 @@ export function useAvisoDeSaida(
         window.location.href
       )
       if (!destino) return
-      // Antes do Next (captura na janela): a troca de página só acontece se confirmar.
+      // Antes do Next (captura na janela, antes da raiz do React): a troca só acontece se confirmar.
       e.preventDefault()
       e.stopPropagation()
       void decidir(() => {
-        const naSentinela = emSentinela
         desligar()
-        // Na sentinela, o destino toma o lugar dela: o histórico fica como sem o aviso.
+        // Na sentinela (sempre, fora do instante de correção), o destino toma o lugar dela.
         if (naSentinela) router.replace(destino)
         else router.push(destino)
       })
     }
-    const aoVoltar = (e: PopStateEvent) => {
-      // A troca de entrada é sempre dentro desta página (mesmo endereço): o Next não precisa vê-la.
-      e.stopImmediatePropagation()
-      if (!emSentinela) {
-        // Avançou de volta para a sentinela enquanto a pergunta estava aberta.
-        emSentinela = true
+    const aoVoltar = () => {
+      if (corrigindo > 0) {
+        // Chegou de volta à sentinela (correção desta tela).
+        corrigindo--
+        naSentinela = true
         return
       }
-      emSentinela = false
-      void decidir(
-        () => {
-          desligar()
-          window.history.back()
-        },
-        () => {
-          if (!emSentinela) {
-            porSentinela()
-            emSentinela = true
-          }
-        }
-      )
+      if (window.location.href !== urlDaPagina) {
+        // Outra página (ex.: salto de vários passos pelo menu do histórico): o Next já a
+        // está mostrando; não há o que corrigir aqui (ver as limitações).
+        desligar()
+        return
+      }
+      // Um Voltar: saiu da sentinela para a entrada original (este mesmo editor). Volta
+      // na hora para a sentinela, para um 2º Voltar também cair aqui, e pergunta (uma vez
+      // só, mesmo com vários Voltar ou com a pergunta de um link já aberta).
+      naSentinela = false
+      corrigindo++
+      window.history.go(1)
+      void decidir(() => {
+        desligar()
+        // Da sentinela: a entrada original (este editor) e a página anterior.
+        voltar(naSentinela ? 2 : 1)
+      })
     }
 
     window.addEventListener("beforeunload", antesDeDescarregar)
     window.addEventListener("click", aoClicar, true)
     window.addEventListener("popstate", aoVoltar, true)
-    // Recarregar de propósito: primeiro tira a sentinela (volta para a entrada original,
-    // sem o Next ver), depois recarrega. Sem a sentinela, recarrega direto.
+    // Recarregar de propósito: primeiro tira a sentinela, depois recarrega.
     recarregarRef.current = () => {
-      const naSentinela = emSentinela
+      const tirar = naSentinela
       desligar()
-      if (!naSentinela) return window.location.reload()
-      const depoisDeVoltar = (ev: PopStateEvent) => {
-        ev.stopImmediatePropagation()
+      if (!tirar) return window.location.reload()
+      const depoisDeVoltar = () => {
         window.removeEventListener("popstate", depoisDeVoltar, true)
         window.location.reload()
       }
@@ -131,16 +150,9 @@ export function useAvisoDeSaida(
       const estava = ligado
       desligar()
       recarregarRef.current = () => window.location.reload()
-      // Salvou ou descartou: tira a sentinela, se ela ainda é a entrada atual. A volta
-      // cai na própria página (mesmo endereço); o Next não precisa vê-la.
-      if (estava && emSentinela) {
-        const engolir = (ev: PopStateEvent) => {
-          ev.stopImmediatePropagation()
-          window.removeEventListener("popstate", engolir, true)
-        }
-        window.addEventListener("popstate", engolir, true)
-        window.history.back()
-      }
+      // Salvou ou descartou: tira a sentinela, se ainda está nela (mesmo endereço). Se o
+      // editor saiu da tela por uma navegação, o endereço já é outro e nada se mexe.
+      if (estava && naSentinela && window.location.href === urlDaPagina) window.history.back()
     }
   }, [ativo, router, liberado])
 

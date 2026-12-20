@@ -326,6 +326,41 @@ BEGIN
       jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10, 'linha_hash', %L)))$$, pg_temp.linha('x'))) || '|' ||
     pg_temp.executa('servidor', NULL, $$SELECT public.create_order_from_cart('X', '11999999999', NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL,
       jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products LIMIT 1), 'price', 10)), p_code => 'PED-AAAAAAA9')$$));
+  -- 10. F4b (20261225000000): o formato antigo (sem o instantâneo) é recusado com a
+  --     chamada completa (conteúdo, linha, PIX e versão), sozinho ou misturado com
+  --     uma peça com instantâneo. Nada gravado, estoque intacto.
+  qa := pg_temp.estoque(a);
+  n := (SELECT count(*) FROM public.orders);
+  DECLARE
+    antiga text := regexp_replace(pg_temp.sql_compra(ARRAY['A1'], 'PED-ANTIGAA2', 'antiga', ARRAY[a]),
+                                  '''\[.*\]''::jsonb', quote_literal(jsonb_build_array(jsonb_build_object(
+                                    'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 5, 'linha_hash', pg_temp.linha('A1'),
+                                    'extras', jsonb_build_array(jsonb_build_object('id', a, 'price', 0))))) || '::jsonb');
+    mista text := regexp_replace(pg_temp.sql_compra(ARRAY['M1'], 'PED-MISTAAA2', 'mista', ARRAY[a]),
+                                 '''\[(.*)\]''::jsonb', '''[\1, ' || replace(jsonb_build_object(
+                                    'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1), 'price', 5, 'linha_hash', pg_temp.linha('M2'),
+                                    'extras', jsonb_build_array(jsonb_build_object('id', a, 'price', 0)))::text, '''', '''''') || ']''::jsonb');
+    ra text;
+    rm text;
+  BEGIN
+    BEGIN
+      EXECUTE antiga INTO ra;
+      ra := 'gravou';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS ra = PG_EXCEPTION_HINT;
+      ra := SQLSTATE || ' ' || ra;
+    END;
+    BEGIN
+      EXECUTE mista INTO rm;
+      rm := 'gravou';
+    EXCEPTION WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS rm = PG_EXCEPTION_HINT;
+      rm := SQLSTATE || ' ' || rm;
+    END;
+    PERFORM pg_temp.registra('servidor', 'F4b: peça no formato antigo (campos fixos e adicionais, sem instantâneo), sozinha ou com outra com instantâneo: recusada (formato_antigo), nada gravado, estoque intacto',
+      '22023 formato_antigo|22023 formato_antigo|0|' || qa,
+      ra || '|' || rm || '|' || ((SELECT count(*) FROM public.orders) - n) || '|' || pg_temp.estoque(a));
+  END;
   PERFORM pg_temp.registra('banco', 'a função continua só da service role (19 parâmetros desde a versão do catálogo, bloco F)',
     '19|{postgres=X/postgres,service_role=X/postgres}',
     (SELECT pronargs || '|' || proacl::text FROM pg_proc WHERE proname = 'create_order_from_cart' AND pronamespace = 'public'::regnamespace));

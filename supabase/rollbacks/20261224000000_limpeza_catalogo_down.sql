@@ -15,6 +15,17 @@
 BEGIN;
 
 SET LOCAL lock_timeout = '5s';
+
+-- O F4b (20261225000000) vem por cima: sai antes (a pilha do bloco F é linear, e
+-- o piso do F4a é o que cobre o F4b enquanto ele estiver aplicado).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261225000000') THEN
+    RAISE EXCEPTION 'A migration do F4b (20261225000000) está aplicada: reverta-a antes (supabase/rollbacks/20261225000000_pedido_so_instantaneo_down.sql).';
+  END IF;
+END
+$$;
+
 LOCK TABLE public.products, public.options, public.product_options IN ACCESS EXCLUSIVE MODE;
 
 -- products.option_ids, recalculada dos vínculos (como as funções do F3 a mantinham).

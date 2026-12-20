@@ -6,7 +6,8 @@
 //   2. o app anterior ao F3 (o conjunto inteiro dos vínculos) continua gravando;
 //   3. reaplicada: salvar_produto idêntica à do F3, a função nova de volta, com
 //      as permissões; o app anterior ao F3 também grava sobre o F3.
-// Desde o F4a (20261224000000), que fica por cima do F3, ele sai antes e volta no fim.
+// O F4b (20261225000000) e o F4a (20261224000000), que ficam por cima do F3, saem antes
+// e voltam no fim.
 // Termina com o banco local igual ao do branch.
 //
 // Uso: pnpm db:local; node tests/compat/painel-reversao.mjs
@@ -15,7 +16,7 @@ import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 
 confereBancoLocal()
-const [F1, F3, F4A] = CAMADAS
+const [F1, F3, F4A, F4B] = CAMADAS
 if (!naHistoria(F3.versao)) throw new Error("O F3 não está aplicado: rode pnpm db:reset.")
 
 /** O corpo de salvar_produto (entre as aspas $$) num arquivo de migration. */
@@ -54,7 +55,9 @@ function gravacaoAntiga(nome) {
 }
 
 try {
-  // O F4a troca as mesmas funções: sai antes, e o estado "com o F3" é o de antes dele.
+  // O F4b vem por cima do F4a, que troca as mesmas funções: saem antes, e o estado
+  // "com o F3" é o de antes deles.
+  retirarCamada(F4B)
   retirarCamada(F4A)
   const comF3 = salvar()
   retirarCamada(F3)
@@ -77,6 +80,7 @@ try {
 } finally {
   recolocarCamada(F3)
   recolocarCamada(F4A)
+  recolocarCamada(F4B)
   sql(`DELETE FROM public.products WHERE id = '${PROD}'; DELETE FROM public.categories WHERE id = '${CAT}'; DELETE FROM auth.users WHERE id = '${ADMIN}';`)
 }
 const ok = resultados.filter(Boolean).length

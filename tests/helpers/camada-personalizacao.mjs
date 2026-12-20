@@ -1,8 +1,8 @@
 // Os testes de compatibilidade de camadas anteriores (item 38, 39b) revertem e
 // reaplicam a sua migration; desde o bloco F, a função de pedido é a do F1
-// (20261222000000), então eles precisam tirar as camadas do bloco F antes e
-// recolocá-las depois: o F4a (20261224000000) sai antes do F3, que sai antes do F1,
-// e voltam na ordem inversa.
+// (20261222000000) e, desde o F4b, a do F4b, então eles precisam tirar as camadas do bloco F antes e
+// recolocá-las depois: o F4b (20261225000000) sai antes do F4a (20261224000000),
+// que sai antes do F3, que sai antes do F1, e voltam na ordem inversa.
 // Usa os próprios scripts de reversão (com as travas deles) e reaplica cada
 // migration numa transação, registrando-a no histórico como a CLI faz.
 import { execFileSync } from "node:child_process"
@@ -14,6 +14,7 @@ export const CAMADAS = [
   { versao: "20261222000000", nome: "personalizacao" },
   { versao: "20261223000000", nome: "painel_personalizacao" },
   { versao: "20261224000000", nome: "limpeza_catalogo" },
+  { versao: "20261225000000", nome: "pedido_so_instantaneo" },
 ].map((c) => ({
   ...c,
   migration: readFileSync(`supabase/migrations/${c.versao}_${c.nome}.sql`, "utf8"),

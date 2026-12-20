@@ -665,3 +665,20 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
 - **Testes:** banco 441/441; corridas 53/53; compatibilidade toda verde (reversão do F4a 5/5, com a reconstrução dos vínculos e controle negativo); unidade 513/513; navegador verde nos dois modos; hidratação 13/13.
 - **Produção (só leitura):** dados compatíveis com as regras novas; a lista de vínculos é idêntica à que a reversão reconstrói; as funções de produção são as que a reversão restaura (md5 e permissões).
 - **Impacto nas ondas 3 e 4:** `docs/PROPOSTA-PERSONALIZACAO.md` §18.9. |
+| 2026-12-20 | **Bloco F, F4b: a função de pedido só com o instantâneo, só no local** (migration local; sem push; nada publicado).
+- **Consumidores** [F]: o app manda o instantâneo e a versão em toda peça e converte a sacola antiga (`legado.ts`). Na produção (só leitura), a função é idêntica ao F1 e nada a chama; os 15 itens antigos são de pedidos de teste cancelados, o último de 2026-12-13.
+- **Migration `20261225000000`:**
+  - peça sem instantâneo recusada (`formato_antigo`), sozinha ou misturada, sem gravar nada;
+  - a versão do catálogo sempre exigida;
+  - mesma assinatura e permissões;
+  - a chamada de 13 parâmetros continua `EA004`;
+  - as colunas antigas ficam para os pedidos existentes.
+- **Reversão:** devolve o corpo do F1; a do F4a recusa enquanto o F4b estiver aplicado.
+- **Testes migrados primeiro** (commit próprio, verde no estado do F4a):
+  - conversores da peça antiga em instantâneo;
+  - pedidos antigos de verdade pelo código do F1 numa função temporária, onde o cenário é sobre dados antigos;
+  - os testes históricos no formato da época.
+- **Resultados:**
+  - banco 443/443, corridas 53/53, compatibilidade verde (F4b 10/10, com controle negativo), unidade 513/513;
+  - navegador verde nos dois modos; hidratação 13/13; backup 7/7.
+- **Detalhes:** `docs/PROPOSTA-PERSONALIZACAO.md` §18.10. |

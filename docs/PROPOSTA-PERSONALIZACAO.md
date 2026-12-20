@@ -1021,9 +1021,10 @@ Autorizado na etapa de início do F4 (2026-12-20), com a reavaliação prévia d
   - a regra `sem_personalizacao` garante que nenhum produto nasça sem configuração quando a D3 revista entrar.
 
 **8. Testes (local, banco recriado com as 33 migrations).**
-- **Banco:** `test:db` 440/440. Inclui:
+- **Banco:** `test:db` 441/441. Inclui:
   - o modo antigo recusado e a mesma mudança pela diferença;
   - produto sem configuração recusado;
+  - a configuração vazia (D3) aceita, na criação e ao esvaziar um produto;
   - `vincular_opcao` e `option_ids` ausentes;
   - a regra da cor;
   - o piso pelos dados e pela estrutura.
@@ -1031,7 +1032,10 @@ Autorizado na etapa de início do F4 (2026-12-20), com a reavaliação prévia d
 - **Compatibilidade:**
   - 39b 6/6, 38 15/15, 39c-1 12/12, 39c-2a 9/9 e 39c-2b 9/9;
   - paridade 699/699;
-  - reversões do F1 7/7, do F3 4/4 e do F4a 4/4. A do F4a compara cada função revertida com o corpo de origem (md5) e reaplica com a estrutura idêntica.
+  - reversões do F1 7/7, do F3 4/4 e do F4a 5/5;
+  - a do F4a compara cada função revertida com o corpo de origem (md5) e com as permissões de antes, confere a definição original da coluna e reaplica com a estrutura idêntica;
+  - a reconstrução dos vínculos também é conferida pelo comportamento, inclusive com vínculos mudados durante o F4a: a lista é a esperada, as funções do F3 não a mudam ao gravar, e a `vincular_opcao` do F1, que acha os produtos por ela, desvincula certo;
+  - controle negativo: sem a reconstrução, o item falha (lista vazia, 6 produtos divergentes).
 - **Unidade:** 513/513. `tsc` sem erros. Lint sem achados nos arquivos alterados; os 6 erros que restam já estão na `main`, em arquivos fora deste PR.
 - **Navegador, modo comum:**
   - catálogo 15/15 e personalização 16/16. Item novo: a cor sem amostra é barrada no navegador e, sem a trava dele, recusada pelo servidor com mensagem clara, sem nada criado;
@@ -1046,3 +1050,15 @@ Autorizado na etapa de início do F4 (2026-12-20), com a reavaliação prévia d
 - **Uma cor sem amostra cadastrada pelo painel publicado,** entre a migration e o deploy, seria recusada com mensagem genérica. A ordem proposta (§6) evita isso.
 - **Na reversão,** `option_ids` volta no fim da tabela, e não na posição original. Nenhum leitor depende da ordem das colunas.
 - **Não verificado aqui:** a produção. Nada foi publicado nem aplicado; a publicação do F4a pede autorização própria.
+
+**10. Conferência da produção (somente leitura, 2026-12-20).** Uma consulta numa transação `READ ONLY` pela Management API; nada gravado.
+- **Migrations:** 32, a última do F3; o F4a ausente.
+- **Regra da cor:** as 12 cores e as 6 cores do tassel têm amostra, todas no formato `#RRGGBB`. A regra nova não recusa nenhuma linha.
+- **Produtos:** os 6 têm configuração válida, e nenhum está vazio.
+- **Vínculos:** em todos, `option_ids` é **exatamente** (na ordem) a lista que a reversão reconstrói de `product_options`, com 210 vínculos. A reversão devolveria os mesmos valores de hoje.
+- **Dependentes de `option_ids`:** só as três funções que o F4a troca ou tira e o valor padrão da própria coluna. Nenhuma view, policy, índice ou rotina agendada.
+- **Dependentes de `vincular_opcao`:** nenhuma função a chama.
+- **Funções que a reversão restaura:** o md5 das cinco em produção é igual ao dos corpos que a reversão devolve, com as mesmas permissões.
+- **Definição da coluna:** `uuid[]`, nula, padrão `ARRAY[]::uuid[]`. A reversão a recria igual, só que no fim da tabela.
+- **Piso:** "qualquer".
+- **Pedidos:** 14 pedidos, todos cancelados, com 15 itens, todos sem instantâneo. O último foi criado em 2026-12-13, antes do F2b.

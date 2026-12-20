@@ -662,5 +662,6 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - piso F3 pela estrutura.
 - **App e reversão:** o app sem o `COLOR_MAP` e com a amostra exigida no cadastro. A reversão tem trava; a do F3 recusa enquanto o F4a estiver aplicado.
 - **Publicação proposta:** o app antes da migration.
-- **Testes:** banco 440/440; corridas 53/53; compatibilidade toda verde (reversão do F4a 4/4); unidade 513/513; navegador verde nos dois modos; hidratação 13/13.
+- **Testes:** banco 441/441; corridas 53/53; compatibilidade toda verde (reversão do F4a 5/5, com a reconstrução dos vínculos e controle negativo); unidade 513/513; navegador verde nos dois modos; hidratação 13/13.
+- **Produção (só leitura):** dados compatíveis com as regras novas; a lista de vínculos é idêntica à que a reversão reconstrói; as funções de produção são as que a reversão restaura (md5 e permissões).
 - **Impacto nas ondas 3 e 4:** `docs/PROPOSTA-PERSONALIZACAO.md` §18.9. |

@@ -162,6 +162,19 @@ BEGIN
   INSERT INTO public.products (category_id, name, base_price, personalizacao) VALUES (cat, 'Produto F1 inicial', 10, public.personalizacao_padrao())
     RETURNING (personalizacao->'campos'->0->>'rotulo') || '|' || (personalizacao->>'versao') INTO r;
   PERFORM pg_temp.registra('banco', 'produto inserido com a configuração inicial', 'Cores|1', r);
+  -- D3 (vigente): a configuração vazia é válida. O F4a recusa só a ausência dela.
+  INSERT INTO public.products (category_id, name, base_price, personalizacao)
+    VALUES (cat, 'Produto F4a vazio', 10, jsonb_build_object('formato', 1, 'versao', 1, 'campos', '[]'::jsonb))
+    RETURNING id INTO r;
+  INSERT INTO public.products (category_id, name, base_price, personalizacao) VALUES (cat, 'Produto F4a esvaziado', 10, public.personalizacao_padrao());
+  UPDATE public.products SET personalizacao = jsonb_build_object('formato', 1, 'versao', 2, 'campos', '[]'::jsonb)
+   WHERE name = 'Produto F4a esvaziado';
+  PERFORM pg_temp.registra('banco', 'D3 com o F4a: produto criado com a configuração vazia e outro esvaziado depois (versão 2) são aceitos; vazia não tem problema',
+    '0|1|0|2|0',
+    (SELECT jsonb_array_length(personalizacao->'campos') || '|' || (personalizacao->>'versao') FROM public.products WHERE id = r::uuid) || '|' ||
+    (SELECT jsonb_array_length(personalizacao->'campos') || '|' || (personalizacao->>'versao') FROM public.products WHERE name = 'Produto F4a esvaziado') || '|' ||
+    cardinality(public.personalizacao_problemas(jsonb_build_object('formato', 1, 'versao', 1, 'campos', '[]'::jsonb)))::text);
+  DELETE FROM public.products WHERE id = r::uuid OR name = 'Produto F4a esvaziado';
 
   -- Piso de reversão pelo CONTEÚDO, não pela versão (revisão dos PRs #71 a #73, achado 3).
   PERFORM pg_temp.registra('banco', 'todo produto migrado (e o inserido com a inicial) tem a configuração inicial', '0',

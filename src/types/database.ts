@@ -254,6 +254,8 @@ export type Database = {
           caminho: string
           motivo: string
           registrada_em: string
+          removida_em: string | null
+          reservada_em: string | null
           tentativas: number
           ultimo_erro: string | null
         }
@@ -261,6 +263,8 @@ export type Database = {
           caminho: string
           motivo: string
           registrada_em?: string
+          removida_em?: string | null
+          reservada_em?: string | null
           tentativas?: number
           ultimo_erro?: string | null
         }
@@ -268,6 +272,8 @@ export type Database = {
           caminho?: string
           motivo?: string
           registrada_em?: string
+          removida_em?: string | null
+          reservada_em?: string | null
           tentativas?: number
           ultimo_erro?: string | null
         }
@@ -1086,6 +1092,13 @@ export type Database = {
         Returns: boolean
       }
       pix_devolviveis: { Args: { p_pedido: string }; Returns: Json }
+      produtos_dos_meus_pedidos: {
+        Args: never
+        Returns: {
+          nome: string
+          produto: string
+        }[]
+      }
       registrar_recebimento: {
         Args: {
           p_chave?: string
@@ -1115,6 +1128,13 @@ export type Database = {
           p_valor: number
         }
         Returns: Json
+      }
+      reservar_imagens_para_remocao: {
+        Args: { p_limite: number }
+        Returns: {
+          caminho: string
+          tentativas: number
+        }[]
       }
       resumo_financeiro: {
         Args: { p_ate: string; p_de: string }

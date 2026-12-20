@@ -5,13 +5,14 @@
 //      nomes aleatórios na pasta do app; a personalização avisa que é rascunho;
 //   2. loja (visitante): o rascunho não aparece (início, busca, categoria) e a
 //      página dele é o "não disponível" da loja (noindex; a resposta é em streaming);
-//   3. publicar pela lista: o resumo do que vai para a loja e o aviso de "sem
-//      campos"; publicado, aparece na loja;
+//   3. publicar pela lista (em outra aba, com a edição aberta no rascunho): o
+//      resumo do que vai para a loja e o aviso de "sem campos"; publicado, aparece
+//      na loja; a tela de edição aberta no rascunho, ao salvar, é recusada (EA009);
 //   4. alteração em outra tela: arquivar com o estado velho é recusado na janela
 //      (EA009), e nada muda;
 //   5. tirar a última imagem de um publicado: recusado, nada muda; tirar uma de
-//      duas: a retirada sai do Storage, a outra fica; um envio com a gravação
-//      recusada não deixa arquivo;
+//      duas: a retirada sai do Storage (fica a lápide na fila), a outra fica; um
+//      envio com a gravação recusada não deixa arquivo;
 //   6. arquivar: some da loja; a sacola antiga com ele é recusada na finalização,
 //      com a peça indicada e a frase de fora da loja; nada gravado;
 //   7. restaurar (volta a rascunho) e excluir: some do painel e o arquivo dele
@@ -53,6 +54,9 @@ const aba = (p, s) => p.getByTestId(`aba-${s}`).first()
 let P = null
 const sessoes = []
 const antesDoTeste = new Set(arquivos())
+const filaAntes = new Set(sql("SELECT coalesce(string_agg(caminho, ','), '') FROM public.imagens_descartadas").split(",").filter(Boolean))
+/** Situação do caminho na fila: lápide (removida), pendente ou fora. */
+const naFila = (caminho) => sql(`SELECT coalesce((SELECT CASE WHEN removida_em IS NOT NULL THEN 'lapide' ELSE 'pendente' END FROM public.imagens_descartadas WHERE caminho = '${caminho}'), 'fora')`)
 try {
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT}', '${NOME_CAT}', 'vitrine-o3-${RODADA}');
        INSERT INTO products (id, category_id, name, base_price, personalizacao, images, situacao)
@@ -123,14 +127,28 @@ try {
     /não está disponível/i.test(indisponivel) && temCabecalho > 0 && semIndice && !nomeNaPagina && !naBusca && !noInicio,
     `HTTP ${r404.status()} (streaming) | ${indisponivel.split("\n")[0]} | noindex ${semIndice} | busca ${naBusca} | início ${noInicio}`)
 
-  // --- 3. Publicar pela lista ---------------------------------------------------------------
-  await linha(pa, NOME_P).getByRole("button", { name: `Publicar ${NOME_P}` }).click()
-  const janela = pa.getByTestId("confirmacao")
+  // --- 3. Publicar pela lista, em outra aba, com a edição aberta no rascunho ----------------------
+  await linha(pa, NOME_P).getByRole("button", { name: `Editar ${NOME_P}` }).click()
+  await pa.locator("#name").fill(`${NOME_P} (tela velha)`)
+  const pb = await c.aba(pa.context())
+  await pb.goto(`${APP}/admin/produtos?situacao=rascunho`)
+  await linha(pb, NOME_P).getByRole("button", { name: `Publicar ${NOME_P}` }).click()
+  const janela = pb.getByTestId("confirmacao")
   await janela.waitFor()
   const resumoPub = await janela.innerText()
-  await print(pa, "04-publicar-resumo-e-aviso")
-  const pub = await c.confirmarAcao(pa, "Publicar")
-  await aba(pa, "publicado").click()
+  await print(pb, "04-publicar-resumo-e-aviso")
+  const pub = await c.confirmarAcao(pb, "Publicar")
+  await pb.close()
+  // A tela aberta enquanto era rascunho salva depois da publicação: recusada, nada muda.
+  await pa.bringToFront()
+  await pa.getByRole("button", { name: "Salvar" }).click()
+  const telaVelha = await pa.locator("[data-sonner-toast]").filter({ hasText: /outra tela/ }).first().innerText({ timeout: 15000 })
+  await print(pa, "04b-tela-aberta-no-rascunho-recusada")
+  confere(B, "edição aberta no rascunho, salva depois de outra aba publicar: recusada (outra tela); o nome não muda",
+    /outra tela/i.test(telaVelha) && um(`SELECT name || '|' || situacao FROM products WHERE id = '${P}'`) === `${NOME_P}|publicado`, telaVelha.split("\n")[0])
+  await pa.keyboard.press("Escape")
+  await pa.getByTestId("confirmacao").getByRole("button", { name: "Fechar sem salvar" }).click().catch(() => {})
+  await pa.goto(`${APP}/admin/produtos?situacao=publicado`)
   await linha(pa, NOME_P).waitFor()
   const r200 = await pv.goto(`${APP}/produto/${P}`)
   const naLoja = (await pv.content()).includes(NOME_P)
@@ -181,8 +199,9 @@ try {
   const recusaVersao = await pa.locator("[data-sonner-toast]").filter({ hasText: /outra tela/ }).first().innerText({ timeout: 15000 })
   await pa.waitForTimeout(1500)
   const sobrou = arquivos().filter((a) => !antesDoEnvio.has(a))
-  confere(B, "envio com a gravação recusada (EA009): o arquivo enviado não fica no Storage nem na fila",
-    /outra tela/i.test(recusaVersao) && sobrou.length === 0 && sql("SELECT count(*) FROM public.imagens_descartadas WHERE motivo = 'envio_sem_gravacao'") === "0",
+  confere(B, "envio com a gravação recusada (EA009): o arquivo enviado não fica no Storage (na fila, só a lápide)",
+    /outra tela/i.test(recusaVersao) && sobrou.length === 0 &&
+      sql("SELECT count(*) FROM public.imagens_descartadas WHERE motivo = 'envio_sem_gravacao' AND removida_em IS NULL") === "0",
     `${recusaVersao} | sobrou: ${sobrou.join(", ") || "nada"}`)
   // 5c. Uma de duas: a retirada sai do Storage; a outra fica.
   await pa.keyboard.press("Escape")
@@ -192,9 +211,9 @@ try {
   await pa.getByRole("button", { name: "Salvar" }).click()
   await pa.locator("#name").waitFor({ state: "hidden", timeout: 15000 })
   await pa.waitForTimeout(1500)
-  confere(B, "tirar uma de duas imagens: a retirada sai do Storage e da fila; a que ficou continua",
+  confere(B, "tirar uma de duas imagens: a retirada sai do Storage e fica a lápide na fila (nenhuma referência volta a ela); a que ficou continua",
     um(`SELECT cardinality(images) FROM products WHERE id = '${P}'`) === "1" && existe(caminhos[0]) && !existe(caminhos[1]) &&
-      sql(`SELECT count(*) FROM public.imagens_descartadas WHERE caminho = '${caminhos[1]}'`) === "0",
+      naFila(caminhos[1]) === "lapide" && naFila(caminhos[0]) === "fora",
     `ficou ${existe(caminhos[0])} | retirada ${existe(caminhos[1]) ? "AINDA no Storage" : "removida"}`)
 
   // --- 6. Arquivar; sacola antiga recusada ------------------------------------------------------
@@ -254,9 +273,9 @@ try {
   await linha(pa, NOME_P).getByRole("button", { name: `Excluir ${NOME_P}` }).click()
   const exc = await c.confirmarAcao(pa, "Excluir produto")
   await pa.waitForTimeout(1500)
-  confere(B, "excluir o rascunho: sai do painel e do banco; o arquivo da imagem dele sai do Storage e da fila",
+  confere(B, "excluir o rascunho: sai do painel e do banco; o arquivo da imagem dele sai do Storage (fica a lápide na fila)",
     exc.ok && um(`SELECT count(*) FROM products WHERE id = '${P}'`) === "0" && !existe(caminhos[0]) &&
-      sql(`SELECT count(*) FROM public.imagens_descartadas WHERE caminho = '${caminhos[0]}'`) === "0" && (await linha(pa, NOME_P).count()) === 0,
+      naFila(caminhos[0]) === "lapide" && (await linha(pa, NOME_P).count()) === 0,
     `arquivo ${existe(caminhos[0]) ? "AINDA no Storage" : "removido"}`)
   P = null
 
@@ -285,7 +304,9 @@ try {
       body: JSON.stringify({ prefixes: sobras }),
     }).catch(() => null)
   }
-  sql(`DELETE FROM public.imagens_descartadas WHERE caminho IN (${[...sobras, "x"].map((a) => `'${a}'`).join(", ")})`)
+  // A fila e as lápides que o teste criou (só no banco local).
+  const daRodada = sql("SELECT coalesce(string_agg(caminho, ','), '') FROM public.imagens_descartadas").split(",").filter((x) => x && !filaAntes.has(x))
+  sql(`DELETE FROM public.imagens_descartadas WHERE caminho IN (${[...daRodada, "x"].map((a) => `'${a}'`).join(", ")})`)
   await c.browser.close()
 }
 process.exit(c.resumo())

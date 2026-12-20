@@ -9,8 +9,9 @@
 // Lista, por pasta do bucket essencia_arte:
 //   - os arquivos que nenhum produto usa (em qualquer situação), com a idade; os
 //     de menos de 24 h aparecem à parte (podem ser um envio em andamento);
-//   - a fila das imagens descartadas (possíveis órfãs registradas pelo painel:
-//     envio de salvamento incerto, falha do Storage), com o motivo e o erro;
+//   - a fila das imagens descartadas ainda pendentes (possíveis órfãs registradas
+//     pelo painel: envio de salvamento incerto, falha do Storage, reserva parada),
+//     com o motivo e o erro, e quantas lápides (arquivos já removidos);
 //   - referências de produto a arquivos que não estão no bucket.
 // A remoção automática só existe para a pasta do app (products/), no painel, e só
 // do que nenhum produto usa. As outras pastas (fotos postas à mão) só saem por
@@ -30,7 +31,9 @@ const SQL = (comFila) => `SELECT json_build_object(
   'sem_arquivo', (SELECT count(*) FROM public.products p, unnest(p.images) u, LATERAL (SELECT substring(u from '/storage/v1/object/public/essencia_arte/(.+)$') c) x
                    WHERE x.c IS NOT NULL AND NOT EXISTS (SELECT 1 FROM storage.objects o WHERE o.bucket_id = 'essencia_arte' AND o.name = x.c)),
   'fila', ${comFila ? `(SELECT coalesce(json_agg(json_build_object('caminho', caminho, 'motivo', motivo, 'tentativas', tentativas, 'erro', ultimo_erro,
-              'dias', floor(extract(epoch FROM now() - registrada_em) / 86400)::int) ORDER BY registrada_em), '[]') FROM public.imagens_descartadas)` : "NULL"}
+              'reservada', reservada_em IS NOT NULL, 'dias', floor(extract(epoch FROM now() - registrada_em) / 86400)::int) ORDER BY registrada_em), '[]')
+              FROM public.imagens_descartadas WHERE removida_em IS NULL)` : "NULL"},
+  'lapides', ${comFila ? "(SELECT count(*) FROM public.imagens_descartadas WHERE removida_em IS NOT NULL)" : "NULL"}
 ) AS r`
 
 async function consultar() {
@@ -71,8 +74,9 @@ for (const [pasta, lista] of porPasta(antigos)) {
 if (recentes.length) console.log(`\nSem uso, de menos de 24 h (podem ser envios em andamento): ${recentes.length}`)
 if (r.fila === null) console.log("\nFila das imagens descartadas: ainda não existe (antes da onda 3).")
 else {
-  console.log(`\nFila das imagens descartadas (possíveis órfãs registradas): ${r.fila.length}`)
-  for (const f of r.fila) console.log(`  ${f.caminho}  motivo ${f.motivo}, ${f.dias} dias, ${f.tentativas} tentativa(s)${f.erro ? `, último erro: ${f.erro}` : ""}`)
+  console.log(`\nFila das imagens descartadas, pendentes (possíveis órfãs registradas): ${r.fila.length}`)
+  for (const f of r.fila) console.log(`  ${f.caminho}  motivo ${f.motivo}, ${f.dias} dias, ${f.tentativas} tentativa(s)${f.reservada ? ", reservada para remoção" : ""}${f.erro ? `, último erro: ${f.erro}` : ""}`)
+  console.log(`Lápides (removidas do Storage; uma referência nova a elas é recusada): ${r.lapides}`)
 }
 console.log(`\nReferências de produto a arquivos que não estão no bucket: ${r.sem_arquivo}`)
 console.log("\nNada foi removido (relatório só de leitura).")

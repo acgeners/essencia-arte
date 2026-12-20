@@ -3,7 +3,8 @@
 // situação do produto (rascunho, publicado, arquivado) entre sessões de verdade.
 //   1. a ordem das travas do catálogo: mudança de situação em andamento × gravação
 //      do produto (salvar_produto) e × vínculos pela página de opções, nas duas
-//      ordens: a segunda espera; nenhum impasse;
+//      ordens: a segunda espera; nenhum impasse. A gravação com a versão de antes
+//      da mudança de situação (tela aberta no rascunho) recebe EA009;
 //   2. arquivar × comprar: com a compra em andamento, o arquivamento espera e o
 //      pedido fica; com o arquivamento em andamento, a compra espera e é recusada
 //      pela versão do catálogo (EA010); refeita com a versão nova, é recusada como
@@ -16,7 +17,10 @@
 //   5. excluir × comprar: a compra espera a exclusão e é recusada (EA010);
 //   6. laço: seis sessões, em ordem aleatória, publicando, arquivando,
 //      restaurando, trocando imagens e comprando: nenhum impasse, nenhum produto
-//      publicado sem imagem e nenhum pedido de produto fora da loja.
+//      publicado sem imagem e nenhum pedido de produto fora da loja;
+//   7. reserva de imagens × referência nova ao mesmo arquivo, nas duas ordens: a
+//      referência em andamento faz a reserva esperar e não reservar; a reserva em
+//      andamento faz a referência esperar e ser recusada (imagem_removida).
 //
 // SÓ no Supabase local de testes (scripts/banco-local.mjs). Cria produtos, uma
 // categoria e pedidos próprios e apaga tudo no fim.
@@ -94,17 +98,17 @@ try {
   {
     preparar(P)
     const v = versaoDe(P)
+    // Toda gravação do produto sobe a versão, inclusive a mudança de situação.
     const r = await corrida("o3-sit", COMO_ADMIN, sqlSituacao(P, "rascunho", "publicado", v), "o3-salvar", COMO_ADMIN, sqlSalvar(P, { name: "Teste corrida situação 0 (editado)" }, v))
-    // Mudar a situação não sobe a versão da configuração; cada gravação do produto sobe uma.
     const r2 = await corrida("o3-salvar-2", COMO_ADMIN, sqlSalvar(P, { name: "Teste corrida situação 0" }, null), "o3-sit-2", COMO_ADMIN, sqlSituacao(P, "publicado", "arquivado", v + 2))
-    const r3 = await corrida("o3-sit-3", COMO_ADMIN, sqlSituacao(P, "arquivado", "rascunho", v + 2), "o3-opcao", COMO_ADMIN, sqlOpcao(P))
+    const r3 = await corrida("o3-sit-3", COMO_ADMIN, sqlSituacao(P, "arquivado", "rascunho", v + 3), "o3-opcao", COMO_ADMIN, sqlOpcao(P))
     const r4 = await corrida("o3-opcao-2", COMO_ADMIN, sqlOpcao(P2), "o3-sit-4", COMO_ADMIN, sqlSituacao(P2, "rascunho", "arquivado", versaoDe(P2)))
     const impasse = /40P01|deadlock/i.test(r.saidaB + r2.saidaB + r3.saidaB + r4.saidaB)
     confere(r.bEsperou && r2.bEsperou && r3.bEsperou && r4.bEsperou && !impasse &&
-        /R:situacao publicado/.test(r.a) && /R:salvar/.test(r.b) && /R:salvar/.test(r2.a) && /R:situacao arquivado/.test(r2.b) &&
+        /R:situacao publicado/.test(r.a) && /EA009|alterado em outra tela/.test(r.b) && /R:salvar/.test(r2.a) && /R:situacao arquivado/.test(r2.b) &&
         /R:situacao rascunho/.test(r3.a) && /R:opcao/.test(r3.b) && /R:opcao/.test(r4.a) && /R:situacao arquivado/.test(r4.b) &&
         situacaoDe(P) === "rascunho" && situacaoDe(P2) === "arquivado",
-      "ordem das travas: situação × gravação do produto e × vínculos da página de opções, nas duas ordens: a segunda espera, as duas valem, nenhum impasse",
+      "ordem das travas: situação × gravação do produto e × vínculos da página de opções, nas duas ordens: a segunda espera, nenhum impasse; a gravação com a versão de antes da publicação (tela aberta no rascunho) recebe EA009",
       `esperou: ${[r, r2, r3, r4].map((x) => x.bEsperou).join("/")} | ${[r.b, r2.b, r3.b, r4.b].map((x) => x.slice(0, 40)).join(" ; ")}`)
   }
 
@@ -142,7 +146,8 @@ try {
     const depois1 = situacaoDe(P3)
     preparar(P3)
     const v2 = versaoDe(P3)
-    const r2 = await corrida("o3-publica-2", COMO_ADMIN, sqlSituacao(P3, "rascunho", "publicado", v2), "o3-tira-2", COMO_ADMIN, sqlSalvar(P3, { images: [] }, v2))
+    // Sem versão esperada (gravação direta): quem recusa é a regra da tabela.
+    const r2 = await corrida("o3-publica-2", COMO_ADMIN, sqlSituacao(P3, "rascunho", "publicado", v2), "o3-tira-2", COMO_ADMIN, sqlSalvar(P3, { images: [] }, null))
     const depois2 = sql(`SELECT situacao || '|' || cardinality(images) FROM public.products WHERE id = '${P3}'`)
     const semImagem = Number(sql("SELECT count(*) FROM public.products WHERE situacao = 'publicado' AND NOT public.tem_imagem(images)"))
     confere(r.bEsperou && r2.bEsperou && /R:salvar/.test(r.a) && /EA009|alterado em outra tela/.test(r.b) && depois1 === "rascunho" &&
@@ -219,6 +224,32 @@ try {
     confere(impasses === 0 && semImagem === 0 && aceitas === gravadas,
       "laço: seis sessões em ordem aleatória (compras, imagens, vínculos e situação): nenhum impasse, nenhum publicado sem imagem, cada compra aceita gravou um pedido",
       `impasses: ${impasses} | publicados sem imagem: ${semImagem} | compras aceitas: ${aceitas} | gravadas: ${gravadas}`)
+  }
+
+  // 7. Reserva de imagens × referência nova ao mesmo arquivo.
+  {
+    const P7 = randomUUID()
+    const X = "products/corrida-situacao-x7.webp"
+    const URL_X = `http://127.0.0.1:54321/storage/v1/object/public/essencia_arte/${X}`
+    sql(`INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images)
+           VALUES ('${P7}', '${CAT}', 'Teste corrida situação reserva', 20, public.personalizacao_padrao(), ARRAY['${IMG("r7")}']);
+         INSERT INTO public.imagens_descartadas (caminho, motivo) VALUES ('${X}', 'retirada');`)
+    const sqlReservar = `SELECT 'R:reserva ' || coalesce(string_agg(caminho, ','), '') FROM public.reservar_imagens_para_remocao(100);`
+    const sqlReferenciar = `SELECT 'R:salvar ' || public.salvar_produto('${P7}', '${JSON.stringify({ images: [IMG("r7"), URL_X] })}'::jsonb, '{}'::text[], NULL);`
+    const estadoX = () => sql(`SELECT coalesce((SELECT CASE WHEN removida_em IS NOT NULL THEN 'removida' WHEN reservada_em IS NOT NULL THEN 'reservada' ELSE 'livre' END
+                                 FROM public.imagens_descartadas WHERE caminho = '${X}'), 'fora da fila') || '|' ||
+                               (SELECT cardinality(images) FROM public.products WHERE id = '${P7}')`)
+    // a) Referência em andamento: a reserva espera; depois, o arquivo está em uso e não é reservado.
+    const a = await corrida("o3-referencia", COMO_ADMIN, sqlReferenciar, "o3-reserva", COMO_SERVIDOR, sqlReservar)
+    const depoisA = estadoX()
+    // b) Volta para a fila (sai do produto); a reserva em andamento faz a referência esperar e ser recusada.
+    sql(`UPDATE public.products SET images = ARRAY['${IMG("r7")}'] WHERE id = '${P7}'`)
+    const b = await corrida("o3-reserva-2", COMO_SERVIDOR, sqlReservar, "o3-referencia-2", COMO_ADMIN, sqlReferenciar)
+    const depoisB = estadoX()
+    confere(a.bEsperou && /R:salvar/.test(a.a) && !new RegExp(X).test(a.b) && depoisA === "fora da fila|2" &&
+        b.bEsperou && new RegExp(X).test(b.a) && /imagem_removida|em remoção/.test(b.saidaB) && depoisB === "reservada|1",
+      "reserva de imagens × referência nova, nas duas ordens: referência em andamento → a reserva espera e não reserva o arquivo em uso; reserva em andamento → a referência espera e é recusada",
+      `a) ${a.b.slice(0, 60)} → ${depoisA} | b) ${b.saidaB.split("\n").find((l) => /ERROR/.test(l))?.slice(0, 70)} → ${depoisB}`)
   }
 } finally {
   apagarPedidos(NOME)

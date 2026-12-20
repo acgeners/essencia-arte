@@ -2,39 +2,12 @@
 // e mensagens. A regra do banco está em supabase/tests/situacao.sql; as corridas,
 // em tests/concorrencia/situacao.mjs; o fluxo no navegador, em tests/e2e/painel-situacao.mjs.
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { caminhoDaImagem, caminhosRetirados, nomeDoArquivoNovo, planoDeRemocao } from "@/lib/catalogo/imagens"
+import { nomeDoArquivoNovo } from "@/lib/catalogo/imagens"
 import { acoesDaSituacao, camposNaLoja, podeMudar, temImagem } from "@/lib/catalogo/situacao"
 import { PRODUTO_COM_PEDIDOS, mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { PRODUTO_FORA_DA_LOJA, avaliarPeca } from "@/lib/montagem/peca"
 
-const URL_DO_APP = "https://projeto.supabase.co/storage/v1/object/public/essencia_arte/products/3f1c.webp"
-
-describe("imagens: só a pasta do app, comparadas pelo caminho", () => {
-  it("o caminho do arquivo do app; outra pasta, outro bucket, externo ou data: ficam de fora", () => {
-    expect(caminhoDaImagem(URL_DO_APP)).toBe("products/3f1c.webp")
-    expect(caminhoDaImagem("http://127.0.0.1:54321/storage/v1/object/public/essencia_arte/products/a.jpg")).toBe("products/a.jpg")
-    expect(caminhoDaImagem("https://projeto.supabase.co/storage/v1/object/public/essencia_arte/Canetas/foto.jpeg")).toBeNull()
-    expect(caminhoDaImagem("https://projeto.supabase.co/storage/v1/object/public/outro/products/a.jpg")).toBeNull()
-    expect(caminhoDaImagem("https://exemplo.invalid/products/a.jpg")).toBeNull()
-    expect(caminhoDaImagem("data:image/svg+xml;base64,AAAA")).toBeNull()
-    expect(caminhoDaImagem("https://projeto.supabase.co/storage/v1/object/public/essencia_arte/products/sub/a.jpg")).toBeNull()
-  })
-
-  it("retiradas = as do app que saíram, pelo caminho (o mesmo arquivo por outro endereço não sai)", () => {
-    const local = "http://127.0.0.1:54321/storage/v1/object/public/essencia_arte/products/3f1c.webp"
-    const outra = "https://projeto.supabase.co/storage/v1/object/public/essencia_arte/products/9a.webp"
-    expect(caminhosRetirados([URL_DO_APP, outra], [outra])).toEqual(["products/3f1c.webp"])
-    expect(caminhosRetirados([URL_DO_APP], [local])).toEqual([])
-    expect(caminhosRetirados([URL_DO_APP, URL_DO_APP], [])).toEqual(["products/3f1c.webp"])
-  })
-
-  it("plano: remove só o que nenhum produto usa; o resto fica", () => {
-    expect(planoDeRemocao(["products/a.webp", "products/b.webp"], new Set(["products/b.webp"]))).toEqual({
-      remover: ["products/a.webp"],
-      emUso: ["products/b.webp"],
-    })
-  })
-
+describe("imagens: o nome do arquivo enviado", () => {
   it("arquivo novo: nome aleatório na pasta do app, extensão limpa", () => {
     expect(nomeDoArquivoNovo("Foto Final.JPG", "1b2c")).toBe("products/1b2c.jpg")
     expect(nomeDoArquivoNovo("semextensao", "1b2c")).toBe("products/1b2c.jpg")

@@ -3,7 +3,8 @@
 -- Volta ao esquema do F4b: sem products.situacao e a regra da imagem, sem as
 -- funções de situação e de exclusão, sem a fila das imagens descartadas; as
 -- políticas de leitura de antes (todos leem produtos e vínculos) e a exclusão
--- direta de volta. A função de pedido e o piso voltam idênticos aos do F4b
+-- direta de volta; sem a função do histórico do cliente nem a da reserva das
+-- imagens. A função de pedido e o piso voltam idênticos aos do F4b
 -- (20261225000000) e do F4a (20261224000000).
 --
 -- Recusada com produto fora da loja (rascunho ou arquivado): sem a situação, ele
@@ -404,7 +405,6 @@ GRANT EXECUTE ON FUNCTION public.piso_de_reversao() TO authenticated, service_ro
 
 -- Leitura de antes.
 DROP POLICY "Loja lê os produtos publicados" ON public.products;
-DROP POLICY "Cliente lê os produtos dos próprios pedidos" ON public.products;
 CREATE POLICY "Produtos são públicos para leitura" ON public.products FOR SELECT TO public USING (true);
 DROP POLICY "Loja lê os vínculos dos produtos publicados" ON public.product_options;
 CREATE POLICY "Enable read access for all users on product_options" ON public.product_options FOR SELECT TO public USING (true);
@@ -417,6 +417,8 @@ DROP FUNCTION public.products_imagens_descartadas();
 DROP FUNCTION public.products_situacao_guarda();
 DROP FUNCTION public.alterar_situacao_produto(uuid, text, text, integer);
 DROP FUNCTION public.excluir_produto(uuid, integer);
+DROP FUNCTION public.reservar_imagens_para_remocao(integer);
+DROP FUNCTION public.produtos_dos_meus_pedidos();
 DROP FUNCTION public.caminho_da_imagem(text);
 DROP TABLE public.imagens_descartadas;
 

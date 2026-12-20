@@ -10,20 +10,19 @@
  * Regras (na dúvida, o arquivo fica e a linha também):
  *   - só arquivos da pasta do app (products/); as fotos postas à mão em outras
  *     pastas nunca entram (caminho_da_imagem);
- *   - antes de remover, confere que nenhum produto, em nenhuma situação, usa o
- *     caminho (referência compartilhada); em uso, a linha sai da fila e o arquivo fica;
- *   - envio cujo salvamento ficou INCERTO: registrado e nunca removido sozinho (a
- *     linha sai se o produto passar a usá-lo; senão, o relatório o lista:
+ *   - a reserva, no banco e sob a trava da versão do catálogo, só pega o que
+ *     nenhum produto, em nenhuma situação, usa (referência compartilhada); em uso,
+ *     a linha sai da fila e o arquivo fica; reservado ou removido, o gatilho
+ *     recusa uma referência nova ao caminho;
+ *   - envio cujo salvamento ficou INCERTO: registrado e nunca reservado (a linha
+ *     sai se o produto passar a usá-lo; senão, o relatório o lista:
  *     pnpm imagens:orfas);
- *   - falha do Storage: a linha fica, com a tentativa e o erro; os dados do produto
- *     não dependem dela;
- *   - depois da remoção, confere de novo: uma referência nova (que nenhuma tela do
- *     painel cria: o endereço de um arquivo só existe no produto que o enviou, e
- *     uma tela desatualizada recebe EA009) é registrada como erro, não apagada.
+ *   - falha do Storage: a reserva é liberada e a linha fica, com a tentativa e o
+ *     erro; os dados do produto não dependem dela.
  */
 import { randomUUID } from "node:crypto"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { caminhoDaImagem, nomeDoArquivoNovo, planoDeRemocao } from "@/lib/catalogo/imagens"
+import { nomeDoArquivoNovo } from "@/lib/catalogo/imagens"
 
 const BUCKET = "essencia_arte"
 const LOTE = 100
@@ -53,62 +52,41 @@ export async function registrarEnvios(caminhos: string[], motivo: Motivo): Promi
   if (error) console.error(`imagens: não deu para registrar ${caminhos.length} envio(s) (${motivo}):`, error.code ?? error.message)
 }
 
-/** Os caminhos do app que algum produto usa agora (qualquer situação). null se não deu para ler. */
-async function caminhosEmUso(admin: ReturnType<typeof createAdminClient>): Promise<Set<string> | null> {
-  const { data, error } = await admin.from("products").select("images")
-  if (error || !data) return null
-  return new Set(data.flatMap((p) => (p.images ?? []).map(caminhoDaImagem)).filter((c): c is string => !!c))
-}
-
-export type ResultadoDaLimpeza = { removidas: number; emUso: number; mantidas: number; falha: string | null }
+export type ResultadoDaLimpeza = { removidas: number; falha: string | null }
 
 /**
- * Processa a fila: remove do Storage o que nenhum produto usa. Chamada depois de
- * uma gravação do produto que terminou (sucesso ou recusa definitiva), em after():
- * não atrasa a resposta, e o que não terminar fica na fila para a próxima vez.
+ * Processa a fila: reserva no banco o que nenhum produto usa, remove do Storage e
+ * deixa a lápide. A reserva é feita sob a trava da versão do catálogo, e o gatilho
+ * de products recusa referência a um caminho reservado ou removido: nenhum arquivo
+ * em uso é removido, nem por uma gravação concorrente (supabase/tests/situacao.sql
+ * e tests/concorrencia/situacao.mjs). Chamada depois de uma gravação do produto que
+ * terminou, em after(): não atrasa a resposta, e o que não terminar fica na fila
+ * (uma reserva parada há mais de 10 minutos é refeita).
  */
 export async function limparImagensDescartadas(): Promise<ResultadoDaLimpeza> {
   const admin = createAdminClient()
-  const fila = await admin.from("imagens_descartadas").select("caminho, motivo, tentativas").order("registrada_em").limit(LOTE)
-  if (fila.error) return { removidas: 0, emUso: 0, mantidas: 0, falha: `fila: ${fila.error.code ?? fila.error.message}` }
-  const linhas = fila.data ?? []
-  if (linhas.length === 0) return { removidas: 0, emUso: 0, mantidas: 0, falha: null }
+  const reserva = await admin.rpc("reservar_imagens_para_remocao", { p_limite: LOTE })
+  if (reserva.error) return { removidas: 0, falha: `reserva: ${reserva.error.code ?? reserva.error.message}` }
+  const reservadas = reserva.data ?? []
+  if (reservadas.length === 0) return { removidas: 0, falha: null }
+  const caminhos = reservadas.map((r) => r.caminho)
 
-  const emUso = await caminhosEmUso(admin)
-  if (!emUso) return { removidas: 0, emUso: 0, mantidas: linhas.length, falha: "leitura dos produtos" }
-  const plano = planoDeRemocao(linhas.map((l) => l.caminho), emUso)
-
-  // Em uso: não é órfão (o produto passou a usar, ou o salvamento incerto gravou). A linha sai.
-  for (const caminho of plano.emUso) await admin.from("imagens_descartadas").delete().eq("caminho", caminho)
-
-  // Incerto: nunca removido sozinho.
-  const incertos = new Set(linhas.filter((l) => l.motivo === "envio_incerto").map((l) => l.caminho))
-  const remover = plano.remover.filter((c) => !incertos.has(c))
-  if (remover.length === 0) return { removidas: 0, emUso: plano.emUso.length, mantidas: incertos.size, falha: null }
-
-  const { data, error } = await admin.storage.from(BUCKET).remove(remover)
+  const { error } = await admin.storage.from(BUCKET).remove(caminhos)
   if (error) {
-    const tentativas = new Map(linhas.map((l) => [l.caminho, l.tentativas]))
-    for (const caminho of remover) {
+    // O arquivo fica; a reserva é liberada (a referência volta a ser possível) com a tentativa e o erro.
+    for (const r of reservadas) {
       await admin.from("imagens_descartadas")
-        .update({ tentativas: (tentativas.get(caminho) ?? 0) + 1, ultimo_erro: `storage: ${error.message}`.slice(0, 300) })
-        .eq("caminho", caminho)
+        .update({ reservada_em: null, tentativas: r.tentativas + 1, ultimo_erro: `storage: ${error.message}`.slice(0, 300) })
+        .eq("caminho", r.caminho)
     }
-    console.error(`imagens: o Storage recusou a remoção de ${remover.length} arquivo(s); ficam na fila:`, error.message)
-    return { removidas: 0, emUso: plano.emUso.length, mantidas: remover.length + incertos.size, falha: "storage" }
+    console.error(`imagens: o Storage recusou a remoção de ${caminhos.length} arquivo(s); ficam na fila:`, error.message)
+    return { removidas: 0, falha: "storage" }
   }
-
-  // Conferência depois: nenhuma referência nova a um arquivo removido.
-  const depois = await caminhosEmUso(admin)
-  const voltaram = depois ? remover.filter((c) => depois.has(c)) : []
-  for (const caminho of remover) {
-    if (voltaram.includes(caminho)) {
-      await admin.from("imagens_descartadas").update({ ultimo_erro: "referencia_apos_remocao" }).eq("caminho", caminho)
-    } else {
-      // Removido agora, ou já não estava no Storage: resolvido.
-      await admin.from("imagens_descartadas").delete().eq("caminho", caminho)
-    }
-  }
-  if (voltaram.length) console.error(`imagens: ${voltaram.length} arquivo(s) removido(s) voltaram a ser usados por um produto; registrado na fila.`)
-  return { removidas: (data ?? []).length, emUso: plano.emUso.length, mantidas: incertos.size, falha: voltaram.length ? "referencia_apos_remocao" : null }
+  // Removido agora, ou já não estava no Storage: lápide (a referência continua recusada).
+  const { error: erroLapide } = await admin.from("imagens_descartadas")
+    .update({ removida_em: new Date().toISOString(), ultimo_erro: null })
+    .in("caminho", caminhos)
+  // Sem a lápide, a reserva continua (a referência segue recusada) e a próxima rodada refaz.
+  if (erroLapide) console.error("imagens: removidas, mas a lápide não foi gravada:", erroLapide.code ?? erroLapide.message)
+  return { removidas: caminhos.length, falha: erroLapide ? "lapide" : null }
 }

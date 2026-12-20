@@ -12,16 +12,22 @@
 --      arquivado; publicado → arquivado; arquivado → rascunho (restaurar).
 --   4. alterar_situacao_produto: a mudança com o estado que a tela conferiu (a
 --      situação e a versão da configuração; EA009 se outra tela mudou). Trava a
---      versão do catálogo antes do produto, como salvar_produto (§17.2).
+--      versão do catálogo antes do produto, como salvar_produto (§17.2). Sobe a
+--      versão da configuração, como toda gravação do produto: uma tela aberta
+--      antes (formulário ou editor) recebe EA009 ao salvar, em vez de gravar num
+--      produto que mudou de situação.
 --   5. excluir_produto: só rascunho ou arquivado, sem pedido; a exclusão direta
 --      pela API sai (a chave estrangeira dos itens continua a última garantia).
 --   6. Leitura: a loja (visitante e cliente) só lê os publicados e os vínculos
---      deles; o cliente lê também os produtos dos próprios pedidos (histórico);
---      a administração continua lendo tudo.
+--      deles; a administração continua lendo tudo. O histórico do cliente lê só
+--      o nome dos produtos dos próprios pedidos (produtos_dos_meus_pedidos), sem
+--      a linha do produto fora da loja.
 --   7. A função de pedido recusa produto fora da loja (corpo do F4b com a recusa).
 --   8. imagens_descartadas: a fila dos arquivos do app (pasta products/) que
---      saíram de um produto, gravada na mesma transação; o servidor remove do
---      Storage só o que nenhum produto usa (src/server/catalogo/imagens.ts).
+--      saíram de um produto, gravada na mesma transação. O servidor reserva o que
+--      nenhum produto usa (sob a trava da versão do catálogo), remove do Storage e
+--      deixa a lápide; uma referência a um caminho reservado ou removido é recusada
+--      (src/server/catalogo/imagens.ts).
 --   9. Piso de reversão: O3 (o app anterior cria rascunhos que não publica e não
 --      exclui produtos); pelos dados, O3 com produto fora da loja.
 --
@@ -126,8 +132,12 @@ BEGIN
   IF p_para = 'publicado' AND NOT public.tem_imagem(v_imagens) THEN
     RAISE EXCEPTION 'Para publicar, o produto precisa de pelo menos uma imagem' USING ERRCODE = '22023', HINT = 'sem_imagem';
   END IF;
-  -- A transição é conferida pelo gatilho (products_situacao_guarda); a imagem, pela regra da tabela.
-  UPDATE public.products SET situacao = p_para WHERE id = p_produto;
+  -- A transição é conferida pelo gatilho (products_situacao_guarda); a imagem, pela
+  -- regra da tabela. A versão da configuração sobe (o gatilho da configuração confere
+  -- e registra no histórico): uma tela aberta antes desta mudança recebe EA009.
+  UPDATE public.products
+     SET situacao = p_para, personalizacao = jsonb_set(personalizacao, '{versao}', to_jsonb(v_versao + 1))
+   WHERE id = p_produto;
   RETURN p_para;
 END
 $$;
@@ -184,12 +194,26 @@ REVOKE DELETE ON public.products FROM anon, authenticated;
 DROP POLICY "Produtos são públicos para leitura" ON public.products;
 CREATE POLICY "Loja lê os produtos publicados" ON public.products
   FOR SELECT TO public USING (situacao = 'publicado');
--- O histórico do cliente: o produto de um pedido dele continua legível depois de
--- arquivado (os itens antigos, sem instantâneo, só têm o nome pelo produto).
-CREATE POLICY "Cliente lê os produtos dos próprios pedidos" ON public.products
-  FOR SELECT TO authenticated USING (EXISTS (
-    SELECT 1 FROM public.order_items i JOIN public.orders o ON o.id = i.order_id
-     WHERE i.product_id = products.id AND o.customer_id = (SELECT auth.uid())));
+-- O histórico do cliente sem abrir a linha do produto: só o id e o nome dos
+-- produtos dos próprios pedidos, em qualquer situação. Os itens antigos (sem o
+-- instantâneo) só têm o nome pelo produto; os novos levam o contratado no próprio
+-- item. A configuração, o preço e as imagens de agora de um rascunho ou arquivado
+-- não saem daqui.
+CREATE FUNCTION public.produtos_dos_meus_pedidos()
+RETURNS TABLE (produto uuid, nome text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT DISTINCT p.id, p.name
+    FROM public.orders o
+    JOIN public.order_items i ON i.order_id = o.id
+    JOIN public.products p ON p.id = i.product_id
+   WHERE (SELECT auth.uid()) IS NOT NULL AND o.customer_id = (SELECT auth.uid())
+$$;
+REVOKE ALL ON FUNCTION public.produtos_dos_meus_pedidos() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.produtos_dos_meus_pedidos() TO authenticated;
 
 DROP POLICY "Enable read access for all users on product_options" ON public.product_options;
 CREATE POLICY "Loja lê os vínculos dos produtos publicados" ON public.product_options
@@ -568,21 +592,29 @@ $$;
 
 -- A fila: o que saiu de um produto, gravado na mesma transação da mudança (uma
 -- gravação que não terminou não registra nada; uma que terminou nunca se perde).
--- O servidor confere, na hora de remover, que nenhum produto usa o caminho, e só
--- então tira o arquivo do Storage e a linha daqui. Na dúvida, o arquivo fica e a
--- linha também (tentativas e o último erro). Só o servidor (service role) lê.
+-- Remoção em três passos:
+--   1. reservar_imagens_para_remocao: sob a trava da versão do catálogo, reserva
+--      o que nenhum produto usa (reservada_em);
+--   2. o servidor remove o arquivo do Storage;
+--   3. a linha vira lápide (removida_em) e fica.
+-- Um caminho reservado ou removido não volta a ser referenciado (o gatilho
+-- recusa). Na dúvida, o arquivo fica: envio incerto nunca é reservado; falha do
+-- Storage libera a reserva, com a tentativa e o erro. Só o servidor lê.
 CREATE TABLE public.imagens_descartadas (
   caminho text PRIMARY KEY CHECK (caminho ~ '^products/[^/?#]+$'),
   motivo text NOT NULL CHECK (motivo IN ('retirada', 'produto_excluido', 'envio_sem_gravacao', 'envio_incerto')),
   registrada_em timestamptz NOT NULL DEFAULT now(),
   tentativas integer NOT NULL DEFAULT 0,
-  ultimo_erro text
+  ultimo_erro text,
+  reservada_em timestamptz,
+  removida_em timestamptz
 );
 ALTER TABLE public.imagens_descartadas ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.imagens_descartadas FROM anon, authenticated;
 
 -- Imagens que saíram (atualização ou exclusão) entram na fila; uma que volta a ser
--- usada (por este ou por outro produto) sai dela.
+-- usada (por este ou por outro produto) sai dela, se ainda não estiver reservada
+-- nem removida. Reservada ou removida, a referência é recusada.
 CREATE FUNCTION public.products_imagens_descartadas()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -600,6 +632,12 @@ BEGIN
     ON CONFLICT (caminho) DO NOTHING;
   END IF;
   IF TG_OP IN ('INSERT', 'UPDATE') THEN
+    IF EXISTS (SELECT 1 FROM public.imagens_descartadas f
+                WHERE f.caminho IN (SELECT public.caminho_da_imagem(n) FROM unnest(NEW.images) n)
+                  AND (f.reservada_em IS NOT NULL OR f.removida_em IS NOT NULL)) THEN
+      RAISE EXCEPTION 'Imagem removida ou em remoção do armazenamento: envie a imagem de novo'
+        USING ERRCODE = '22023', HINT = 'imagem_removida';
+    END IF;
     DELETE FROM public.imagens_descartadas f
      WHERE f.caminho IN (SELECT public.caminho_da_imagem(n) FROM unnest(NEW.images) n);
   END IF;
@@ -611,6 +649,43 @@ REVOKE ALL ON FUNCTION public.products_imagens_descartadas() FROM PUBLIC, anon, 
 CREATE TRIGGER products_imagens_descartadas
   AFTER INSERT OR UPDATE OF images OR DELETE ON public.products
   FOR EACH ROW EXECUTE FUNCTION public.products_imagens_descartadas();
+
+-- Reserva para remoção. A trava compartilhada da versão do catálogo vem antes de
+-- tudo: toda gravação em products trava a mesma linha para escrever até o fim da
+-- transação (pelas funções, que a sobem primeiro, ou pelo gatilho da versão, na
+-- gravação direta). Com ela, nenhuma gravação que acrescente uma referência fica
+-- em andamento durante a conferência; as que vierem depois veem a reserva e o
+-- gatilho as recusa. As compras (trava compartilhada também) não esperam.
+-- Uma reserva com mais de 10 minutos (o servidor parou no meio) pode ser refeita:
+-- o caminho continua sem referência, porque o gatilho as recusa.
+CREATE FUNCTION public.reservar_imagens_para_remocao(p_limite integer)
+RETURNS TABLE (caminho text, tentativas integer)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+SET lock_timeout = '5s'
+AS $$
+BEGIN
+  PERFORM 1 FROM public.catalogo_versao WHERE id FOR SHARE;
+  -- Em uso (outro produto usa, ou o salvamento incerto gravou): não é órfã; sai da fila.
+  DELETE FROM public.imagens_descartadas f
+   WHERE f.reservada_em IS NULL AND f.removida_em IS NULL
+     AND EXISTS (SELECT 1 FROM public.products p, unnest(p.images) u WHERE public.caminho_da_imagem(u) = f.caminho);
+  RETURN QUERY
+  UPDATE public.imagens_descartadas f SET reservada_em = now()
+   WHERE f.caminho IN (
+           SELECT d.caminho FROM public.imagens_descartadas d
+            WHERE d.removida_em IS NULL AND d.motivo <> 'envio_incerto'
+              AND (d.reservada_em IS NULL OR d.reservada_em < now() - interval '10 minutes')
+              AND NOT EXISTS (SELECT 1 FROM public.products p, unnest(p.images) u WHERE public.caminho_da_imagem(u) = d.caminho)
+            ORDER BY d.registrada_em
+            LIMIT greatest(coalesce(p_limite, 100), 1)
+            FOR UPDATE SKIP LOCKED)
+  RETURNING f.caminho, f.tentativas;
+END
+$$;
+REVOKE ALL ON FUNCTION public.reservar_imagens_para_remocao(integer) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.reservar_imagens_para_remocao(integer) TO service_role;
 
 -- 9. Piso de reversão ----------------------------------------------------------------------------
 

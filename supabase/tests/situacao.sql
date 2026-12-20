@@ -161,9 +161,15 @@ BEGIN
   PERFORM pg_temp.registra('admin', 'publicar com imagem e a versão conferida', 'publicado',
     pg_temp.executa('admin', adm, format('SELECT public.alterar_situacao_produto(%L, ''rascunho'', ''publicado'', %s)', pr, ver)));
   PERFORM pg_temp.registra('admin', 'publicado de fato', 'publicado', (SELECT situacao FROM public.products WHERE id = pr));
-  PERFORM pg_temp.registra('admin', 'publicar sobe a versão do catálogo, não a da configuração', 'true|true',
+  PERFORM pg_temp.registra('admin', 'publicar sobe a versão do catálogo e a da configuração (registrada no histórico)', 'true|true|true',
     ((SELECT versao FROM public.catalogo_versao) > cat_antes)::text
-      || '|' || ((SELECT (personalizacao->>'versao')::int FROM public.products WHERE id = pr) = ver)::text);
+      || '|' || ((SELECT (personalizacao->>'versao')::int FROM public.products WHERE id = pr) = ver + 1)::text
+      || '|' || (EXISTS (SELECT 1 FROM public.personalizacao_historico WHERE produto = pr AND versao = ver + 1))::text);
+  -- Uma tela aberta enquanto era rascunho (formulário ou editor, com a versão de antes) não grava no publicado.
+  PERFORM pg_temp.registra('admin', 'tela aberta no rascunho salva depois da publicação: EA009, nada muda', 'erro EA009|Situação Rascunho',
+    pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, ''{"name": "Editado na tela velha"}''::jsonb, ''{}''::text[], %s)', pr, ver))
+      || '|' || (SELECT name FROM public.products WHERE id = pr));
+  ver := (SELECT (personalizacao->>'versao')::int FROM public.products WHERE id = pr);
   PERFORM pg_temp.registra('admin', 'publicado para rascunho: transição não permitida', 'erro 22023|transicao_invalida',
     pg_temp.executa('admin', adm, format('SELECT public.alterar_situacao_produto(%L, ''publicado'', ''rascunho'', %s)', pr, ver))
       || '|' || pg_temp.dica());
@@ -210,6 +216,7 @@ BEGIN
   ver := (SELECT (personalizacao->>'versao')::int FROM public.products WHERE id = pa);
   PERFORM pg_temp.registra('admin', 'arquivar um publicado', 'arquivado',
     pg_temp.executa('admin', adm, format('SELECT public.alterar_situacao_produto(%L, ''publicado'', ''arquivado'', %s)', pa, ver)));
+  ver := (SELECT (personalizacao->>'versao')::int FROM public.products WHERE id = pa);
   PERFORM pg_temp.registra('admin', 'arquivado para publicado direto: transição não permitida', 'erro 22023|transicao_invalida',
     pg_temp.executa('admin', adm, format('SELECT public.alterar_situacao_produto(%L, ''arquivado'', ''publicado'', %s)', pa, ver)) || '|' || pg_temp.dica());
 
@@ -223,12 +230,17 @@ BEGIN
   PERFORM pg_temp.registra('cliente', 'outro cliente (sem pedido) não lê rascunho nem arquivado', '0|0',
     pg_temp.executa('cliente', outro, format('SELECT count(*) FROM public.products WHERE id = %L', px)) || '|'
     || pg_temp.executa('cliente', outro, format('SELECT count(*) FROM public.products WHERE id = %L', pa)));
-  PERFORM pg_temp.registra('cliente', 'o cliente lê o produto arquivado do próprio pedido (histórico), e não o rascunho', 'Situação Arquivada|0',
-    pg_temp.executa('cliente', cli, format('SELECT name FROM public.products WHERE id = %L', pa)) || '|'
+  PERFORM pg_temp.registra('cliente', 'o cliente não lê a linha do produto arquivado do próprio pedido (nem configuração, nem preço de agora)', '0|0',
+    pg_temp.executa('cliente', cli, format('SELECT count(*) FROM public.products WHERE id = %L', pa)) || '|'
     || pg_temp.executa('cliente', cli, format('SELECT count(*) FROM public.products WHERE id = %L', px)));
-  PERFORM pg_temp.registra('cliente', 'o item do pedido do cliente continua com o nome do produto arquivado (junção)', 'Situação Arquivada',
-    pg_temp.executa('cliente', cli, format(
-      'SELECT p.name FROM public.order_items i JOIN public.products p ON p.id = i.product_id WHERE i.order_id = %L', ped)));
+  PERFORM pg_temp.registra('cliente', 'histórico do cliente: o item do pedido traz o contratado (nome no instantâneo)', 'Situação Arquivada',
+    pg_temp.executa('cliente', cli, format('SELECT personalizacao->''produto''->>''nome'' FROM public.order_items WHERE order_id = %L', ped)));
+  PERFORM pg_temp.registra('cliente', 'histórico do cliente: produtos_dos_meus_pedidos devolve só o id e o nome do arquivado', 'Situação Arquivada|produto,nome',
+    pg_temp.executa('cliente', cli, format('SELECT nome FROM public.produtos_dos_meus_pedidos() WHERE produto = %L', pa)) || '|'
+    || (SELECT string_agg(a, ',' ORDER BY n) FROM unnest((SELECT proargnames FROM pg_proc WHERE proname = 'produtos_dos_meus_pedidos')) WITH ORDINALITY AS t(a, n)));
+  PERFORM pg_temp.registra('cliente', 'produtos_dos_meus_pedidos: outro cliente não vê o produto; visitante não chama', '0|erro 42501',
+    pg_temp.executa('cliente', outro, format('SELECT count(*) FROM public.produtos_dos_meus_pedidos() WHERE produto = %L', pa)) || '|'
+    || pg_temp.executa('visitante', NULL, 'SELECT count(*) FROM public.produtos_dos_meus_pedidos()'));
   PERFORM pg_temp.registra('admin', 'a administração lê os três', '3',
     pg_temp.executa('admin', adm, format('SELECT count(*) FROM public.products WHERE id IN (%L, %L, %L)', pp, px, pa)));
   INSERT INTO public.product_options (product_id, option_id) VALUES (px, cor), (pp, cor) ON CONFLICT DO NOTHING;
@@ -284,6 +296,7 @@ BEGIN
   PERFORM pg_temp.registra('admin', 'restaurar um arquivado: volta como rascunho, fora da loja', 'rascunho|0',
     pg_temp.executa('admin', adm, format('SELECT public.alterar_situacao_produto(%L, ''arquivado'', ''rascunho'', %s)', pa, ver))
       || '|' || pg_temp.executa('visitante', NULL, format('SELECT count(*) FROM public.products WHERE id = %L', pa)));
+  ver := (SELECT (personalizacao->>'versao')::int FROM public.products WHERE id = pa);
   PERFORM pg_temp.registra('admin', 'rascunho para arquivado: permitido', 'arquivado',
     pg_temp.executa('admin', adm, format('SELECT public.alterar_situacao_produto(%L, ''rascunho'', ''arquivado'', %s)', pa, ver)));
 
@@ -312,6 +325,31 @@ BEGIN
     pg_temp.executa('admin', adm, 'SELECT count(*) FROM public.imagens_descartadas'));
   PERFORM pg_temp.registra('servidor', 'o servidor (service role) lê a fila', 'true',
     (pg_temp.executa('servidor', NULL, 'SELECT count(*) FROM public.imagens_descartadas')::int >= 1)::text);
+
+  -- Reserva e lápide: nenhuma referência volta a um arquivo em remoção ou removido.
+  INSERT INTO public.products (category_id, name, base_price, personalizacao, images)
+  VALUES (cat, 'Situação Reserva', 20, public.personalizacao_padrao(), ARRAY[pg_temp.url('products/situacao-usada.webp')])
+  RETURNING id INTO px;
+  INSERT INTO public.imagens_descartadas (caminho, motivo) VALUES
+    ('products/situacao-incerta.webp', 'envio_incerto'), ('products/situacao-usada.webp', 'retirada');
+  PERFORM pg_temp.registra('admin', 'reservar: só o servidor chama (administração e visitante não)', 'erro 42501|erro 42501',
+    pg_temp.executa('admin', adm, 'SELECT count(*) FROM public.reservar_imagens_para_remocao(100)') || '|'
+    || pg_temp.executa('visitante', NULL, 'SELECT count(*) FROM public.reservar_imagens_para_remocao(100)'));
+  v := pg_temp.executa('servidor', NULL, 'SELECT string_agg(caminho, '','' ORDER BY caminho) FROM public.reservar_imagens_para_remocao(100)');
+  PERFORM pg_temp.registra('servidor', 'reservar: o que nenhum produto usa; nem o incerto, nem o usado por outro produto (este sai da fila)', 'products/situacao-a.webp|0|1',
+    v || '|' || (SELECT count(*)::text FROM public.imagens_descartadas WHERE caminho = 'products/situacao-usada.webp')
+      || '|' || (SELECT count(*)::text FROM public.imagens_descartadas WHERE caminho = 'products/situacao-incerta.webp' AND reservada_em IS NULL));
+  ver := (SELECT (personalizacao->>'versao')::int FROM public.products WHERE id = px);
+  PERFORM pg_temp.registra('admin', 'reservado: voltar a referenciar o arquivo é recusado (imagem_removida), nada muda', 'erro 22023|imagem_removida|1',
+    pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(%L, %L::jsonb, ''{}''::text[], %s)', px,
+      jsonb_build_object('images', jsonb_build_array(pg_temp.url('products/situacao-a.webp'))), ver))
+      || '|' || pg_temp.dica() || '|' || (SELECT cardinality(images)::text FROM public.products WHERE id = px));
+  UPDATE public.imagens_descartadas SET removida_em = now() WHERE caminho = 'products/situacao-a.webp';
+  PERFORM pg_temp.registra('admin', 'removido (lápide): a referência continua recusada, também pela gravação direta', 'erro 22023|imagem_removida',
+    pg_temp.executa('admin', adm, format('UPDATE public.products SET images = ARRAY[%L] WHERE id = %L', pg_temp.url('products/situacao-a.webp'), px))
+      || '|' || pg_temp.dica());
+  PERFORM pg_temp.registra('servidor', 'reservar de novo: a lápide e o incerto não voltam (nada reservado)', '0',
+    pg_temp.executa('servidor', NULL, 'SELECT count(*) FROM public.reservar_imagens_para_remocao(100)'));
 
   -- 10. Piso de reversão ----------------------------------------------------------------------
   PERFORM pg_temp.registra('admin', 'piso: O3 pela estrutura; pelos dados, O3 com produto fora da loja', 'O3|O3|O3|true',

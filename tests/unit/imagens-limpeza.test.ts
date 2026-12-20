@@ -1,48 +1,34 @@
-// Onda 3, complemento 1 (docs/MELHORIAS-PAINEL.md §8.2): a limpeza das imagens
-// na dúvida preserva o arquivo. Banco e Storage simulados; a fila de verdade e o
-// gatilho estão em supabase/tests/situacao.sql; o fluxo no navegador, em
-// tests/e2e/painel-situacao.mjs.
+// Onda 3, limpeza das imagens (docs/MELHORIAS-PAINEL.md §8.2 e §8.10): na dúvida,
+// o arquivo fica. O que pode sair é decidido no banco (reservar_imagens_para_remocao,
+// sob a trava da versão do catálogo; o gatilho recusa referência a caminho reservado
+// ou removido: supabase/tests/situacao.sql e tests/concorrencia/situacao.mjs). Aqui,
+// com banco e Storage simulados, o que o servidor faz com a reserva.
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { destinoDosEnvios } from "@/lib/catalogo/imagens"
 
-type Linha = { caminho: string; motivo: string; tentativas: number; ultimo_erro?: string | null }
 const sim = vi.hoisted(() => ({
-  fila: [] as Linha[],
-  /** As imagens dos produtos em cada leitura (a 2ª é a conferência depois da remoção). */
-  leiturasDosProdutos: [] as string[][][],
+  reservadas: [] as { caminho: string; tentativas: number }[],
+  erroDaReserva: null as null | { code: string; message: string },
   removidos: [] as string[][],
   erroDoStorage: null as null | { message: string },
-  apagadas: [] as string[],
-  atualizadas: [] as [string, unknown][],
-  falhaDosProdutos: false,
+  erroDaLapide: null as null | { code: string; message: string },
+  atualizacoes: [] as { valores: Record<string, unknown>; onde: string | string[] }[],
 }))
-const url = (c: string) => `https://x.supabase.co/storage/v1/object/public/essencia_arte/${c}`
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    from(tabela: string) {
-      let acao: "ler" | "apagar" | "atualizar" = "ler"
-      let valor: unknown = null
-      const q = {
-        select: () => q,
-        order: () => q,
-        limit: () => q,
-        upsert: async () => ({ error: null }),
-        delete: () => ((acao = "apagar"), q),
-        update: (v: unknown) => ((acao = "atualizar"), (valor = v), q),
-        eq: async (_c: string, v: string) => {
-          if (acao === "apagar") sim.apagadas.push(v)
-          if (acao === "atualizar") sim.atualizadas.push([v, valor])
-          return { error: null }
-        },
-        then: (ok: (r: unknown) => unknown) => {
-          if (tabela === "imagens_descartadas") return Promise.resolve({ data: sim.fila, error: null }).then(ok)
-          if (sim.falhaDosProdutos) return Promise.resolve({ data: null, error: { code: "57014" } }).then(ok)
-          const imagens = sim.leiturasDosProdutos.shift() ?? []
-          return Promise.resolve({ data: imagens.map((images) => ({ images })), error: null }).then(ok)
-        },
+    rpc: async (funcao: string) => {
+      expect(funcao).toBe("reservar_imagens_para_remocao")
+      return sim.erroDaReserva ? { data: null, error: sim.erroDaReserva } : { data: sim.reservadas, error: null }
+    },
+    from: (tabela: string) => {
+      expect(tabela).toBe("imagens_descartadas")
+      return {
+        update: (valores: Record<string, unknown>) => ({
+          eq: async (_c: string, v: string) => (sim.atualizacoes.push({ valores, onde: v }), { error: null }),
+          in: async (_c: string, v: string[]) => (sim.atualizacoes.push({ valores, onde: v }), { error: sim.erroDaLapide }),
+        }),
       }
-      return q
     },
     storage: {
       from: () => ({
@@ -58,7 +44,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 const { limparImagensDescartadas } = await import("@/server/catalogo/imagens")
 
 beforeEach(() => {
-  Object.assign(sim, { fila: [], leiturasDosProdutos: [], removidos: [], erroDoStorage: null, apagadas: [], atualizadas: [], falhaDosProdutos: false })
+  Object.assign(sim, { reservadas: [], erroDaReserva: null, removidos: [], erroDoStorage: null, erroDaLapide: null, atualizacoes: [] })
   vi.spyOn(console, "error").mockImplementation(() => {})
 })
 
@@ -76,56 +62,44 @@ describe("o que fazer com os arquivos enviados (pelo resultado da gravação)", 
   })
 })
 
-describe("limpeza da fila (na dúvida, o arquivo fica)", () => {
-  it("remove só o que nenhum produto usa; o usado sai da fila sem remover; o incerto nunca é removido", async () => {
-    sim.fila = [
-      { caminho: "products/a.webp", motivo: "retirada", tentativas: 0 },
-      { caminho: "products/b.webp", motivo: "produto_excluido", tentativas: 0 },
-      { caminho: "products/c.webp", motivo: "envio_incerto", tentativas: 0 },
-    ]
-    // b é usado por outro produto (referência compartilhada).
-    sim.leiturasDosProdutos = [[[url("products/b.webp"), url("Canetas/manual.jpeg")]], [[url("products/b.webp")]]]
-    const r = await limparImagensDescartadas()
-    expect(sim.removidos).toEqual([["products/a.webp"]])
-    expect(sim.apagadas.sort()).toEqual(["products/a.webp", "products/b.webp"])
-    expect(sim.apagadas).not.toContain("products/c.webp")
-    expect(r).toEqual({ removidas: 1, emUso: 1, mantidas: 1, falha: null })
-  })
-
-  it("o incerto que passou a ser usado (o salvamento tinha gravado) só sai da fila", async () => {
-    sim.fila = [{ caminho: "products/c.webp", motivo: "envio_incerto", tentativas: 0 }]
-    sim.leiturasDosProdutos = [[[url("products/c.webp")]]]
-    await limparImagensDescartadas()
+describe("limpeza da fila: só o que o banco reservou sai, e fica a lápide", () => {
+  it("nada reservado: nada removido", async () => {
+    expect(await limparImagensDescartadas()).toEqual({ removidas: 0, falha: null })
     expect(sim.removidos).toEqual([])
-    expect(sim.apagadas).toEqual(["products/c.webp"])
+    expect(sim.atualizacoes).toEqual([])
   })
 
-  it("falha do Storage: nada sai da fila; a linha guarda a tentativa e o erro", async () => {
-    sim.fila = [{ caminho: "products/a.webp", motivo: "retirada", tentativas: 2 }]
-    sim.leiturasDosProdutos = [[[]]]
+  it("reservados: removidos do Storage e marcados como removidos (lápide)", async () => {
+    sim.reservadas = [{ caminho: "products/a.webp", tentativas: 0 }, { caminho: "products/b.webp", tentativas: 1 }]
+    const r = await limparImagensDescartadas()
+    expect(sim.removidos).toEqual([["products/a.webp", "products/b.webp"]])
+    expect(sim.atualizacoes).toHaveLength(1)
+    expect(sim.atualizacoes[0]!.onde).toEqual(["products/a.webp", "products/b.webp"])
+    expect(sim.atualizacoes[0]!.valores).toMatchObject({ ultimo_erro: null })
+    expect(typeof sim.atualizacoes[0]!.valores.removida_em).toBe("string")
+    expect(r).toEqual({ removidas: 2, falha: null })
+  })
+
+  it("falha da reserva: nada removido", async () => {
+    sim.erroDaReserva = { code: "55P03", message: "lock timeout" }
+    const r = await limparImagensDescartadas()
+    expect(sim.removidos).toEqual([])
+    expect(r.falha).toBe("reserva: 55P03")
+  })
+
+  it("falha do Storage: o arquivo fica, a reserva é liberada com a tentativa e o erro; sem lápide", async () => {
+    sim.reservadas = [{ caminho: "products/a.webp", tentativas: 2 }]
     sim.erroDoStorage = { message: "indisponível" }
     const r = await limparImagensDescartadas()
-    expect(sim.apagadas).toEqual([])
-    expect(sim.atualizadas).toEqual([["products/a.webp", { tentativas: 3, ultimo_erro: "storage: indisponível" }]])
-    expect(r.falha).toBe("storage")
+    expect(sim.atualizacoes).toEqual([{ valores: { reservada_em: null, tentativas: 3, ultimo_erro: "storage: indisponível" }, onde: "products/a.webp" }])
+    expect(r).toEqual({ removidas: 0, falha: "storage" })
   })
 
-  it("referência nova depois da remoção: registrada como erro na fila, não apagada da fila", async () => {
-    sim.fila = [{ caminho: "products/a.webp", motivo: "retirada", tentativas: 0 }]
-    sim.leiturasDosProdutos = [[[]], [[url("products/a.webp")]]]
+  it("removidos sem a lápide gravada: a reserva continua (a referência segue recusada) e a falha é informada", async () => {
+    sim.reservadas = [{ caminho: "products/a.webp", tentativas: 0 }]
+    sim.erroDaLapide = { code: "08006", message: "conexão" }
     const r = await limparImagensDescartadas()
     expect(sim.removidos).toEqual([["products/a.webp"]])
-    expect(sim.apagadas).toEqual([])
-    expect(sim.atualizadas).toEqual([["products/a.webp", { ultimo_erro: "referencia_apos_remocao" }]])
-    expect(r.falha).toBe("referencia_apos_remocao")
-  })
-
-  it("sem conseguir ler os produtos, nada é removido nem sai da fila", async () => {
-    sim.fila = [{ caminho: "products/a.webp", motivo: "retirada", tentativas: 0 }]
-    sim.falhaDosProdutos = true
-    const r = await limparImagensDescartadas()
-    expect(sim.removidos).toEqual([])
-    expect(sim.apagadas).toEqual([])
-    expect(r.falha).toBe("leitura dos produtos")
+    expect(r).toEqual({ removidas: 1, falha: "lapide" })
   })
 })

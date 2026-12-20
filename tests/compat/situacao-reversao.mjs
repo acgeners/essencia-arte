@@ -8,9 +8,10 @@
 //      funções) e a função de pedido = a do arquivo (md5), mesma assinatura e só a
 //      service role;
 //   2. pela API pública: o visitante lista só os publicados (também embutidos na
-//      categoria e nos vínculos); o cliente logado também, e lê o produto arquivado
-//      do próprio pedido; a administração lê tudo; exclusão direta pela API, sem a
-//      função, recusada;
+//      categoria e nos vínculos); o cliente logado também, sem a linha do produto
+//      arquivado do próprio pedido: o histórico vem do item (instantâneo) e da
+//      função produtos_dos_meus_pedidos (só id e nome); a administração lê tudo;
+//      exclusão direta pela API, sem a função, recusada;
 //   3. Storage: o bucket não é listável pelo visitante nem pelo cliente logado; o
 //      arquivo é público pelo endereço (os nomes não são controle de acesso);
 //   4. a reversão é recusada com um produto fora da loja, e nada muda;
@@ -57,7 +58,8 @@ const estrutura = () => sql(`SELECT json_build_object(
                   WHERE table_schema = 'public' AND table_name = 'products' AND privilege_type = 'DELETE' AND grantee IN ('anon', 'authenticated')),
     'funcoes', (SELECT json_object_agg(proname, md5(prosrc) || '|' || coalesce(proacl::text, '') ORDER BY proname) FROM pg_proc
                  WHERE pronamespace = 'public'::regnamespace AND proname IN ('create_order_from_cart', 'piso_de_reversao', 'alterar_situacao_produto',
-                   'excluir_produto', 'tem_imagem', 'caminho_da_imagem', 'products_situacao_guarda', 'products_imagens_descartadas')),
+                   'excluir_produto', 'tem_imagem', 'caminho_da_imagem', 'products_situacao_guarda', 'products_imagens_descartadas',
+                   'produtos_dos_meus_pedidos', 'reservar_imagens_para_remocao')),
     'gatilhos', (SELECT json_agg(tgname ORDER BY tgname) FROM pg_trigger WHERE tgrelid = 'public.products'::regclass AND NOT tgisinternal),
     'fila', to_regclass('public.imagens_descartadas') IS NOT NULL)::text`)
 
@@ -137,10 +139,12 @@ try {
   {
     const e = JSON.parse(comO3)
     const fPedido = funcaoPedido().split("|")
-    confere("com a onda 3: coluna (texto, obrigatória, padrão rascunho), regra da imagem validada, políticas da loja e do cliente, sem exclusão direta, fila e funções",
+    confere("com a onda 3: coluna (texto, obrigatória, padrão rascunho), regra da imagem validada, política da loja (sem a do cliente), sem exclusão direta, fila e funções (histórico do cliente só para logados; reserva só para o servidor)",
       e.coluna === "text|NO|'rascunho'::text" && e.regras.includes("products_publicado_com_imagem|true") &&
         e.politicas.some((p) => /products\|Loja lê os produtos publicados\|SELECT\|\{public\}\|\(situacao = 'publicado'::text\)/.test(p)) &&
-        e.politicas.some((p) => /products\|Cliente lê os produtos dos próprios pedidos\|SELECT\|\{authenticated\}/.test(p)) &&
+        !e.politicas.some((p) => /Cliente lê/.test(p)) && /authenticated=X/.test(e.funcoes.produtos_dos_meus_pedidos) &&
+        !/anon=X/.test(e.funcoes.produtos_dos_meus_pedidos) && /service_role=X/.test(e.funcoes.reservar_imagens_para_remocao) &&
+        !/authenticated=X/.test(e.funcoes.reservar_imagens_para_remocao) &&
         e.politicas.some((p) => /product_options\|Loja lê os vínculos dos produtos publicados\|SELECT\|\{public\}/.test(p)) &&
         e.exclusao === null && e.fila === true && /authenticated=X/.test(e.funcoes.alterar_situacao_produto) && !/anon=X/.test(e.funcoes.alterar_situacao_produto) &&
         /authenticated=X/.test(e.funcoes.excluir_produto) && !/anon=X/.test(e.funcoes.excluir_produto),
@@ -161,11 +165,16 @@ try {
         JSON.stringify(vinculos.corpo) === JSON.stringify([{ product_id: PUB }]) && Array.isArray(todosPublicos.corpo) && todosPublicos.corpo.length === 0,
       `${JSON.stringify(visitante.corpo)} | ${JSON.stringify(embutido.corpo)} | ${JSON.stringify(vinculos.corpo)}`)
     const doCliente = await ler(cliente.token, `products?select=name&category_id=eq.${CAT}&order=name`)
-    const itens = await ler(cliente.token, `order_items?select=personalizacao->produto->>nome,products(name)&product_id=eq.${ARQ}`)
-    confere("cliente logado pela API: o publicado e o arquivado do próprio pedido (histórico, também embutido no item); não o rascunho",
-      JSON.stringify(doCliente.corpo) === JSON.stringify([{ name: "Compat O3 arquivado" }, { name: "Compat O3 publicado" }]) &&
-        itens.corpo?.length === 1 && itens.corpo[0].products?.name === "Compat O3 arquivado",
-      `${JSON.stringify(doCliente.corpo)} | ${JSON.stringify(itens.corpo)}`)
+    const itens = await ler(cliente.token, `order_items?select=personalizacao->produto->>nome,products(name,personalizacao)&product_id=eq.${ARQ}`)
+    const historico = await fetch(`${status.API_URL}/rest/v1/rpc/produtos_dos_meus_pedidos`, {
+      method: "POST", headers: { apikey: status.ANON_KEY, Authorization: `Bearer ${cliente.token}`, "Content-Type": "application/json" }, body: "{}",
+    }).then((r) => r.json())
+    const doHistorico = (historico ?? []).filter((h) => h.produto === ARQ)
+    confere("cliente logado pela API: só o publicado; do arquivado do próprio pedido, o item traz o contratado e a função traz só id e nome (sem configuração, preço ou imagens de agora)",
+      JSON.stringify(doCliente.corpo) === JSON.stringify([{ name: "Compat O3 publicado" }]) &&
+        itens.corpo?.length === 1 && itens.corpo[0].nome === "Compat O3 arquivado" && itens.corpo[0].products === null &&
+        JSON.stringify(doHistorico) === JSON.stringify([{ produto: ARQ, nome: "Compat O3 arquivado" }]),
+      `${JSON.stringify(doCliente.corpo)} | ${JSON.stringify(itens.corpo)} | ${JSON.stringify(doHistorico)}`)
     const doAdmin = await ler(admin.token, `products?select=situacao&category_id=eq.${CAT}&order=situacao`)
     const exclusao = await apagar(admin.token, `products?id=eq.${RAS}`)
     confere("administração pela API: lê os três; a exclusão direta (sem a função) é recusada e o produto fica",

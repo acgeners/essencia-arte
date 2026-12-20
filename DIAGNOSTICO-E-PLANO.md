@@ -709,9 +709,10 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - publicado com imagem por regra validada (CHECK);
   - transições por gatilho;
   - `alterar_situacao_produto` e `excluir_produto`, com o estado conferido (situação e versão; EA009);
-  - a loja lê só os publicados e os vínculos deles; o cliente lê os produtos dos próprios pedidos;
+  - a loja lê só os publicados e os vínculos deles; o histórico do cliente lê só o id e o nome dos produtos dos próprios pedidos (`produtos_dos_meus_pedidos`);
+  - mudar a situação sobe a versão: uma tela aberta antes recebe EA009 ao salvar;
   - a função de pedido recusa produto fora da loja (`produto_indisponivel`), sob a trava da versão;
-  - fila transacional das imagens descartadas;
+  - fila transacional das imagens descartadas, com reserva sob a trava da versão do catálogo e lápide (o gatilho recusa referência a caminho reservado ou removido);
   - piso O3; reversão com trava, e a do F4b recusa enquanto a onda 3 estiver aplicada.
 - **App:**
   - **Loja:** filtro explícito em todas as leituras; página "não disponível"; a sacola antiga é recusada com a peça indicada.
@@ -724,6 +725,7 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - D1: CHECK em vez de gatilho para a imagem;
   - D2: vínculos pela página de opções;
   - D3: HTTP 200 com `noindex`.
-- **Testes:** banco 504/504; corridas 60/60; compatibilidade toda verde (onda 3 11/11); unidade 530/530; navegador verde nos dois modos (situação 15/15); hidratação 13/13; backup 7/7. O checkout teve a falha intermitente já conhecida numa rodada e passou 21/21 nas duas seguintes.
+- **Revisão antes da publicação (§8.10):** a política do cliente virou a função só com id e nome; a mudança de situação sobe a versão; a remoção de imagens com reserva e lápide. A falha intermitente do checkout vem do roteiro (resposta retida e outra aba fechada), não do app; sem regressão.
+- **Testes:** banco 512/512; corridas 61/61; compatibilidade toda verde (onda 3 11/11); unidade 527/527; navegador verde nos dois modos (situação 16/16); hidratação 13/13; backup 7/7. O checkout teve a falha intermitente numa rodada e passou 21/21 nas cinco seguintes.
 - **Produção:** só leituras de contagem e de catálogo.
 - **Detalhes:** `docs/MELHORIAS-PAINEL.md` §8. |

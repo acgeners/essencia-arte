@@ -249,6 +249,30 @@ export type Database = {
         }
         Relationships: []
       }
+      imagens_descartadas: {
+        Row: {
+          caminho: string
+          motivo: string
+          registrada_em: string
+          tentativas: number
+          ultimo_erro: string | null
+        }
+        Insert: {
+          caminho: string
+          motivo: string
+          registrada_em?: string
+          tentativas?: number
+          ultimo_erro?: string | null
+        }
+        Update: {
+          caminho?: string
+          motivo?: string
+          registrada_em?: string
+          tentativas?: number
+          ultimo_erro?: string | null
+        }
+        Relationships: []
+      }
       inventory: {
         Row: {
           id: string
@@ -815,6 +839,7 @@ export type Database = {
           personalizacao: Json
           production_days_max: number
           production_days_min: number
+          situacao: string
         }
         Insert: {
           base_price: number
@@ -826,6 +851,7 @@ export type Database = {
           personalizacao: Json
           production_days_max?: number
           production_days_min?: number
+          situacao?: string
         }
         Update: {
           base_price?: number
@@ -837,6 +863,7 @@ export type Database = {
           personalizacao?: Json
           production_days_max?: number
           production_days_min?: number
+          situacao?: string
         }
         Relationships: [
           {
@@ -892,6 +919,15 @@ export type Database = {
       }
     }
     Functions: {
+      alterar_situacao_produto: {
+        Args: {
+          p_de: string
+          p_para: string
+          p_produto: string
+          p_versao_esperada: number
+        }
+        Returns: string
+      }
       alterar_vinculos_da_opcao: {
         Args: { p_adicionar: string[]; p_opcao: string; p_remover: string[] }
         Returns: undefined
@@ -916,6 +952,7 @@ export type Database = {
         }
         Returns: Json
       }
+      caminho_da_imagem: { Args: { p_url: string }; Returns: string }
       cancel_order_restore_stock: {
         Args: { p_order_id: string }
         Returns: undefined
@@ -990,6 +1027,10 @@ export type Database = {
       }
       estado_protecao_compras: { Args: never; Returns: Json }
       estoque_reservado_valido: { Args: { r: Json }; Returns: boolean }
+      excluir_produto: {
+        Args: { p_produto: string; p_versao_esperada: number }
+        Returns: undefined
+      }
       instantaneo_valido: { Args: { p: Json }; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       limpar_dados_de_origem: { Args: never; Returns: Json }
@@ -1089,6 +1130,7 @@ export type Database = {
         Returns: string
       }
       telefone_normalizado: { Args: { p: string }; Returns: string }
+      tem_imagem: { Args: { p_imagens: string[] }; Returns: boolean }
       track_order: {
         Args: { p_code: string }
         Returns: {

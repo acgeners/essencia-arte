@@ -14,7 +14,7 @@
 
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { CONEXAO_ADMIN, MARCADOR, PG_VERSAO, confereBancoLocal, confereVersaoLocal, sql } from "./banco-local.mjs"
+import { CONEXAO_ADMIN, IMAGEM_DE_EXEMPLO, MARCADOR, PG_VERSAO, confereBancoLocal, confereVersaoLocal, sql } from "./banco-local.mjs"
 
 const cmd = process.argv[2] ?? "start"
 
@@ -53,6 +53,21 @@ sql("SELECT pg_reload_conf()", { conexao: CONEXAO_ADMIN })
 // de teste conferem antes de escrever (scripts/banco-local.mjs). A produção não o tem.
 sql(`ALTER DATABASE postgres SET ${MARCADOR.nome} = '${MARCADOR.valor}'`, { conexao: CONEXAO_ADMIN })
 confereBancoLocal()
+
+// Onda 3 (20261226000000): produto publicado tem imagem, para toda gravação, sem
+// exceção no banco. O catálogo fictício da migration de sementes não tem imagem,
+// então a migration o deixa como rascunho. Exceção herdada só deste ambiente:
+// aqui, e só aqui, os cinco produtos fictícios recebem a imagem de exemplo (sem
+// arquivo no Storage) e voltam à loja, como os testes da loja esperam. Só os
+// cinco, só sem imagem e ainda rascunho: repetir não muda nada.
+const FICTICIOS = ["Caneta Personalizada", "Caneta Patinha de Cachorro", "Caneta Gatinho", "Caneta Harry Potter", "Caneta Estrela"]
+if (sql("SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'situacao'") === "1") {
+  const n = sql(`WITH x AS (
+      UPDATE public.products SET images = ARRAY['${IMAGEM_DE_EXEMPLO}'], situacao = 'publicado'
+       WHERE name IN (${FICTICIOS.map((f) => `'${f}'`).join(", ")}) AND situacao = 'rascunho' AND NOT public.tem_imagem(images)
+      RETURNING 1) SELECT count(*) FROM x`)
+  if (n !== "0") console.log(`Catálogo fictício: ${n} produtos com a imagem de exemplo, publicados (só no ambiente local).`)
+}
 
 console.log("\nBanco local pronto (migrations do repositório, sem dados reais).")
 console.log("  pnpm test:db             testes de banco (RLS, funções, pedidos)")

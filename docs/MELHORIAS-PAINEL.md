@@ -324,3 +324,207 @@ Autorizada depois da verificação dos dois eventos de histórico (§4.2). Sem m
    - linha de base depois (00:35) sem nenhuma mudança: estrutura, migrations e dados;
    - conferência da loja 12/12: sacola antiga e peça nova simuladas sem "novos valores", no computador e no celular; proteções da demonstração intactas; só leituras e a simulação.
 6. **Validação funcional pela Ana** (o painel exige login): pendente.
+
+## 8. Onda 3: rascunho, publicado e arquivado (local; migration `20261226000000`)
+
+Proposta aprovada em 2026-12-20, com as seis decisões recomendadas e os complementos da Ana. Implementação só no local, com os testes primeiro: nada foi enviado nem publicado, e os cinco arquivos antigos do Storage ficaram intactos. A onda 4 não foi iniciada.
+
+### 8.1 Decisões aprovadas
+
+1. Não há transição direta de publicado para rascunho: arquivar cobre o caso.
+2. "Restaurar" leva o arquivado de volta a rascunho, e publicar passa de novo pelas exigências.
+3. A exclusão definitiva vale só para rascunho ou arquivado sem pedido. O publicado precisa ser arquivado antes.
+4. As imagens são limpas na origem, com um relatório só de leitura. Os cinco arquivos antigos (pasta "Canetas", postos à mão) só saem com autorização.
+5. A regra da imagem fica no banco (forma final em D1, abaixo).
+6. O piso passa a ser a O3, e a publicação segue a ordem migration → app.
+
+Também aprovadas: a política de leitura combinada com o filtro explícito nas leituras da loja.
+
+### 8.2 Complementos e como foram tratados
+
+**1. Limpeza de imagens segura (gravações concorrentes, referência compartilhada, salvamento incerto).**
+- [F] A fila (`imagens_descartadas`) é gravada pelo gatilho de `products` na mesma transação em que a imagem sai do produto. Um salvamento incerto, portanto, não exige palpite: se gravou, o caminho está na fila; se não gravou, a imagem continua no produto.
+- Antes de remover, o servidor confere que nenhum produto, em nenhuma situação, usa o caminho. A comparação é pelo caminho no bucket, não pelo endereço inteiro.
+- Se o produto passa a usar a imagem de novo, a linha sai da fila (gatilho).
+- Só entra na fila a pasta do app (`products/`). As outras pastas nunca entram.
+- **Na dúvida, o arquivo fica:**
+  - envio com salvamento incerto é registrado como `envio_incerto` e nunca é removido sozinho; o relatório o lista;
+  - falha do Storage mantém a linha, com a tentativa e o erro;
+  - depois da remoção há uma segunda conferência, e uma referência nova vira erro registrado.
+- [I] Residual: conferir e remover não é atômico, porque o Storage está fora da transação. A janela só se abriria se alguém reenviasse o endereço de um arquivo existente, o que nenhuma tela do painel faz: o endereço só existe no produto que o enviou, e uma tela desatualizada recebe EA009.
+
+**2. Listagem pública do Storage.**
+- [F] Local e produção (leitura de catálogo em 2026-12-20): `storage.objects` e `storage.buckets` têm RLS ligada e nenhuma política.
+- Pela API local:
+  - a service role lista o arquivo;
+  - visitante e cliente logado recebem lista vazia;
+  - o endereço público abre o arquivo (200).
+- Concordo: o nome aleatório (`products/<uuid>.<ext>`, sem sobrescrita) não é controle de acesso. Ele só evita a sobrescrita entre envios simultâneos e a adivinhação de endereços.
+- A imagem de um rascunho continua acessível a quem tem o endereço. O endereço só sai pela linha do produto, que a política esconde. Risco aceito na proposta (D3).
+
+**3. Publicar o estado que a administração conferiu.**
+- `alterar_situacao_produto` recebe a situação e a versão da configuração que a lista mostrou. Se outra tela mudou o produto, recusa com EA009 e nada muda. Toda gravação do produto e do editor da personalização sobe a versão.
+- A janela de publicação resume o estado salvo: capa, número de imagens, preço, categoria e campos, com o aviso de "sem campos".
+- As ações de situação ficam na lista, com o formulário fechado: não há como publicar alterações não salvas.
+- Limitações (D2): os vínculos mudados pela página de opções e as mudanças na biblioteca (preço ou opção desativada) não sobem a versão do produto. É o desenho do F3, que soma diferenças. Essas mudanças já valem na hora para os produtos publicados.
+
+**4. Ordem das travas e garantias de concorrência.**
+- As duas funções novas travam primeiro a versão do catálogo e depois a linha do produto, como `salvar_produto` e `alterar_vinculos_da_opcao`.
+- A recusa da função de pedido acontece sob a trava compartilhada da versão (2b'), depois do reconhecimento da compra já registrada (2b).
+- Mudar a situação sobe a versão do catálogo (gatilho existente). Uma compra em andamento termina antes, e uma compra que chega espera e recebe EA010.
+- Corridas novas (`tests/concorrencia/situacao.mjs`, 7/7) e as antigas seguem verdes.
+
+**5. Consultas de pedidos históricos, inclusive as do cliente.**
+- [F] Levantamento completo:
+
+  | Caminho | Acesso | Efeito |
+  |---|---|---|
+  | Painel de pedidos e relatórios | `products(name)` pela sessão da administração | A política dela lê tudo: sem efeito |
+  | Acompanhamento (`track_order`) | `SECURITY DEFINER` | Sem efeito |
+  | Confirmação da compra | Chave de serviço | Sem efeito |
+  | Cliente logado pela API direta | `orders` e `order_items` dos próprios pedidos | Afetado (sem tela hoje) |
+
+- Para o último caminho, uma política nova deixa o cliente ler os produtos dos próprios pedidos. O produto arquivado continua com o nome no item embutido (testado pela API).
+- [F] Na produção, os 15 itens são antigos, sem instantâneo: o nome deles só existe pelo produto.
+
+**6. Produtos fictícios sem imagem.**
+- No banco não há exceção: a migration deixa como rascunho o produto sem imagem e valida a regra. Na produção, nenhum: conferido em 2026-12-20, e a conferência se repete antes da publicação.
+- A exceção é do ambiente local: o `pnpm db:local` dá aos cinco produtos fictícios da migration de sementes uma imagem de exemplo e os publica.
+  - A imagem vai embutida no endereço (`data:`), sem arquivo no Storage e sem nada na pasta `public/`.
+  - O ajuste vale só para esses cinco, só sem imagem e só em rascunho.
+
+### 8.3 Divergências
+
+**D1. A regra da imagem é uma restrição validada (CHECK), não o gatilho aprovado.**
+- **Problema:** o gatilho só se justificava pelo catálogo fictício local (D2 da proposta). Com o complemento 6 tratado no ambiente local, a forma mais forte fica possível.
+- **Evidências:**
+  - [F] a migration deixa sem imagem só o rascunho;
+  - [F] a restrição é validada no local e na produção;
+  - [F] diferentemente do gatilho, ela vale também na restauração com `session_replication_role = replica`, procedimento documentado no README.
+- **O que ficou com gatilho:** as transições.
+- **Risco:** nenhum para a produção, onde nenhum produto está sem imagem.
+- **Volta ao gatilho:** se preferirem, é uma troca pequena.
+
+**D2. Vínculos pela página de opções.** Ver o complemento 3. Fazer a mudança de vínculos subir a versão do produto mudaria o F3: o editor aberto receberia EA009 com a configuração intacta. Recomendo manter.
+
+**D3. A página do produto fora da loja sai com HTTP 200 e `noindex`, não 404.**
+- [F] A loja tem `loading.tsx`, e a resposta começa em streaming. O Next documenta que o `notFound()` mantém 200 e põe `<meta name="robots" content="noindex">`. Isso já valia para produto inexistente.
+- A página é a amigável, dentro do layout da loja, igual para rascunho, arquivado e inexistente.
+- Um 404 de verdade exigiria consultar o banco no proxy a cada visita de produto. Não recomendo.
+
+### 8.4 Banco (migration `20261226000000_situacao_do_produto`)
+
+- **Coluna e regras:**
+  - `products.situacao` (`rascunho`, `publicado`, `arquivado`): os produtos com imagem ficam publicados; o padrão passa a ser rascunho;
+  - `products_publicado_com_imagem`: CHECK validada, com `tem_imagem()`;
+  - gatilho `products_situacao_guarda`: as transições.
+- **Funções** (só a administração logada):
+  - `alterar_situacao_produto(produto, de, para, versão)`;
+  - `excluir_produto(produto, versão)`: recusa o publicado (`arquivar_antes`) e o que tem pedido (`produto_com_pedido`);
+  - a exclusão direta pela API foi revogada.
+- **Políticas:**
+  - a loja (público) lê só os produtos publicados e os vínculos deles;
+  - o cliente lê também os produtos dos próprios pedidos;
+  - a administração continua lendo tudo.
+- **Função de pedido:** o corpo do F4b, com a recusa `produto_indisponivel`. O detalhe traz a linha da sacola. Mesma assinatura e mesmo acesso.
+- **Imagens:** a fila `imagens_descartadas` (RLS, só a service role), `caminho_da_imagem()` e o gatilho `products_imagens_descartadas`.
+- **Piso:** `piso_de_reversao` com `produtos_nao_publicados`. Pela estrutura, O3; pelos dados, O3 quando houver produto fora da loja.
+- **Reversão** (`supabase/rollbacks/20261226000000_situacao_do_produto_down.sql`):
+  - recusa se houver produto fora da loja;
+  - devolve a função de pedido do F4b e o piso do F4a, idênticos.
+  - A reversão do F4b ganhou a trava: recusa enquanto a onda 3 estiver aplicada.
+
+### 8.5 App
+
+- **Loja:**
+  - as leituras filtram `situacao = 'publicado'`: catálogo, menu de categorias, categoria, busca, imagens da sacola e vínculos;
+  - o produto fora da loja tem página própria;
+  - a sacola com ele é recusada na finalização, com a peça indicada: "Este produto não está mais disponível. Remova-o da sacola para continuar.";
+  - a recusa do banco (`produto_indisponivel`) também indica a peça.
+- **Painel:**
+  - **Lista:** abas Publicados, Rascunhos e Arquivados, com contagem, e a aba vai no endereço. Etiquetas de situação e "Sem imagem". Ações Publicar, Arquivar, Restaurar e Excluir, cada uma com a confirmação própria.
+  - **Formulário:** mostra a situação; com o produto publicado, não envia a gravação que tiraria todas as imagens.
+  - **Editor da personalização:** avisa quando o produto é rascunho ou arquivado.
+  - **"Onde é usada":** marca os produtos fora da loja.
+- **Imagens** (`src/server/catalogo/imagens.ts`):
+  - envio com nome aleatório e sem sobrescrita;
+  - o resultado da gravação decide o que fazer com os arquivos enviados;
+  - a fila é processada depois da resposta (`after()`).
+- **Relatório:** `pnpm imagens:orfas` (local) ou `pnpm imagens:orfas --producao` (leitura pela Management API). Não remove nada.
+
+### 8.6 Testes
+
+Os testes foram escritos primeiro e falharam contra o estado anterior: por exemplo, `situacao.sql` parou na primeira verificação, sem a coluna. Resultados com a onda 3, todos no local:
+
+- **Banco:** 504/504; o arquivo novo `situacao.sql` tem 58 verificações.
+  - Ajustes de regra: o piso esperado em `personalizacao.sql`. Em `rls.sql`, "o cliente não apaga produtos" passou a ser barrado pela permissão (42501).
+- **Corridas:** 60/60, das quais 7 novas em `situacao.mjs`:
+  - ordem das travas;
+  - arquivar × comprar, nas duas ordens;
+  - publicar × tirar a última imagem;
+  - duas telas;
+  - excluir × comprar;
+  - laço de seis sessões, sem impasse.
+- **Compatibilidade:** toda verde, inclusive a nova `situacao-reversao.mjs` (11/11):
+  - ordem das reversões e piso;
+  - API pública por visitante, cliente e administração;
+  - Storage não listável;
+  - reversão recusada com produto fora da loja;
+  - função do F4b idêntica depois da reversão;
+  - reaplicação.
+  - As reversões do F1, do F3, do F4a e do F4b tiram a onda 3 antes.
+- **Unidade:** 530/530, com 17 novos (`situacao.test.ts` e `imagens-limpeza.test.ts`).
+  - A limpeza é testada com banco e Storage simulados: só o que nenhum produto usa sai; o incerto fica; falha do Storage e referência nova ficam registradas; sem leitura dos produtos, nada sai.
+- **Navegador:**
+  - **`test:situacao`:** 15/15 nos dois modos.
+  - **Demais roteiros:** verdes nos dois modos.
+  - **Hidratação:** 13/13 (build de produção).
+  - **Backup:** 7/7.
+  - **Checkout:** 21/21 em duas repetições. Na bateria completa, uma falha intermitente na etapa "recusa atrasada" (POST abortado no servidor de desenvolvimento), a mesma da §6.6.
+  - **Roteiros ajustados à regra nova** (o produto criado nasce rascunho):
+    - `painel-catalogo` (publica pela lista; arquiva antes de excluir; a imagem do produto excluído sai do Storage);
+    - `painel-janelas` (arquiva antes de excluir);
+    - `painel-personalizacao` (publica o produto copiado);
+    - os produtos que os testes criam direto no banco vão publicados, com a imagem de exemplo.
+- **Tipos e lint:** sem erro.
+
+### 8.7 Limitações
+
+- **Vínculos pela página de opções e mudanças da biblioteca** (D2): não contam como alteração do produto na hora de publicar.
+- **Edição numa aba antiga depois da publicação:** se outra aba publicou um rascunho, salvar o formulário aberto antes grava normalmente, e a edição já aparece na loja. O formulário mostra a situação da hora em que abriu.
+- **Página do produto fora da loja:** sai com HTTP 200 e `noindex` (D3).
+- **Imagem de rascunho:** acessível a quem tem o endereço. O cache do otimizador de imagens também pode servi-la por um tempo.
+- **Envio incerto:** nunca é removido sozinho. Sai por decisão, a partir do relatório.
+- **`after()` é de melhor esforço:** o que não terminar fica na fila e sai na próxima gravação.
+- **Entre a migration e o app novo** (minutos): o painel anterior cria rascunhos que não publica e não exclui produtos. A loja fica protegida.
+- **Fora da onda 3** (observação): o preço aparece como "30.00" no formulário de edição (comportamento anterior).
+
+### 8.8 Publicação proposta (etapa futura, com autorização)
+
+1. **Leitura da produção:**
+   - estrutura e funções com o md5 do F4b;
+   - nenhum produto sem imagem (a migration deixaria como rascunho);
+   - linha de base e advisors.
+2. **Backup completo,** com a restauração da estrutura.
+3. **Ensaio local na estrutura da produção:** aplicação, travas, reversão e reaplicação.
+4. **Migration primeiro,** num script com trava: F4b aplicado, coluna ausente e nenhum produto sem imagem.
+5. **Merge do PR e publicação do app.**
+6. **Conferências:**
+   - estrutura igual à do ensaio;
+   - dados (os 6 produtos publicados; a loja igual);
+   - linha de base só com o previsto;
+   - advisors: esperados dois avisos novos, das funções `SECURITY DEFINER` executáveis por usuário logado, e a fila com RLS sem política;
+   - loja 12/12;
+   - modo demonstração;
+   - piso O3.
+
+### 8.9 Capturas
+
+Banco local, dados de teste: `docs/capturas/onda-3/`.
+- Rascunho no editor, lista por situação e página de "não disponível".
+- Publicação com resumo e aviso, e produto na loja.
+- Recusa por outra tela e publicado sem imagem recusado.
+- Arquivar e sacola com produto arquivado.
+- Arquivados no computador e no celular.
+
+A imagem de teste é um PNG de 1 pixel, por isso aparece como um bloco de cor.

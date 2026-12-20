@@ -703,3 +703,27 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - loja 12/12 em cada etapa;
   - piso F3.
 - **Pendente:** a validação funcional pela Ana. `docs/PROPOSTA-PERSONALIZACAO.md` §18.11. |
+| 2026-12-20 | **Onda 3: rascunho, publicado e arquivado, só no local** (migration local `20261226000000`; commits locais; sem push; nada publicado; os 5 arquivos antigos do Storage intactos).
+- **Banco:**
+  - `products.situacao`, com o padrão rascunho;
+  - publicado com imagem por regra validada (CHECK);
+  - transições por gatilho;
+  - `alterar_situacao_produto` e `excluir_produto`, com o estado conferido (situação e versão; EA009);
+  - a loja lê só os publicados e os vínculos deles; o cliente lê os produtos dos próprios pedidos;
+  - a função de pedido recusa produto fora da loja (`produto_indisponivel`), sob a trava da versão;
+  - fila transacional das imagens descartadas;
+  - piso O3; reversão com trava, e a do F4b recusa enquanto a onda 3 estiver aplicada.
+- **App:**
+  - **Loja:** filtro explícito em todas as leituras; página "não disponível"; a sacola antiga é recusada com a peça indicada.
+  - **Painel:** abas por situação e ações com confirmação própria.
+  - **Imagens:** nomes aleatórios; limpeza só do que nenhum produto usa (na dúvida, fica); relatório só de leitura `pnpm imagens:orfas`.
+- **Complementos:**
+  - [F] o Storage não é listável por visitante nem por cliente (local e produção, só leitura);
+  - [F] os produtos fictícios sem imagem são exceção só do ambiente local (`pnpm db:local`), sem exceção no banco.
+- **Divergências para alinhamento:**
+  - D1: CHECK em vez de gatilho para a imagem;
+  - D2: vínculos pela página de opções;
+  - D3: HTTP 200 com `noindex`.
+- **Testes:** banco 504/504; corridas 60/60; compatibilidade toda verde (onda 3 11/11); unidade 530/530; navegador verde nos dois modos (situação 15/15); hidratação 13/13; backup 7/7. O checkout teve a falha intermitente já conhecida numa rodada e passou 21/21 nas duas seguintes.
+- **Produção:** só leituras de contagem e de catálogo.
+- **Detalhes:** `docs/MELHORIAS-PAINEL.md` §8. |

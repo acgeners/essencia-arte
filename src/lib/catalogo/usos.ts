@@ -28,6 +28,8 @@ export type UsoNoProduto = {
   produtoId: string
   produto: string
   categoria: string | null
+  /** Onda 3: fora da loja (rascunho ou arquivado), a tela indica. */
+  situacao?: string
   usos: Uso[]
   /** O que muda na loja se a opção for desativada (mensagens do editor, por campo). */
   aoDesativar: string[]
@@ -37,7 +39,7 @@ export type UsosDasOpcoes = Record<string, UsoNoProduto[]>
 
 export type LinhasDosUsos = {
   refs: { produto: string; opcao: string; uso: string; campo: string }[]
-  produtos: { id: string; name: string; personalizacao: unknown; categoria: string | null }[]
+  produtos: { id: string; name: string; personalizacao: unknown; categoria: string | null; situacao?: string }[]
   vinculos: { product_id: string; option_id: string }[]
   opcoes: OpcaoDoPainel[]
 }
@@ -137,6 +139,7 @@ export function montarUsos(l: LinhasDosUsos): UsosDasOpcoes {
             produtoId: id,
             produto: produto.get(id)?.name ?? "(produto)",
             categoria: produto.get(id)?.categoria ?? null,
+            situacao: produto.get(id)?.situacao,
             usos: lista,
             aoDesativar: lista.some((x) => x.tipo === "campo" || x.tipo === "material") ? aoDesativar(opcao, id) : [],
           }

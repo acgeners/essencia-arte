@@ -5,7 +5,8 @@ import type { OpcaoDoPainel } from "@/lib/montagem/editor"
 export type ProdutoParaCopia = { id: string; name: string; personalizacao: Configuracao; vinculos: string[] }
 
 export type DadosDoEditor = {
-  produto: { id: string; name: string; base_price: number; personalizacao: Configuracao }
+  /** Onda 3: a situação, para o aviso de rascunho ou arquivado no editor. */
+  produto: { id: string; name: string; base_price: number; personalizacao: Configuracao; situacao: string }
   vinculos: string[]
   opcoes: OpcaoDoPainel[]
   outros: ProdutoParaCopia[]
@@ -18,7 +19,7 @@ export const inventario = (i: unknown): { quantity: number | null } | null =>
 export async function getDadosDoEditor(produtoId: string): Promise<DadosDoEditor | null> {
   const supabase = await createClient()
   const [produtos, opcoes, vinculos] = await Promise.all([
-    supabase.from("products").select("id, name, base_price, personalizacao").order("name"),
+    supabase.from("products").select("id, name, base_price, personalizacao, situacao").order("name"),
     supabase.from("options").select("id, name, type, price, is_tangible, is_active, cor_hex, inventory(quantity)").order("type").order("name"),
     supabase.from("product_options").select("product_id, option_id"),
   ])
@@ -30,7 +31,10 @@ export async function getDadosDoEditor(produtoId: string): Promise<DadosDoEditor
   if (!produto) return null
   const vinculosDe = (id: string) => vinculos.data.filter((v) => v.product_id === id).map((v) => v.option_id as string)
   return {
-    produto: { id: produto.id, name: produto.name, base_price: Number(produto.base_price), personalizacao: produto.personalizacao as unknown as Configuracao },
+    produto: {
+      id: produto.id, name: produto.name, base_price: Number(produto.base_price),
+      personalizacao: produto.personalizacao as unknown as Configuracao, situacao: produto.situacao,
+    },
     vinculos: vinculosDe(produto.id),
     opcoes: opcoes.data.map((o) => ({ ...o, inventory: inventario(o.inventory) })) as OpcaoDoPainel[],
     outros: produtos.data

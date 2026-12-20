@@ -17,6 +17,10 @@
 //   6. laço: seis sessões em ordem aleatória (gravação do padrão, adoção, tornar
 //      independente, dados próprios, compras e vínculos): nenhum impasse, e no fim
 //      todo seguidor tem a configuração derivada do padrão e os vínculos dele.
+//   7. exclusão de categoria × criação do padrão, nas duas ordens: com a criação em
+//      andamento, a exclusão (de uma tela que não viu o padrão) espera e é recusada
+//      (EA009), e os dois ficam; com a exclusão em andamento, a criação espera e não
+//      acha mais a categoria;
 //
 // SÓ no Supabase local de testes (scripts/banco-local.mjs). Cria uma categoria, o
 // padrão, produtos, opções e pedidos próprios e apaga tudo no fim.
@@ -31,6 +35,7 @@ const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","
 const COMO_SERVIDOR = `SELECT set_config('request.jwt.claims', '{"role":"service_role"}', false); SET ROLE service_role;`
 const NOME = "Corrida padrão"
 const CAT = randomUUID()
+const [CAT2, CAT3] = [randomUUID(), randomUUID()]
 const COR = randomUUID()
 const COR2 = randomUUID()
 const IMG = "http://127.0.0.1:54321/storage/v1/object/public/essencia_arte/products/corrida-padrao.webp"
@@ -101,7 +106,8 @@ const incoerentes = () => Number(sql(`SELECT count(*) FROM public.padrao_seguido
               EXCEPT SELECT po.option_id FROM public.product_options po WHERE po.product_id = p.id))`))
 
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${ADMIN}', 'corrida-o4-${ADMIN.slice(0, 6)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}');
-     INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Corrida padrão', 'corrida-padrao-${CAT.slice(0, 8)}');
+     INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Corrida padrão', 'corrida-padrao-${CAT.slice(0, 8)}'),
+       ('${CAT2}', 'Corrida padrão 2', 'corrida-padrao-${CAT2.slice(0, 8)}'), ('${CAT3}', 'Corrida padrão 3', 'corrida-padrao-${CAT3.slice(0, 8)}');
      INSERT INTO public.options (id, type, name, price, cor_hex) VALUES ('${COR}', 'color', 'Corrida padrão cor', 0, '#336699'), ('${COR2}', 'color', 'Corrida padrão cor 2', 0, '#996633');
      INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images, situacao)
        VALUES ${PRODUTOS.map((p, i) => `('${p}', '${CAT}', 'Teste corrida padrão ${i}', 20, public.personalizacao_padrao(), ARRAY['${IMG}'], 'publicado')`).join(", ")};
@@ -206,11 +212,26 @@ try {
       "laço: seis sessões em ordem aleatória (padrão, adoção, independência, dados próprios, vínculos e compras): nenhum impasse; todo seguidor com a configuração e os vínculos derivados do padrão",
       `impasses: ${impasses} | seguidores fora do padrão: ${fora} | compras aceitas: ${aceitas} | gravadas: ${gravadas}`)
   }
+
+  // 7. Exclusão de categoria × criação do padrão.
+  {
+    const criar = (cat) => `SELECT 'R:criar ' || public.salvar_padrao('${cat}', '{"formato": 1, "versao": 1, "campos": []}'::jsonb, '{}'::uuid[], '{}'::uuid[], NULL)::text;`
+    const excluir = (cat) => `SELECT public.excluir_categoria('${cat}', NULL); SELECT 'R:excluir';`
+    const r = await corrida("o4-criar-padrao", COMO_ADMIN, criar(CAT2), "o4-excluir-categoria", COMO_ADMIN, excluir(CAT2))
+    const ficou = sql(`SELECT (SELECT count(*) FROM public.categories WHERE id = '${CAT2}') || '|' || (SELECT count(*) FROM public.padroes_personalizacao WHERE categoria = '${CAT2}')`)
+    const r2 = await corrida("o4-excluir-categoria-2", COMO_ADMIN, excluir(CAT3), "o4-criar-padrao-2", COMO_ADMIN, criar(CAT3))
+    const saiu = sql(`SELECT (SELECT count(*) FROM public.categories WHERE id = '${CAT3}') || '|' || (SELECT count(*) FROM public.padroes_personalizacao WHERE categoria = '${CAT3}')`)
+    confere(r.bEsperou && /R:criar/.test(r.a) && /mudou em outra tela/.test(r.b) && ficou === "1|1" &&
+        r2.bEsperou && /R:excluir/.test(r2.a) && /Categoria não encontrada/.test(r2.b) && saiu === "0|0",
+      "exclusão de categoria × criação do padrão, nas duas ordens: a segunda espera; a exclusão que não viu o padrão criado é recusada (os dois ficam); a criação depois da exclusão não acha a categoria",
+      `esperou: ${r.bEsperou}/${r2.bEsperou} | ${r.b.slice(0, 60)} → ${ficou} | ${r2.b.slice(0, 60)} → ${saiu}`)
+  }
 } finally {
   apagarPedidos(NOME)
   sql(`DELETE FROM public.products WHERE category_id = '${CAT}';
        DELETE FROM public.imagens_descartadas WHERE caminho = 'products/corrida-padrao.webp';
-       DELETE FROM public.categories WHERE id = '${CAT}';
+       DELETE FROM public.padroes_personalizacao WHERE categoria IN ('${CAT}', '${CAT2}', '${CAT3}');
+       DELETE FROM public.categories WHERE id IN ('${CAT}', '${CAT2}', '${CAT3}');
        DELETE FROM public.options WHERE id IN ('${COR}', '${COR2}');
        DELETE FROM auth.users WHERE id = '${ADMIN}';`)
 }

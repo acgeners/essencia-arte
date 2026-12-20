@@ -132,6 +132,7 @@ DECLARE
   cat uuid := gen_random_uuid();
   cat2 uuid := gen_random_uuid();
   cat3 uuid := gen_random_uuid();
+  cat4 uuid := gen_random_uuid();
   c1 uuid := gen_random_uuid();
   c2 uuid := gen_random_uuid();
   c3 uuid := gen_random_uuid();
@@ -165,7 +166,8 @@ BEGIN
   INSERT INTO public.categories (id, name, slug) VALUES
     (cat, 'Padrão Teste', 'padrao-teste-' || left(cat::text, 8)),
     (cat2, 'Padrão Outra', 'padrao-outra-' || left(cat2::text, 8)),
-    (cat3, 'Padrão Vazia', 'padrao-vazia-' || left(cat3::text, 8));
+    (cat3, 'Padrão Vazia', 'padrao-vazia-' || left(cat3::text, 8)),
+    (cat4, 'Padrão Sem', 'padrao-sem-' || left(cat4::text, 8));
   INSERT INTO public.options (id, name, type, price, is_active, cor_hex) VALUES
     (c1, 'P Cor 1', 'color', 0, true, '#111111'), (c2, 'P Cor 2', 'color', 0, true, '#222222'), (c3, 'P Cor 3', 'color', 0, true, '#333333'),
     (g1, 'P Glitter', 'glitter', 0, true, NULL), (x1, 'P Extra', 'extra', 1, true, NULL), (m1, 'P Material', 'material', 0, true, NULL),
@@ -192,6 +194,11 @@ BEGIN
     || '|' || (SELECT count(*)::text FROM information_schema.role_table_grants
                 WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated') AND privilege_type <> 'SELECT'
                   AND table_name IN ('padroes_personalizacao', 'padrao_opcoes', 'padrao_referencias', 'padrao_seguidores')));
+
+  PERFORM pg_temp.registra('banco', 'as versões dos padrões por categoria: RLS e nenhuma permissão (só os gatilhos e as funções)', 'true|0',
+    (SELECT relrowsecurity::text FROM pg_class WHERE oid = 'public.padrao_versoes'::regclass)
+    || '|' || (SELECT count(*)::text FROM information_schema.role_table_grants
+                WHERE table_schema = 'public' AND table_name = 'padrao_versoes' AND grantee IN ('anon', 'authenticated', 'service_role')));
 
   -- 2. Criar a partir de um produto: a escolha de seguir é explícita -------------------------
   ver := pg_temp.versao(p1);
@@ -481,6 +488,39 @@ BEGIN
   PERFORM pg_temp.registra('admin', 'remover de novo: EA009', 'erro EA009|padrao_alterado',
     pg_temp.executa('admin', adm, format('SELECT public.remover_padrao(%L, %s)', cat, vp)) || '|' || pg_temp.dica());
 
+  -- Identidade: o padrão recriado continua a contagem de versões da categoria. Uma tela
+  -- antiga, com a versão do padrão removido, não passa por nenhuma conferência.
+  PERFORM pg_temp.registra('banco', 'a última versão do padrão removido fica registrada na categoria', vp::text,
+    (SELECT ultima::text FROM public.padrao_versoes WHERE categoria = cat));
+  r := pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, %L::jsonb, ARRAY[%L]::uuid[], ''{}''::uuid[], NULL)', cat,
+    jsonb_build_object('formato', 1, 'versao', 1, 'campos', '[]'::jsonb), c1))::jsonb;
+  PERFORM pg_temp.registra('admin', 'padrão recriado: a versão continua a da categoria (não volta a 1)', (vp + 1)::text, r->>'versao');
+  PERFORM pg_temp.registra('admin', 'tela com a versão do padrão removido: gravar, remover, adotar e criar seguindo são recusados (EA009)',
+    'erro EA009|erro EA009|erro EA009|erro EA009',
+    pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, %L::jsonb, ''{}''::uuid[], ''{}''::uuid[], %s)', cat,
+      jsonb_build_object('formato', 1, 'versao', vp + 1, 'campos', '[]'::jsonb), vp)) || '|'
+    || pg_temp.executa('admin', adm, format('SELECT public.remover_padrao(%L, %s)', cat, vp)) || '|'
+    || pg_temp.executa('admin', adm, format('SELECT public.seguir_padrao(%L, ''{}''::jsonb, %s, %s)', p1, pg_temp.versao(p1), vp)) || '|'
+    || pg_temp.executa('admin', adm, format('SELECT public.salvar_produto(NULL, %L::jsonb, ''{}''::text[])',
+         jsonb_build_object('name', 'Padrão P8', 'base_price', 20, 'production_days_min', 3, 'production_days_max', 5, 'category_id', cat,
+           'images', '[]'::jsonb, 'seguir_padrao', vp))));
+  PERFORM pg_temp.registra('admin', 'e nada mudou: o padrão recriado intacto, P1 independente, nenhum produto criado', (vp + 1)::text || '|independente|0',
+    pg_temp.versao_do_padrao(cat) || '|' || pg_temp.segue(p1) || '|' || (SELECT count(*)::text FROM public.products WHERE name = 'Padrão P8'));
+  -- Mudar só os vínculos também sobe a versão; depois dela, a anterior é recusada.
+  vp := vp + 1;
+  pat := (SELECT personalizacao FROM public.padroes_personalizacao WHERE categoria = cat);
+  r := pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, %L::jsonb, ARRAY[%L]::uuid[], ''{}''::uuid[], %s)', cat,
+    jsonb_set(pat, '{versao}', to_jsonb(vp + 1)), c2, vp))::jsonb;
+  PERFORM pg_temp.registra('admin', 'gravar só os vínculos do padrão sobe a versão', (vp + 1)::text || '|P Cor 1,P Cor 2',
+    (r->>'versao') || '|' || pg_temp.vinculos_do_padrao(cat));
+  PERFORM pg_temp.registra('admin', 'depois dela, a versão anterior é recusada (EA009); o mesmo documento sem subir a versão também (23514)', 'erro EA009|erro 23514|personalizacao_versao',
+    pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, %L::jsonb, ''{}''::uuid[], ARRAY[%L]::uuid[], %s)', cat,
+      jsonb_set(pat, '{versao}', to_jsonb(vp + 1)), c2, vp)) || '|'
+    || pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, %L::jsonb, ''{}''::uuid[], ''{}''::uuid[], %s)', cat,
+      jsonb_set(pat, '{versao}', to_jsonb(vp + 1)), vp + 1)) || '|' || pg_temp.dica());
+  PERFORM pg_temp.registra('admin', 'remover o padrão recriado (sem seguidores)', '0',
+    pg_temp.executa('admin', adm, format('SELECT public.remover_padrao(%L, %s)', cat, vp + 1)));
+
   -- 9. Do zero, e a categoria sem produtos excluída com o padrão --------------------------------------------
   PERFORM pg_temp.registra('admin', 'criar do zero com versão esperada (o editor achava que existia): EA009', 'erro EA009|padrao_alterado',
     pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, ''{"formato": 1, "versao": 1, "campos": []}''::jsonb, ''{}''::uuid[], ''{}''::uuid[], 1)', cat3))
@@ -495,9 +535,25 @@ BEGIN
             || (pz->>'padroes') || '|' || (pz->>'produtos_que_seguem') FROM (SELECT public.piso_de_reversao() pz) x));
   PERFORM pg_temp.registra('admin', 'categoria inexistente: P0002', 'erro P0002',
     pg_temp.executa('admin', adm, format('SELECT public.salvar_padrao(%L, ''{"formato": 1, "versao": 1, "campos": []}''::jsonb, ''{}''::uuid[], ''{}''::uuid[], NULL)', gen_random_uuid())));
-  v := pg_temp.executa('admin', adm, format('DELETE FROM public.categories WHERE id = %L', cat3));
-  PERFORM pg_temp.registra('admin', 'excluir a categoria sem produtos: o padrão sai junto', '1|0',
-    v || '|' || (SELECT count(*)::text FROM public.padroes_personalizacao WHERE categoria = cat3));
+  -- Exclusão de categoria: o padrão não sai em cascata; só junto, pela função, com a versão que a tela mostrou.
+  vp := pg_temp.versao_do_padrao(cat3);
+  PERFORM pg_temp.registra('admin', 'exclusão direta de uma categoria com padrão: recusada (23503), o padrão fica', 'erro 23503|1',
+    pg_temp.executa('admin', adm, format('DELETE FROM public.categories WHERE id = %L', cat3))
+      || '|' || (SELECT count(*)::text FROM public.padroes_personalizacao WHERE categoria = cat3));
+  PERFORM pg_temp.registra('cliente', 'cliente não exclui categoria', 'erro 42501',
+    pg_temp.executa('cliente', cli, format('SELECT public.excluir_categoria(%L, %s)', cat3, vp)));
+  PERFORM pg_temp.registra('admin', 'tela que não viu o padrão (criado em outra aba) ou com outra versão: EA009, nada sai', 'erro EA009|padrao_alterado|erro EA009|1|1',
+    pg_temp.executa('admin', adm, format('SELECT public.excluir_categoria(%L, NULL)', cat3)) || '|' || pg_temp.dica() || '|'
+    || pg_temp.executa('admin', adm, format('SELECT public.excluir_categoria(%L, %s)', cat3, vp + 1)) || '|'
+    || (SELECT count(*)::text FROM public.categories WHERE id = cat3) || '|' || (SELECT count(*)::text FROM public.padroes_personalizacao WHERE categoria = cat3));
+  v := pg_temp.executa('admin', adm, format('SELECT public.excluir_categoria(%L, %s)', cat3, vp));
+  PERFORM pg_temp.registra('admin', 'com a versão que a confirmação mostrou: a categoria e o padrão saem juntos', '|0|0|0',
+    v || '|' || (SELECT count(*)::text FROM public.categories WHERE id = cat3) || '|' || (SELECT count(*)::text FROM public.padroes_personalizacao WHERE categoria = cat3)
+      || '|' || (SELECT count(*)::text FROM public.padrao_versoes WHERE categoria = cat3));
+  v := pg_temp.executa('admin', adm, format('SELECT public.excluir_categoria(%L, NULL)', cat4));
+  PERFORM pg_temp.registra('admin', 'categoria sem padrão (a tela não mostrou nenhum): excluída; com produtos: recusada (23503)', '|0|erro 23503',
+    v || '|' || (SELECT count(*)::text FROM public.categories WHERE id = cat4) || '|'
+    || pg_temp.executa('admin', adm, format('SELECT public.excluir_categoria(%L, NULL)', cat2)));
 
   -- 10. Piso sem padrões ----------------------------------------------------------------------------------------
   PERFORM pg_temp.registra('admin', 'piso sem padrões: O3 pela estrutura e no total', 'O3|O3|0|0',

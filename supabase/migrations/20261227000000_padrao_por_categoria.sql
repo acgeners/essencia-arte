@@ -36,7 +36,15 @@
 --   7. piso de reversão: O3 pela estrutura (o app anterior funciona; a
 --      personalização de um seguidor é recusada a ele); pelos dados, O4 com algum
 --      padrão gravado, mesmo sem seguidor (o app anterior não o vê nem o edita, e a
---      exclusão de uma categoria sem produtos o apagaria sem aviso).
+--      exclusão de categoria dele é recusada com padrão: item 9);
+--   8. identidade do padrão: a versão é contínua por categoria (padrao_versoes), mesmo
+--      depois de remover e recriar; um padrão recriado nunca repete uma versão que
+--      uma tela antiga tenha visto. Toda gravação do padrão sobe a versão, inclusive
+--      a que muda só os vínculos;
+--   9. exclusão de categoria: o padrão não sai mais em cascata (a exclusão direta da
+--      categoria com padrão é recusada); excluir_categoria exclui a categoria e o
+--      padrão juntos, com a versão do padrão que a tela mostrou (EA009 se outra tela
+--      criou, mudou ou removeu o padrão).
 --
 -- Compatibilidade: nenhum produto passa a seguir um padrão nesta migration.
 -- Publicação: esta migration ANTES do app da onda 4.
@@ -207,8 +215,11 @@ REVOKE ALL ON FUNCTION public.padrao_mapa_problemas(jsonb, jsonb, jsonb) FROM PU
 -- O seguidor é da categoria do padrão: chave (produto, categoria) → (id, category_id).
 ALTER TABLE public.products ADD CONSTRAINT products_id_categoria UNIQUE (id, category_id);
 
+-- Sem cascata: a categoria com padrão só sai por excluir_categoria, que confere o
+-- padrão que a tela mostrou (uma exclusão direta, ou de uma tela que não viu o padrão
+-- criado em outra aba, não o apaga sem aviso).
 CREATE TABLE public.padroes_personalizacao (
-  categoria uuid PRIMARY KEY REFERENCES public.categories(id) ON DELETE CASCADE,
+  categoria uuid PRIMARY KEY REFERENCES public.categories(id) ON DELETE RESTRICT,
   personalizacao jsonb NOT NULL,
   criado_em timestamptz NOT NULL DEFAULT now(),
   alterado_em timestamptz NOT NULL DEFAULT now()
@@ -258,6 +269,15 @@ CREATE TABLE public.padrao_seguidores (
 );
 CREATE INDEX padrao_seguidores_categoria ON public.padrao_seguidores (categoria);
 
+-- A última versão de padrão de cada categoria, que fica depois de o padrão ser
+-- removido: o padrão recriado continua a contagem (só os gatilhos escrevem).
+CREATE TABLE public.padrao_versoes (
+  categoria uuid PRIMARY KEY REFERENCES public.categories(id) ON DELETE CASCADE,
+  ultima int NOT NULL CONSTRAINT padrao_versoes_positiva CHECK (ultima > 0)
+);
+ALTER TABLE public.padrao_versoes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.padrao_versoes FROM PUBLIC, anon, authenticated, service_role;
+
 ALTER TABLE public.padroes_personalizacao ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.padrao_opcoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.padrao_referencias ENABLE ROW LEVEL SECURITY;
@@ -293,7 +313,9 @@ BEGIN
     RAISE EXCEPTION 'Configuração de personalização inválida'
       USING ERRCODE = '23514', DETAIL = array_to_string(v_problemas, ' '), HINT = 'personalizacao_invalida';
   END IF;
-  v_esperada := CASE WHEN TG_OP = 'UPDATE' THEN (OLD.personalizacao->>'versao')::int + 1 ELSE 1 END;
+  -- Na criação, a seguinte à última que a categoria já teve (padrão recriado).
+  v_esperada := CASE WHEN TG_OP = 'UPDATE' THEN (OLD.personalizacao->>'versao')::int + 1
+                     ELSE coalesce((SELECT v.ultima FROM public.padrao_versoes v WHERE v.categoria = NEW.categoria), 0) + 1 END;
   IF (NEW.personalizacao->>'versao')::int <> v_esperada THEN
     RAISE EXCEPTION 'A versão do padrão tem de ser %', v_esperada USING ERRCODE = '23514', HINT = 'personalizacao_versao';
   END IF;
@@ -317,6 +339,8 @@ BEGIN
   IF TG_OP = 'UPDATE' AND NEW.personalizacao IS NOT DISTINCT FROM OLD.personalizacao THEN
     RETURN NULL;
   END IF;
+  INSERT INTO public.padrao_versoes (categoria, ultima) VALUES (NEW.categoria, (NEW.personalizacao->>'versao')::int)
+  ON CONFLICT (categoria) DO UPDATE SET ultima = greatest(public.padrao_versoes.ultima, EXCLUDED.ultima);
   DELETE FROM public.padrao_referencias WHERE categoria = NEW.categoria;
   INSERT INTO public.padrao_referencias (categoria, opcao, uso, campo)
   SELECT NEW.categoria, (x->>'material')::uuid, 'material', (c->>'id')::uuid
@@ -550,6 +574,18 @@ END
 $$;
 REVOKE ALL ON FUNCTION public.padrao_propagar(uuid) FROM PUBLIC, anon, authenticated, service_role;
 
+-- A versão do próximo padrão da categoria (a seguinte à última que ela já teve).
+CREATE FUNCTION public.padrao_proxima_versao(p_categoria uuid)
+RETURNS int
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT coalesce((SELECT v.ultima FROM public.padrao_versoes v WHERE v.categoria = p_categoria), 0) + 1
+$$;
+REVOKE ALL ON FUNCTION public.padrao_proxima_versao(uuid) FROM PUBLIC, anon, authenticated, service_role;
+
 -- O padrão a partir de um produto: os campos dele (com os mesmos ids) e os vínculos
 -- da personalização. p_seguir (obrigatório, sem padrão): o produto passa a seguir o
 -- padrão (a personalização não muda; a versão sobe) ou continua independente.
@@ -588,7 +624,7 @@ BEGIN
       USING ERRCODE = 'EA009', HINT = 'padrao_alterado';
   END IF;
   INSERT INTO public.padroes_personalizacao (categoria, personalizacao)
-  VALUES (v_categoria, jsonb_set(v_config, '{versao}', '1'));
+  VALUES (v_categoria, jsonb_set(v_config, '{versao}', to_jsonb(public.padrao_proxima_versao(v_categoria))));
   INSERT INTO public.padrao_opcoes (categoria, opcao)
   SELECT v_categoria, po.option_id FROM public.product_options po JOIN public.options o ON o.id = po.option_id
    WHERE po.product_id = p_produto AND o.type = ANY (public.personalizacao_tipos());
@@ -597,7 +633,7 @@ BEGIN
      WHERE id = p_produto;
     INSERT INTO public.padrao_seguidores (produto, categoria, mapa) VALUES (p_produto, v_categoria, '{}');
   END IF;
-  RETURN 1;
+  RETURN public.padrao_proxima_versao(v_categoria) - 1;
 END
 $$;
 REVOKE ALL ON FUNCTION public.criar_padrao_do_produto(uuid, int, boolean) FROM PUBLIC, anon, authenticated, service_role;
@@ -642,13 +678,20 @@ BEGIN
       RAISE EXCEPTION 'O padrão foi alterado em outra tela; recarregue antes de salvar'
         USING ERRCODE = 'EA009', DETAIL = v_versao::text, HINT = 'padrao_alterado';
     END IF;
+    -- Toda gravação sobe a versão, inclusive a que muda só os vínculos (uma tela
+    -- antiga não passa pela conferência depois dela).
+    IF p_personalizacao->'versao' IS DISTINCT FROM to_jsonb(v_versao + 1) THEN
+      RAISE EXCEPTION 'A versão do padrão tem de ser %', v_versao + 1 USING ERRCODE = '23514', HINT = 'personalizacao_versao';
+    END IF;
     UPDATE public.padroes_personalizacao SET personalizacao = p_personalizacao WHERE categoria = p_categoria;
   ELSE
     IF p_versao_esperada IS NOT NULL THEN
       RAISE EXCEPTION 'O padrão foi removido em outra tela; recarregue antes de salvar'
         USING ERRCODE = 'EA009', HINT = 'padrao_alterado';
     END IF;
-    INSERT INTO public.padroes_personalizacao (categoria, personalizacao) VALUES (p_categoria, p_personalizacao);
+    -- Criado (ou recriado): a versão segue a última que a categoria já teve.
+    INSERT INTO public.padroes_personalizacao (categoria, personalizacao)
+    VALUES (p_categoria, jsonb_set(p_personalizacao, '{versao}', to_jsonb(public.padrao_proxima_versao(p_categoria))));
   END IF;
   IF EXISTS (SELECT 1 FROM unnest(p_vinculos_adicionar) x WHERE NOT EXISTS (SELECT 1 FROM public.options o WHERE o.id = x)) THEN
     RAISE EXCEPTION 'Vínculo com opção inexistente' USING ERRCODE = '22023', HINT = 'vinculo_invalido';
@@ -802,6 +845,45 @@ END
 $$;
 REVOKE ALL ON FUNCTION public.remover_padrao(uuid, int) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.remover_padrao(uuid, int) TO authenticated;
+
+-- Exclui a categoria (sem produtos) e o padrão dela juntos, com a versão do padrão
+-- que a tela mostrou na confirmação (NULL: a tela não mostrou padrão). Outra tela
+-- criou, mudou ou removeu o padrão: EA009, nada muda. A trava da categoria vem
+-- antes: quem cria o padrão trava a mesma linha (chave estrangeira), então uma
+-- criação em andamento termina antes e é vista aqui, ou espera e não acha mais a
+-- categoria. Categoria com produto: a chave dos produtos recusa (23503).
+CREATE FUNCTION public.excluir_categoria(p_categoria uuid, p_versao_padrao int)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+SET lock_timeout = '5s'
+AS $$
+DECLARE
+  v_versao int;
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Só a administração exclui categorias' USING ERRCODE = '42501';
+  END IF;
+  IF p_categoria IS NULL THEN
+    RAISE EXCEPTION 'Dados inválidos' USING ERRCODE = '22023';
+  END IF;
+  PERFORM 1 FROM public.categories c WHERE c.id = p_categoria FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Categoria não encontrada' USING ERRCODE = 'P0002';
+  END IF;
+  SELECT (pp.personalizacao->>'versao')::int INTO v_versao
+    FROM public.padroes_personalizacao pp WHERE pp.categoria = p_categoria FOR UPDATE;
+  IF v_versao IS DISTINCT FROM p_versao_padrao THEN
+    RAISE EXCEPTION 'O padrão de personalização desta categoria mudou em outra tela; recarregue antes de excluir'
+      USING ERRCODE = 'EA009', HINT = 'padrao_alterado';
+  END IF;
+  DELETE FROM public.padroes_personalizacao WHERE categoria = p_categoria;
+  DELETE FROM public.categories WHERE id = p_categoria;
+END
+$$;
+REVOKE ALL ON FUNCTION public.excluir_categoria(uuid, int) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.excluir_categoria(uuid, int) TO authenticated;
 
 -- 6. salvar_produto: a criação pode seguir o padrão -------------------------------------------
 
@@ -963,8 +1045,8 @@ BEGIN
   -- Onda 3: produto fora da loja não sobrevive a uma volta abaixo dela.
   SELECT count(*) INTO v_fora FROM public.products WHERE situacao <> 'publicado';
   -- Onda 4: com um padrão gravado (com ou sem seguidor), o app anterior não o vê
-  -- nem o edita, recusa a personalização dos seguidores, e a exclusão de uma
-  -- categoria sem produtos apagaria o padrão sem aviso.
+  -- nem o edita, recusa a personalização dos seguidores e não consegue excluir a
+  -- categoria dele (o banco recusa a exclusão direta de categoria com padrão).
   SELECT count(*) INTO v_padroes FROM public.padroes_personalizacao;
   SELECT count(*) INTO v_seguidores FROM public.padrao_seguidores;
   v_pelos_dados := CASE WHEN v_padroes > 0 THEN 'O4' WHEN v_fora > 0 THEN 'O3' WHEN v_configuracoes > 0 THEN 'F2b'

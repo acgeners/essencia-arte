@@ -48,7 +48,8 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
       executar: async () => {
         setIsDeleting(cat.id)
         try {
-          const result = await deleteCategory(cat.id)
+          // Onda 4: a versão do padrão que esta confirmação mostrou (o banco confere).
+          const result = await deleteCategory(cat.id, cat.padrao?.versao ?? null)
           if (!result.success) return result.error || "Erro ao excluir categoria"
           toast.success("Categoria excluída com sucesso!")
           return null

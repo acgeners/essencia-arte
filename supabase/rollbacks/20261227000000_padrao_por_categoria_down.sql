@@ -1,7 +1,9 @@
 -- Reversão de 20261227000000_padrao_por_categoria.sql (onda 4; docs/MELHORIAS-PAINEL.md §9).
 --
 -- Volta ao esquema da onda 3: sem as tabelas do padrão (padroes_personalizacao,
--- padrao_opcoes, padrao_referencias, padrao_seguidores), as funções do painel, os
+-- padrao_opcoes, padrao_referencias, padrao_seguidores, padrao_versoes), as funções
+-- do painel (inclusive excluir_categoria: a exclusão de categoria volta a ser a
+-- direta, sem padrão a proteger), os
 -- gatilhos que fecham os outros caminhos e a chave (id, categoria) dos produtos.
 -- salvar_produto volta idêntica à do F4a (20261224000000) e o piso, ao da onda 3
 -- (20261226000000).
@@ -20,7 +22,7 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 LOCK TABLE public.products, public.product_options, public.padroes_personalizacao, public.padrao_opcoes,
-  public.padrao_referencias, public.padrao_seguidores IN ACCESS EXCLUSIVE MODE;
+  public.padrao_referencias, public.padrao_seguidores, public.padrao_versoes IN ACCESS EXCLUSIVE MODE;
 
 DO $$
 DECLARE
@@ -44,6 +46,7 @@ DROP FUNCTION public.criar_padrao_do_produto(uuid, int, boolean);
 DROP FUNCTION public.seguir_padrao(uuid, jsonb, int, int);
 DROP FUNCTION public.tornar_independente(uuid, int);
 DROP FUNCTION public.remover_padrao(uuid, int);
+DROP FUNCTION public.excluir_categoria(uuid, int);
 DROP FUNCTION public.padrao_propagar(uuid);
 DROP FUNCTION public.padrao_vinculos_diferentes(uuid, uuid);
 DROP FUNCTION public.padrao_sincronizar_vinculos(uuid, uuid);
@@ -57,6 +60,8 @@ DROP TABLE public.padrao_seguidores;
 DROP TABLE public.padrao_referencias;
 DROP TABLE public.padrao_opcoes;
 DROP TABLE public.padroes_personalizacao;
+DROP TABLE public.padrao_versoes;
+DROP FUNCTION public.padrao_proxima_versao(uuid);
 DROP FUNCTION public.padroes_personalizacao_registro();
 DROP FUNCTION public.padroes_personalizacao_guarda();
 ALTER TABLE public.products DROP CONSTRAINT products_id_categoria;

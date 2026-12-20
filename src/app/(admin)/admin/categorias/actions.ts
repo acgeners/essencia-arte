@@ -7,6 +7,10 @@ import { PRODUTO_ALTERADO_EM_OUTRA_TELA, versaoLida } from "@/server/catalogo/pr
 import { podeTerGravado } from "@/lib/supabase/erros"
 import { ehUuid } from "@/lib/montagem/configuracao"
 
+const INCERTO = "Não deu para confirmar a gravação. Recarregue a página para ver a situação atual antes de tentar de novo."
+const PADRAO_MUDOU_ANTES_DE_EXCLUIR =
+  "O padrão de personalização desta categoria mudou em outra tela (ou aba) depois que você abriu esta. Recarregue a página e confira antes de excluir. Nada foi alterado."
+
 function generateSlug(name: string) {
   return name
     .toLowerCase()
@@ -71,9 +75,18 @@ export async function updateCategory(id: string, formData: FormData) {
   return { success: true }
 }
 
-export async function deleteCategory(id: string) {
+/**
+ * Onda 4: `versaoDoPadrao` é a versão do padrão de personalização que a confirmação
+ * mostrou (null: a tela não mostrou padrão). A exclusão da categoria e do padrão é
+ * atômica (excluir_categoria): se outra tela criou, mudou ou removeu o padrão
+ * depois, nada sai (EA009), e a mensagem pede para recarregar.
+ */
+export async function deleteCategory(id: string, versaoDoPadrao: number | null = null) {
   const admin = await requireAdmin()
   if (!admin) return NAO_AUTORIZADO
+  if (!ehUuid(id) || (versaoDoPadrao !== null && versaoLida(versaoDoPadrao) === null)) {
+    return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
+  }
 
   const { supabase } = admin
   // COE-31: categoria com produto não se exclui. Conferido aqui (mensagem clara,
@@ -87,8 +100,16 @@ export async function deleteCategory(id: string) {
   if (erroContagem) return { success: false, error: mensagemDoCatalogo(erroContagem, "excluir_categoria") }
   if ((count ?? 0) > 0) return { success: false, error: CATEGORIA_COM_PRODUTOS }
 
-  const { error } = await supabase.from("categories").delete().eq("id", id)
+  let resposta
+  try {
+    resposta = await supabase.rpc("excluir_categoria", { p_categoria: id, p_versao_padrao: versaoDoPadrao as number })
+  } catch {
+    return { success: false, error: INCERTO }
+  }
+  const { error } = resposta
   if (error) {
+    if (podeTerGravado(error)) return { success: false, error: INCERTO }
+    if (error.code === "EA009") return { success: false, error: PADRAO_MUDOU_ANTES_DE_EXCLUIR }
     return { success: false, error: mensagemDoCatalogo(error, "excluir_categoria") }
   }
 
@@ -101,7 +122,6 @@ export async function deleteCategory(id: string) {
 // Onda 4: o padrão de personalização da categoria
 // ---------------------------------------------------------------------------
 
-const INCERTO = "Não deu para confirmar a gravação. Recarregue a página para ver a situação atual antes de tentar de novo."
 
 function revalidarPadrao() {
   revalidatePath("/")

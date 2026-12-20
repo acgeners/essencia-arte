@@ -20,7 +20,10 @@
 //  10. remover o padrão: os seguidores ficam independentes, com o que têm;
 //  11. "Onde é usada" e "Desativar" de uma opção usada só por um padrão sem
 //      seguidores: o padrão aparece (com o link), sem contar como produto;
-//  12. categorias no celular.
+//  12. exclusão de categoria com a confirmação desatualizada: outra aba cria o padrão
+//      depois que a lista abriu; a exclusão é recusada na janela, e a categoria e o
+//      padrão ficam; recarregada, a confirmação cita o padrão, e os dois saem juntos;
+//  13. categorias no celular.
 //
 // Uso: pnpm db:local; pnpm dev:local; pnpm test:padroes
 // Capturas de tela (opcional): PRINTS=/pasta pnpm test:padroes
@@ -38,6 +41,8 @@ const print = async (p, nome, opcoes = {}) => { if (PRINTS) { await p.waitForTim
 
 const RODADA = randomUUID().slice(0, 6)
 const CAT = randomUUID()
+const CAT_V = randomUUID()
+const NOME_CAT_V = `Vazia O4 ${RODADA}`
 const NOME_CAT = `Vitrine O4 ${RODADA}`
 const [A, PB, PC] = [randomUUID(), randomUUID(), randomUUID()]
 const NOME_A = `Origem O4 ${RODADA}`
@@ -279,7 +284,30 @@ try {
       um(`SELECT is_active::text FROM options WHERE id = '${EXCLUSIVA}'`) === "true",
     `${onde.replace(/\s+/g, " ").slice(0, 160)} | ${desativar.replace(/\s+/g, " ").slice(0, 160)}`)
 
-  // --- 12. Categorias no celular ----------------------------------------------------------------------------
+  // --- 12. Exclusão de categoria com a confirmação desatualizada ----------------------------------------------
+  sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT_V}', '${NOME_CAT_V}', 'vazia-o4-${RODADA}')`)
+  await pa.goto(`${APP}/admin/categorias`)
+  const linhaV = pa.getByTestId("linha-categoria").filter({ hasText: NOME_CAT_V }).first()
+  await linhaV.waitFor()
+  // Outra aba cria o padrão da categoria depois que a lista abriu (ela ainda mostra "Sem padrão").
+  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${sessao.id}","role":"authenticated"}', false); SET ROLE authenticated;
+       SELECT public.salvar_padrao('${CAT_V}', '{"formato": 1, "versao": 1, "campos": []}'::jsonb, '{}'::uuid[], '{}'::uuid[], NULL);`)
+  await linhaV.getByTitle("Excluir").first().click()
+  const textoVelho = await pa.getByTestId("confirmacao").innerText()
+  const recusa = await c.confirmarAcao(pa, "Excluir categoria")
+  const ficaram = um(`SELECT (SELECT count(*) FROM categories WHERE id = '${CAT_V}') || '|' || (SELECT count(*) FROM padroes_personalizacao WHERE categoria = '${CAT_V}')`)
+  await pa.reload()
+  await pa.getByTestId("linha-categoria").filter({ hasText: NOME_CAT_V }).first().getByTitle("Excluir").first().click()
+  const textoNovo = await pa.getByTestId("confirmacao").innerText()
+  await print(pa, "16-excluir-categoria-com-padrao")
+  const excluida = await c.confirmarAcao(pa, "Excluir categoria")
+  const sairam = um(`SELECT (SELECT count(*) FROM categories WHERE id = '${CAT_V}') || '|' || (SELECT count(*) FROM padroes_personalizacao WHERE categoria = '${CAT_V}')`)
+  confere(B, "excluir categoria: com o padrão criado em outra aba depois de a lista abrir, a exclusão é recusada (a categoria e o padrão ficam); recarregada, a confirmação cita o padrão e os dois saem juntos",
+    !/padrão/.test(textoVelho) && !recusa.ok && /mudou em outra tela/.test(recusa.msg) && ficaram === "1|1" &&
+      /junto com o padrão de personalização/.test(textoNovo) && excluida.ok && sairam === "0|0",
+    `${recusa.msg} | ${ficaram} | ${textoNovo.replace(/\s+/g, " ").slice(0, 120)} | ${sairam}`)
+
+  // --- 13. Categorias no celular ----------------------------------------------------------------------------
   const cel = await c.admin({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   sessoes.push(cel)
   await cel.pa.goto(`${APP}/admin/categorias`)
@@ -292,7 +320,8 @@ try {
   for (const s of sessoes) await s.sair().catch(() => null)
   apagarPedidos(CLIENTE)
   sql(`DELETE FROM products WHERE category_id = '${CAT}';
-       DELETE FROM categories WHERE id = '${CAT}';
+       DELETE FROM padroes_personalizacao WHERE categoria IN ('${CAT}', '${CAT_V}');
+       DELETE FROM categories WHERE id IN ('${CAT}', '${CAT_V}');
        DELETE FROM options WHERE id IN ('${COR1}', '${COR2}', '${GLITTER}', '${EXCLUSIVA}');`)
   await c.browser.close()
 }

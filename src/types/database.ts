@@ -835,6 +835,29 @@ export type Database = {
           },
         ]
       }
+      padrao_versoes: {
+        Row: {
+          categoria: string
+          ultima: number
+        }
+        Insert: {
+          categoria: string
+          ultima: number
+        }
+        Update: {
+          categoria?: string
+          ultima?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "padrao_versoes_categoria_fkey"
+            columns: ["categoria"]
+            isOneToOne: true
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       padroes_personalizacao: {
         Row: {
           alterado_em: string
@@ -1181,6 +1204,10 @@ export type Database = {
       }
       estado_protecao_compras: { Args: never; Returns: Json }
       estoque_reservado_valido: { Args: { r: Json }; Returns: boolean }
+      excluir_categoria: {
+        Args: { p_categoria: string; p_versao_padrao: number }
+        Returns: undefined
+      }
       excluir_produto: {
         Args: { p_produto: string; p_versao_esperada: number }
         Returns: undefined
@@ -1224,6 +1251,7 @@ export type Database = {
         Returns: string[]
       }
       padrao_propagar: { Args: { p_categoria: string }; Returns: number }
+      padrao_proxima_versao: { Args: { p_categoria: string }; Returns: number }
       padrao_sincronizar_vinculos: {
         Args: { p_categoria: string; p_produto: string }
         Returns: boolean

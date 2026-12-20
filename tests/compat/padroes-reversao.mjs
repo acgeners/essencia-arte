@@ -49,7 +49,7 @@ const md5 = (t) => execFileSync("md5", ["-q"], { input: t, encoding: "utf8" }).t
 const md5DoBanco = (nome) => sql(`SELECT md5(prosrc) FROM pg_proc WHERE proname = '${nome}' AND pronamespace = 'public'::regnamespace`)
 const piso = () => sql("SELECT (public.piso_de_reversao()->>'piso') || '|' || (public.piso_de_reversao()->>'piso_pela_estrutura') || '|' || (public.piso_de_reversao()->>'piso_pelos_dados')")
 const TABELAS = ["padroes_personalizacao", "padrao_opcoes", "padrao_referencias", "padrao_seguidores"]
-const FUNCOES = ["salvar_padrao", "criar_padrao_do_produto", "seguir_padrao", "tornar_independente", "remover_padrao",
+const FUNCOES = ["salvar_padrao", "criar_padrao_do_produto", "seguir_padrao", "tornar_independente", "remover_padrao", "excluir_categoria", "padrao_proxima_versao",
   "personalizacao_remapeada", "padrao_mapa_problemas", "salvar_produto", "piso_de_reversao"]
 const estrutura = () => sql(`SELECT json_build_object(
     'historico', (SELECT json_agg(version ORDER BY version) FROM supabase_migrations.schema_migrations WHERE version >= '20261226000000'),
@@ -61,7 +61,9 @@ const estrutura = () => sql(`SELECT json_build_object(
                  WHERE pronamespace = 'public'::regnamespace AND proname IN (${FUNCOES.map((f) => `'${f}'`).join(", ")})),
     'gatilhos', (SELECT json_agg(tgrelid::regclass::text || '|' || tgname ORDER BY tgrelid::regclass::text, tgname) FROM pg_trigger
                   WHERE tgrelid IN ('public.products'::regclass, 'public.product_options'::regclass) AND NOT tgisinternal),
-    'chaves', (SELECT json_agg(conname ORDER BY conname) FROM pg_constraint WHERE conrelid = 'public.products'::regclass AND contype = 'u'))::text`)
+    'chaves', (SELECT json_agg(conname ORDER BY conname) FROM pg_constraint WHERE conrelid = 'public.products'::regclass AND contype = 'u'),
+    'versoes', (SELECT relrowsecurity::text || '|' || coalesce(relacl::text, '') FROM pg_class WHERE oid = to_regclass('public.padrao_versoes')),
+    'categoria', (SELECT confdeltype::text FROM pg_constraint WHERE conname = 'padroes_personalizacao_categoria_fkey'))::text`)
 
 function recusaDe(camada, prefixo = "") {
   try {
@@ -147,7 +149,8 @@ try {
     confere("com a onda 4: quatro tabelas com RLS, leitura só da administração; funções do padrão só para authenticated; as internas sem permissão",
       e.tabelas?.length === 4 && e.tabelas.every((t) => /\|true\|/.test(t) && /authenticated=r\//.test(t) && !/anon=/.test(t)) &&
         e.politicas?.length === 4 && e.politicas.every((p) => /\|SELECT\|\{authenticated\}$/.test(p)) &&
-        ["salvar_padrao", "criar_padrao_do_produto", "seguir_padrao", "tornar_independente", "remover_padrao", "salvar_produto"].every(soAuth) &&
+        ["salvar_padrao", "criar_padrao_do_produto", "seguir_padrao", "tornar_independente", "remover_padrao", "excluir_categoria", "salvar_produto"].every(soAuth) &&
+        !/authenticated=X|anon=X/.test(e.funcoes.padrao_proxima_versao) && e.versoes === "true|{postgres=arwdDxtm/postgres}" && e.categoria === "r" &&
         !/authenticated=X|anon=X/.test(e.funcoes.personalizacao_remapeada) && !/authenticated=X|anon=X/.test(e.funcoes.padrao_mapa_problemas) &&
         e.gatilhos.includes("products|products_padrao_guarda") && e.gatilhos.includes("products|products_padrao_categoria") &&
         e.gatilhos.includes("product_options|product_options_padrao_guarda") && e.chaves?.includes("products_id_categoria"),
@@ -217,7 +220,7 @@ try {
         md5DoBanco("piso_de_reversao") === md5(corpo(O3.migration, "piso_de_reversao")),
       `${r} | ${md5DoBanco("salvar_produto")} | ${md5DoBanco("piso_de_reversao")}`)
     confere("revertida: sem as tabelas, as funções do padrão, os gatilhos e a chave; o seguidor fica com a configuração e os vínculos; fora do histórico; piso O3",
-      e.tabelas === null && e.politicas === null && Object.keys(e.funcoes).sort().join(",") === "piso_de_reversao,salvar_produto" &&
+      e.tabelas === null && e.politicas === null && e.versoes === null && Object.keys(e.funcoes).sort().join(",") === "piso_de_reversao,salvar_produto" &&
         !e.gatilhos.some((g) => /padrao/.test(g)) && !(e.chaves ?? []).includes("products_id_categoria") &&
         conteudo(SEG) === antes && !naHistoria(O4.versao) && /^O3\|O3\|/.test(piso()),
       JSON.stringify(e).slice(0, 240))
@@ -232,6 +235,7 @@ try {
 } finally {
   if (!naHistoria(O4.versao)) recolocarCamada(O4)
   sql(`DELETE FROM public.products WHERE category_id = '${CAT}';
+       DELETE FROM public.padroes_personalizacao WHERE categoria = '${CAT}';
        DELETE FROM public.categories WHERE id = '${CAT}';
        DELETE FROM public.imagens_descartadas WHERE caminho LIKE 'products/compat-o4-%';
        DELETE FROM auth.users WHERE email LIKE 'compat-o4-%-${RODADA}@teste.invalid';`)

@@ -715,13 +715,13 @@ Fora do escopo: histórico próprio dos padrões e padrão herdado entre categor
 
 ### 9.6 Testes
 
-- **Banco** (`supabase/tests/padroes.sql`, 74 verificações): estrutura e leitura; criação com a escolha explícita; recusas por todos os caminhos; dados próprios editáveis; adoção com versões e mapa conferidos e ids preservados; propagação para rascunho e arquivado, com a versão subindo só em quem muda; proteção das opções; criação seguindo ou como cópia; independência, troca de categoria (pelo painel e pela gravação direta), exclusão, remoção do padrão e da categoria; piso com e sem seguidor.
-- **Corridas** (`tests/concorrencia/padroes.mjs`, 6): padrão × compra, × adoção, × gravação do seguidor, × página de opções, × independência, nas duas ordens, e um laço de seis sessões. Nenhum impasse; no fim, todo seguidor igual ao derivado do padrão.
+- **Banco** (`supabase/tests/padroes.sql`, 86 verificações): estrutura e leitura; criação com a escolha explícita; recusas por todos os caminhos; dados próprios editáveis; adoção com versões e mapa conferidos e ids preservados; propagação para rascunho e arquivado, com a versão subindo só em quem muda; proteção das opções; criação seguindo ou como cópia; independência, troca de categoria (pelo painel e pela gravação direta), exclusão, remoção do padrão; padrão recriado e mudança só de vínculos (§9.11); exclusão de categoria com padrão; piso com e sem seguidor.
+- **Corridas** (`tests/concorrencia/padroes.mjs`, 7): padrão × compra, × adoção, × gravação do seguidor, × página de opções, × independência, exclusão de categoria × criação do padrão, nas duas ordens, e um laço de seis sessões. Nenhum impasse; no fim, todo seguidor igual ao derivado do padrão.
 - **Paridade** (`tests/compat/padroes-paridade.mjs`, 624): remapeamento e mapa no app e no banco, nos casos compartilhados e em 300 casamentos aleatórios (todos aceitos pelo banco).
 - **Reversão e compatibilidade** (`tests/compat/padroes-reversao.mjs`, 10): ordem das camadas; estrutura e md5; API (visitante, cliente, administração); o app da onda 3 com a O4; reversão recusada sem a declaração; revertida e reaplicada.
 - **Unidade** (`tests/unit/padrao.test.ts`, 44): casamento (marca, nome, ambiguidade, tipo, colisão, listas, condições), sacola pelo motor, prévia, vínculos e efeito nos seguidores. Mais 2 em `tests/unit/usos-das-opcoes.test.ts`: o padrão sem seguidores em "Onde é usada", fora das contagens de produtos.
-- **Navegador** (`tests/e2e/painel-padroes.mjs`, 13), com capturas.
-- **Regressão:** banco 592/592; corridas 67/67; compatibilidade toda verde (as reversões antigas tiram a O4 antes da O3 e a recolocam no fim); unidade 575/575; navegador sem regressão (catálogo 15/15, personalização 16/16, melhorias 7/7, janelas 18/18, situação 16/16, montagem 10/10, vitrine 4/4, checkout 21/21, instantâneo 5/5); build de produção sem erro.
+- **Navegador** (`tests/e2e/painel-padroes.mjs`, 14), com capturas.
+- **Regressão:** banco 604/604; corridas 68/68; compatibilidade toda verde (as reversões antigas tiram a O4 antes da O3 e a recolocam no fim); unidade 575/575; navegador sem regressão (catálogo 15/15, com a exclusão de categoria pela função nova; personalização 16/16, melhorias 7/7, janelas 18/18, situação 16/16, montagem 10/10, vitrine 4/4, checkout 21/21, instantâneo 5/5); build de produção sem erro.
 
 ### 9.7 Limitações
 
@@ -759,6 +759,7 @@ Banco local, dados de teste: `docs/capturas/onda-4/`.
 - A etiqueta na lista, os três caminhos da criação e o vínculo do seguidor na página de opções.
 - A prévia desatualizada recusada, o produto de volta a independente e a remoção do padrão.
 - "Onde é usada" de uma opção que só um padrão sem seguidores usa.
+- A exclusão de categoria com o padrão criado em outra aba: recusada; recarregada, a confirmação o cita.
 - As categorias no celular.
 
 ### 9.10 Ajustes antes do PR (2026-12-20)
@@ -784,3 +785,21 @@ Aprovadas a implementação, as divergências D1 e D2 e a correspondência pelo 
 **Isolamento dos testes:**
 - os testes novos de reversão e de corridas passaram a limpar a fila das imagens descartadas, como os da onda 3;
 - a conferência "excluir um produto sem imagem não registra nada" (`supabase/tests/situacao.sql`) passou a contar só o que o próprio teste registra. Antes, falhava se rodasse depois de outro teste que deixa na fila um produto excluído (dependência de ordem que já existia).
+
+### 9.11 Revisão do PR #85 (2026-12-20)
+
+Aprovados os ajustes da §9.10 e a estratégia de publicação. Dois pontos restantes, ambos procedentes:
+
+1. **Identidade do padrão.** [F] Removido e recriado, o padrão voltava à versão 1. Uma tela antiga, com a versão do padrão removido, passava pela conferência de edição, remoção, adoção e criação de produto seguindo o padrão. [F] Além disso, o banco aceitava uma gravação do padrão sem subir a versão quando o documento vinha idêntico: uma mudança só nos vínculos podia não invalidar as telas antigas.
+   - Ajuste: a versão do padrão é contínua por categoria (`padrao_versoes`, só dos gatilhos e das funções). O padrão recriado continua a contagem, e nenhuma versão vista por uma tela antiga se repete. Toda gravação do padrão sobe a versão, inclusive a que muda só os vínculos (`personalizacao_versao`).
+   - [R] Por que não um identificador novo por padrão: daria o mesmo resultado, mas mudaria a assinatura de todas as funções e o que o painel guarda. A versão contínua resolve só no banco, sem mudar as chamadas.
+2. **Exclusão de categoria.** [F] A confirmação usava o estado da tela, e a cascata apagava um padrão criado em outra aba depois.
+   - Ajuste: o padrão não sai mais em cascata (a exclusão direta de categoria com padrão é recusada). `excluir_categoria` exclui a categoria e o padrão juntos, com a versão do padrão que a confirmação mostrou (nenhuma, se não mostrou padrão). Outra tela criou, mudou ou removeu o padrão: EA009, nada sai.
+   - Atomicidade: a função trava a linha da categoria antes; quem cria o padrão trava a mesma linha (chave estrangeira). A criação em andamento termina antes e é vista; a que vem depois não acha mais a categoria.
+   - Efeito a mais: o app anterior não consegue excluir a categoria com padrão (o banco recusa), o que reforça o piso O4 da §9.10.
+
+**Testes direcionados:**
+- banco: padrão recriado com a versão seguinte; tela com a versão do padrão removido recusada em gravar, remover, adotar e criar seguindo; mudança só de vínculos sobe a versão; documento sem subir a versão recusado; exclusão direta recusada; exclusão pela função sem ter visto o padrão, com outra versão e com a certa; categoria sem padrão e com produtos;
+- corridas: exclusão de categoria × criação do padrão, nas duas ordens;
+- navegador: a exclusão com o padrão criado em outra aba depois de a lista abrir;
+- compatibilidade: a estrutura nova (versões, função, sem cascata) e a reversão sem ela.

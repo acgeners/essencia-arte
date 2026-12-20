@@ -20,13 +20,14 @@
 //   - gravação lenta: a edição fica travada e nada se perde depois; falha de
 //     comunicação: a tela destrava, com o rascunho intacto;
 //   - produto novo começa vazio (D3) e copia a personalização de outro, com ids
-//     novos e as condições valendo; o piso de reversão passa a F2b.
+//     novos e as condições valendo; o piso de reversão pelos dados passa a F2b.
 //
 // Uso: pnpm db:local; pnpm dev:local; pnpm test:personalizacao
 // Capturas de tela (opcional): PRINTS=/pasta pnpm test:personalizacao
 import { randomUUID } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import * as c from "../helpers/painel-local.mjs"
+import { IMAGEM_DE_EXEMPLO } from "../../scripts/banco-local.mjs"
 const { sql, um, APP, confere, reais, semNbsp } = c
 const B = "personalizacao"
 const PRINTS = process.env.PRINTS ?? null
@@ -53,7 +54,9 @@ let codigo = 1
 const sessoes = []
 try {
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT}', 'Painel F3 ${RODADA}', 'painel-f3-${RODADA}');
-       INSERT INTO products (id, category_id, name, base_price, personalizacao) VALUES ('${P}', '${CAT}', '${NOME_P}', 20, public.personalizacao_padrao());
+       -- Publicado (com a imagem de exemplo), como antes da onda 3: o teste não é sobre a situação.
+       INSERT INTO products (id, category_id, name, base_price, personalizacao, images, situacao)
+         VALUES ('${P}', '${CAT}', '${NOME_P}', 20, public.personalizacao_padrao(), ARRAY['${IMAGEM_DE_EXEMPLO}'], 'publicado');
        INSERT INTO product_options (product_id, option_id)
          SELECT '${P}', id FROM options WHERE is_active AND (type IN ('color', 'glitter', 'tassel_color') OR (type = 'extra' AND NOT is_tangible) OR type = 'shipping');`)
 
@@ -400,11 +403,14 @@ try {
   const profQ = docQ.campos.find((x) => x.rotulo === "Profissão")
   const condOk = frQ?.condicao?.campo === profQ?.id && profQ.origem.lista.some((e) => e.rotulo === "Professora" && frQ.condicao.escolhas.includes(e.id))
   const corQ = um(`SELECT count(*) FROM product_options WHERE product_id = '${Q}' AND option_id = '${COR1}'`)
-  // Desde o F4a (20261224000000), o piso final é o da estrutura (F3); o dos dados segue à parte.
+  // Onda 3: o produto novo nasce rascunho (fora da loja). Para a loja, ganha a imagem
+  // de exemplo e é publicado (o fluxo pela lista está em test:situacao).
+  sql(`UPDATE products SET images = ARRAY['${IMAGEM_DE_EXEMPLO}'] WHERE id = '${Q}'; UPDATE products SET situacao = 'publicado' WHERE id = '${Q}';`)
+  // Desde a onda 3 (20261226000000), o piso final é o da estrutura (O3); o dos dados segue à parte.
   const piso = um("SELECT (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'piso')")
-  confere(B, "produto novo começa vazio (D3) e copia de outro: 7 campos com ids novos, condição remapeada, cor da condição vinculada; piso F2b pelos dados (F3 pela estrutura)",
+  confere(B, "produto novo começa vazio (D3) e copia de outro: 7 campos com ids novos, condição remapeada, cor da condição vinculada; piso F2b pelos dados (O3 pela estrutura)",
     vazioNoBanco === '{"campos": [], "versao": 1, "formato": 1}' && docQ.campos.length === 7 && !docQ.campos.some((x) => idsP.includes(x.id)) &&
-      condOk && corQ === "1" && piso === "F2b|F3",
+      condOk && corQ === "1" && piso === "F2b|O3",
     `piso ${piso}`)
   const lojaQ = await c.aba(pa.context())
   await lojaQ.goto(`${APP}/pedido/novo?product=${Q}`)

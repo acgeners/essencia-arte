@@ -81,7 +81,7 @@ const ACL = "postgres=X/postgres,service_role=X/postgres"
 const pedidosDoTeste = () => sql(`SELECT count(*) FROM public.orders WHERE customer_name = '${NOME}'`)
 
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1")
-const PRODUTO = sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
+const PRODUTO = sql("SELECT id FROM public.products p WHERE coalesce(to_jsonb(p)->>'situacao', 'publicado') = 'publicado' ORDER BY name LIMIT 1")
 
 /** POST na API como o supabase-js faz (rpc). */
 async function rpc(corpo, chave = status.SERVICE_ROLE_KEY, bearer = chave) {

@@ -1,27 +1,46 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
 import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { mensagemDosErros, validarProduto, type CampoDoProduto, type DadosDoProdutoValidos } from "@/lib/catalogo/produto"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
-import { createAdminClient } from "@/lib/supabase/admin"
+import { ehSituacao, podeMudar } from "@/lib/catalogo/situacao"
+import { destinoDosEnvios } from "@/lib/catalogo/imagens"
+import { podeTerGravado, type ErroBanco } from "@/lib/supabase/erros"
 import type { Json } from "@/types/database"
 import { configuracaoVazia } from "@/lib/montagem/editor"
 import { PRODUTO_ALTERADO_EM_OUTRA_TELA, versaoLida } from "@/server/catalogo/produto-atual"
+import { enviarImagem, limparImagensDescartadas, registrarEnvios, type ImagemEnviada } from "@/server/catalogo/imagens"
 
-async function uploadProductImage(file: File): Promise<string | null> {
-  const adminSupabase = createAdminClient()
-  const ext = file.name.split(".").pop() ?? "jpg"
-  const path = `products/${Date.now()}.${ext}`
-  const { error } = await adminSupabase.storage
-    .from("essencia_arte")
-    .upload(path, file, { upsert: true })
-  if (error) {
-    console.error("Erro ao fazer upload da imagem:", error)
-    return null
-  }
-  const { data } = adminSupabase.storage.from("essencia_arte").getPublicUrl(path)
-  return data.publicUrl
+/** Onda 3: falha de comunicação com o banco; a mudança pode ter acontecido. */
+const INCERTO = "Não deu para confirmar a gravação. Recarregue a página para ver a situação atual antes de tentar de novo."
+
+/** A limpeza das imagens, depois da resposta (a fila do banco guarda o que faltar). */
+function limparDepois() {
+  after(async () => {
+    try {
+      const r = await limparImagensDescartadas()
+      if (r.falha) console.error("imagens: limpeza parcial:", r.falha)
+    } catch (e) {
+      console.error("imagens: limpeza interrompida:", e instanceof Error ? e.message : "erro")
+    }
+  })
+}
+
+/**
+ * Depois de uma gravação do produto com arquivos enviados (onda 3, §8): o
+ * resultado decide o que fazer com eles. Sucesso: nada (o produto os usa) e a
+ * fila é processada (as imagens retiradas). Recusa definitiva do banco (nada
+ * gravado): os enviados viram órfãos certos, registrados e removidos. Resultado
+ * incerto: registrados como possíveis órfãos e preservados.
+ */
+async function depoisDaGravacao(erro: ErroBanco | null, incerto: boolean, enviadas: ImagemEnviada[]) {
+  const destino = destinoDosEnvios(erro, incerto)
+  if (destino === "no_produto") return limparDepois()
+  await registrarEnvios(enviadas.map((e) => e.caminho), destino)
+  // O incerto fica preservado: a limpeza nunca o remove sozinha.
+  if (destino === "envio_sem_gravacao") limparDepois()
 }
 
 /**
@@ -54,15 +73,26 @@ function lerFormulario(formData: FormData):
   return lido.ok ? lido : { ok: false, erro: mensagemDosErros(lido.erros), erros: lido.erros }
 }
 
-async function enviarImagens(files: File[]): Promise<string[]> {
-  const urls: string[] = []
+async function enviarImagens(files: File[]): Promise<ImagemEnviada[]> {
+  const enviadas: ImagemEnviada[] = []
   for (const file of files) {
     if (file && file.size > 0) {
-      const url = await uploadProductImage(file)
-      if (url) urls.push(url)
+      const enviada = await enviarImagem(file)
+      if (enviada) enviadas.push(enviada)
     }
   }
-  return urls
+  return enviadas
+}
+
+/** salvar_produto, com a falha de comunicação separada (pode ter gravado). */
+async function salvarComResultado(...args: Parameters<typeof salvar>) {
+  try {
+    const { data, error } = await salvar(...args)
+    return { data, error, incerto: false }
+  } catch (e) {
+    console.error("salvar_produto: falha de comunicação:", e instanceof Error ? e.message : "erro")
+    return { data: null, error: null, incerto: true }
+  }
 }
 
 /**
@@ -95,11 +125,14 @@ export async function createProduct(formData: FormData) {
   const lido = lerFormulario(formData)
   if (!lido.ok) return { success: false, error: lido.erro, erros: lido.erros }
 
-  const images = await enviarImagens(formData.getAll("imageFiles") as File[])
+  const enviadas = await enviarImagens(formData.getAll("imageFiles") as File[])
   // D3: produto novo começa sem personalização (o editor oferece copiar de outro).
-  const { data, error } = await salvar(admin.supabase, null, {
-    ...lido.dados, images, personalizacao: configuracaoVazia() as unknown as Json,
+  // Onda 3: nasce rascunho (o padrão da coluna); só vai para a loja publicado.
+  const { data, error, incerto } = await salvarComResultado(admin.supabase, null, {
+    ...lido.dados, images: enviadas.map((e) => e.url), personalizacao: configuracaoVazia() as unknown as Json,
   })
+  await depoisDaGravacao(error, incerto, enviadas)
+  if (incerto) return { success: false, error: INCERTO }
   if (error) return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }
 
   revalidatePath("/")
@@ -117,8 +150,12 @@ export async function updateProduct(id: string, formData: FormData) {
   if (versao === null) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
 
   const existentes = (formData.getAll("existingImageUrls") as string[]).filter(Boolean)
-  const images = [...existentes, ...(await enviarImagens(formData.getAll("imageFiles") as File[]))]
-  const { error } = await salvar(admin.supabase, id, { ...lido.dados, images }, versao)
+  const enviadas = await enviarImagens(formData.getAll("imageFiles") as File[])
+  const images = [...existentes, ...enviadas.map((e) => e.url)]
+  // As imagens retiradas entram na fila do banco na mesma transação (gatilho).
+  const { error, incerto } = await salvarComResultado(admin.supabase, id, { ...lido.dados, images }, versao)
+  await depoisDaGravacao(error, incerto, enviadas)
+  if (incerto) return { success: false, error: INCERTO }
   if (error) {
     if (error.code === "EA009") return { success: false, error: PRODUTO_ALTERADO_EM_OUTRA_TELA }
     return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }
@@ -126,6 +163,60 @@ export async function updateProduct(id: string, formData: FormData) {
 
   revalidatePath("/")
   revalidatePath("/admin/produtos")
+  revalidatePath(`/produto/${id}`)
+  return { success: true }
+}
+
+/**
+ * Onda 3: publicar, arquivar ou restaurar, com o estado que a tela conferiu (a
+ * situação e a versão da configuração que ela mostrou). Outra tela mudou o
+ * produto: EA009, nada muda. As regras (transição, imagem) são as do banco.
+ */
+export async function alterarSituacaoProduto(id: string, de: string, para: string, versao: unknown) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+  const v = versaoLida(versao)
+  if (!ehSituacao(de) || !ehSituacao(para) || !podeMudar(de, para) || v === null) {
+    return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
+  }
+  let resposta
+  try {
+    resposta = await admin.supabase.rpc("alterar_situacao_produto", { p_produto: id, p_de: de, p_para: para, p_versao_esperada: v })
+  } catch {
+    return { success: false, error: INCERTO }
+  }
+  const { error } = resposta
+  if (error) return { success: false, error: podeTerGravado(error) ? INCERTO : mensagemDoCatalogo(error, "mudar_situacao") }
+
+  revalidatePath("/")
+  revalidatePath("/admin/produtos")
+  revalidatePath(`/produto/${id}`)
+  return { success: true }
+}
+
+/**
+ * Exclusão definitiva (onda 3): só rascunho ou arquivado, sem pedido, com a versão
+ * que a tela mostrou. As imagens do produto entram na fila do banco na mesma
+ * transação; o Storage é limpo depois, só do que nenhum outro produto usa.
+ */
+export async function excluirProduto(id: string, versao: unknown) {
+  const admin = await requireAdmin()
+  if (!admin) return NAO_AUTORIZADO
+  const v = versaoLida(versao)
+  if (v === null) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
+  let resposta
+  try {
+    resposta = await admin.supabase.rpc("excluir_produto", { p_produto: id, p_versao_esperada: v })
+  } catch {
+    return { success: false, error: INCERTO }
+  }
+  const { error } = resposta
+  if (error) return { success: false, error: podeTerGravado(error) ? INCERTO : mensagemDoCatalogo(error, "excluir_produto") }
+
+  limparDepois()
+  revalidatePath("/")
+  revalidatePath("/admin/produtos")
+  revalidatePath(`/produto/${id}`)
   return { success: true }
 }
 
@@ -153,21 +244,4 @@ export async function createCategory(name: string) {
 
   revalidatePath("/admin/produtos")
   return { success: true as const, category: data }
-}
-
-export async function deleteProduct(id: string) {
-  const admin = await requireAdmin()
-  if (!admin) return NAO_AUTORIZADO
-
-  const { supabase } = admin
-  const { error } = await supabase.from("products").delete().eq("id", id)
-
-  if (error) {
-    // COE-32: produto com pedido não sai (o banco recusa); a mensagem explica por quê.
-    return { success: false, error: mensagemDoCatalogo(error, "excluir_produto") }
-  }
-
-  revalidatePath("/")
-  revalidatePath("/admin/produtos")
-  return { success: true }
 }

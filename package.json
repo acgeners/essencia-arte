@@ -11,8 +11,8 @@
     "test": "vitest run tests/unit",
     "bugs:abertos": "vitest run tests/bugs-conhecidos --reporter=verbose --passWithNoTests",
     "test:db": "node scripts/test-db.mjs",
-    "test:concorrencia": "node tests/concorrencia/pedidos.mjs && node tests/concorrencia/checkout.mjs && node tests/concorrencia/limites.mjs && node tests/concorrencia/devolucao.mjs && node tests/concorrencia/financeiro.mjs && node tests/concorrencia/fluxos.mjs && node tests/concorrencia/catalogo.mjs && node tests/concorrencia/personalizacao.mjs && node tests/concorrencia/painel.mjs",
-    "test:compat": "node tests/compat/postgrest-limites.mjs && node tests/compat/postgrest-checkout.mjs && node tests/compat/postgrest-devolucao.mjs && node tests/compat/postgrest-financeiro.mjs && node tests/compat/postgrest-fluxos.mjs && node tests/compat/personalizacao-paridade.mjs && node tests/compat/personalizacao-reversao.mjs && node tests/compat/painel-reversao.mjs && node tests/compat/limpeza-reversao.mjs && node tests/compat/pedido-reversao.mjs",
+    "test:concorrencia": "node tests/concorrencia/pedidos.mjs && node tests/concorrencia/checkout.mjs && node tests/concorrencia/limites.mjs && node tests/concorrencia/devolucao.mjs && node tests/concorrencia/financeiro.mjs && node tests/concorrencia/fluxos.mjs && node tests/concorrencia/catalogo.mjs && node tests/concorrencia/personalizacao.mjs && node tests/concorrencia/painel.mjs && node tests/concorrencia/situacao.mjs",
+    "test:compat": "node tests/compat/postgrest-limites.mjs && node tests/compat/postgrest-checkout.mjs && node tests/compat/postgrest-devolucao.mjs && node tests/compat/postgrest-financeiro.mjs && node tests/compat/postgrest-fluxos.mjs && node tests/compat/personalizacao-paridade.mjs && node tests/compat/personalizacao-reversao.mjs && node tests/compat/painel-reversao.mjs && node tests/compat/limpeza-reversao.mjs && node tests/compat/pedido-reversao.mjs && node tests/compat/situacao-reversao.mjs",
     "test:checkout": "node tests/e2e/checkout.mjs",
     "test:demonstracao": "node tests/e2e/demonstracao.mjs",
     "test:hidratacao": "node tests/e2e/hidratacao-demonstracao.mjs",
@@ -39,7 +39,9 @@
     "test:instantaneo": "node tests/e2e/painel-instantaneo.mjs",
     "test:personalizacao": "node tests/e2e/painel-personalizacao.mjs",
     "test:janelas": "node tests/e2e/painel-janelas.mjs",
-    "test:melhorias": "node tests/e2e/painel-melhorias.mjs"
+    "test:melhorias": "node tests/e2e/painel-melhorias.mjs",
+    "test:situacao": "node tests/e2e/painel-situacao.mjs",
+    "imagens:orfas": "node scripts/imagens-orfas.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

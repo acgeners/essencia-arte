@@ -18,7 +18,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const catalog = await getFullCatalog()
   const product = catalog.products.find((p) => p.id === id)
 
-  if (!product) return { title: "Produto não encontrado" }
+  // Onda 3: fora da loja (rascunho, arquivado ou excluído) é "não disponível", sem o nome.
+  if (!product) return { title: "Produto não disponível" }
 
   return {
     title: product.name,

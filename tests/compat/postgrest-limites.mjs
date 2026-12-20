@@ -31,7 +31,7 @@ const MIGRATION = readFileSync(`supabase/migrations/${VERSAO}_limites_de_compra.
 const REVERSAO = readFileSync(`supabase/rollbacks/${VERSAO}_limites_de_compra_down.sql`, "utf8")
 const FECHAMENTO = readFileSync("supabase/migrations/20261213000000_fechar_caminho_anterior.sql", "utf8")
 const NOME = "Teste compat limites"
-const PRODUTO = sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
+const PRODUTO = sql("SELECT id FROM public.products p WHERE coalesce(to_jsonb(p)->>'situacao', 'publicado') = 'publicado' ORDER BY name LIMIT 1")
 
 const md5 = (t) => execFileSync("md5", ["-q"], { input: t, encoding: "utf8" }).trim()
 const corpo = (arquivo) => {

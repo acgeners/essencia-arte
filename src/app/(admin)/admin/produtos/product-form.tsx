@@ -2,6 +2,8 @@
 
 import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
 import { CAMPOS_DO_PRODUTO, validarProduto, type CampoDoProduto } from "@/lib/catalogo/produto"
+import { PUBLICADO_SEM_IMAGEM } from "@/lib/catalogo/mensagens"
+import { ROTULO_DA_SITUACAO, type Situacao } from "@/lib/catalogo/situacao"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -21,6 +23,14 @@ type Product = {
   images: string[] | null
   /** Só a versão: vai junto na gravação (EA009 se outra tela gravou depois). */
   personalizacao: { versao: number } | null
+  /** Onda 3: publicado exige imagem; a situação muda na lista. */
+  situacao: Situacao
+}
+
+const NOTA_DA_SITUACAO: Record<Situacao, string> = {
+  publicado: "Está na loja: o que você salvar aparece lá. Para tirá-lo da loja, arquive na lista de produtos.",
+  rascunho: "Fora da loja até ser publicado (na lista de produtos). Para publicar, ele precisa de pelo menos uma imagem.",
+  arquivado: "Fora da loja. Para voltar a vendê-lo, restaure e publique de novo na lista de produtos.",
 }
 
 type Category = { id: string; name: string }
@@ -178,6 +188,12 @@ export function ProductForm({
       mostrarErros(lido.erros)
       return
     }
+    // Onda 3: o banco recusa publicado sem imagem; aqui, antes de enviar qualquer arquivo.
+    if (product?.situacao === "publicado" && previews.length === 0) {
+      toast.error(PUBLICADO_SEM_IMAGEM)
+      document.getElementById("botao-adicionar-imagem")?.focus()
+      return
+    }
     setErros({})
     setIsLoading(true)
 
@@ -232,6 +248,10 @@ export function ProductForm({
         >
           <p className="-mt-2 text-xs text-muted-foreground" data-testid="legenda-obrigatorios">
             <span className="text-destructive" aria-hidden>*</span> Obrigatório.
+          </p>
+          <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground" data-testid="situacao-no-formulario">
+            <span className="font-medium text-foreground">{product ? ROTULO_DA_SITUACAO[product.situacao] : "Rascunho"}:</span>{" "}
+            {product ? NOTA_DA_SITUACAO[product.situacao] : "o produto novo nasce fora da loja. Para publicar, ele precisa de pelo menos uma imagem."}
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Coluna esquerda */}
@@ -319,7 +339,10 @@ export function ProductForm({
               {/* Imagens */}
               <div>
                 <p className="block text-sm font-medium text-foreground mb-1">
-                  Imagens do Produto <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
+                  Imagens do Produto{" "}
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {product?.situacao === "publicado" ? "(pelo menos uma, enquanto publicado)" : "(pelo menos uma para publicar)"}
+                  </span>
                   {previews.length > 0 && (
                     <span className="ml-2 text-xs text-muted-foreground font-normal">
                       — primeira imagem é a capa
@@ -379,6 +402,7 @@ export function ProductForm({
 
                 <button
                   type="button"
+                  id="botao-adicionar-imagem"
                   className="flex flex-col items-center justify-center w-full rounded-lg border-2 border-dashed border-input bg-muted/20 hover:bg-muted/40 cursor-pointer transition-colors py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   onClick={() => document.getElementById("imageFileInput")?.click()}
                 >

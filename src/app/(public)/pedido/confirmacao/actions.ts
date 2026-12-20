@@ -1,7 +1,7 @@
 "use server"
 
 import { headers } from "next/headers"
-import { getFullCatalog, lerCatalogo } from "@/server/queries/catalog"
+import { NA_LOJA, getFullCatalog, lerCatalogo } from "@/server/queries/catalog"
 import { calculateOrderTotals, calculatePrice } from "@/lib/pricing/calculate"
 import { podeTerGravado, type ErroBanco } from "@/lib/supabase/erros"
 import { createClient } from "@/lib/supabase/server"
@@ -10,7 +10,7 @@ import { conferirConfiguracaoPix, gerarPix } from "@/lib/pix"
 import { deliveryAddress } from "@/lib/address"
 import { MAX_ITEMS_PER_ORDER, deliveryProblem, isCorreiosDelivery, shippingFee, type Delivery } from "@/lib/delivery"
 import { ORDER_STATUS, type OrderStatus } from "@/lib/constants"
-import { avaliarPeca, instantaneoDaPeca } from "@/lib/montagem/peca"
+import { PRODUTO_FORA_DA_LOJA, avaliarPeca, instantaneoDaPeca } from "@/lib/montagem/peca"
 import { prazoDePagamento } from "@/lib/pedidos/prazo"
 import { origemDaRequisicao } from "@/lib/checkout/origem"
 import { CLIENTE_DE_EXEMPLO, ENDERECO_DE_EXEMPLO, PEDIDOS_EM_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
@@ -73,6 +73,7 @@ export async function getCartProductImages(productIds: string[]) {
     .from("products")
     .select("id, images")
     .in("id", uniqueProductIds)
+    .eq("situacao", NA_LOJA)
 
   return Object.fromEntries(
     (data ?? []).map((product) => [product.id, product.images?.[0] ?? null])
@@ -534,6 +535,12 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         const tipo = code === "EA005" ? "telefone" : "origem"
         await Promise.resolve(admin.rpc("registrar_recusa_limite", { p_tipo: tipo })).catch(() => undefined)
         return recusaDepois("limite", code === "EA005" ? LIMITE_TELEFONE : LIMITE_ORIGEM)
+      }
+      if (code === "22023" && erro.hint === "produto_indisponivel") {
+        // Onda 3: um produto saiu da loja entre a validação e a gravação, sem mudar a
+        // versão do catálogo (não acontece pelo painel; fecha um defeito). Nada
+        // gravado; a peça é indicada na sacola (o detalhe traz a linha).
+        return recusa("dados", PRODUTO_FORA_DA_LOJA, linhas.find((l) => linhaHash(l) === erro.details))
       }
       if (code === "22023" && erro.hint === "adicional_repetido") {
         // Mesmo conteúdo em todas as tentativas: a anterior também foi recusada.

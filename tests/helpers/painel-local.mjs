@@ -25,7 +25,7 @@ export const reais = (v) => "R$ " + v.toFixed(2).replace(".", ",")
 export const semNbsp = (t) => t.replace(/ /g, " ")
 
 // Catálogo local: uma caneta com um adicional físico; retirada e PAC.
-export const PRODUTO = um("SELECT p.id FROM products p JOIN product_options po ON po.product_id = p.id JOIN options o ON o.id = po.option_id AND o.type = 'extra' ORDER BY p.name LIMIT 1")
+export const PRODUTO = um("SELECT p.id FROM products p JOIN product_options po ON po.product_id = p.id JOIN options o ON o.id = po.option_id AND o.type = 'extra' WHERE coalesce(to_jsonb(p)->>'situacao', 'publicado') = 'publicado' ORDER BY p.name LIMIT 1")
 export const NOME_PRODUTO = um(`SELECT name FROM products WHERE id = '${PRODUTO}'`)
 export const PRECO = Number(um(`SELECT base_price FROM products WHERE id = '${PRODUTO}'`))
 export const COR = um(`SELECT o.id FROM options o WHERE o.type = 'color' AND o.is_active AND (NOT EXISTS (SELECT 1 FROM product_options WHERE option_id = o.id) OR EXISTS (SELECT 1 FROM product_options WHERE option_id = o.id AND product_id = '${PRODUTO}')) ORDER BY o.name LIMIT 1`)

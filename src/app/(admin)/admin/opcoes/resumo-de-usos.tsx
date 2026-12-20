@@ -102,6 +102,12 @@ export function ResumoDeUsos({
                           ) : (
                             p.produto
                           )}
+                          {/* Onda 3: fora da loja, a opção não tem efeito ali até publicar. */}
+                          {p.situacao && p.situacao !== "publicado" && (
+                            <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground" data-testid="situacao-no-uso">
+                              {p.situacao === "rascunho" ? "rascunho" : "arquivado"}
+                            </span>
+                          )}
                         </span>
                       ))}
                     </p>

@@ -33,7 +33,7 @@ const REVERSAO = readFileSync(`supabase/rollbacks/${VERSAO}_livro_financeiro_dow
 const NOME = "Teste compat livro"
 const ADMIN = "22222222-2222-4222-8222-2222c0c03920"
 const CLIENTE = "33333333-3333-4333-8333-3333c0c03920"
-const PRODUTO = sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
+const PRODUTO = sql("SELECT id FROM public.products p WHERE coalesce(to_jsonb(p)->>'situacao', 'publicado') = 'publicado' ORDER BY name LIMIT 1")
 const HOJE = sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")
 
 const FUNCOES = "('registrar_recebimento', 'registrar_saida', 'anular_movimento', 'entrada_recebida', 'liquido_do_pedido', 'movimento_efetivo', 'livro_conferir_lancamento', 'livro_conferir_transacao', 'livro_financeiro_guard')"

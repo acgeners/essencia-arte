@@ -41,7 +41,7 @@ if (!(await fetch(APP + "/login").catch(() => null))?.ok) {
 }
 
 const um = (q) => sql(q).split("\n")[0]
-const PRODUTO = um("SELECT p.id FROM products p ORDER BY p.name LIMIT 1")
+const PRODUTO = um("SELECT p.id FROM products p WHERE coalesce(to_jsonb(p)->>'situacao', 'publicado') = 'publicado' ORDER BY p.name LIMIT 1")
 const COR = um(`SELECT o.id FROM options o WHERE o.type = 'color' AND o.is_active AND (NOT EXISTS (SELECT 1 FROM product_options WHERE option_id = o.id) OR EXISTS (SELECT 1 FROM product_options WHERE option_id = o.id AND product_id = '${PRODUTO}')) ORDER BY o.name LIMIT 1`)
 const PRECO = Number(um(`SELECT base_price FROM products WHERE id = '${PRODUTO}'`))
 const RETIRADA = um("SELECT id FROM options WHERE type = 'shipping' AND name ILIKE 'Retirar%' LIMIT 1")

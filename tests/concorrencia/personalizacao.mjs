@@ -13,7 +13,7 @@
 // material e uma categoria próprios e apaga tudo no fim.
 // Uso: pnpm test:concorrencia (ou node tests/concorrencia/personalizacao.mjs)
 import { randomUUID } from "node:crypto"
-import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
+import { IMAGEM_DE_EXEMPLO, confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, brCode, codigo, esperandoTrava, esperar, hash, sleep, telefoneAleatorio } from "../helpers/compra-sql.mjs"
 confereBancoLocal()
 
@@ -45,7 +45,7 @@ function sqlPedido(v) {
 }
 
 function sqlSalvar(versaoEsperada, nome = "Produto corrida F") {
-  const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [] }
+  const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [IMAGEM_DE_EXEMPLO] }
   return `SELECT 'R:salvou ' || public.salvar_produto('${PROD}', '${JSON.stringify(dados)}'::jsonb, ARRAY['color'], ${versaoEsperada ?? "NULL"});`
 }
 
@@ -62,7 +62,8 @@ function confere(ok, titulo, detalhe) {
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      VALUES ('${ADMIN}', 'corrida-personalizacao@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}');
      INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Corrida F', 'corrida-f-${CAT.slice(0, 8)}');
-     INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES ('${PROD}', '${CAT}', 'Produto corrida F', 10, public.personalizacao_padrao());`)
+     INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images, situacao)
+       VALUES ('${PROD}', '${CAT}', 'Produto corrida F', 10, public.personalizacao_padrao(), ARRAY['${IMAGEM_DE_EXEMPLO}'], 'publicado');`)
 MAT = sql(`INSERT INTO public.options (type, name, price, is_tangible) VALUES ('material', 'Material corrida', 0, true) RETURNING id`)
 sql(`INSERT INTO public.inventory (option_id, quantity) VALUES ('${MAT}', 100000);
      UPDATE public.products SET personalizacao = jsonb_build_object('formato', 1, 'versao', 2, 'campos', jsonb_build_array(
@@ -126,7 +127,7 @@ try {
     const vc = versaoConfig()
     const config = sql(`SELECT jsonb_set(personalizacao, '{versao}', '${vc + 1}')::text FROM public.products WHERE id = '${PROD}'`)
     const salvarCom = (nome) => {
-      const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [], personalizacao: JSON.parse(config) }
+      const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [IMAGEM_DE_EXEMPLO], personalizacao: JSON.parse(config) }
       return `SELECT 'R:salvou ' || public.salvar_produto('${PROD}', '${JSON.stringify(dados)}'::jsonb, ARRAY['color'], ${vc});`
     }
     const [a, b] = [sessao("pers-A-salvar"), sessao("pers-B-salvar")]

@@ -251,6 +251,16 @@ export function EditorDaPersonalizacao({ dados }: { dados: DadosDoEditor }) {
         <p className="mt-1 text-sm text-muted-foreground">
           Os campos que o cliente preenche ao montar a peça, na ordem em que aparecem. Preço do produto: {formatBRL(produto.base_price)}.
         </p>
+        {/* Onda 3: rascunho e arquivado ficam fora da loja; publicar é na lista de produtos. */}
+        {produto.situacao !== "publicado" && (
+          <p className="mt-3 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm text-foreground" data-testid="aviso-rascunho">
+            {produto.situacao === "arquivado"
+              ? "Este produto está arquivado: fora da loja. Para voltar a vendê-lo, restaure-o e publique de novo na "
+              : "Este produto é um rascunho: só aparece na loja depois de publicado, na "}
+            <Link href={`/admin/produtos?situacao=${produto.situacao}`} className="font-medium text-primary hover:underline">lista de produtos</Link>.
+            {produto.situacao === "rascunho" ? " Para publicar, ele precisa de pelo menos uma imagem." : ""}
+          </p>
+        )}
       </div>
 
       {/* Presa no topo ao rolar, no computador. No celular fica no lugar: presa, ocuparia

@@ -34,7 +34,7 @@ const M2A = readFileSync("supabase/migrations/20261216000000_livro_financeiro.sq
 const NOME = "Teste compat fluxos"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0392c"
 const CLIENTE = "33333333-3333-4333-8333-3333c0c0392c"
-const PRODUTO = sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
+const PRODUTO = sql("SELECT id FROM public.products p WHERE coalesce(to_jsonb(p)->>'situacao', 'publicado') = 'publicado' ORDER BY name LIMIT 1")
 const HOJE = sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")
 
 const md5 = (t) => execFileSync("md5", ["-q"], { input: t, encoding: "utf8" }).trim()

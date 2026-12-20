@@ -62,6 +62,12 @@ export type Avaliacao =
   | { ok: false; mensagem: string; produto: Produto | null }
 
 export const PRODUTO_INDISPONIVEL = "Este produto está indisponível no momento."
+/**
+ * Onda 3: a peça de um produto que não está na loja (arquivado, rascunho ou
+ * excluído), como numa sacola antiga. A mesma frase para os três: a loja não
+ * conta se o produto existe fora dela.
+ */
+export const PRODUTO_FORA_DA_LOJA = "Este produto não está mais disponível. Remova-o da sacola para continuar."
 
 /**
  * Avalia a peça. `estrito` (servidor): resposta a campo desconhecido, que não se
@@ -76,7 +82,7 @@ export function avaliarPeca(
 ): Avaliacao {
   const productId = (peca as { productId?: unknown } | null)?.productId
   const produto = typeof productId === "string" ? catalog.products.find((p) => p.id === productId) ?? null : null
-  if (!produto) return { ok: false, mensagem: "Produto não encontrado.", produto: null }
+  if (!produto) return { ok: false, mensagem: PRODUTO_FORA_DA_LOJA, produto: null }
   const config = produto.personalizacao
   if (!formatoConhecido(config)) return { ok: false, mensagem: PRODUTO_INDISPONIVEL, produto }
 

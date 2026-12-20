@@ -14,6 +14,16 @@ BEGIN;
 
 SET LOCAL lock_timeout = '5s';
 
+-- A onda 3 (20261226000000) vem por cima e troca a mesma função: sai antes (a
+-- pilha é linear; o corpo restaurado aqui não tem a recusa de produto fora da loja).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = '20261226000000') THEN
+    RAISE EXCEPTION 'A migration da onda 3 (20261226000000) está aplicada: reverta-a antes (supabase/rollbacks/20261226000000_situacao_do_produto_down.sql).';
+  END IF;
+END
+$$;
+
 CREATE OR REPLACE FUNCTION public.create_order_from_cart(
   p_customer_name text,
   p_customer_phone text,

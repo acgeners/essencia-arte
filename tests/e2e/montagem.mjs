@@ -19,6 +19,7 @@
 // Uso: pnpm db:local; pnpm dev:local (ou MODO_DEMONSTRACAO=1 pnpm dev:local); pnpm test:montagem
 import { randomUUID } from "node:crypto"
 import * as c from "../helpers/painel-local.mjs"
+import { IMAGEM_DE_EXEMPLO } from "../../scripts/banco-local.mjs"
 const { sql, um, APP, confere, reais, semNbsp } = c
 const B = "montagem"
 const TAXA_NOME = 2 // preço do campo "Nome personalizado" da configuração inicial
@@ -134,7 +135,8 @@ try {
 
   // B: um produto com outra configuração (sem código).
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT_B}', 'Montagem B ${RODADA}', 'montagem-b-${RODADA}');
-       INSERT INTO products (id, category_id, name, base_price, personalizacao) VALUES ('${PROD_B}', '${CAT_B}', 'Chaveiro configurado ${RODADA}', 20, public.personalizacao_padrao());
+       INSERT INTO products (id, category_id, name, base_price, personalizacao, images, situacao)
+         VALUES ('${PROD_B}', '${CAT_B}', 'Chaveiro configurado ${RODADA}', 20, public.personalizacao_padrao(), ARRAY['${IMAGEM_DE_EXEMPLO}'], 'publicado');
        UPDATE products SET personalizacao = jsonb_build_object('formato', 1, 'versao', 2, 'campos', jsonb_build_array(
          jsonb_build_object('id', '${F_PROF}', 'tipo', 'escolha', 'rotulo', 'Profissão', 'min', 1, 'max', 1, 'ativo', true,
            'origem', jsonb_build_object('lista', jsonb_build_array(

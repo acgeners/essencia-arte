@@ -26,7 +26,7 @@ type PecaAntiga = {
 const nomeAntigo = (s: PecaAntiga) => (s.personalization.enabled ? s.personalization.name.trim() || null : null)
 
 function problemaAntigo(s: PecaAntiga): string | null {
-  if (!catalogo.products.some((p) => p.id === s.productId)) return "Produto não encontrado."
+  if (!catalogo.products.some((p) => p.id === s.productId)) return "Este produto não está mais disponível. Remova-o da sacola para continuar."
   const permitida = (lista: Opt[], id: string | null | undefined) => {
     const o = lista.find((x) => x.id === id)
     return !!o && (o.allowedProducts.length === 0 || o.allowedProducts.includes(s.productId))

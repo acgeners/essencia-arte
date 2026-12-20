@@ -7,6 +7,14 @@ import type { ShippingOption } from "@/lib/delivery"
 
 type ProductOptionLink = { product_id: string | null }
 
+/**
+ * Onda 3 (docs/MELHORIAS-PAINEL.md §8): a loja só mostra e vende o publicado. A
+ * política do banco já esconde o resto do visitante e do cliente; o filtro aqui é
+ * para a sessão da administração (a política dela se soma à pública e lê tudo),
+ * que navega pela mesma loja.
+ */
+export const NA_LOJA = "publicado"
+
 type CatalogOptionRow = {
   id: string
   name: string
@@ -39,12 +47,12 @@ export const getCategories = cache(async () => {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("categories")
-    .select("id, slug, name, products!products_category_id_fkey (id)")
+    .select("id, slug, name, products!products_category_id_fkey (id, situacao)")
     .order("name")
 
   if (error) throw error
   return (data ?? [])
-    .filter((c) => (c.products?.length ?? 0) > 0)
+    .filter((c) => (c.products ?? []).some((p) => p.situacao === NA_LOJA))
     .map(({ id, slug, name }) => ({ id, slug, name }))
 })
 
@@ -57,6 +65,7 @@ export const getProductsByCategory = cache(async (categorySlug: string) => {
     .from("products")
     .select("id, name, base_price, category_id, categories!products_category_id_fkey!inner(slug)")
     .eq("categories!products_category_id_fkey.slug", categorySlug)
+    .eq("situacao", NA_LOJA)
     .order("name")
 
   if (error) throw error
@@ -74,6 +83,7 @@ export const searchProducts = cache(async (query: string) => {
     .from("products")
     .select("id, name, base_price, images, categories!products_category_id_fkey(slug)")
     .ilike("name", `%${term}%`)
+    .eq("situacao", NA_LOJA)
     .order("name")
 
   if (error) throw error
@@ -126,6 +136,7 @@ export async function lerCatalogo() {
     supabase
       .from("products")
       .select("id, name, base_price, production_days_min, production_days_max, category_id, images, personalizacao, categories!products_category_id_fkey(slug)")
+      .eq("situacao", NA_LOJA)
       .order("name"),
     // A biblioteca de opções que a personalização usa (bloco F), só as ativas,
     // com o estoque (COE-35), a cor da amostra e os produtos vinculados.
@@ -138,8 +149,11 @@ export async function lerCatalogo() {
     supabase.from("options").select("id, name, price, product_options(product_id)").eq("type", "shipping").eq("is_active", true).order("name"),
   ])
 
+  // Só os vínculos dos produtos da loja (na sessão da administração, a política
+  // deixaria passar os de rascunhos e arquivados).
+  const naLoja = new Set(((productsRes.data ?? []) as CatalogProductRow[]).map((p) => p.id))
   const vinculados = (opt: CatalogOptionRow) =>
-    Array.isArray(opt.product_options) ? opt.product_options.map((po) => po.product_id).filter((x): x is string => !!x) : []
+    Array.isArray(opt.product_options) ? opt.product_options.map((po) => po.product_id).filter((x): x is string => !!x && naLoja.has(x)) : []
 
   // T4: sem a regra implícita de antes (opção sem vínculo valia para todos os
   // produtos). Sem vínculo, a opção não aparece em nenhum produto.

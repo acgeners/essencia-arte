@@ -64,12 +64,13 @@ function pedidoComInstantaneo() {
     '${JSON.stringify(itens).replace(/'/g, "''")}'::jsonb, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}', NULL, ${v})`)
 }
 
-// 0. Com o F3 aplicado, a reversão do F1 recusa (o F4b, o F4a e o F3 saem antes).
-const [F1, F3, F4A, F4B] = CAMADAS
+// 0. Com o F3 aplicado, a reversão do F1 recusa (a onda 3, o F4b, o F4a e o F3 saem antes).
+const [F1, F3, F4A, F4B, O3] = CAMADAS
 const r0 = naHistoria(F3.versao) ? psql(REVERSAO) : { ok: false, saida: "(F3 não aplicado)" }
 confere("com o F3 aplicado por cima, a reversão do F1 é recusada e nada muda",
   !r0.ok && /F3/.test(r0.saida) && personalizacaoNaHistoria() && naHistoria(F3.versao),
   r0.saida.split("\n").find((l) => /ERROR/.test(l))?.slice(0, 110))
+retirarCamada(O3)
 retirarCamada(F4B)
 retirarCamada(F4A)
 retirarCamada(F3)

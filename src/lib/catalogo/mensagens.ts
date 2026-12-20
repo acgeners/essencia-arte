@@ -15,14 +15,20 @@ export type OperacaoCatalogo =
   | "salvar_opcao"
   | "vincular_opcoes"
   | "salvar_estoque"
+  | "mudar_situacao"
 
 export const CATEGORIA_COM_PRODUTOS =
-  "Esta categoria tem produtos. Mova-os para outra categoria ou exclua-os antes. Nada foi alterado."
+  "Esta categoria tem produtos (contando rascunhos e arquivados). Mova-os para outra categoria ou exclua-os antes. Nada foi alterado."
 /** Bloco F: a opção é material de uma escolha ou está numa condição da personalização de um produto. */
 export const OPCAO_EM_USO =
   "Esta opção é usada na personalização de um produto (como material ou numa condição). Ajuste a personalização antes. Nada foi alterado."
 export const PRODUTO_COM_PEDIDOS =
-  "Este produto já tem pedidos e não pode ser excluído: o histórico dos pedidos depende dele. Nada foi alterado."
+  "Este produto já tem pedidos e não pode ser excluído: o histórico dos pedidos depende dele. Ele pode ficar arquivado. Nada foi alterado."
+/** Onda 3: a regra da tabela (products_publicado_com_imagem). */
+export const PUBLICADO_SEM_IMAGEM =
+  "Produto publicado precisa de pelo menos uma imagem. Para tirar todas, arquive o produto antes. Nada foi alterado."
+export const SITUACAO_EM_OUTRA_TELA =
+  "O produto mudou em outra tela. Atualize a página para ver a situação atual. Nada foi alterado."
 
 const NADA_ALTERADO: Record<OperacaoCatalogo, string> = {
   excluir_produto: "Não foi possível excluir o produto agora. Nada foi alterado; tente de novo em instantes.",
@@ -32,6 +38,7 @@ const NADA_ALTERADO: Record<OperacaoCatalogo, string> = {
   salvar_opcao: "Não foi possível salvar a opção agora. Nada foi alterado; tente de novo em instantes.",
   vincular_opcoes: "Não foi possível atualizar os produtos desta opção agora. Nada foi alterado; tente de novo em instantes.",
   salvar_estoque: "Não foi possível atualizar o estoque agora. Nada foi alterado; tente de novo em instantes.",
+  mudar_situacao: "Não foi possível mudar a situação do produto agora. Nada foi alterado; tente de novo em instantes.",
 }
 
 /** A recusa do banco, numa frase para o painel. */
@@ -43,7 +50,7 @@ export function mensagemDoCatalogo(erro: ErroBanco | null | undefined, operacao:
     case "23503": // chave estrangeira
       // Bloco F (§4.2): o índice de referências da personalização protege a opção.
       if (/personalizacao_referencias/.test(texto)) return OPCAO_EM_USO
-      if (operacao === "excluir_produto") return PRODUTO_COM_PEDIDOS
+      if (operacao === "excluir_produto" || erro?.hint === "produto_com_pedido") return PRODUTO_COM_PEDIDOS
       if (operacao === "excluir_categoria") return CATEGORIA_COM_PRODUTOS
       if (operacao === "salvar_produto") return "A categoria ou uma opção escolhida não existe mais. Atualize a página e escolha de novo. Nada foi alterado."
       return "Um item relacionado não existe mais. Atualize a página e tente de novo. Nada foi alterado."
@@ -56,6 +63,8 @@ export function mensagemDoCatalogo(erro: ErroBanco | null | undefined, operacao:
       if (erro?.hint === "personalizacao_invalida" || erro?.hint === "personalizacao_versao") {
         return "A configuração de personalização deste produto é inválida. Nada foi alterado."
       }
+      // Onda 3: produto publicado tem imagem (products_publicado_com_imagem).
+      if (/products_publicado_com_imagem/.test(texto)) return PUBLICADO_SEM_IMAGEM
       // F4a: a cor da amostra é obrigatória nas cores (options_cor_obrigatoria).
       if (/options_cor_obrigatoria/.test(texto)) return "Escolha a cor da amostra (no seletor ou no formato #RRGGBB). Nada foi alterado."
       const preco = /base_price|price_valido|preco/i.test(texto)
@@ -70,11 +79,16 @@ export function mensagemDoCatalogo(erro: ErroBanco | null | undefined, operacao:
     case "42501":
       return "Sem permissão para esta operação. Entre de novo como administradora."
     case "EA009":
+      if (operacao === "mudar_situacao" || operacao === "excluir_produto") return SITUACAO_EM_OUTRA_TELA
       return "O produto foi alterado em outra tela. Recarregue a página antes de salvar. Nada foi alterado."
     case "EA011":
       return "O tipo e o \"físico\" de uma opção não mudam depois de criada. Nada foi alterado."
     case "22023":
       if (erro?.hint === "vinculo_invalido") return "Uma opção escolhida não existe mais. Atualize a página e escolha de novo. Nada foi alterado."
+      // Onda 3 (situação do produto).
+      if (erro?.hint === "sem_imagem") return "Para publicar, o produto precisa de pelo menos uma imagem. Adicione uma em Editar. Nada foi alterado."
+      if (erro?.hint === "transicao_invalida") return "Essa mudança de situação não é permitida. Atualize a página para ver a situação atual. Nada foi alterado."
+      if (erro?.hint === "arquivar_antes") return "Produto publicado não se exclui: arquive-o antes. Nada foi alterado."
       return "Algum valor está em formato inválido. Confira os campos. Nada foi alterado."
     case "P0002":
       return "Não encontrado (pode ter sido excluído). Atualize a página. Nada foi alterado."

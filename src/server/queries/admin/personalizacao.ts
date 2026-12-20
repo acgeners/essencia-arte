@@ -11,7 +11,7 @@ export type DadosDoEditor = {
   outros: ProdutoParaCopia[]
 }
 
-const inventario = (i: unknown): { quantity: number | null } | null =>
+export const inventario = (i: unknown): { quantity: number | null } | null =>
   (Array.isArray(i) ? (i[0] ?? null) : (i ?? null)) as { quantity: number | null } | null
 
 /** Tudo o que o editor da personalização de um produto precisa (bloco F, F3). null: produto não existe. */

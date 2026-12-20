@@ -9,7 +9,8 @@ import { toast } from "sonner"
 import { OptionForm } from "./option-form"
 import { Janela } from "@/components/ui/dialog"
 import { useConfirmacao } from "@/components/ui/confirmacao"
-import type { UsoDaOpcao } from "@/server/queries/admin/options"
+import { protegidaPorCondicao, temEfeitoNaLoja, type UsosDasOpcoes } from "@/lib/catalogo/usos"
+import { ContagemDeUsos, ResumoDeUsos } from "./resumo-de-usos"
 
 type Option = {
   id: string
@@ -20,6 +21,7 @@ type Option = {
   is_active: boolean | null
   cor_hex: string | null
   product_options: { product_id: string }[]
+  inventory?: { quantity: number | null } | { quantity: number | null }[] | null
 }
 
 type Product = {
@@ -36,13 +38,16 @@ function Amostra({ opt }: { opt: Option }) {
   return <span className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-border align-middle" style={{ backgroundColor: opt.cor_hex ?? getHexColor(opt.name) }} />
 }
 
-export function OptionsList({ options, products, usos }: { options: Option[], products: Product[], usos: Record<string, UsoDaOpcao[]> }) {
+/** Quantidade em estoque de uma opção física (a relação pode vir como objeto ou lista). */
+const quantidade = (o: Option) => (Array.isArray(o.inventory) ? o.inventory[0]?.quantity : o.inventory?.quantity) ?? 0
+
+export function OptionsList({ options, products, usos }: { options: Option[], products: Product[], usos: UsosDasOpcoes }) {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editando, setEditando] = useState<Option | null>(null)
   const [vendoUsos, setVendoUsos] = useState<Option | null>(null)
   const usosDe = (id: string) => usos[id] ?? []
   /** Produtos em que a opção está numa condição: não pode ser desvinculada deles. */
-  const presaEm = (id: string) => new Set(usosDe(id).filter((u) => u.onde.some((o) => o.startsWith("condição"))).map((u) => u.produtoId))
+  const presaEm = (id: string) => new Set(usosDe(id).filter(protegidaPorCondicao).map((u) => u.produtoId))
   const [linkingOption, setLinkingOption] = useState<Option | null>(null)
   const [selectedProducts, setSelectedProducts] = useState<Set<string>>(new Set())
   const [confirmar, confirmacao] = useConfirmacao()
@@ -66,24 +71,25 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
   }, {} as Record<string, Option[]>)
 
   const handleToggle = async (id: string, currentStatus: boolean) => {
-    // Desativar: a opção some da loja. Mostra antes onde ela é usada (§4.2).
-    const lista = usosDe(id).filter((u) => u.onde.some((o) => !o.startsWith("forma de envio") && !o.startsWith("marcada, mas")))
+    // Desativar: a opção some da loja. Mostra antes onde ela é usada (§4.2) e, pela
+    // regra dos avisos do editor, o que muda em cada produto (onda 1b, item 8).
+    const lista = usosDe(id).filter((u) => u.usos.some(temEfeitoNaLoja))
     if (currentStatus && lista.length > 0) {
       const nome = options.find((o) => o.id === id)?.name ?? ""
+      const afetados = lista.filter((u) => u.aoDesativar.length > 0).length
       const ok = await confirmar({
         titulo: `Desativar "${nome}"?`,
-        descricao: "Ela some da loja nestes produtos:",
+        descricao: `Ela some da loja em ${lista.length} produto${lista.length === 1 ? "" : "s"}. A opção fica cadastrada, e dá para reativar depois.`,
         detalhes: (
           <div className="space-y-2">
-            <ul className="max-h-[40vh] space-y-2 overflow-y-auto rounded-md bg-muted/40 p-3" data-testid="desativar-onde">
-              {lista.map((u) => (
-                <li key={u.produtoId}>
-                  <span className="font-semibold">{u.produto}</span>
-                  <span className="text-muted-foreground">: {u.onde.join("; ")}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-muted-foreground">Num campo obrigatório que ficar sem opção, a loja não deixa concluir a peça.</p>
+            {afetados > 0 && (
+              <p className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs font-medium text-destructive" data-testid="alerta-desativar">
+                Em {afetados} produto{afetados === 1 ? "" : "s"}, a personalização muda além de a opção sumir (detalhes abaixo). Num campo obrigatório sem opção, a loja não deixa concluir a peça.
+              </p>
+            )}
+            <div className="max-h-[40vh] overflow-y-auto rounded-md bg-muted/40 p-3" data-testid="desativar-onde">
+              <ResumoDeUsos lista={lista} comLinks={false} comAvisosDeDesativar />
+            </div>
           </div>
         ),
         confirmar: "Desativar opção",
@@ -283,18 +289,30 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
 
       {/* Onde é usada (bloco F, F3): vínculos e o índice de referências da personalização. */}
       {vendoUsos && (
-        <Janela titulo={<>Onde &quot;{vendoUsos.name}&quot; é usada</>} aoFechar={() => setVendoUsos(null)} className="max-w-lg" data-testid="onde-e-usada">
+        <Janela titulo={<>Onde &quot;{vendoUsos.name}&quot; é usada</>} aoFechar={() => setVendoUsos(null)} className="max-w-xl" data-testid="onde-e-usada">
+            {/* A opção: amostra, tipo, preço, estoque e situação (onda 1b, item 8). */}
+            <div className="mb-4 flex items-center gap-3 rounded-md bg-muted/40 p-3" data-testid="cabecalho-da-opcao">
+              {COM_COR.has(vendoUsos.type) && (
+                <span className="h-8 w-8 shrink-0 rounded-full border border-border" style={{ backgroundColor: vendoUsos.cor_hex ?? getHexColor(vendoUsos.name) }} aria-hidden />
+              )}
+              <div className="min-w-0 text-xs text-muted-foreground">
+                <p className="text-sm font-semibold text-foreground">{vendoUsos.name}</p>
+                <p>
+                  {TYPE_LABELS[vendoUsos.type] ?? vendoUsos.type} · {vendoUsos.price ? `+ ${formatBRL(vendoUsos.price)}` : "sem adicional"} ·{" "}
+                  {vendoUsos.is_tangible ? `estoque: ${quantidade(vendoUsos)}` : "sem controle de estoque"} ·{" "}
+                  <span className={vendoUsos.is_active ? "text-success" : "text-destructive"}>{vendoUsos.is_active ? "ativa" : "inativa"}</span>
+                </p>
+              </div>
+            </div>
             {usosDe(vendoUsos.id).length === 0 ? (
               <p className="text-sm text-muted-foreground">Não é usada em nenhum produto.</p>
             ) : (
-              <ul className="max-h-[50vh] space-y-3 overflow-y-auto">
-                {usosDe(vendoUsos.id).map((u) => (
-                  <li key={u.produtoId} className="text-sm">
-                    <span className="font-semibold text-foreground">{u.produto}</span>
-                    <ul className="mt-0.5 list-disc pl-5 text-xs text-muted-foreground">{u.onde.map((o) => <li key={o}>{o}</li>)}</ul>
-                  </li>
-                ))}
-              </ul>
+              <div className="space-y-4">
+                <ContagemDeUsos lista={usosDe(vendoUsos.id)} />
+                <div className="max-h-[50vh] overflow-y-auto pr-1">
+                  <ResumoDeUsos lista={usosDe(vendoUsos.id)} />
+                </div>
+              </div>
             )}
             <p className="mt-4 text-xs text-muted-foreground">
               Usada como material ou numa condição, a opção não pode ser excluída; numa condição, também não pode ser desvinculada daquele produto. Desativar é permitido: ela some da loja.

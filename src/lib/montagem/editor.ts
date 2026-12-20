@@ -310,7 +310,17 @@ export function paraGravar(config: Configuracao, versao: number): Configuracao {
 // Mensagens do validador (configuracao.ts) para o painel
 // ---------------------------------------------------------------------------
 
-export type Apontamento = { campo: string | null; escolha: string | null; mensagem: string }
+export type Apontamento = {
+  campo: string | null
+  escolha: string | null
+  mensagem: string
+  /**
+   * Identidade estruturada do aviso (onda 1b): o tipo, o dono e os dados que o causam
+   * (ex.: quais opções citadas numa condição estão desativadas). Serve para comparar
+   * avisos de antes e de depois sem depender do texto, que pode se repetir.
+   */
+  chave?: string
+}
 
 const RECARREGUE = "Recarregue a página e tente de novo."
 const MENSAGENS: Record<string, string> = {
@@ -435,6 +445,7 @@ export function avisosDaConfiguracao(config: Configuracao, opcoes: OpcaoDoPainel
           mensagem: c.min >= 1
             ? "Nenhuma opção ativa marcada: o campo é obrigatório, e a loja não vai deixar concluir a peça."
             : "Nenhuma opção ativa marcada: o campo não vai aparecer na loja.",
+          chave: `sem_opcao|${c.id}`,
         })
         continue
       }
@@ -448,12 +459,18 @@ export function avisosDaConfiguracao(config: Configuracao, opcoes: OpcaoDoPainel
           mensagem: c.min >= 1
             ? "Nenhuma opção ativa: o campo é obrigatório, e a loja não vai deixar concluir a peça."
             : "Nenhuma opção ativa: o campo não vai aparecer na loja.",
+          chave: `sem_opcao|${c.id}`,
         })
         continue
       }
     }
     if (c.min >= 1 && disponiveis < c.min) {
-      saida.push({ campo: c.id, escolha: null, mensagem: `Há só ${disponiveis} opção(ões) disponível(is) agora (com estoque), e o mínimo é ${c.min}: a loja não vai deixar concluir a peça.` })
+      saida.push({
+        campo: c.id,
+        escolha: null,
+        mensagem: `Há só ${disponiveis} opção(ões) disponível(is) agora (com estoque), e o mínimo é ${c.min}: a loja não vai deixar concluir a peça.`,
+        chave: `abaixo_do_minimo|${c.id}|${disponiveis}`,
+      })
     }
   }
   for (const { cond, dono } of condicoes(config)) {
@@ -463,7 +480,13 @@ export function avisosDaConfiguracao(config: Configuracao, opcoes: OpcaoDoPainel
       "lista" in ref.origem ? ref.origem.lista.some((e) => e.id === x && !e.ativo) : porId.get(x) && !porId.get(x)!.is_active
     )
     if (inativas.length > 0) {
-      saida.push({ campo: dono.campo, escolha: dono.escolha, mensagem: "A condição cita uma opção desativada: por ela, a condição nunca se cumpre." })
+      saida.push({
+        campo: dono.campo,
+        escolha: dono.escolha,
+        mensagem: "A condição cita uma opção desativada: por ela, a condição nunca se cumpre.",
+        // Quais opções citadas estão desativadas: desativar mais uma é uma mudança nova, mesmo com o mesmo texto.
+        chave: `condicao_inativa|${dono.campo}|${dono.escolha ?? ""}|${[...inativas].sort().join(",")}`,
+      })
     }
   }
   return saida

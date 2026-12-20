@@ -638,4 +638,12 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
 - **Propostas:** oito melhorias avaliadas; sequência em quatro ondas e decisões da Ana aprovadas (`docs/MELHORIAS-PAINEL.md`).
 - **Achado:** sair do editor por link interno perdia o rascunho sem pergunta (falha funcional do F3).
 - **Onda 1a:** diálogos próprios (6 nativos e 6 janelas feitas à mão); aviso de saída por link, barra lateral e "Voltar"; botão "Personalização" na lista; dica do nome apagado.
-- **Testes:** unidade 500/500; `test:janelas` 16/16 nos dois modos; catálogo, personalização e conta ajustados e verdes; regressões verdes. |
+- **Testes:** unidade 500/500; `test:janelas` 16/16 nos dois modos; catálogo, personalização e conta ajustados e verdes; regressões verdes.
+- **Onda 1b (mesmo dia, só local):**
+  - prévia presa à janela, com rolagem própria e o preço sempre visível. [F] O `overflow-x-hidden` do layout anulava o `sticky`; corrigido com `overflow-x-clip`. Abaixo de 1280 px, barra com gaveta;
+  - campos obrigatórios com uma regra só na tela e no servidor; a entrega virou nota, com os dados preservados;
+  - "Onde é usada" estruturado, com o aviso exato ao desativar.
+- **Revisão final:**
+  - Docker Desktop reiniciado com autorização (o motor tinha desligado às 19:19); banco local íntegro;
+  - limitações investigadas: o Tab rápido não tem impacto real; o Voltar a mais depois de recarregar foi corrigido.
+- **Testes da 1b:** unidade 512/512; `test:melhorias` 7/7 e `test:janelas` 17/17 nos dois modos; 9 resoluções; regressões verdes; banco 436/436. `docs/MELHORIAS-PAINEL.md` §5 e §6. |

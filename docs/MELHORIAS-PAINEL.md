@@ -112,7 +112,7 @@ O F4 vem antes das ondas 3 e 4 porque tira os caminhos antigos da função de pe
   - `navegacao.test.ts`: quais cliques passam pelo aviso;
   - a dica do nome em `personalizacao-editor.test.ts`;
   - total 500/500.
-- **Navegador, roteiro novo `pnpm test:janelas`** (16/16, nos dois modos):
+- **Navegador, roteiro novo `pnpm test:janelas`** (16/16 na 1a; 17/17 depois da revisão final, com o cenário de recarregar, nos dois modos):
   - lista no computador e no celular;
   - saída por link, barra lateral, Voltar e gaveta do celular;
   - Voltar de primeira depois de salvar;
@@ -130,14 +130,174 @@ O F4 vem antes das ondas 3 e 4 porque tira os caminhos antigos da função de pe
   - demonstração 16/16; hidratação 13/13 (build de produção).
 - **Lint:** os mesmos 8 problemas que já existem na `main`.
 
-### 4.6 Limitações
+### 4.6 Limitações (investigadas na revisão final, §6)
 
-- **Foco preso com Tab em sequência muito rápida:** a guarda de foco do Base UI devolve o foco de forma assíncrona.
-  - Com teclas a 60 ms entre si (repetição de tecla segurada), o foco fica dentro da janela.
-  - Sem intervalo nenhum, o que só acontece em automação, ele passa um instante pela página.
-- **"Recarregar a versão atual"** (conflito no editor) recarrega com a sentinela ainda no histórico; depois disso, é preciso um Voltar a mais.
+- **Foco preso com Tab em sequência muito rápida:** sem impacto real; nada mudou no código (§6.2).
+- **"Recarregar a versão atual" pedia um Voltar a mais:** corrigido (§6.3).
 - **Na loja,** só a remoção de endereço mudou. O formulário de endereço e a gaveta da sacola continuam com as janelas próprias que já tinham.
 
 ### 4.7 Capturas
 
 Banco local, dados de teste: `docs/capturas/onda-1a/`.
+
+## 5. Onda 1b (local; sem migration)
+
+### 5.1 Prévia (item 2)
+
+- **[F] Por que a prévia não acompanhava a página:** o `overflow-x-hidden` do layout do painel (no contêiner e no `main`) transforma o `main` num contêiner de rolagem que não rola. A janela é que rola, então o `sticky` da barra de ações e da prévia do editor não tinha efeito.
+  - **Medido em 1366×768, com a página rolada:** com o layout antigo, a barra e a prévia ficavam fora da tela (−2196 px e −2112 px); com a correção, a barra fica em 0→64 px e a prévia em 80→728 px, com o preço em 662→727 px.
+  - **Correção:** `overflow-x-clip`, que corta o excesso horizontal do mesmo jeito, sem criar esse contêiner.
+  - **Alcance:** só o editor usa `sticky` no painel.
+- **Telas a partir de 1280 px:**
+  - a prévia fica ao lado, presa abaixo da barra de ações, sem passar da altura da janela;
+  - o corpo tem rolagem própria, que não arrasta a página;
+  - o **preço da peça** fica num rodapé sempre visível, com o número de pontos que faltam;
+  - "Recolher" deixa só o preço, numa coluna estreita, e "Expandir" volta. Os dois funcionam pelo teclado (`aria-expanded`), e a escolha fica guardada no navegador.
+- **Celular e telas até 1279 px:**
+  - em vez da prévia no fim da página, uma barra fixa no pé mostra o preço e "Ver prévia". A partir de 1024 px, a barra começa depois do menu lateral;
+  - "Ver prévia" abre a prévia numa gaveta, que fecha com Esc;
+  - as respostas ficam no editor, então a barra mostra o preço do que se escolheu na gaveta.
+- **Por que 1280 px, e não 1024:** em 1024 px, com o menu lateral (256 px) e a prévia de 24 rem ao lado, a coluna de edição ficava com uns 250 px, e os nomes dos campos quebravam palavra por palavra. Isso já acontecia antes da 1b, porque a grade era a mesma.
+- **Barra de ações do editor:** passa a ficar presa no topo ao rolar, a partir de 1024 px. No celular continua no lugar: presa, ocupava duas linhas (108 px), e, somada à barra do pé, tomava cerca de 28% da tela. O preço já fica na barra do pé.
+- **Loja pública:** sem mudança. Só a moldura da prévia no painel mudou; o componente dos campos é o mesmo da montagem.
+
+### 5.2 Campos obrigatórios e entrega (item 4)
+
+- **Uma regra só, na tela e no servidor** (`src/lib/catalogo/produto.ts`):
+  - nome, sem contar espaços (antes, "   " passava);
+  - preço base maior que zero (COE-36);
+  - prazos inteiros em dias úteis, com o mínimo a partir de 1 e o máximo igual ou maior (antes, o servidor truncava "3,5" para 3);
+  - categoria.
+- **Tela:**
+  - marca de obrigatório com legenda;
+  - mensagem em cada campo, ligada a ele para o leitor de tela;
+  - foco no primeiro erro;
+  - a mensagem some ao corrigir;
+  - os prazos ganharam rótulos de verdade.
+- **Servidor:** devolve as mesmas mensagens por campo.
+- **Entrega:**
+  - a seção de marcação virou uma nota (decisão da Ana), e o formulário deixou de mandar vínculos;
+  - os vínculos de entrega já gravados ficam como estão: `salvar_produto` sem tipos editados não cria nem apaga vínculo;
+  - a página de produtos deixou de carregar as opções, que só serviam a essa seção.
+- **Imagem e personalização:** continuam opcionais no cadastro. A exigência de imagem e o aviso de produto sem campos são da publicação (onda 3).
+
+### 5.3 "Onde é usada" (item 8)
+
+- **Dados estruturados** (`src/lib/catalogo/usos.ts`): cada uso tem um tipo (campo, material, condição, marcada sem campo, envio, embalagem). A tela não decide mais pelo começo das frases.
+- **Janela:**
+  - cabeçalho da opção: amostra, tipo, preço, estoque e situação;
+  - "usada em N produtos (M com efeito na loja)" e a contagem por tipo de uso;
+  - produtos agrupados por categoria e, dentro dela, pelos mesmos usos (menos repetição);
+  - selo "protegida" em condição e material, com a explicação também para o leitor de tela;
+  - link para a personalização de cada produto.
+- **Desativar:**
+  - a confirmação mostra o mesmo resumo e, pela **regra dos avisos do editor**, o que muda em cada produto: campo obrigatório que fica sem opção ou com menos que o mínimo, campo opcional que some, condição que deixa de se cumprir;
+  - as proteções do banco não mudam.
+- **Herança** (padrão da categoria × individual): fica para a onda 4.
+
+### 5.4 Testes
+
+- **Unidade:** 512/512 (validador do produto, usos das opções, ações do produto).
+- **Navegador, roteiro novo `pnpm test:melhorias`** (7/7, nos dois modos; quatro rodadas seguidas sem falha):
+  - prévia em 1366×768: dentro da janela, com rolagem própria, acompanhando a página e com o preço visível;
+  - recolher pelo teclado, guardado ao recarregar;
+  - o preço segue o que se escolhe (R$ 20 → R$ 22 com o nome);
+  - no celular: barra, gaveta e o mesmo preço nas duas;
+  - formulário: obrigatórios, mensagens, foco e nota da entrega; os vínculos de entrega gravados ficam como estão;
+  - "Onde é usada" e a desativação com o produto afetado primeiro.
+- **Resoluções** (script de medição; capturas em `docs/capturas/onda-1b/`): 1920×1080, 1440×900, 1366×768, 1280×720, 1279×800, 1024×768, 768×1024, 390×844 e 360×740. Todas sem transbordar na horizontal e com o preço sempre visível. A barra de ações não fica sob o botão do menu, a barra do pé não cobre o menu lateral nem o fim do editor, e a gaveta tem rolagem própria.
+- **Console do editor:** sem erros (nem de hidratação) com a prévia aberta, recolhida e no celular.
+- **Regressão:**
+  - modo comum: catálogo 15, personalização 15, janelas 17, conta 7, montagem 10, checkout 21, limites 11, painel 7, revisão 11, devolução 8, pagamentos 8, fluxos 10, vitrine 4, instantâneo 5;
+  - demonstração: demonstração 16, janelas 17, melhorias 7, personalização 15; hidratação 13/13 (build de produção);
+  - banco 436/436.
+- **Lint:** 7 problemas, um a menos que na `main`. A prévia de imagem do formulário usa `<img>` de propósito, para arquivos locais (`blob:`), e ganhou a justificativa no código.
+
+### 5.5 Limitações
+
+- **Prévia recolhida ao abrir o editor:** o servidor não lê a preferência guardada no navegador, então a prévia aparece aberta por um instante e recolhe quando a página termina de carregar.
+  - É só um piscar, sem erro.
+  - Evitar pediria um cookie ou um script antes da hidratação, complexidade desproporcional.
+- **Checkout, falha intermitente já conhecida:** "o roteiro chegou ao fim" (10 de 11) apareceu uma vez nesta revisão.
+  - Já tinha aparecido antes das ondas, na revisão do F3, e o checkout não usa nada do que as ondas mudaram.
+  - Seis rodadas seguintes deram 21/21. A mensagem não foi capturada.
+
+### 5.6 Capturas
+
+Banco local, dados de teste: `docs/capturas/onda-1b/`. Itens 01 a 08: o roteiro em 1366×768 e no iPhone 13. Itens 10 a 16: as resoluções.
+
+## 6. Revisão final das ondas 1a e 1b (2026-12-19)
+
+### 6.1 Ambiente local
+
+- **[F] O que aconteceu:** às 19:19, o motor do Docker Desktop recebeu um pedido de desligamento do próprio Docker Desktop e desligou de forma ordenada ("shutdown complete" em 2,8 s). A origem do pedido (interface, economia de recursos ou atualização) não aparece no registro, e nenhum comando desta sessão pediu o desligamento. O processo de fundo do Docker ficou travado: `docker desktop start` dizia que já estava aberto, e o reinício normal não conseguiu parar esse processo.
+- **Com a autorização da Ana:**
+  - verifiquei os impactos antes: nenhum programa conectado ao Docker e, nos registros, só contêineres deste projeto;
+  - usei a parada forçada oficial (`docker desktop stop --force`) e liguei de novo;
+  - nada foi apagado: 14 imagens, os volumes e os 6 contêineres voltaram (os 5 do Supabase deste projeto e um de outro projeto local, que voltou ao estado em que estava).
+- **Integridade do banco local:**
+  - o Postgres fez a recuperação automática pelo registro de transações e aplicou um registro pendente;
+  - 32 migrations;
+  - todas as tabelas lidas por inteiro sem erro;
+  - consultas por índice e por varredura com o mesmo resultado;
+  - nenhuma sobra de teste;
+  - suíte do banco 436/436.
+
+### 6.2 Foco preso com Tab rápido (limitação da 1a)
+
+- **[F] Causa:** quando o foco chega à guarda no fim da janela, o Base UI só o devolve ao primeiro elemento no quadro de animação seguinte (`enqueueFocus` com `requestAnimationFrame`, `FloatingFocusManager`). Um segundo Tab antes desse quadro leva o foco para fora.
+- **Medido (40 Tabs por caso):**
+
+  | Intervalo entre as teclas | Processador | Foco fora da janela |
+  |---|---|---|
+  | nenhum (só automação) | normal | 17 de 40 |
+  | 16 ms | normal | 0 |
+  | 33 ms | normal | 0 |
+  | 16 ms | 4× mais lento | 0 |
+  | 33 ms | 4× mais lento | 0 |
+  | 60 ms | 4× mais lento | 0 |
+
+  A repetição de tecla mais rápida do macOS e do Windows fica em torno de 30 ms.
+- **Conclusão:** sem impacto real. Um controle manual do foco seria complexidade sem ganho, então nada mudou no código. O roteiro passou a usar 33 ms, o pior caso realista.
+
+### 6.3 Um Voltar a mais depois de "Recarregar a versão atual" (limitação da 1a)
+
+- **[F] Causa:** reproduzida. A página recarregava em cima da entrada extra que o aviso de saída põe no histórico, e a entrada original, com o mesmo endereço, ficava logo atrás.
+- **Correção:**
+  - `useAvisoDeSaida` devolve `recarregar`, que tira a entrada extra antes de recarregar;
+  - o editor usa essa função nos dois pontos que recarregam: o conflito e a releitura que falha depois de gravar.
+- **Teste:** cenário novo em `test:janelas`. No conflito, recarregar não pergunta nada, e um Voltar leva à lista.
+
+### 6.4 Decisões por dados estruturados (item 8)
+
+- **[F] O que decide na página de Opções:**
+  - perguntar ao desativar: `temEfeitoNaLoja` (tipo de uso campo, material ou condição);
+  - impedir de desmarcar: `protegidaPorCondicao` (tipo condição);
+  - o alerta: os produtos com `aoDesativar`, calculado pela regra dos avisos do editor.
+- **O texto (`descreverUso`) só aparece na tela** (`resumo-de-usos.tsx`). Não sobrou nenhuma comparação com o começo de frases.
+- **Comparação de antes e depois (corrigida antes dos PRs):**
+  - [F] Ela usava o par (campo, mensagem), o que escondia ocorrências distintas com o mesmo texto. O aviso de condição é um só por condição ("cita uma opção desativada"). Se a condição cita Rosa ou Azul e a Azul já está desativada, desativar a Rosa faz o campo nunca mais aparecer, mas o aviso tinha o mesmo campo e o mesmo texto e não aparecia na confirmação.
+  - [F] Os avisos das condições de **opções de lista** eram descartados pelo filtro.
+  - **Correção:** cada aviso do editor ganhou uma identidade estruturada (`chave`: tipo, campo, opção da lista e, nas condições, quais opções citadas estão desativadas). A comparação usa essa identidade e inclui as opções de lista. O texto não mudou.
+  - **Teste:** um teste de unidade com os dois casos, que falha com a comparação antiga (controle negativo) e passa com a nova.
+
+### 6.5 Ajustes feitos na revisão final
+
+- **Telas entre 1024 e 1279 px:** passaram a usar a barra com a gaveta.
+- **Barra do pé:** começa depois do menu lateral a partir de 1024 px.
+- **Barra de ações:** fica presa ao rolar só a partir de 1024 px.
+- **Campo de preço:** voltou a ficar inválido na hora com a regra do COE-36, que `test:catalogo` confere, mesmo com as mensagens por campo.
+- **Desativar:** a confirmação mostra primeiro o produto afetado.
+- **Roteiros:**
+  - `test:melhorias` passou a exercitar o preço de fato (o banco de testes não tem adicional com preço) e a esperar a hidratação antes de conferir a prévia recolhida;
+  - `test:janelas` passou a conferir o aviso preciso de desativar, que substituiu o genérico.
+
+### 6.6 Evidências de falha no checkout
+
+- **[F] Antes:** a falha intermitente "o roteiro chegou ao fim" mostrava só a etapa e a primeira linha do erro, sem guardar nada.
+- **Agora** (`tests/helpers/evidencias.mjs`, ligado ao `test:checkout`; a lógica do checkout não mudou):
+  - cada contexto do navegador grava um rastreamento do Playwright, descartado quando termina sem falha;
+  - na falha, uma pasta fora do repositório recebe: o erro inteiro com a etapa; a tela, o HTML, o endereço, o console e as falhas de rede de cada aba aberta; e o rastreamento, que se abre com `pnpm exec playwright show-trace`;
+  - a pasta fica em `$EVIDENCIAS`, ou na pasta temporária do sistema, e o caminho sai na própria mensagem da falha.
+- **Conferido:** com uma falha simulada (`CHECKOUT_FALHA_SIMULADA=<etapa>`), a pasta saiu completa, com tela, HTML, console e o rastreamento de 83 arquivos.
+- **Sem custo perceptível:** a rodada normal levou 34 s (antes, cerca de 46 s), com 21/21.

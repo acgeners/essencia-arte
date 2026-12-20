@@ -730,3 +730,23 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
 - **Testes:** banco 518/518; corridas 61/61; compatibilidade toda verde (onda 3 11/11); unidade 528/528; navegador verde nos dois modos (situação 16/16); hidratação 13/13; backup 7/7. O checkout teve a falha intermitente numa rodada e passou 21/21 nas cinco seguintes.
 - **Produção:** só leituras de contagem e de catálogo.
 - **Detalhes:** `docs/MELHORIAS-PAINEL.md` §8. |
+| 2026-12-20 | **Onda 3 em produção** (autorizado; sem pedidos; dados comerciais intactos; os 5 arquivos antigos do Storage intactos; modo demonstração mantido).
+- **Antes:**
+  - leitura da produção compatível (F4b aplicado; 6 produtos, todos com imagem);
+  - linha de base sem mudança desde o F4b;
+  - backup `completo-producao-2026-12-20-17-33-33-4b4a`, com a restauração da estrutura 19/19;
+  - ensaio local 7/7, com travas, aplicação, reversão e reaplicação, comparados campo a campo.
+- **Sequência (ordem migration → app):**
+  - migration às 17:38:56 UTC;
+  - loja 12/12 com o app anterior;
+  - merge do #83 em squash `f826079` (árvore idêntica a `d922e34`);
+  - app às 17:41:14.
+- **Depois:**
+  - estrutura igual à do ramo;
+  - dados iguais (produtos, vínculos, opções, estoque, pedidos, Storage);
+  - os 6 produtos publicados;
+  - linha de base só com o previsto;
+  - advisors de segurança 29 (+4 previstos);
+  - loja 12/12;
+  - piso O3.
+- **Pendente:** a validação funcional pela Ana, no uso normal do painel. `docs/MELHORIAS-PAINEL.md` §8.11. |

@@ -522,7 +522,7 @@ Os testes foram escritos primeiro e falharam contra o estado anterior: por exemp
    - estrutura igual à do ensaio;
    - dados (os 6 produtos publicados; a loja igual);
    - linha de base só com o previsto;
-   - advisors: esperados dois avisos novos, das funções `SECURITY DEFINER` executáveis por usuário logado, e a fila com RLS sem política;
+   - advisors: esperados avisos novos das funções `SECURITY DEFINER` executáveis por usuário logado (três, com a função do histórico do cliente da §8.10) e a fila com RLS sem política;
    - loja 12/12;
    - modo demonstração;
    - piso O3.
@@ -589,3 +589,53 @@ Três pontos levantados pela Ana na aprovação de D1 a D3, mais a falha intermi
   - a falha intermitente do checkout já existia antes (§6.6);
   - depois dela, 5 rodadas seguidas passaram 21/21.
 - Escopo não ampliado. [R] Se voltar a ocorrer: no roteiro, liberar a resposta antes de fechar a aba G, ou esperar também `requestfailed` e repetir a etapa.
+
+### 8.11 Publicação (2026-12-20)
+
+Autorizada depois da ressalva da revisão do PR #83: com falha do Storage, a reserva fica (commit `d922e34`). Horários em UTC.
+
+Nenhum pedido criado, nenhum dado comercial alterado e os cinco arquivos antigos do Storage intactos. A loja continua em modo demonstração.
+
+1. **Conferência prévia** (17:33; só leitura):
+   - 34 migrations, a última do F4b;
+   - a função de pedido e o piso com os md5 dos arquivos do F4b e do F4a;
+   - sem a coluna `situacao` e sem a fila;
+   - 6 produtos, nenhum sem imagem; 210 vínculos;
+   - 14 pedidos cancelados, 15 itens, 9 adicionais; estoque 151 em 5;
+   - versão do catálogo 39; modo demonstração ligado;
+   - 19 arquivos no Storage, 5 sem uso (os antigos);
+   - piso F3.
+   - Linha de base sem mudança desde a publicação do F4b. Advisors: 25 de segurança e 34 de desempenho.
+2. **Backup** `completo-producao-2026-12-20-17-33-33-4b4a`:
+   - 52 tabelas e 441 linhas conferidas; 19 arquivos; pasta 700, arquivos 600;
+   - restauração da estrutura numa pilha local separada: 19/19.
+3. **Ensaio local** (7/7):
+   - a partida foi o ramo com a onda 3 revertida pelo próprio script de reversão, com a estrutura igual, campo a campo, à lida na produção;
+   - a trava recusou um produto sem imagem e a repetição;
+   - aplicada, a estrutura ficou igual à do ramo;
+   - a reversão foi recusada com produto arquivado;
+   - revertida, ficou igual à produção de antes; reaplicada, igual ao ramo.
+   - O script de aplicação traz a trava, a migration do commit revisado (md5 `7095a189…`) e o registro no histórico, numa transação só.
+4. **Migration** às 17:38:56 (HTTP 201, 753 ms), com o mesmo script do ensaio. Antes, uma nova leitura confirmou a produção igual à da conferência.
+5. **Conferências depois da migration** (app anterior ainda no ar):
+   - estrutura igual à do ramo, campo a campo;
+   - dados iguais (produtos, vínculos, opções, estoque, pedidos, itens, adicionais, catálogo 39, loja, histórico da configuração, Storage);
+   - os 6 produtos publicados; a fila vazia;
+   - linha de base só com o previsto;
+   - advisors de segurança 29 (+1 a fila com RLS sem política; +3 funções `SECURITY DEFINER` executáveis por usuário logado: situação, exclusão e histórico do cliente, que conferem a administração ou o próprio usuário por dentro); desempenho 34;
+   - loja 12/12.
+6. **Merge do #83** em squash (`f826079`) às 17:40:39, com a árvore idêntica a `d922e34`. Segredos e prévia da Vercel verdes no último commit.
+7. **Publicação do app** às 17:41:14.
+8. **Conferências depois do app:**
+   - páginas públicas com 200;
+   - a página de produto inexistente é a de "não disponível", com `noindex`;
+   - o visitante lê, pela API, os 6 produtos, todos publicados;
+   - loja 12/12: sacola antiga e peça nova simuladas sem "novos valores", no computador e no iPhone; só leituras e a simulação;
+   - dados e linha de base sem mudança desde a migration;
+   - modo demonstração ligado.
+
+**Piso de reversão vigente: O3** (pela estrutura). Pelos dados, "qualquer": nenhum produto fora da loja.
+- O app não pode voltar a uma versão anterior à onda 3: o painel anterior criaria rascunhos que não publica e não excluiria produtos.
+- A reversão da migration segue a pilha: onda 3, F4b, F4a, F3. A da onda 3 é recusada enquanto houver produto fora da loja.
+
+**Validação funcional pela Ana** (o painel exige login): pode ocorrer durante o uso normal do painel.

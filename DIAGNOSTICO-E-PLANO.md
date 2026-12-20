@@ -766,3 +766,23 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
 - **Testes:** banco 604/604 (onda 4: 86/86); corridas 68/68 (onda 4: 7/7); compatibilidade toda verde (paridade 624/624; reversão 10/10; as reversões antigas tiram a O4 antes); unidade 575/575; navegador da onda 4 14/14, com capturas, e sem regressão nos de catálogo, personalização, melhorias, janelas, situação, montagem, vitrine, checkout e instantâneo; build de produção sem erro.
 - **Produção:** nenhuma leitura nem alteração nesta etapa.
 - **Detalhes:** `docs/MELHORIAS-PAINEL.md` §9. |
+| 2026-12-20 | **Onda 4 em produção** (autorizado; sem pedidos; dados comerciais intactos; nenhum produto passou a seguir um padrão; modo demonstração mantido).
+- **Antes:**
+  - leitura da produção compatível (onda 3 aplicada; 6 produtos publicados, todos com categoria);
+  - linha de base sem mudança desde a onda 3;
+  - backup `completo-producao-2026-12-20-21-22-08-0f2e`, com a restauração da estrutura 19/19;
+  - ensaio local 6/6, com travas, aplicação, reversão (recusada com padrão sem a declaração) e reaplicação, comparados campo a campo.
+- **Sequência (ordem migration → app):**
+  - migration às 21:26:46 UTC;
+  - loja 12/12 com o app anterior;
+  - merge do #85 em squash `d9dddfa` (árvore idêntica a `bf90bdb`);
+  - app às 21:29:25.
+- **Depois:**
+  - estrutura igual à do ramo;
+  - dados iguais (produtos e configurações, vínculos, opções, categorias, estoque, pedidos, Storage);
+  - 0 padrões e 0 seguidores;
+  - linha de base só com o previsto;
+  - advisors de segurança 36 (+7 previstos) e de desempenho 40 (+6 informativos das tabelas novas);
+  - loja 12/12;
+  - piso O3.
+- **Pendente:** a validação funcional pela Ana (primeiro uso do padrão no painel). `docs/MELHORIAS-PAINEL.md` §9.12. |

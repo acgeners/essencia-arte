@@ -640,7 +640,7 @@ Nenhum pedido criado, nenhum dado comercial alterado e os cinco arquivos antigos
 
 **Validação funcional pela Ana** (o painel exige login): pode ocorrer durante o uso normal do painel.
 
-## 9. Onda 4: personalização por categoria (local; migration `20261227000000`)
+## 9. Onda 4: personalização por categoria (migration `20261227000000`; em produção desde 2026-12-20, §9.12)
 
 Proposta aprovada em 2026-12-20, com as cinco decisões recomendadas e cinco complementos da Ana. Implementação só no local, com os testes primeiro (commit `ba9fe5a`): nada foi enviado nem publicado.
 
@@ -742,7 +742,7 @@ Fora do escopo: histórico próprio dos padrões e padrão herdado entre categor
    - estrutura igual à do ensaio;
    - dados iguais (configurações e vínculos de todos os produtos, pelo md5);
    - linha de base só com o previsto;
-   - advisors: [I] esperados cinco avisos novos das funções `SECURITY DEFINER` executáveis por usuário logado (as cinco do painel; conferem a administração por dentro);
+   - advisors: [I] esperados os avisos novos das funções `SECURITY DEFINER` executáveis por usuário logado (as do painel; conferem a administração por dentro). Eram cinco; com `excluir_categoria` (§9.11), seis, e mais um da tabela de versões com RLS sem política (§9.12);
    - loja 12/12; modo demonstração; piso O3 (nenhum padrão ainda).
 7. **Primeiro uso (pela Ana, no painel, depois da publicação):** criar o padrão da categoria com 3 produtos a partir de um deles e adotar nos outros dois pela prévia. [I] Esperado: todos os campos "ficam iguais" (mesma estrutura e mesmos vínculos), sem mudança na loja. A partir do primeiro padrão gravado, o piso passa a O4.
 
@@ -803,3 +803,53 @@ Aprovados os ajustes da §9.10 e a estratégia de publicação. Dois pontos rest
 - corridas: exclusão de categoria × criação do padrão, nas duas ordens;
 - navegador: a exclusão com o padrão criado em outra aba depois de a lista abrir;
 - compatibilidade: a estrutura nova (versões, função, sem cascata) e a reversão sem ela.
+
+### 9.12 Publicação (2026-12-20)
+
+Autorizada depois da revisão do PR #85 (§9.11). Horários em UTC.
+
+Nenhum pedido criado, nenhum dado comercial alterado, e nenhum produto passou a seguir um padrão. A loja continua em modo demonstração.
+
+1. **Conferência prévia** (21:21; só leitura):
+   - 35 migrations, a última da onda 3;
+   - a função de pedido, `salvar_produto` e o piso com os md5 dos arquivos da onda 3, do F4a e da onda 3 (`4df9a7bc…`, `1b6d51e7…`, `eb782ff0…`);
+   - sem as tabelas do padrão e sem a chave (id, categoria);
+   - 6 produtos, todos publicados e com categoria; 210 vínculos; 7 categorias;
+   - 14 pedidos cancelados, 15 itens, 9 adicionais; estoque 151 em 5;
+   - versão do catálogo 39; modo demonstração ligado; 19 arquivos no Storage; fila de imagens vazia;
+   - piso O3 (pelos dados, "qualquer").
+   - Linha de base sem mudança desde a publicação da onda 3. Advisors: 29 de segurança e 34 de desempenho.
+2. **Backup** `completo-producao-2026-12-20-21-22-08-0f2e`:
+   - 53 tabelas e 442 linhas conferidas; 19 arquivos; pasta 700, arquivos 600;
+   - restauração da estrutura numa pilha local separada: 19/19.
+3. **Ensaio local** (6/6):
+   - a partida foi o ramo com a onda 4 revertida pelo próprio script de reversão, com a estrutura igual, campo a campo, à lida na produção;
+   - aplicada, a estrutura ficou igual à do ramo, com os dados iguais e nenhum padrão;
+   - a trava recusou a repetição;
+   - a reversão foi recusada com um padrão gravado, sem a declaração;
+   - revertida, ficou igual à produção de antes; reaplicada, igual ao ramo.
+   - O script de aplicação traz a trava (histórico, md5 das três funções e objetos da onda 4 ausentes), a migration do commit revisado (md5 `75cc8271…`) e o registro no histórico, numa transação só.
+4. **Migration** às 21:26:46 (HTTP 201, 563 ms), com o mesmo script do ensaio. Antes, uma nova leitura confirmou a produção igual à da conferência.
+5. **Conferências depois da migration** (app anterior ainda no ar):
+   - estrutura igual à do ramo, campo a campo;
+   - dados iguais (produtos e configurações, vínculos, opções, categorias, estoque, pedidos, itens, adicionais, catálogo 39, loja, histórico da configuração, Storage, fila);
+   - só mudaram o histórico (36), `salvar_produto` (`eef5ec50…`), o piso (`02b9132b…`), as cinco tabelas novas e a chave (id, categoria); nenhum padrão nem seguidor;
+   - advisors de segurança 36: +1 a tabela de versões com RLS sem política (por desenho: só os gatilhos e as funções a usam); +6 funções `SECURITY DEFINER` do painel executáveis por usuário logado (conferem a administração por dentro);
+   - advisors de desempenho 40: +5 índices ainda sem uso nas tabelas novas (vazias); +1 a chave composta do seguidor sem índice próprio (informativo; o da chave primária cobre o produto);
+   - loja 12/12.
+6. **Merge do #85** em squash (`d9dddfa`) às 21:28, com a árvore idêntica a `bf90bdb`. Segredos e prévia da Vercel verdes no último commit.
+7. **Publicação do app** às 21:29:25.
+8. **Conferências depois do app:**
+   - páginas públicas com 200; a página de produto inexistente é a de "não disponível", com `noindex`;
+   - loja 12/12: sacola antiga e peça nova simuladas sem "novos valores", no computador e no iPhone; só leituras e a simulação;
+   - dados e estrutura iguais aos de depois da migration;
+   - linha de base só com os objetos novos da onda 4;
+   - modo demonstração ligado;
+   - piso O3, com 0 padrões e 0 produtos seguindo.
+- [F] Observação: a sequência da tabela de referências do padrão ficou com as permissões padrão do Supabase, como a do índice de referências do bloco F. A tabela não tem escrita para ninguém além das funções, e a sequência não é exposta pela API.
+
+**Piso de reversão vigente: O3** (pela estrutura e no total). Pelos dados, "qualquer". Com o primeiro padrão gravado, passa a O4.
+- **Do app:** pode voltar ao da onda 3 enquanto não houver padrão. Com padrão, não (piso O4).
+- **Da migration:** pela pilha (onda 4 antes da 3). Com padrão gravado, exige o backup dos padrões e a declaração.
+
+**Validação funcional pela Ana** (o painel exige login): o primeiro uso da §9.8 (item 7), no uso normal do painel.

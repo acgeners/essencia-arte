@@ -19,6 +19,9 @@ describe("mensagens do catálogo (COE-32): a recusa do banco em português, sem 
     silenciar()
     expect(mensagemDoCatalogo({ code: "23505" }, "salvar_categoria")).toMatch(/Já existe uma categoria/)
     expect(mensagemDoCatalogo({ code: "23514" }, "salvar_produto")).toMatch(/Prazo inválido/)
+    // F4a: a regra da cor da amostra tem mensagem própria (e não "fora do permitido").
+    expect(mensagemDoCatalogo({ code: "23514", message: 'new row for relation "options" violates check constraint "options_cor_obrigatoria"' }, "salvar_opcao"))
+      .toMatch(/Escolha a cor da amostra/)
     expect(mensagemDoCatalogo({ code: "42501" }, "salvar_opcao")).toMatch(/Sem permissão/)
     expect(mensagemDoCatalogo({ code: "XX000", message: "internal" }, "salvar_estoque")).toMatch(/Nada foi alterado/)
     expect(mensagemDoCatalogo(null, "excluir_produto")).toMatch(/Nada foi alterado/)

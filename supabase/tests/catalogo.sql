@@ -13,8 +13,8 @@ VALUES ('77777777-7777-4777-8777-7777777c0e31', 'catalogo-admin@teste.invalid', 
 INSERT INTO public.categories (id, name, slug) VALUES
   ('c0e31000-0000-4000-8000-000000000001', 'Categoria com produto', 'categoria-com-produto-coe31'),
   ('c0e31000-0000-4000-8000-000000000002', 'Categoria vazia', 'categoria-vazia-coe31');
-INSERT INTO public.products (id, category_id, name, base_price) VALUES
-  ('c0e31000-0000-4000-8000-0000000000a1', 'c0e31000-0000-4000-8000-000000000001', 'Produto do teste COE-31', 10);
+INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES
+  ('c0e31000-0000-4000-8000-0000000000a1', 'c0e31000-0000-4000-8000-000000000001', 'Produto do teste COE-31', 10, public.personalizacao_padrao());
 INSERT INTO public.product_options (product_id, option_id)
   SELECT 'c0e31000-0000-4000-8000-0000000000a1', id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1;
 
@@ -67,7 +67,7 @@ SELECT pg_temp.verifica('servidor', NULL, 'servidor: opção com preço NaN é r
 SELECT pg_temp.verifica('servidor', NULL, 'servidor: opção com preço nulo é recusada (23502)',
   $$INSERT INTO public.options (type, name, price) VALUES ('extra', 'Opção COE-36 nula', NULL)$$, 'erro 23502');
 SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31', 'admin: opção grátis (zero) e opção sem preço informado (padrão 0) são aceitas',
-  $$INSERT INTO public.options (type, name, price) VALUES ('color', 'Opção COE-36 grátis', 0); INSERT INTO public.options (type, name) VALUES ('color', 'Opção COE-36 padrão')$$, 'ok');
+  $$INSERT INTO public.options (type, name, price, cor_hex) VALUES ('color', 'Opção COE-36 grátis', 0, '#112233'); INSERT INTO public.options (type, name, cor_hex) VALUES ('color', 'Opção COE-36 padrão', '#112233')$$, 'ok');
 SELECT pg_temp.verifica('admin', '77777777-7777-4777-8777-7777777c0e31', 'admin: estoque negativo é recusado (23514)',
   $$UPDATE public.inventory SET quantity = -1 WHERE option_id = (SELECT option_id FROM public.inventory ORDER BY option_id LIMIT 1)$$, 'erro 23514');
 SELECT pg_temp.verifica('servidor', NULL, 'servidor: estoque nulo é recusado (23502)',

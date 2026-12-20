@@ -16,13 +16,16 @@ const TIPOS = new Set(["color", "glitter", "tassel_color", "extra", "material", 
 /** Tipos com amostra de cor (options.cor_hex). */
 const TIPOS_COM_COR = new Set(["color", "tassel_color"])
 
-/** Cor da amostra: "#RRGGBB" (maiúsculas, como o banco exige), vazio = sem cor própria. */
-function lerCor(v: FormDataEntryValue | null): { ok: true; valor: string | null } | { ok: false } {
+/**
+ * Cor da amostra: "#RRGGBB" (maiúsculas, como o banco exige). Obrigatória nas cores
+ * e cores do tassel desde o F4a (o banco também exige: options_cor_obrigatoria);
+ * a loja não tira mais a cor do nome (fim do COLOR_MAP).
+ */
+function lerCor(v: FormDataEntryValue | null): { ok: true; valor: string } | { ok: false } {
   const t = typeof v === "string" ? v.trim() : ""
-  if (t === "") return { ok: true, valor: null }
   return /^#[0-9a-fA-F]{6}$/.test(t) ? { ok: true, valor: t.toUpperCase() } : { ok: false }
 }
-const COR_INVALIDA = "Cor inválida: use o seletor ou o formato #RRGGBB. Nada foi alterado."
+const COR_INVALIDA = "Escolha a cor da amostra (no seletor ou no formato #RRGGBB). Nada foi alterado."
 const NOME_INVALIDO = "Dê um nome à opção (até 60 caracteres, numa linha). Nada foi alterado."
 const nomeValido = (n: string) => n.length >= 1 && [...n].length <= 60 && !/[\u0000-\u001f\u007f-\u009f]/.test(n)
 

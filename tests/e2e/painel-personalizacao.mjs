@@ -53,7 +53,7 @@ let codigo = 1
 const sessoes = []
 try {
   sql(`INSERT INTO categories (id, name, slug) VALUES ('${CAT}', 'Painel F3 ${RODADA}', 'painel-f3-${RODADA}');
-       INSERT INTO products (id, category_id, name, base_price) VALUES ('${P}', '${CAT}', '${NOME_P}', 20);
+       INSERT INTO products (id, category_id, name, base_price, personalizacao) VALUES ('${P}', '${CAT}', '${NOME_P}', 20, public.personalizacao_padrao());
        INSERT INTO product_options (product_id, option_id)
          SELECT '${P}', id FROM options WHERE is_active AND (type IN ('color', 'glitter', 'tassel_color') OR (type = 'extra' AND NOT is_tangible) OR type = 'shipping');`)
 
@@ -221,6 +221,18 @@ try {
   await pa.getByRole("button", { name: "Nova Opção" }).click()
   await pa.getByLabel("Nome (Ex: Dourado, Tassel Rosa)").fill(NOME_COR)
   await pa.getByLabel("Tipo").selectOption("color")
+  // F4a: a amostra é obrigatória (a loja não tira mais a cor do nome). Vazia, o
+  // navegador não envia; sem a trava do navegador, o servidor recusa; nada é criado.
+  await pa.getByRole("button", { name: "Criar Opção" }).click()
+  const semAmostraNoNavegador = await pa.locator("#corHex").evaluate((el) => el.validity.valueMissing)
+  await pa.locator("#corHex").evaluate((el) => { el.removeAttribute("required"); el.removeAttribute("pattern") })
+  await pa.getByRole("button", { name: "Criar Opção" }).click()
+  const recusaSemAmostra = await pa.locator("[data-sonner-toast]", { hasText: "Escolha a cor da amostra" }).first()
+    .waitFor({ timeout: 8000 }).then(() => true, () => false)
+  const criadasSemAmostra = um(`SELECT count(*) FROM options WHERE name = '${NOME_COR}'`)
+  confere(B, "F4a: cor nova sem amostra não é criada (o navegador barra; sem a trava, o servidor recusa com mensagem clara)",
+    semAmostraNoNavegador && recusaSemAmostra && criadasSemAmostra === "0",
+    `navegador: ${semAmostraNoNavegador}; recusa do servidor: ${recusaSemAmostra}; criadas: ${criadasSemAmostra}`)
   await pa.locator("#corHex").fill("#123456")
   await pa.getByRole("button", { name: "Criar Opção" }).click()
   await pa.getByRole("button", { name: `Editar ${NOME_COR}` }).waitFor()
@@ -388,10 +400,11 @@ try {
   const profQ = docQ.campos.find((x) => x.rotulo === "Profissão")
   const condOk = frQ?.condicao?.campo === profQ?.id && profQ.origem.lista.some((e) => e.rotulo === "Professora" && frQ.condicao.escolhas.includes(e.id))
   const corQ = um(`SELECT count(*) FROM product_options WHERE product_id = '${Q}' AND option_id = '${COR1}'`)
-  const piso = um("SELECT public.piso_de_reversao()->>'piso'")
-  confere(B, "produto novo começa vazio (D3) e copia de outro: 7 campos com ids novos, condição remapeada, cor da condição vinculada; piso F2b",
+  // Desde o F4a (20261224000000), o piso final é o da estrutura (F3); o dos dados segue à parte.
+  const piso = um("SELECT (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'piso')")
+  confere(B, "produto novo começa vazio (D3) e copia de outro: 7 campos com ids novos, condição remapeada, cor da condição vinculada; piso F2b pelos dados (F3 pela estrutura)",
     vazioNoBanco === '{"campos": [], "versao": 1, "formato": 1}' && docQ.campos.length === 7 && !docQ.campos.some((x) => idsP.includes(x.id)) &&
-      condOk && corQ === "1" && piso === "F2b",
+      condOk && corQ === "1" && piso === "F2b|F3",
     `piso ${piso}`)
   const lojaQ = await c.aba(pa.context())
   await lojaQ.goto(`${APP}/pedido/novo?product=${Q}`)

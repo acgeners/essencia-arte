@@ -13,7 +13,6 @@ const banco = vi.hoisted(() => ({
   chamadas: [] as unknown[][],
   tipoDaOpcao: "extra",
   embalagens: [] as string[],
-  optionIdsAtuais: [] as string[],
   /** Falha de leitura simulada: "embalagens", "produto" ou "opcao". */
   falha: null as null | "embalagens" | "produto" | "opcao",
   produtoExiste: true,
@@ -52,7 +51,7 @@ vi.mock("@/server/auth", () => ({
                 : tabela === "products"
                   ? banco.produtoExiste
                     ? {
-                        option_ids: banco.optionIdsAtuais, name: "Caneta", base_price: 12, production_days_min: 3, production_days_max: 5,
+                        name: "Caneta", base_price: 12, production_days_min: 3, production_days_max: 5,
                         category_id: "cat1", images: [], personalizacao: { formato: 1, versao: banco.versaoAtual, campos: [] },
                         product_options: banco.vinculosAtuais,
                       }
@@ -157,7 +156,6 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
     banco.chamadas = []
     banco.tipoDaOpcao = "extra"
     banco.embalagens = []
-    banco.optionIdsAtuais = []
     banco.falha = null
     banco.produtoExiste = true
     banco.versaoAtual = 3

@@ -458,7 +458,7 @@ O tipo e o "físico" continuam definidos só na criação.
 | **F2a. Leitura** | Painel e acompanhamento leem o instantâneo; o servidor envia a versão do catálogo. Nenhuma mudança visível | F1 | Pequeno |
 | **F2b. Motor e gravação** | Motor, montagem, preço, sacola, checkout, instantâneo, resumo v2, repetição no EA010, peça a revisar, fim da regra implícita | F2a publicado | Grande |
 | **F3. Painel** (só app) | Editor, pré-visualização, cópia, biblioteca, `salvar_produto`, "onde é usada", fim do uso de `option_ids` | F2b | Grande |
-| **F4. Limpeza** | Fim do formato antigo na função de pedido, de `option_ids`, da configuração padrão automática e do recurso ao `COLOR_MAP` | F3 publicado; piso no F2a ou acima; sem sacolas antigas | Pequeno |
+| **F4. Limpeza** | Fim do formato antigo na função de pedido, de `option_ids`, da configuração padrão automática e do recurso ao `COLOR_MAP`. **Dividido em F4a (catálogo) e F4b (pedido) na reavaliação de 2026-12-20 (§18.9)** | F3 publicado; piso no F2a ou acima; sem sacolas antigas (revistos no §18.9) | F4a pequeno; F4b médio, pela migração dos testes |
 
 **Publicação do F1, F2a e F2b**, no mesmo dia, em sequência:
 1. Backup completo, restauração conferida e linha de base.
@@ -937,3 +937,112 @@ Autorizada na etapa "Autorização de publicação do F3", depois da revisão do
 **Piso de reversão vigente (06:06): "qualquer".** Na primeira configuração editada pelo painel (ou num produto criado com outra configuração), ele passa a F2b. Reversão: primeiro o app, depois a migration do F3; a do F1 recusa enquanto o F3 estiver aplicado.
 
 **Validação funcional pela Ana** (falta; sem login de administração, não foi feita aqui): o roteiro está no relatório da publicação.
+
+### 18.9 F4a: limpeza do catálogo (local; PR próprio)
+
+Autorizado na etapa de início do F4 (2026-12-20), com a reavaliação prévia do escopo, dos pré-requisitos e do impacto nas ondas 3 e 4 (`docs/MELHORIAS-PAINEL.md`).
+
+**1. O F4 foi dividido em dois.**
+- **[F] O fim do formato antigo na função de pedido não é "pequeno"** (tamanho previsto no §10):
+  - a função de pedido e o app publicado não dependem dele, porque o app manda o instantâneo desde o F2b e converte a sacola antiga (`legado.ts`);
+  - mas cerca de 35 arquivos de teste e de apoio criam pedidos, e a maior parte no formato antigo (`extras`, sem `personalizacao`):
+    - as suítes do banco `checkout`, `pedidos`, `devolucao`, `financeiro`, `fluxos`, `limites`, `rls` e `demonstracao`;
+    - a concorrência e a compatibilidade (`postgrest-*`);
+    - os roteiros de navegador;
+    - `tests/helpers/compra-sql.mjs`;
+    - `scripts/backup-restaurar-local.mjs`.
+  - Os testes de compatibilidade das camadas anteriores (38, 39b e 39c) chamam a função das versões de antes do bloco F, que só aceitam o formato antigo. Eles precisam de um desenho próprio, e não de uma troca mecânica.
+- **[F] O que é do catálogo independe do pedido** e cabe numa migration pequena: `option_ids`, os modos antigos de `salvar_produto` e `vincular_opcao`, a configuração padrão automática e o recurso ao `COLOR_MAP`.
+- **Divisão:**
+  - **F4a (este):** o catálogo;
+  - **F4b (proposto, depende de alinhamento):** a função de pedido só com o instantâneo e a migração dos testes.
+
+**2. Pré-requisitos revistos.**
+- **"F3 publicado":**
+  - [F] o F3 está em produção desde 2026-12-17 (#75);
+  - [F] o app publicado (#78, `main` `92b5a45`) não usa `option_ids`, `vincular_opcao` nem o modo antigo (`git grep` na `main`). Ele usa o `COLOR_MAP` só quando falta a cor da amostra, e nenhuma cor de produção está sem ela.
+- **"Piso no F2a ou acima":**
+  - com o F4a, o piso passa a ser o **F3**, pela estrutura;
+  - o motivo: o app anterior ao F3 grava vínculos pelo modo antigo e por `vincular_opcao`;
+  - para voltar a um app anterior ao F3, é preciso reverter esta migration antes.
+- **"Sem sacolas antigas":**
+  - [I] não é verificável, porque as sacolas ficam no navegador de cada cliente;
+  - também não é necessário: o F4a não mexe no pedido; no F4b, a conversão continua no app.
+- **Cores:** [F] na produção (leitura de 2026-12-20), as 18 cores e cores do tassel têm `cor_hex`. A regra nova não recusaria nenhuma linha. Se houvesse alguma sem a cor, a migration falharia inteira, sem aplicar nada.
+
+**3. Migration `20261224000000_limpeza_catalogo`.**
+- **`salvar_produto`:**
+  - mesma assinatura e permissões;
+  - sem o modo antigo: `vinculos` (o conjunto inteiro) é recusado com `22023` e a dica `modo_antigo`;
+  - ficam `vinculos_adicionar` e `vinculos_remover`.
+- **`alterar_vinculos_da_opcao`:** não mantém mais `option_ids`.
+- **`vincular_opcao`:** sai.
+- **`products.option_ids`:** sai (A2, T4). Os vínculos ficam só em `product_options`.
+- **Sem a configuração padrão automática (C5):** produto sem configuração é recusado (`23502`, dica `sem_personalizacao`). O painel manda a configuração dele desde o F3.
+- **Cor da amostra obrigatória:** nas cores e cores do tassel (`options_cor_obrigatoria`).
+- **`piso_de_reversao()`:**
+  - ganha `piso_pelos_dados` (qualquer, F2a ou F2b, como antes) e `piso_pela_estrutura` ("F3");
+  - `piso` vale "F3".
+
+**4. App.**
+- **Fim do `COLOR_MAP`:**
+  - `src/lib/colors.ts` guarda só a cor neutra de quem não tem amostra;
+  - a loja e o painel desenham a amostra só pela `cor_hex`;
+  - `ColorSwatchGroup`, que estava sem uso, saiu.
+- **Cadastro de cor:**
+  - a cor da amostra é obrigatória: o campo exige `#RRGGBB`, e o servidor recusa a cor vazia;
+  - a recusa do banco tem mensagem própria, e não "fora do permitido". Isso protege também o painel publicado se a migration vier antes do app.
+- **Tipos:** `src/types/database.ts` foi regenerado, sem `option_ids` e sem `vincular_opcao`.
+
+**5. Reversão.**
+- **`supabase/rollbacks/20261224000000_limpeza_catalogo_down.sql`:**
+  - roda numa transação, com as tabelas travadas;
+  - recoloca `option_ids`, recalculada dos vínculos, e tira a regra da cor;
+  - devolve os corpos exatos das funções do F3 e do F1.
+  - Nada se perde: `option_ids` é derivada.
+  - O app do F3 ou posterior funciona nos dois estados.
+- **Reversão do F3:** passa a recusar enquanto o F4a estiver aplicado.
+- **Testes de compatibilidade:** os do F1 e do F3 tiram o F4a antes e o recolocam no fim.
+
+**6. Ordem de publicação proposta.**
+1. **O app primeiro.** O app do F4a funciona com o esquema de antes: não usa nada do que a migration tira e já exige a amostra.
+2. **A migration depois.**
+- Na ordem inversa, criar uma cor sem amostra pelo painel publicado seria recusado com "Algum valor está fora do permitido", sem nada gravado.
+
+**7. Impacto nas ondas 3 e 4.**
+- **Onda 3 (arquivamento e rascunho):**
+  - mexe em `products`, em `salvar_produto` (criar como rascunho e publicar), nas leituras públicas e na função de pedido (recusar produto não publicado);
+  - com o F4a, `salvar_produto` tem um modo só, e a criação sempre traz a configuração, sem gatilho preenchendo por fora;
+  - [I] a recusa de produto não publicado entra na parte comum da função de pedido, a leitura do produto, e não depende do formato. O F4b não bloqueia a onda 3;
+  - mas os dois reescrevem a mesma função, então precisam vir em sequência, nunca em paralelo.
+- **Onda 4 (personalização por categoria):**
+  - o fim da configuração padrão automática evita duas fontes de padrão (o gatilho e a categoria);
+  - o fim de `option_ids` faz a propagação dos vínculos tocar só `product_options`;
+  - a regra `sem_personalizacao` garante que nenhum produto nasça sem configuração quando a D3 revista entrar.
+
+**8. Testes (local, banco recriado com as 33 migrations).**
+- **Banco:** `test:db` 440/440. Inclui:
+  - o modo antigo recusado e a mesma mudança pela diferença;
+  - produto sem configuração recusado;
+  - `vincular_opcao` e `option_ids` ausentes;
+  - a regra da cor;
+  - o piso pelos dados e pela estrutura.
+- **Concorrência:** 53 de 53 corridas. No painel, o controle negativo é o conjunto inteiro dos vínculos recusado, com o vínculo intacto.
+- **Compatibilidade:**
+  - 39b 6/6, 38 15/15, 39c-1 12/12, 39c-2a 9/9 e 39c-2b 9/9;
+  - paridade 699/699;
+  - reversões do F1 7/7, do F3 4/4 e do F4a 4/4. A do F4a compara cada função revertida com o corpo de origem (md5) e reaplica com a estrutura idêntica.
+- **Unidade:** 513/513. `tsc` sem erros. Lint sem achados nos arquivos alterados; os 6 erros que restam já estão na `main`, em arquivos fora deste PR.
+- **Navegador, modo comum:**
+  - catálogo 15/15 e personalização 16/16. Item novo: a cor sem amostra é barrada no navegador e, sem a trava dele, recusada pelo servidor com mensagem clara, sem nada criado;
+  - janelas 18/18, melhorias 7/7, montagem 10/10, instantâneo 5/5 e checkout 21/21;
+  - vitrine 4/4, conta 7/7, painel 7/7, revisão 11/11 e limites 11/11;
+  - devolução 8/8, pagamentos 8/8 e fluxos 10/10;
+  - demonstração com a trava do banco 4/4.
+- **Navegador, modo demonstração:** demonstração 16/16, janelas 18/18, melhorias 7/7, montagem 10/10 e personalização 16/16. Hidratação 13/13 (dois builds de produção).
+
+**9. Limitações.**
+- **Produto criado por SQL sem configuração** passa a ser recusado (antes recebia a inicial). Os testes e os scripts de apoio foram ajustados. Quem inserir produto à mão tem de mandar a configuração, por exemplo `personalizacao_padrao()`, só para a administração do banco.
+- **Uma cor sem amostra cadastrada pelo painel publicado,** entre a migration e o deploy, seria recusada com mensagem genérica. A ordem proposta (§6) evita isso.
+- **Na reversão,** `option_ids` volta no fim da tabela, e não na posição original. Nenhum leitor depende da ordem das colunas.
+- **Não verificado aqui:** a produção. Nada foi publicado nem aplicado; a publicação do F4a pede autorização própria.

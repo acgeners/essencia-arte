@@ -148,16 +148,25 @@ BEGIN
     (SELECT count(*)::text FROM public.personalizacao_historico WHERE versao = 1));
   PERFORM pg_temp.registra('banco', 'cores e cores de tassel atuais têm cor_hex', '0',
     (SELECT count(*)::text FROM public.options WHERE type IN ('color', 'tassel_color') AND cor_hex IS NULL));
-  PERFORM pg_temp.registra('banco', 'piso de reversão logo depois da migração: qualquer versão', 'qualquer',
-    public.piso_de_reversao()->>'piso');
-  INSERT INTO public.products (category_id, name, base_price) VALUES (cat, 'Produto F1 sem config', 10)
+  -- Desde o F4a (20261224000000), o piso tem também a regra da estrutura: F3.
+  PERFORM pg_temp.registra('banco', 'piso pelos dados logo depois da migração: qualquer versão; pela estrutura (F4a): F3', 'qualquer|F3',
+    (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'piso'));
+  -- F4a: acabou a configuração padrão automática (C5): quem cria o produto manda a dele.
+  BEGIN
+    INSERT INTO public.products (category_id, name, base_price) VALUES (cat, 'Sem configuração', 10);
+    r := 'aceito';
+  EXCEPTION WHEN OTHERS THEN
+    r := 'erro ' || SQLSTATE;
+  END;
+  PERFORM pg_temp.registra('banco', 'F4a: produto inserido sem configuração é recusado (23502)', 'erro 23502', r);
+  INSERT INTO public.products (category_id, name, base_price, personalizacao) VALUES (cat, 'Produto F1 inicial', 10, public.personalizacao_padrao())
     RETURNING (personalizacao->'campos'->0->>'rotulo') || '|' || (personalizacao->>'versao') INTO r;
-  PERFORM pg_temp.registra('banco', 'produto inserido sem configuração recebe a padrão (até o F4)', 'Cores|1', r);
+  PERFORM pg_temp.registra('banco', 'produto inserido com a configuração inicial', 'Cores|1', r);
 
   -- Piso de reversão pelo CONTEÚDO, não pela versão (revisão dos PRs #71 a #73, achado 3).
-  PERFORM pg_temp.registra('banco', 'todo produto migrado (e o inserido sem configuração) tem a configuração inicial', '0',
+  PERFORM pg_temp.registra('banco', 'todo produto migrado (e o inserido com a inicial) tem a configuração inicial', '0',
     (SELECT count(*)::text FROM public.products WHERE NOT public.personalizacao_e_inicial(personalizacao)));
-  SELECT personalizacao INTO modelo FROM public.products WHERE name = 'Produto F1 sem config';
+  SELECT personalizacao INTO modelo FROM public.products WHERE name = 'Produto F1 inicial';
   PERFORM pg_temp.registra('banco', 'inicial: ordem das chaves e escrita dos números (2 e 2.00) não contam; versão também não', 'true|true|true',
     public.personalizacao_e_inicial(jsonb_set(modelo, '{versao}', '7'))::text || '|' ||
     public.personalizacao_e_inicial(jsonb_set(modelo, '{campos,3,preco}', '2.00'::jsonb))::text || '|' ||
@@ -169,19 +178,20 @@ BEGIN
     public.personalizacao_e_inicial(modelo #- '{campos,4}')::text || '|' ||
     public.personalizacao_e_inicial(NULL)::text || '|' ||
     public.personalizacao_e_inicial('[1]'::jsonb)::text);
-  UPDATE public.products SET personalizacao = jsonb_set(personalizacao, '{versao}', '2') WHERE name = 'Produto F1 sem config';
-  PERFORM pg_temp.registra('banco', 'editada e ainda igual à inicial (versão 2): o piso continua "qualquer"', 'qualquer|0',
-    (public.piso_de_reversao()->>'piso') || '|' || (public.piso_de_reversao()->>'configuracoes_proprias'));
+  UPDATE public.products SET personalizacao = jsonb_set(personalizacao, '{versao}', '2') WHERE name = 'Produto F1 inicial';
+  PERFORM pg_temp.registra('banco', 'editada e ainda igual à inicial (versão 2): o piso pelos dados continua "qualquer"', 'qualquer|0',
+    (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'configuracoes_proprias'));
   -- Como o F3 fará: produto criado JÁ com outra configuração, na versão 1.
   INSERT INTO public.products (category_id, name, base_price, personalizacao) VALUES (cat, 'Produto F1 criado configurado', 10,
     jsonb_build_object('formato', 1, 'versao', 1, 'campos', jsonb_build_array(
       jsonb_build_object('id', gen_random_uuid(), 'tipo', 'texto', 'rotulo', 'Frase', 'obrigatorio', true, 'limite', 20, 'preco', 0, 'ativo', true))))
     RETURNING id INTO prod_f3;
-  PERFORM pg_temp.registra('banco', 'produto criado já com configuração própria na versão 1: piso F2b', '1|F2b|1',
+  PERFORM pg_temp.registra('banco', 'produto criado já com configuração própria na versão 1: piso pelos dados F2b', '1|F2b|1',
     (SELECT personalizacao->>'versao' FROM public.products WHERE id = prod_f3) || '|' ||
-    (public.piso_de_reversao()->>'piso') || '|' || (public.piso_de_reversao()->>'configuracoes_proprias'));
+    (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'configuracoes_proprias'));
   DELETE FROM public.products WHERE id = prod_f3;
-  PERFORM pg_temp.registra('banco', 'sem ele, o piso volta a "qualquer"', 'qualquer', public.piso_de_reversao()->>'piso');
+  PERFORM pg_temp.registra('banco', 'sem ele, o piso pelos dados volta a "qualquer" (o piso final segue F3)', 'qualquer|F3',
+    (public.piso_de_reversao()->>'piso_pelos_dados') || '|' || (public.piso_de_reversao()->>'piso'));
 
   -- 2. Versão do catálogo ----------------------------------------------------
   v0 := pg_temp.versao_catalogo();
@@ -256,8 +266,8 @@ BEGIN
   SET CONSTRAINTS public.personalizacao_referencias_vinculo_fkey IMMEDIATE;
   PERFORM pg_temp.registra('admin', 'desvincular a opção usada na condição é recusado', 'erro 23503',
     pg_temp.executa('admin', adm, format('DELETE FROM public.product_options WHERE product_id = %L AND option_id = %L', prod, glit)));
-  PERFORM pg_temp.registra('admin', 'pelo formulário da opção também (vincular_opcao)', 'erro 23503',
-    pg_temp.executa('admin', adm, format('SELECT public.vincular_opcao(%L, ARRAY[]::uuid[])::text', glit)));
+  PERFORM pg_temp.registra('admin', 'pela página de opções também (alterar_vinculos_da_opcao)', 'erro 23503',
+    pg_temp.executa('admin', adm, format('SELECT public.alterar_vinculos_da_opcao(%L, ARRAY[]::uuid[], ARRAY[%L]::uuid[])::text', glit, prod)));
   PERFORM pg_temp.registra('admin', 'desativar a opção usada continua permitido', '1',
     pg_temp.executa('admin', adm, format('UPDATE public.options SET is_active = false WHERE id = %L', glit)));
   SET CONSTRAINTS public.personalizacao_referencias_vinculo_fkey DEFERRED;
@@ -346,8 +356,8 @@ BEGIN
     pg_temp.executa('visitante', NULL, format($$SELECT (product_name LIKE 'Produto renomeado%%')::text FROM public.track_order(%L)$$,
       (SELECT code FROM public.orders WHERE id = pid))));
 
-  PERFORM pg_temp.registra('banco', 'piso de reversão com pedido com instantâneo e configuração alterada: F2b', 'F2b',
-    public.piso_de_reversao()->>'piso');
+  PERFORM pg_temp.registra('banco', 'piso pelos dados com pedido com instantâneo e configuração alterada: F2b', 'F2b',
+    public.piso_de_reversao()->>'piso_pelos_dados');
   PERFORM pg_temp.registra('cliente', 'cliente não consulta o piso', 'erro 42501',
     pg_temp.executa('cliente', cli, 'SELECT public.piso_de_reversao()::text'));
 
@@ -360,19 +370,25 @@ BEGIN
   PERFORM pg_temp.registra('cliente', 'cliente não usa salvar_produto', 'erro 42501',
     pg_temp.executa('cliente', cli, format($$SELECT public.salvar_produto(NULL, %L::jsonb, ARRAY['color'])::text$$,
       jsonb_build_object('name', 'X', 'base_price', 10, 'production_days_min', 3, 'production_days_max', 5,
-        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', '[]'::jsonb))));
+        'category_id', cat, 'images', '[]'::jsonb, 'vinculos_adicionar', '[]'::jsonb))));
+  -- F4a: sem a configuração, a criação é recusada (acabou a padrão automática).
+  PERFORM pg_temp.registra('admin', 'F4a: criar produto sem a configuração é recusado (23502), nada é criado', 'erro 23502|0',
+    pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(NULL, %L::jsonb, ARRAY['color', 'glitter'])::text$$,
+      jsonb_build_object('name', 'Produto F2a sem configuração', 'base_price', 15, 'production_days_min', 3, 'production_days_max', 5,
+        'category_id', cat, 'images', '[]'::jsonb, 'vinculos_adicionar', jsonb_build_array(cor, glit)))) || '|' ||
+    (SELECT count(*)::text FROM public.products WHERE name = 'Produto F2a sem configuração'));
   r := pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(NULL, %L::jsonb, ARRAY['color', 'glitter'])::text$$,
       jsonb_build_object('name', 'Produto F2a', 'base_price', 15, 'production_days_min', 3, 'production_days_max', 5,
-        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor, glit))));
+        'category_id', cat, 'images', '[]'::jsonb, 'personalizacao', public.personalizacao_padrao(),
+        'vinculos_adicionar', jsonb_build_array(cor, glit))));
   pid := CASE WHEN r ~ '^[0-9a-f-]{36}$' THEN r::uuid END;
-  PERFORM pg_temp.registra('admin', 'cria produto com vínculos e configuração padrão numa gravação', '2|1|2',
+  PERFORM pg_temp.registra('admin', 'cria produto com vínculos e a configuração inicial numa gravação', '2|1',
     (SELECT count(*) FROM public.product_options WHERE product_id = pid)::text || '|'
-    || (SELECT personalizacao->>'versao' FROM public.products WHERE id = pid) || '|'
-    || (SELECT cardinality(option_ids) FROM public.products WHERE id = pid)::text);
+    || (SELECT personalizacao->>'versao' FROM public.products WHERE id = pid));
   INSERT INTO public.product_options (product_id, option_id) VALUES (pid, emb);
   r := pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color', 'glitter'])::text$$, pid,
       jsonb_build_object('name', 'Produto F2a editado', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
-        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor))));
+        'category_id', cat, 'images', '[]'::jsonb, 'vinculos_remover', jsonb_build_array(glit))));
   -- F3 (migration 20261223000000): toda edição sobe a versão da configuração (1 → 2).
   PERFORM pg_temp.registra('admin', 'editar troca os vínculos editados e preserva os de fora do formulário (embalagem); a versão sobe (F3)',
     'Produto F2a editado|true|false|2',
@@ -382,7 +398,7 @@ BEGIN
     || (SELECT personalizacao->>'versao' FROM public.products WHERE id = pid));
   r := pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color'])::text$$, pid,
       jsonb_build_object('name', 'Produto F2a editado', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
-        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor, glit, emb))));
+        'category_id', cat, 'images', '[]'::jsonb, 'vinculos_adicionar', jsonb_build_array(glit, emb))));
   PERFORM pg_temp.registra('admin', 'vínculo de tipo fora do formulário (ex.: embalagem antiga) é ignorado: nem criado nem apagado', 'false|true|2',
     EXISTS (SELECT 1 FROM public.product_options WHERE product_id = pid AND option_id = glit)::text
     || '|' || EXISTS (SELECT 1 FROM public.product_options WHERE product_id = pid AND option_id = emb)::text
@@ -390,31 +406,38 @@ BEGIN
   PERFORM pg_temp.registra('admin', 'vínculo com opção inexistente: recusa e nada muda', 'erro 22023|Produto F2a editado|2',
     pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color'])::text$$, pid,
       jsonb_build_object('name', 'Não deveria gravar', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
-        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor, gen_random_uuid()))))
+        'category_id', cat, 'images', '[]'::jsonb, 'vinculos_adicionar', jsonb_build_array(gen_random_uuid()))))
     || '|' || (SELECT name FROM public.products WHERE id = pid)
     || '|' || (SELECT count(*) FROM public.product_options WHERE product_id = pid)::text);
   doc := (SELECT personalizacao FROM public.products WHERE id = pid);
   PERFORM pg_temp.registra('admin', 'versão esperada diferente da gravada: EA009', 'erro EA009',
     pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color'], 7)::text$$, pid,
       jsonb_build_object('name', 'Produto F2a editado', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
-        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor),
+        'category_id', cat, 'images', '[]'::jsonb,
         'personalizacao', jsonb_set(doc, '{versao}', '2')))));
   -- A versão esperada é a atual (desde o F3, cada edição acima já a subiu).
   r := pg_temp.executa('admin', adm, format($$SELECT public.salvar_produto(%L, %L::jsonb, ARRAY['color'], %s)::text$$, pid,
       jsonb_build_object('name', 'Produto F2a editado', 'base_price', 16, 'production_days_min', 3, 'production_days_max', 6,
-        'category_id', cat, 'images', '[]'::jsonb, 'vinculos', jsonb_build_array(cor),
+        'category_id', cat, 'images', '[]'::jsonb,
         'personalizacao', jsonb_set(doc, '{versao}', to_jsonb((doc->>'versao')::int + 1))), (doc->>'versao')::int));
   PERFORM pg_temp.registra('admin', 'versão esperada certa: grava a configuração (versão atual + 1) e o histórico (uma versão por gravação)',
     pid::text || '|' || ((doc->>'versao')::int + 1) || '|' || ((doc->>'versao')::int + 1),
     r || '|' || (SELECT personalizacao->>'versao' FROM public.products WHERE id = pid)
       || '|' || (SELECT count(*) FROM public.personalizacao_historico WHERE produto = pid)::text);
 
-  r := pg_temp.executa('admin', adm, format('SELECT public.vincular_opcao(%L, ARRAY[%L]::uuid[])::text', cor, pid));
-  PERFORM pg_temp.registra('admin', 'vincular_opcao deixa a opção só nos produtos indicados, de uma vez', '1|true',
-    (SELECT count(*) FROM public.product_options WHERE option_id = cor)::text || '|'
-    || (SELECT option_ids @> ARRAY[cor] FROM public.products WHERE id = pid)::text);
-  PERFORM pg_temp.registra('cliente', 'cliente não usa vincular_opcao', 'erro 42501',
-    pg_temp.executa('cliente', cli, format('SELECT public.vincular_opcao(%L, ARRAY[]::uuid[])::text', cor)));
+  -- F4a: vincular_opcao (o conjunto inteiro dos produtos de uma opção) e products.option_ids saíram.
+  PERFORM pg_temp.registra('banco', 'F4a: vincular_opcao e products.option_ids não existem mais', '0|0',
+    (SELECT count(*)::text FROM pg_proc WHERE proname = 'vincular_opcao') || '|' ||
+    (SELECT count(*)::text FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'products' AND column_name = 'option_ids'));
+  PERFORM pg_temp.registra('cliente', 'cliente não usa alterar_vinculos_da_opcao', 'erro 42501',
+    pg_temp.executa('cliente', cli, format('SELECT public.alterar_vinculos_da_opcao(%L, ARRAY[]::uuid[], ARRAY[]::uuid[])::text', cor)));
+  -- F4a: cor da amostra obrigatória nas cores e cores do tassel; nas outras, opcional.
+  PERFORM pg_temp.registra('admin', 'F4a: cor ou cor do tassel sem amostra recusada (23514); adicional sem amostra aceito; tirar a amostra de uma cor, recusado',
+    'erro 23514|erro 23514|1|erro 23514',
+    pg_temp.executa('admin', adm, $$INSERT INTO public.options (type, name, price) VALUES ('color', 'Cor F4a sem amostra', 0)$$) || '|' ||
+    pg_temp.executa('admin', adm, $$INSERT INTO public.options (type, name, price) VALUES ('tassel_color', 'Tassel F4a sem amostra', 0)$$) || '|' ||
+    pg_temp.executa('admin', adm, $$INSERT INTO public.options (type, name, price) VALUES ('extra', 'Adicional F4a sem amostra', 0)$$) || '|' ||
+    pg_temp.executa('admin', adm, format('UPDATE public.options SET cor_hex = NULL WHERE id = %L', cor)));
 
   -- 7. Permissões das tabelas auxiliares --------------------------------------
   PERFORM pg_temp.registra('visitante', 'não lê o índice de referências', 'erro 42501',

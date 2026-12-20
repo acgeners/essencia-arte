@@ -10,7 +10,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2, AlertTrian
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 import { formatBRL } from "@/lib/format"
-import { getHexColor } from "@/lib/colors"
+import { COR_SEM_AMOSTRA } from "@/lib/colors"
 import { LIMITES, TIPOS_BIBLIOTECA, type Campo, type CampoEscolha, type EscolhaDeLista, type TipoBiblioteca } from "@/lib/montagem/configuracao"
 import { NOMES_DA_BIBLIOTECA, dicaDoNome, escolhaDeLista, type Apontamento, type OpcaoDoPainel } from "@/lib/montagem/editor"
 import { opcaoDisponivel } from "@/lib/montagem/regras"
@@ -225,7 +225,7 @@ function ListaDaBiblioteca({ tipo, opcoes, vinculos, acoes }: { tipo: TipoBiblio
               <label key={o.id} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted/60">
                 <input type="checkbox" checked={vinculos.has(o.id)} onChange={(e) => acoes.vincular(o.id, e.target.checked)}
                   className="h-4 w-4 rounded border-input text-primary focus:ring-primary" />
-                {cor && <span className="h-4 w-4 shrink-0 rounded-full border border-border" style={{ backgroundColor: o.cor_hex ?? getHexColor(o.name) }} />}
+                {cor && <span className="h-4 w-4 shrink-0 rounded-full border border-border" style={{ backgroundColor: o.cor_hex ?? COR_SEM_AMOSTRA }} />}
                 <span className={cn(!o.is_active && "text-muted-foreground line-through")}>{o.name}</span>
                 {(o.price ?? 0) > 0 && <span className="text-xs text-primary">+{formatBRL(o.price ?? 0)}</span>}
                 {!o.is_active && <span className="text-[10px] text-muted-foreground">(desativada)</span>}

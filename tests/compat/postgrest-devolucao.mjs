@@ -21,13 +21,11 @@
 //
 // Uso: pnpm db:local; pnpm test:compat
 
-import { createHmac, randomUUID } from "node:crypto"
+import { createHmac } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sessao, sql } from "../../scripts/banco-local.mjs"
-import {
-  adicionaisXY, apagarPedidos, brCode, codigo, esperandoTrava, esperar, estoque, hash, liberaConfirmacoes, sleep, sqlPedidoDeApoio, telefoneAleatorio,
-} from "../helpers/compra-sql.mjs"
+import { adicionaisXY, apagarPedidos, corpoDaCompra, esperandoTrava, esperar, estoque, liberaConfirmacoes, sleep, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { desfazer2b, reaplicar2b } from "../helpers/camada-2b.mjs"
 
 confereBancoLocal()
@@ -123,16 +121,9 @@ const registro = (id) => {
   }
 }
 
-/** A chamada de criação do app publicado (17 parâmetros), uma compra nova a cada vez. */
-function compraDoApp() {
-  const c = codigo()
-  return {
-    p_customer_name: NOME, p_customer_phone: telefoneAleatorio(), p_customer_email: null, p_customer_notes: null, p_customer_id: null,
-    p_subtotal: 10, p_shipping_cost: 0, p_total: 10, p_deposit: 5, p_balance: 5, p_shipping_id: null, p_shipping_address: null,
-    p_items: [{ product_id: PRODUTO, price: 10, linha_hash: hash(`linha:${randomUUID()}`), extras: [{ id: X, price: 0 }] }],
-    p_conteudo_hash: hash(randomUUID()), p_code: c, p_pix_txid: c.replace("-", ""), p_pix_copia_e_cola: brCode(c.replace("-", ""), 5),
-  }
-}
+// O app publicado criando o pedido pela API: desde o F2b, com o instantâneo e a
+// versão do catálogo (corpoDaCompra segue a camada aplicada).
+const compraDoApp = () => corpoDaCompra({ nome: NOME, produtoId: PRODUTO, extras: [X] })
 
 const resultados = []
 const confere = (nome, ok, detalhe = "") => {

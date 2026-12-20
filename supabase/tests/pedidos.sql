@@ -48,14 +48,33 @@ RETURNS uuid LANGUAGE plpgsql AS $f$
 DECLARE
   v_id uuid;
 BEGIN
-  EXECUTE format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s)',
+  EXECUTE format('SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s%s)',
     'Teste pedidos', pg_temp.telefone_teste(), p_cliente,
-    pg_temp.com_linhas((SELECT jsonb_agg(jsonb_build_object(
+    pg_temp.instantaneos(pg_temp.com_linhas((SELECT jsonb_agg(jsonb_build_object(
        'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
        'primary_color_id', p_cor,
        'price', 10,
        'extras', coalesce((SELECT jsonb_agg(jsonb_build_object('id', e, 'price', 0)) FROM unnest(p_extras) e), '[]'::jsonb)))
-       FROM generate_series(1, p_itens))),
+       FROM generate_series(1, p_itens)))),
+    pg_temp.args_compra(5), pg_temp.com_versao()) INTO v_id;
+  RETURN v_id;
+END
+$f$;
+
+-- Pedido ANTIGO (formato anterior ao F4b: campos fixos e "extras", gravados em
+-- order_item_extras), pelo próprio código de pedido do F1 (pg_temp.pedido_legado,
+-- tests/helpers/pedido-legado.mjs). Para os cenários sobre pedidos que já existem.
+CREATE FUNCTION pg_temp.pedido_antigo(p_extras uuid[] DEFAULT '{}', p_cliente uuid DEFAULT NULL)
+RETURNS uuid LANGUAGE plpgsql AS $f$
+DECLARE
+  v_id uuid;
+BEGIN
+  EXECUTE format('SELECT pg_temp.pedido_legado(%L, %L, NULL, NULL, %L, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb%s)',
+    'Teste pedidos', pg_temp.telefone_teste(), p_cliente,
+    pg_temp.com_linhas(jsonb_build_array(jsonb_build_object(
+       'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
+       'price', 10,
+       'extras', coalesce((SELECT jsonb_agg(jsonb_build_object('id', e, 'price', 0)) FROM unnest(p_extras) e), '[]'::jsonb)))),
     pg_temp.args_compra(5)) INTO v_id;
   RETURN v_id;
 END
@@ -288,12 +307,17 @@ BEGIN
     coalesce(pg_temp.estoque(b)::text, 'sem linha'));
   UPDATE public.inventory SET quantity = 50 WHERE option_id = b;
 
-  -- 12d. Os itens do pedido são alterados depois (admin, pela API).
+  -- 12d. Os itens do pedido são alterados depois (admin, pela API). Só um pedido
+  --      antigo tem itens alteráveis (order_item_extras); o instantâneo é imutável.
   qa := pg_temp.estoque(a);
-  p := pg_temp.novo_pedido(ARRAY[a]);
+  p := pg_temp.pedido_antigo(ARRAY[a]);
+  PERFORM pg_temp.registra('banco', 'pedido antigo (F1, sem instantâneo): um adicional em order_item_extras e a reserva gravada', '1|1|true',
+    (SELECT count(*)::text FROM public.order_item_extras x JOIN public.order_items i ON i.id = x.order_item_id WHERE i.order_id = p) || '|' ||
+    (SELECT estoque_reservado->>a::text FROM public.orders WHERE id = p) || '|' ||
+    (SELECT bool_and(personalizacao IS NULL)::text FROM public.order_items WHERE order_id = p));
   DELETE FROM public.order_item_extras WHERE order_item_id IN (SELECT id FROM public.order_items WHERE order_id = p);
   PERFORM pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p));
-  PERFORM pg_temp.registra('banco', 'itens alterados depois do pedido: devolve o que foi baixado', qa::text, pg_temp.estoque(a)::text);
+  PERFORM pg_temp.registra('banco', 'itens alterados depois do pedido (antigo): devolve o que foi baixado', qa::text, pg_temp.estoque(a)::text);
 
   -- 12e. Pedido criado antes da migration do item 37 (sem estoque_reservado).
   --      Desde a 39c-1: nada é devolvido por presunção (não se sabe o que foi
@@ -351,10 +375,10 @@ BEGIN
     RETURNING id INTO c;
   INSERT INTO public.inventory (option_id, quantity) VALUES (c, 5);
   qa := pg_temp.estoque(a);
-  p := pg_temp.novo_pedido(ARRAY[a, c]);
+  p := pg_temp.pedido_antigo(ARRAY[a, c]);
   DELETE FROM public.order_item_extras WHERE order_item_id IN (SELECT id FROM public.order_items WHERE order_id = p) AND extra_option_id = c;
   DELETE FROM public.options WHERE id = c;
-  PERFORM pg_temp.registra('admin', 'opção da reserva apagada depois: cancelar funciona e o resto volta', '1|' || qa,
+  PERFORM pg_temp.registra('admin', 'opção da reserva apagada depois (pedido antigo): cancelar funciona e o resto volta', '1|' || qa,
     pg_temp.executa('admin', adm, format($$UPDATE public.orders SET status = 'cancelled' WHERE id = %L$$, p)) || '|' || pg_temp.estoque(a));
 
   -- 11. Permissões e acesso direto ---------------------------------------

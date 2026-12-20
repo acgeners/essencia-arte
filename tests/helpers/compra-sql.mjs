@@ -4,6 +4,7 @@
 
 import { createHash, randomUUID } from "node:crypto"
 import { sessao, sql } from "../../scripts/banco-local.mjs"
+import { FUNCAO_LEGADA } from "./pedido-legado.mjs"
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -39,6 +40,67 @@ export const telefoneAleatorio = () => "119" + String(Math.floor(Math.random() *
 
 export const produto = () => sql("SELECT id FROM public.products ORDER BY name LIMIT 1")
 
+/**
+ * O bloco F está aplicado? Desde o F4b (20261225000000), a função de pedido só
+ * aceita peças com o instantâneo; antes do F1, só o formato antigo. Os testes de
+ * compatibilidade das camadas anteriores tiram o bloco F e voltam ao formato da
+ * época; nos demais estados, as compras de teste vão com o instantâneo.
+ */
+export const blocoF = () => sql("SELECT (to_regprocedure('public.instantaneo_valido(jsonb)') IS NOT NULL)::text") === "true"
+
+/** Literal SQL de um JSON (aspas simples dobradas). */
+const jsonSql = (v) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`
+
+/** O argumento final da compra com instantâneo: a versão do catálogo lida na execução. */
+export const COM_VERSAO = ", p_catalogo_versao => (SELECT versao FROM public.catalogo_versao)"
+
+const FIXOS = [["primary_color_id", "Cor principal"], ["secondary_color_id", "Cor secundária"], ["glitter_id", "Glitter"],
+  ["tassel_color_id", "Cor do tassel"], ["packaging_id", "Embalagem"]]
+
+/**
+ * A peça montada como antes (campos fixos, "extras", nome) com o instantâneo
+ * equivalente (formato do servidor), como o conversor da suíte do banco
+ * (pg_temp.instantaneos): as mesmas opções como escolhas, com o nome da opção
+ * como rótulo (o painel o mostra), a mesma reserva (cada opção física escolhida
+ * conta uma unidade) e o mesmo preço (o preço base é o do item menos os adicionais).
+ */
+export function comInstantaneo(item) {
+  const extras = item.extras ?? []
+  const fixos = FIXOS.filter(([k]) => item[k])
+  const ids = [...fixos.map(([k]) => item[k]), ...extras.map((e) => e.id)].map((id) => `'${id}'`).join(", ") || "NULL"
+  const p = JSON.parse(sql(`SELECT json_build_object('nome', name, 'versao', (personalizacao->>'versao')::int, 'catalogo', (SELECT versao FROM public.catalogo_versao),
+                              'opcoes', (SELECT coalesce(json_object_agg(o.id, o.name), '{}') FROM public.options o WHERE o.id IN (${ids})))
+                              FROM public.products WHERE id = '${item.product_id}'`))
+  const somaExtras = extras.reduce((t, e) => t + (e.price ?? 0), 0)
+  const campos = fixos.map(([k, rotulo]) => ({
+    id: randomUUID(), rotulo, tipo: "escolha", preco: 0, escolhas: [{ id: randomUUID(), rotulo: p.opcoes[item[k]] ?? rotulo, opcao: item[k], preco: 0 }],
+  }))
+  if (extras.length > 0) {
+    campos.push({
+      id: randomUUID(), rotulo: "Adicionais", tipo: "escolha", preco: somaExtras,
+      escolhas: extras.map((e) => ({ id: randomUUID(), rotulo: p.opcoes[e.id] ?? "Adicional", opcao: e.id, preco: e.price ?? 0 })),
+    })
+  }
+  if (item.personalization_name?.trim()) campos.push({ id: randomUUID(), rotulo: "Nome", tipo: "texto", preco: 0, texto: item.personalization_name.trim() })
+  return {
+    product_id: item.product_id, price: item.price, ...(item.linha_hash ? { linha_hash: item.linha_hash } : {}),
+    personalizacao: { v: 1, config_versao: p.versao, catalogo_versao: p.catalogo, produto: { id: item.product_id, nome: p.nome, preco_base: item.price - somaExtras }, campos },
+  }
+}
+
+/** Item com o instantâneo, a partir do produto, do preço, da linha e dos adicionais. */
+export const itemComInstantaneo = ({ produtoId, preco, linhaHash, extras = [] }) =>
+  comInstantaneo({ product_id: produtoId, price: preco, linha_hash: linhaHash, extras })
+
+/** Os itens no formato da camada aplicada: com instantâneo (bloco F) ou o antigo. */
+function itensDaCamada(itens) {
+  if (!blocoF()) return { itens: jsonSql(itens), fim: "" }
+  return {
+    itens: jsonSql(itens.map(comInstantaneo)),
+    fim: COM_VERSAO,
+  }
+}
+
 /** Dois adicionais físicos com estoque, em ordem de id (X < Y). */
 export const adicionaisXY = () =>
   sql(`SELECT o.id FROM public.options o JOIN public.inventory i ON i.option_id = o.id
@@ -57,9 +119,10 @@ export function sqlCompra({ nome, linhas, extras = [], conteudo = "c1", code = c
     extras: (Array.isArray(extras[0]) ? extras[i] : extras).map((id) => ({ id, price: 0 })),
   }))
   const entrada = (5 * linhas.length) / 2
+  const c = itensDaCamada(itens)
   return `SELECT 'R:' || public.create_order_from_cart('${nome}', '${telefone ?? telefoneAleatorio()}', NULL, NULL, NULL,
-    ${5 * linhas.length}, 0, ${5 * linhas.length}, ${entrada}, ${entrada}, NULL, NULL, '${JSON.stringify(itens)}'::jsonb,
-    '${hash(conteudo)}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}'${origem ? `, '${JSON.stringify(origem)}'::jsonb` : ""});`
+    ${5 * linhas.length}, 0, ${5 * linhas.length}, ${entrada}, ${entrada}, NULL, NULL, ${c.itens},
+    '${hash(conteudo)}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}'${origem ? `, '${JSON.stringify(origem)}'::jsonb` : ""}${c.fim});`
 }
 
 /**
@@ -70,8 +133,42 @@ export function sqlPedidoDeApoio(nome, extras = [], preco = 10, { telefone, orig
   const code = codigo()
   const entrada = preco / 2
   const itens = [{ product_id: produto(), price: preco, linha_hash: hash(`linha:${randomUUID()}`), extras: extras.map((id) => ({ id, price: 0 })) }]
+  const c = itensDaCamada(itens)
   return `SELECT public.create_order_from_cart('${nome}', '${telefone ?? telefoneAleatorio()}', NULL, NULL, NULL, ${preco}, 0, ${preco}, ${entrada}, ${entrada}, NULL, NULL,
-    '${JSON.stringify(itens)}'::jsonb, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}'${origem ? `, '${JSON.stringify(origem)}'::jsonb` : ""})`
+    ${c.itens}, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}'${origem ? `, '${JSON.stringify(origem)}'::jsonb` : ""}${c.fim})`
+}
+
+/**
+ * Corpo da chamada que o app faz pela API (PostgREST) para criar o pedido, no
+ * formato da camada aplicada: o app publicado manda o instantâneo e a versão do
+ * catálogo desde o F2b; antes do bloco F, o formato antigo.
+ */
+export function corpoDaCompra({ nome, produtoId, preco = 10, extras = [], telefone }) {
+  const c = codigo()
+  const item = { product_id: produtoId, price: preco, linha_hash: hash(`linha:${randomUUID()}`), extras: extras.map((id) => ({ id, price: 0 })) }
+  const comInstantaneo = blocoF()
+  return {
+    p_customer_name: nome, p_customer_phone: telefone ?? telefoneAleatorio(), p_customer_email: null, p_customer_notes: null, p_customer_id: null,
+    p_subtotal: preco, p_shipping_cost: 0, p_total: preco, p_deposit: preco / 2, p_balance: preco / 2, p_shipping_id: null, p_shipping_address: null,
+    p_items: [comInstantaneo ? itemComInstantaneo({ produtoId, preco, linhaHash: item.linha_hash, extras: item.extras }) : item],
+    p_conteudo_hash: hash(randomUUID()), p_code: c, p_pix_txid: c.replace("-", ""), p_pix_copia_e_cola: brCode(c.replace("-", ""), preco / 2),
+    ...(comInstantaneo ? { p_catalogo_versao: Number(sql("SELECT versao FROM public.catalogo_versao")) } : {}),
+  }
+}
+
+/**
+ * Pedido ANTIGO (formato anterior ao F4b: adicionais em order_item_extras, sem o
+ * instantâneo), pelo próprio código de pedido do F1 numa função temporária
+ * (tests/helpers/pedido-legado.mjs). Para os testes sobre os pedidos que já
+ * existem. Devolve o SQL que seleciona o id; roda como o dono do banco.
+ */
+export function sqlPedidoLegado(nome, extras = [], preco = 10, { telefone } = {}) {
+  const code = codigo()
+  const entrada = preco / 2
+  const itens = [{ product_id: produto(), price: preco, linha_hash: hash(`linha:${randomUUID()}`), extras: extras.map((id) => ({ id, price: 0 })) }]
+  return `RESET ROLE; ${FUNCAO_LEGADA}
+    SELECT pg_temp.pedido_legado('${nome}', '${telefone ?? telefoneAleatorio()}', NULL, NULL, NULL, ${preco}, 0, ${preco}, ${entrada}, ${entrada}, NULL, NULL,
+    ${jsonSql(itens)}, '${hash(randomUUID())}', '${code}', '${brCode(code.replace("-", ""), entrada)}', '${code.replace("-", "")}')`
 }
 
 /** Compra pelo app publicado antes do item 38 (13 parâmetros, sem linhas nem PIX): recusada desde o fechamento (EA004). */

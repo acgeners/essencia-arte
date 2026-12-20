@@ -20,7 +20,7 @@ import { createHmac, randomUUID } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sessao, sql } from "../../scripts/banco-local.mjs"
-import { apagarPedidos, brCode, codigo, esperandoTrava, esperar, hash, sleep, sqlPedidoDeApoio, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { apagarPedidos, corpoDaCompra, esperandoTrava, esperar, sleep, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { desfazer2b, reaplicar2b } from "../helpers/camada-2b.mjs"
 
 confereBancoLocal()
@@ -87,16 +87,9 @@ async function api(caminho, { metodo = "POST", corpo: c, token = status.SERVICE_
   }
 }
 
-/** O app publicado: cria (17 parâmetros), confirma por UPDATE, acompanha pelo código. */
-function compraDoApp() {
-  const c = codigo()
-  return {
-    p_customer_name: NOME, p_customer_phone: telefoneAleatorio(), p_customer_email: null, p_customer_notes: null, p_customer_id: null,
-    p_subtotal: 10, p_shipping_cost: 0, p_total: 10, p_deposit: 5, p_balance: 5, p_shipping_id: null, p_shipping_address: null,
-    p_items: [{ product_id: PRODUTO, price: 10, linha_hash: hash(`linha:${randomUUID()}`), extras: [] }],
-    p_conteudo_hash: hash(randomUUID()), p_code: c, p_pix_txid: c.replace("-", ""), p_pix_copia_e_cola: brCode(c.replace("-", ""), 5),
-  }
-}
+// O app publicado criando o pedido pela API: desde o F2b, com o instantâneo e a
+// versão do catálogo (corpoDaCompra segue a camada aplicada).
+const compraDoApp = () => corpoDaCompra({ nome: NOME, produtoId: PRODUTO, extras: [] })
 const recebimento = (pedido, valor, chave = randomUUID(), token = TOKEN_ADMIN) =>
   api("rpc/registrar_recebimento", { corpo: { p_pedido: pedido, p_valor: valor, p_data: HOJE, p_meio: "dinheiro", p_chave: chave }, token })
 const pedidoNovo = () => sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop()

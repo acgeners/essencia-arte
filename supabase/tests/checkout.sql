@@ -59,24 +59,26 @@ $f$;
 
 -- SQL da chamada do checkout novo: uma compra com as linhas dadas (um item por
 -- linha, cada um com os adicionais p_extras), entrada p_entrada, código p_code.
--- p_conteudo distingue "o mesmo conteúdo" de "outro conteúdo".
+-- p_conteudo distingue "o mesmo conteúdo" de "outro conteúdo". Desde o F4b, as
+-- peças vão com o instantâneo (pg_temp.instantaneos) e a versão do catálogo.
 CREATE FUNCTION pg_temp.sql_compra(
   p_linhas text[], p_code text, p_conteudo text DEFAULT 'conteudo-1', p_extras uuid[] DEFAULT '{}',
   p_entrada numeric DEFAULT 5, p_pix text DEFAULT NULL, p_txid text DEFAULT NULL, p_cliente uuid DEFAULT NULL)
 RETURNS text LANGUAGE sql AS $f$
   SELECT format(
-    'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, %s, 0, %s, %s, %s, NULL, NULL, %L::jsonb, %L, %L, %L, %L)',
+    'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, %L, %s, 0, %s, %s, %s, NULL, NULL, %L::jsonb, %L, %L, %L, %L%s)',
     'Teste checkout', pg_temp.telefone_teste(), p_cliente, p_entrada * 2, p_entrada * 2, p_entrada, p_entrada,
-    (SELECT jsonb_agg(jsonb_build_object(
+    pg_temp.instantaneos((SELECT jsonb_agg(jsonb_build_object(
        'product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
        'price', p_entrada * 2 / cardinality(p_linhas),
        'linha_hash', pg_temp.linha(l),
        'extras', coalesce((SELECT jsonb_agg(jsonb_build_object('id', e, 'price', 0)) FROM unnest(p_extras) e), '[]'::jsonb)))
-       FROM unnest(p_linhas) l),
+       FROM unnest(p_linhas) l)),
     encode(extensions.digest(p_conteudo, 'sha256'), 'hex'),
     p_code,
     coalesce(p_pix, pg_temp.br_code(coalesce(p_txid, replace(p_code, '-', '')), p_entrada)),
-    coalesce(p_txid, replace(p_code, '-', '')))
+    coalesce(p_txid, replace(p_code, '-', '')),
+    pg_temp.com_versao())
 $f$;
 
 -- Cria como o servidor (service role) e devolve o id, ou 'erro SQLSTATE'.
@@ -221,10 +223,16 @@ BEGIN
   -- 5. Validações -------------------------------------------------------------
   n_pedidos := (SELECT count(*) FROM public.orders);
   qa := pg_temp.estoque(a);
-  r := pg_temp.erro_da_compra(ARRAY['R1'], 'PED-REPETAA2', 'c', ARRAY[a, a]);
-  PERFORM pg_temp.registra('servidor', 'COE-25: adicional repetido no mesmo item: 22023 com mensagem própria, nada gravado',
-    '22023|Adicional repetido no mesmo item|' || qa || '|' || n_pedidos,
-    split_part(r, '|', 1) || '|' || split_part(r, '|', 2) || '|' || pg_temp.estoque(a) || '|' || (SELECT count(*) FROM public.orders));
+  -- COE-25: antes, o adicional repetido no mesmo item esbarrava na chave de
+  -- order_item_extras no meio da gravação. Desde o F4b só existe o instantâneo:
+  -- cada escolha conta uma unidade (como o material repetido), sem erro genérico.
+  r := pg_temp.compra(ARRAY['R1'], 'PED-REPETAA2', 'c', ARRAY[a, a]);
+  PERFORM pg_temp.registra('servidor', 'COE-25 (F4b): adicional repetido no mesmo item conta 2 unidades, sem erro genérico nem order_item_extras',
+    'true|' || (qa - 2) || '|' || (n_pedidos + 1) || '|0',
+    (r ~ '^[0-9a-f-]{36}$')::text || '|' || pg_temp.estoque(a) || '|' || (SELECT count(*) FROM public.orders) || '|' ||
+    (SELECT count(*) FROM public.order_item_extras x JOIN public.order_items i ON i.id = x.order_item_id WHERE i.order_id::text = r));
+  n_pedidos := (SELECT count(*) FROM public.orders);
+  qa := pg_temp.estoque(a);
   PERFORM pg_temp.registra('servidor', 'o mesmo adicional em itens diferentes continua permitido', 'true',
     (pg_temp.compra(ARRAY['R2', 'R3'], 'PED-REPETAA3', 'c', ARRAY[a]) !~ '^erro')::text);
   PERFORM pg_temp.registra('servidor', 'linha repetida na mesma compra: recusada', 'erro 22023',

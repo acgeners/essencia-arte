@@ -20,12 +20,12 @@ BEGIN
     PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);
     SET LOCAL ROLE service_role;
     EXECUTE format(
-      'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb, %L, %L, %L, %L, %L::jsonb)',
+      'SELECT public.create_order_from_cart(%L, %L, NULL, NULL, NULL, 10, 0, 10, 5, 5, NULL, NULL, %L::jsonb, %L, %L, %L, %L, %L::jsonb%s)',
       'Teste demonstração', p_tel,
-      jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
-                                           'price', 10, 'linha_hash', pg_temp.hash('linha:' || gen_random_uuid()))),
+      pg_temp.instantaneos(jsonb_build_array(jsonb_build_object('product_id', (SELECT id FROM public.products ORDER BY name LIMIT 1),
+                                           'price', 10, 'linha_hash', pg_temp.hash('linha:' || gen_random_uuid())))),
       pg_temp.hash(gen_random_uuid()::text), c, pg_temp.br_code(replace(c, '-', ''), 5), replace(c, '-', ''),
-      jsonb_build_object('situacao', 'sem_ip'))
+      jsonb_build_object('situacao', 'sem_ip'), pg_temp.com_versao())
       INTO v;
     RESET ROLE;
     RETURN v;

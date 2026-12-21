@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run tests/unit",
     "bugs:abertos": "vitest run tests/bugs-conhecidos --reporter=verbose --passWithNoTests",
     "test:db": "node scripts/test-db.mjs",

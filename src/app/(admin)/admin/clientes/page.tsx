@@ -57,13 +57,13 @@ export default async function AdminCustomersPage() {
                   <ShoppingBag className="h-3 w-3" /> Últimos Pedidos
                 </h4>
                 <div className="flex flex-wrap gap-2">
-                  {customer.orders.slice(0, 3).map((order: any) => (
+                  {customer.orders.slice(0, 3).map((order) => (
                     <div key={order.id} className="bg-muted/50 rounded-md px-3 py-2 text-xs border border-border">
                       <span className="font-bold">{order.code}</span>
                       <span className="mx-2 text-muted-foreground">|</span>
                       <span>{formatBRL(order.total)}</span>
                       <span className="mx-2 text-muted-foreground">|</span>
-                      <span className="text-muted-foreground">{format(new Date(order.created_at), "dd/MM/yy", { locale: ptBR })}</span>
+                      <span className="text-muted-foreground">{order.created_at ? format(new Date(order.created_at), "dd/MM/yy", { locale: ptBR }) : "—"}</span>
                     </div>
                   ))}
                 </div>

@@ -1,6 +1,7 @@
 import { especificacoesDoItem, nomeDoItem } from "@/lib/pedidos/itens"
 import Link from "next/link"
 import { StatusBadge } from "@/components/ui/status-badge"
+import type { OrderStatus } from "@/lib/constants"
 import { formatBRL, formatDateTime } from "@/lib/format"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -120,7 +121,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
           </p>
         </div>
         <div className="ml-auto">
-          <StatusBadge status={order.status as any} />
+          <StatusBadge status={order.status as OrderStatus} />
         </div>
       </div>
 
@@ -136,7 +137,7 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
               </h2>
             </div>
             <div className="p-6">
-              {order.order_items?.map((item: any) => (
+              {order.order_items?.map((item) => (
                 <div key={item.id} className="flex flex-col gap-4 sm:flex-row">
                   {/* Placeholder Imagem */}
                   <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-[var(--radius-lg)] bg-primary/10 text-primary">

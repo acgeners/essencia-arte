@@ -476,7 +476,20 @@ function AddressesTab() {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [])
+  // Primeira carga: o estado já começa em "carregando"; só a resposta muda o
+  // estado (nada síncrono dentro do efeito, HIG-8), e uma resposta que chega
+  // depois de a aba fechar é ignorada.
+  useEffect(() => {
+    let ativo = true
+    getAddresses().then((data) => {
+      if (!ativo) return
+      setAddresses(data as CustomerAddress[])
+      setLoading(false)
+    })
+    return () => {
+      ativo = false
+    }
+  }, [])
 
   // Onda 1a: confirmação própria, com o endereço identificado; a remoção roda com a
   // janela aberta, e um erro aparece nela.

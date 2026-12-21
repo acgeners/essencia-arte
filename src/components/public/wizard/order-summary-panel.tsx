@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import type { PriceCalculation } from "@/types/domain"
 import { formatBRL } from "@/lib/format"
 import { Separator } from "@/components/ui/separator"
@@ -42,10 +43,12 @@ export function OrderSummaryPanel({ pricing, productionLabel }: OrderSummaryPane
         <div className="mt-4 rounded-[var(--radius-lg)] border border-border bg-muted/25 p-3">
           <div className="relative mx-auto aspect-square w-[85%] overflow-hidden rounded-[var(--radius-md)] bg-background">
             {productImage ? (
-              <img
+              <Image
                 src={productImage}
                 alt={product.name}
-                className="h-full w-full object-cover"
+                fill
+                sizes="(max-width: 1024px) 85vw, 320px"
+                className="object-cover"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center">

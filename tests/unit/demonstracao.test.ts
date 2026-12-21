@@ -35,25 +35,55 @@ afterEach(() => {
   supabase.signUp.mockReset()
 })
 
-describe("emDemonstracao", () => {
-  it("na dúvida, demonstração: só a ausência, \"\" ou \"0\" deixam a loja vender", () => {
+// Os valores conferidos nos dois regimes: a ausência, os vazios, o "0" (com espaços)
+// e valores digitados errado.
+const DIGITADOS_ERRADO = ["1", " 1", "true", "sim", "false", "on", "00", "não"]
+
+describe("emDemonstracao em desenvolvimento e nos testes (next dev, Vitest)", () => {
+  it("só a ausência, \"\" ou \"0\" deixam a loja vender: os testes locais exercitam o fluxo comercial", () => {
+    expect(process.env.NODE_ENV).not.toBe("production")
     for (const v of [undefined, "", "0", " 0 ", "  "]) expect(emDemonstracao({ MODO_DEMONSTRACAO: v })).toBe(false)
     // Valor digitado errado nunca reabre as compras.
-    for (const v of ["1", " 1", "true", "sim", "false", "on"]) expect(emDemonstracao({ MODO_DEMONSTRACAO: v })).toBe(true)
+    for (const v of DIGITADOS_ERRADO) expect(emDemonstracao({ MODO_DEMONSTRACAO: v })).toBe(true)
   })
   it("no servidor, sem argumento, lê MODO_DEMONSTRACAO em tempo de execução", () => {
     expect(emDemonstracao()).toBe(false)
     vi.stubEnv("MODO_DEMONSTRACAO", "1")
     expect(emDemonstracao()).toBe(true)
   })
+})
 
-  it("transição: sem MODO_DEMONSTRACAO, vale o nome antigo; com ela, ela decide", () => {
-    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
+describe("HIG-20, seguro por padrão: num build de produção (Vercel, prévias, next start), só \"0\" habilita a loja", () => {
+  it("sem a variável, vazia ou com qualquer valor que não seja \"0\": demonstração", () => {
+    vi.stubEnv("NODE_ENV", "production")
+    for (const v of [undefined, "", "  ", ...DIGITADOS_ERRADO]) expect(emDemonstracao({ MODO_DEMONSTRACAO: v })).toBe(true)
+    for (const v of ["0", " 0 "]) expect(emDemonstracao({ MODO_DEMONSTRACAO: v })).toBe(false)
+  })
+  it("o mesmo pelo caminho sem argumento (process.env em tempo de execução)", () => {
+    vi.stubEnv("NODE_ENV", "production")
+    expect(process.env.MODO_DEMONSTRACAO).toBeUndefined()
+    expect(emDemonstracao()).toBe(true)
+    vi.stubEnv("MODO_DEMONSTRACAO", "")
     expect(emDemonstracao()).toBe(true)
     vi.stubEnv("MODO_DEMONSTRACAO", "0")
     expect(emDemonstracao()).toBe(false)
-    expect(emDemonstracao({ NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" })).toBe(true)
-    expect(emDemonstracao({ MODO_DEMONSTRACAO: "0", NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" })).toBe(false)
+  })
+  it("o PIX decide como a compra: publicado e sem a variável, nenhum PIX, mesmo com a chave válida", () => {
+    vi.stubEnv("NODE_ENV", "production")
+    expect(conferirConfiguracaoPix({ ...PIX_VALIDO }).ok).toBe(false)
+    expect(conferirConfiguracaoPix({ ...PIX_VALIDO, MODO_DEMONSTRACAO: "" }).ok).toBe(false)
+    expect(conferirConfiguracaoPix({ ...PIX_VALIDO, MODO_DEMONSTRACAO: "0" }).ok).toBe(true)
+  })
+  it("o nome antigo (com o prefixo NEXT_PUBLIC_) não tem mais efeito, em nenhum regime", () => {
+    // Em desenvolvimento, ele não liga a demonstração...
+    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
+    expect(emDemonstracao()).toBe(false)
+    expect(emDemonstracao({ NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" })).toBe(false)
+    // ...e, publicado, não habilita a loja.
+    vi.stubEnv("NODE_ENV", "production")
+    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "0")
+    expect(emDemonstracao()).toBe(true)
+    expect(emDemonstracao({ NEXT_PUBLIC_MODO_DEMONSTRACAO: "0" })).toBe(true)
   })
 })
 
@@ -73,15 +103,15 @@ describe("HIG-20: uma fonte só (o servidor decide; o navegador segue o <html>)"
 
   it("o navegador segue a decisão do servidor, mesmo com a variável dizendo o contrário", () => {
     noNavegador("1", () => expect(emDemonstracao()).toBe(true)) // o incidente: build sem a variável
-    vi.stubEnv("NEXT_PUBLIC_MODO_DEMONSTRACAO", "1")
-    noNavegador("0", () => expect(emDemonstracao()).toBe(false)) // o inverso: build com a variável
+    vi.stubEnv("MODO_DEMONSTRACAO", "1")
+    noNavegador("0", () => expect(emDemonstracao()).toBe(false)) // o inverso: a variável dizendo o contrário
   })
 
   it("no navegador, sem o atributo, na dúvida, demonstração", () => {
     noNavegador(null, () => expect(emDemonstracao()).toBe(true))
   })
 
-  it("só src/lib/demonstracao.ts lê o nome antigo (transição), e uma vez; ninguém lê MODO_DEMONSTRACAO direto", () => {
+  it("ninguém menciona o nome antigo, e ninguém lê MODO_DEMONSTRACAO direto (só src/lib/demonstracao.ts, pela constante)", () => {
     const arquivos: string[] = []
     const varrer = (d: string) => {
       for (const n of readdirSync(d)) {
@@ -91,11 +121,11 @@ describe("HIG-20: uma fonte só (o servidor decide; o navegador segue o <html>)"
       }
     }
     varrer(join(process.cwd(), "src"))
-    const antigo = /process\.env\.NEXT_PUBLIC_MODO_DEMONSTRACAO/g
+    const antigo = /NEXT_PUBLIC_MODO_DEMONSTRACAO/g
     const novo = /process\.env(\.MODO_DEMONSTRACAO|\[\s*["']MODO_DEMONSTRACAO)/
     expect(arquivos.length).toBeGreaterThan(50)
     const comAntigo = arquivos.map((f) => [f.replace(process.cwd() + "/", ""), (readFileSync(f, "utf8").match(antigo) ?? []).length] as const).filter(([, n]) => n > 0)
-    expect(comAntigo).toEqual([["src/lib/demonstracao.ts", 1]])
+    expect(comAntigo).toEqual([])
     expect(arquivos.filter((f) => novo.test(readFileSync(f, "utf8")))).toEqual([])
   })
 

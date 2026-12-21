@@ -172,3 +172,13 @@ Nada do fluxo comercial foi removido, e os testes locais continuam exercitando e
 
 **Depois de publicar:** o `<html>` com `"1"`, a loja 12/12 (compra simulada) e a linha de base igual. **Prova opcional do padrão seguro:** a Ana retira a variável só em Preview e abre a prévia de um PR qualquer: tem de mostrar a demonstração.
 
+**Resultado da publicação (2026-12-21) [F]:**
+- **Vercel, sem mudança:** sem `MODO_DEMONSTRACAO` nem `NODE_ENV`; a variável antiga vale `1`, só em Production, e não tem mais efeito.
+- **Prévia do PR #89:** a demonstração apareceu (HTTP 200, `data-modo-demonstracao="1"`, faixa), sem variável nenhuma.
+- **Produção:**
+  - #89 em `ec5b65c`, publicado às 21:59:20 UTC;
+  - `<html>` com `"1"`, pelo padrão seguro;
+  - loja 12/12 e as conferências da vitrine 5/5;
+  - linha de base igual antes e depois.
+- **Limpeza opcional (Ana, quando quiser, sem nova publicação):** apagar `NEXT_PUBLIC_MODO_DEMONSTRACAO` da Vercel. Criar `MODO_DEMONSTRACAO=1` também é opcional, porque a ausência já é demonstração.
+

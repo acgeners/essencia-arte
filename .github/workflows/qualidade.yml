@@ -1,0 +1,58 @@
+# Qualidade do código no GitHub (pendências técnicas, 2026-12-21).
+#
+# Lint, tipos e testes de unidade em todo PR e em todo push na main.
+# Sem credenciais e sem banco: o job não lê nenhum segredo do repositório, e os
+# testes de unidade usam o banco simulado (tests/setup.ts apaga as chaves do
+# Supabase do ambiente; nenhum deles abre conexão). As suítes de banco,
+# corridas, compatibilidade e navegador continuam locais (precisam do Supabase
+# em Docker). O build é conferido pela prévia da Vercel em cada PR.
+#
+# Dependências fixadas como no segredos.yml: runner ubuntu-24.04, actions por
+# hash de commit, Node 24 e pnpm 10.33.2 (os do ambiente local). O fuso do
+# runner é UTC, de propósito: os testes não podem depender do fuso da máquina.
+
+name: qualidade
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualidade-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualidade:
+    name: qualidade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: pnpm (versão fixada)
+        run: npm install --global pnpm@10.33.2
+
+      - name: Dependências (lockfile congelado)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Tipos (rotas geradas pelo next typegen)
+        run: pnpm typecheck
+
+      - name: Testes de unidade
+        run: pnpm test

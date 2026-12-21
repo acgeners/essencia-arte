@@ -1,6 +1,6 @@
 # Planejamento para portfólio
 
-**Status:** 2026-12-15. Direcionamento aprovado pelos revisores e pela Ana (§10). **Modo demonstração publicado** em 2026-12-15 (§12 e [procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md) §5). A loja não aceita pedidos reais: a trava do banco está ligada e o cadastro, desligado.
+**Status:** 2026-12-15. Direcionamento aprovado pelos revisores e pela Ana (§10). **Atualização de 2026-12-21:** as pendências vigentes e a sequência das próximas etapas estão no [diagnóstico](../DIAGNOSTICO-E-PLANO.md) §0, que substitui a §6 e a §9 daqui. **Modo demonstração publicado** em 2026-12-15 (§12 e [procedimento](PROCEDIMENTO-MODO-DEMONSTRACAO.md) §5). A loja não aceita pedidos reais: a trava do banco está ligada e o cadastro, desligado.
 - O modo demonstrativo, a exclusão de arquivos, a mudança de permissões, a mudança de visibilidade do repositório e qualquer custo precisam de alinhamento.
 - Cada escrita em produção precisa de autorização própria.
 
@@ -109,17 +109,17 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 
 **P0: antes de divulgar a demonstração**
 - Modo demonstrativo (§3) ou, até ele existir, a medida provisória (§2).
-- **OPS-7:** confirmar na Vercel que o ping diário roda. Sem ele, a demonstração pausa em 7 dias e mostra erro.
+- **OPS-7:** confirmar na Vercel que o ping diário roda. Sem ele, a demonstração pausa em 7 dias e mostra erro. **Conferido em 2026-12-21** pelos registros da API do Supabase (diagnóstico, OPS-7).
 - **SEC-18:** gerenciamento das sessões administrativas. As contas já estão decididas: a Ana confirmou a manutenção das duas contas de administração (2026-12-16).
-- **SEC-5:** cadastro aberto com autoconfirmação. Fica resolvido com o cadastro desligado (§3).
-- **COE-30:** a vitrine promete o que não existe ("Dia das Mães" em dezembro, "Promoção", "Mais vendido", kits e porta-alianças). Afeta a credibilidade da peça de portfólio.
+- **SEC-5:** cadastro aberto com autoconfirmação. Fica resolvido com o cadastro desligado (§3). **Resolvido em 2026-12-15.**
+- **COE-30:** a vitrine promete o que não existe ("Dia das Mães" em dezembro, "Promoção", "Mais vendido", kits e porta-alianças). Afeta a credibilidade da peça de portfólio. **Desde 2026-12-21:** fica para a etapa do conteúdo do catálogo (diagnóstico §0).
 - **Dados pessoais atuais:** substituir por dados fictícios (§3). **Feito e concluído em 2026-12-16** (`PROCEDIMENTO-ANONIMIZACAO.md`, decisões da Ana de 2026-12-15): pedidos de teste anonimizados, conta de cliente neutralizada e bloqueada (sem exclusão), administração, PIX, hashes e backups preservados. Os limites estão na §6 do procedimento, e o prazo de guarda dos backups anteriores continua com a Ana.
 
 **P1: qualidade visível**
 - **COE-31:** a exclusão de uma categoria apaga os produtos dela. Tratar junto com o VF-07. **Em produção desde 2026-12-15 (#61, migration às 22:55:45 UTC).**
 - **HIG-20:** a flag do navegador depende do build (incidente da publicação). Passar a flag do servidor aos componentes. **Em produção desde 2026-12-15 (#59).**
-- **UI-13:** a tela de pagamento abre rolada para o meio.
-- **HIG-8:** `pnpm lint` com 7 erros (conferido em 2026-12-15). Um avaliador que rode o lint vê isso.
+- **UI-13:** a tela de pagamento abre rolada para o meio. **Desde 2026-12-21:** na etapa de acabamento.
+- **HIG-8:** `pnpm lint` com 7 erros (conferido em 2026-12-15). Um avaliador que rode o lint vê isso. **Corrigido no PR do item 1 (2026-12-21)**, com a CI de qualidade.
 - **LAY-7, LAY-4 e LAY-5:** acessibilidade, SEO, legibilidade e consistência.
 - **UI-11:** as mensagens de "Minha conta". **Em produção desde 2026-12-15 (#62).**
 - **COE-36 e COE-37 (integridade, revisão de requisitos):** preço base sem validação e ajuste de estoque que sobrescreve reservas. Antes da conclusão do portfólio. **Em produção desde 2026-12-16 (#65).**
@@ -166,11 +166,11 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
    - como rodar localmente;
    - o status: "demonstração, sem operação comercial".
 
-   [F] O README atual está desatualizado num ponto: diz que, sem `PIX_KEY`, o checkout orienta pelo WhatsApp. Desde o item 38, o servidor recusa o pedido.
+   ~~[F] O README atual está desatualizado num ponto: diz que, sem `PIX_KEY`, o checkout orienta pelo WhatsApp.~~ Já corrigido (conferido em 2026-12-21): o README diz que o servidor recusa a compra.
 2. **Uma página de arquitetura**, ou uma seção do README.
 3. **Organizar a pasta `docs/`** com um índice. Levar o `DIAGNOSTICO-E-PLANO.md` (cerca de 500 linhas de registro de processo) da raiz para `docs/`. Mover não apaga nada, mas mexe em links, por isso precisa de alinhamento.
 4. **Idioma:** [R] português, com um resumo em inglês no topo. **A Ana decide** conforme o público.
-5. **Selo de CI:** um workflow de lint e testes de unidade, gratuito em repositório público. Pressupõe zerar o HIG-8.
+5. **Selo de CI:** um workflow de lint e testes de unidade, gratuito em repositório público. Pressupõe zerar o HIG-8. **O workflow `qualidade` (lint, tipos e unidade) entra no PR do item 1 (2026-12-21);** o selo fica para o README.
 
 ## 9. Sequência proposta
 

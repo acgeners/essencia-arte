@@ -68,10 +68,10 @@ Nada do fluxo comercial foi removido, e os testes locais continuam exercitando e
 
 ## 4. O que este procedimento não resolve (pendências registradas)
 
-- **Dados atuais:** 3 contas, 3 clientes e 14 pedidos de teste cancelados continuam no banco. Trocá-los por dados fictícios é outra decisão, com autorização própria (`PLANO-PORTFOLIO.md` §3).
-- **OPS-7:** sem o ping diário, a demonstração pausa em 7 dias.
+- **Dados atuais:** 3 contas, 3 clientes e 14 pedidos de teste cancelados continuam no banco. Trocá-los por dados fictícios é outra decisão, com autorização própria (`PLANO-PORTFOLIO.md` §3). **Anonimizados em 2026-12-16** (`PROCEDIMENTO-ANONIMIZACAO.md`).
+- **OPS-7:** sem o ping diário, a demonstração pausa em 7 dias. **Conferido em 2026-12-21** (diagnóstico, OPS-7).
 - **SEC-18:** sessões de admin. As contas já estão decididas: a Ana confirmou a manutenção das duas contas de administração (2026-12-16).
-- **COE-30:** textos da vitrine.
+- **COE-30:** textos da vitrine. Desde 2026-12-21, na etapa do conteúdo do catálogo (diagnóstico §0).
 
 ## 5. Resultado da publicação (2026-12-15) [F]
 

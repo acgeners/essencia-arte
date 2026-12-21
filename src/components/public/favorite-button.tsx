@@ -1,9 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
 import { Heart } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { getFavorites, toggleFavorite } from "@/app/(public)/favoritos/favorites-grid"
+import { alternarFavorito, useFavoritos } from "@/lib/favoritos"
 
 interface Props {
   productId: string
@@ -11,22 +10,13 @@ interface Props {
 }
 
 export function FavoriteButton({ productId, className }: Props) {
-  const [isFavorite, setIsFavorite] = useState(false)
-
-  useEffect(() => {
-    setIsFavorite(getFavorites().includes(productId))
-
-    function onUpdate() {
-      setIsFavorite(getFavorites().includes(productId))
-    }
-    window.addEventListener("favorites-changed", onUpdate)
-    return () => window.removeEventListener("favorites-changed", onUpdate)
-  }, [productId])
+  // Até a hidratação, desmarcado (como o HTML do servidor).
+  const isFavorite = useFavoritos()?.includes(productId) ?? false
 
   function handleClick(e: React.MouseEvent) {
     e.preventDefault()
     e.stopPropagation()
-    toggleFavorite(productId)
+    alternarFavorito(productId)
   }
 
   return (

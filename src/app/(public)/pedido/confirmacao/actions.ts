@@ -542,10 +542,6 @@ export async function finalizarCompra(entrada: EntradaCompra): Promise<Resultado
         // gravado; a peça é indicada na sacola (o detalhe traz a linha).
         return recusa("dados", PRODUTO_FORA_DA_LOJA, linhas.find((l) => linhaHash(l) === erro.details))
       }
-      if (code === "22023" && erro.hint === "adicional_repetido") {
-        // Mesmo conteúdo em todas as tentativas: a anterior também foi recusada.
-        return recusa("dados", "Uma peça da sacola tem um adicional repetido. Remova-a e monte de novo.")
-      }
       // Repetir é sempre seguro (a mesma compra nunca vira dois pedidos); a dúvida
       // só muda o que se diz ao cliente.
       if (podeTerGravado(erro)) semResposta = true

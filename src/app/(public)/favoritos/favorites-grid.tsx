@@ -1,10 +1,10 @@
 "use client"
 
-import { useState, useEffect } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { Heart, ShoppingBag } from "lucide-react"
 import { formatBRL } from "@/lib/format"
+import { alternarFavorito, useFavoritos } from "@/lib/favoritos"
 
 interface Product {
   id: string
@@ -18,42 +18,12 @@ interface Props {
   products: Product[]
 }
 
-const STORAGE_KEY = "essencia-arte-favorites"
-
-export function getFavorites(): string[] {
-  if (typeof window === "undefined") return []
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]")
-  } catch {
-    return []
-  }
-}
-
-export function toggleFavorite(id: string) {
-  const favs = getFavorites()
-  const next = favs.includes(id) ? favs.filter((f) => f !== id) : [...favs, id]
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  window.dispatchEvent(new Event("favorites-changed"))
-}
-
 export function FavoritesGrid({ products }: Props) {
-  const [favorites, setFavorites] = useState<string[]>([])
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setFavorites(getFavorites())
-    setMounted(true)
-
-    function onUpdate() {
-      setFavorites(getFavorites())
-    }
-    window.addEventListener("favorites-changed", onUpdate)
-    return () => window.removeEventListener("favorites-changed", onUpdate)
-  }, [])
+  // null até a hidratação: os favoritos só existem no navegador.
+  const favorites = useFavoritos()
+  if (favorites === null) return null
 
   const favoriteProducts = products.filter((p) => favorites.includes(p.id))
-
-  if (!mounted) return null
 
   if (favoriteProducts.length === 0) {
     return (
@@ -104,7 +74,7 @@ export function FavoritesGrid({ products }: Props) {
             {/* Remove from favorites */}
             <button
               type="button"
-              onClick={() => toggleFavorite(product.id)}
+              onClick={() => alternarFavorito(product.id)}
               className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-primary shadow-sm backdrop-blur-sm transition-all hover:scale-110 hover:bg-white"
               title="Remover dos favoritos"
             >

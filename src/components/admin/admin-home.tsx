@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import Link from "next/link"
 import {
   BarChart3,
@@ -16,6 +16,7 @@ import {
 import { RevenueChart } from "@/components/admin/revenue-chart"
 import { RecentOrdersPanel, type RecentOrder } from "@/components/admin/recent-orders-panel"
 import { PieChart } from "@/components/admin/pie-chart"
+import { gravarLocal, useValorLocal } from "@/lib/armazenamento-local"
 import { formatBRL } from "@/lib/format"
 import { FILTRO_A_REVISAR, PRAZO_PAGAMENTO_HORAS } from "@/lib/pedidos/prazo"
 import { cn } from "@/lib/utils"
@@ -45,23 +46,28 @@ type WidgetId = (typeof widgetOptions)[number]["id"]
 const defaultWidgets: WidgetId[] = widgetOptions.map((w) => w.id)
 const defaultLinks = ["products", "orders"]
 
-function loadHomePrefs() {
-  if (typeof window === "undefined") {
-    return { links: defaultLinks, widgets: defaultWidgets }
-  }
-  const saved = window.localStorage.getItem(STORAGE_KEY)
-  if (!saved) {
-    return { links: defaultLinks, widgets: defaultWidgets }
-  }
+type HomePrefs = { links: string[]; widgets: WidgetId[] }
+
+const defaultPrefs: HomePrefs = { links: defaultLinks, widgets: defaultWidgets }
+
+/**
+ * Preferências guardadas no navegador. Sem valor, no servidor e na hidratação
+ * (undefined): as padrão, as mesmas do HTML. Antes, o estado inicial já lia o
+ * armazenamento na hidratação: com escolhas salvas, o navegador divergia do
+ * servidor; e, com os dados do site bloqueados, a leitura lançava (HIG-16).
+ */
+function parseHomePrefs(saved: string | null | undefined): HomePrefs {
+  if (!saved) return defaultPrefs
   try {
-    const parsed = JSON.parse(saved) as { links?: string[]; widgets?: WidgetId[] }
+    const parsed = JSON.parse(saved) as { links?: unknown; widgets?: unknown }
     return {
-      links: Array.isArray(parsed.links) ? parsed.links : defaultLinks,
-      widgets: Array.isArray(parsed.widgets) ? parsed.widgets : defaultWidgets,
+      links: Array.isArray(parsed.links) ? parsed.links.filter((l): l is string => typeof l === "string") : defaultLinks,
+      widgets: Array.isArray(parsed.widgets)
+        ? parsed.widgets.filter((w): w is WidgetId => widgetOptions.some((o) => o.id === w))
+        : defaultWidgets,
     }
   } catch {
-    window.localStorage.removeItem(STORAGE_KEY)
-    return { links: defaultLinks, widgets: defaultWidgets }
+    return defaultPrefs
   }
 }
 
@@ -95,28 +101,24 @@ export function AdminHome({
   byCategory,
   byShipping,
 }: AdminHomeProps) {
-  const [selectedLinks, setSelectedLinks] = useState<string[]>(() => loadHomePrefs().links)
-  const [selectedWidgets, setSelectedWidgets] = useState<WidgetId[]>(() => loadHomePrefs().widgets)
+  const saved = useValorLocal(STORAGE_KEY)
+  const { links: selectedLinks, widgets: selectedWidgets } = useMemo(() => parseHomePrefs(saved), [saved])
   const [customizing, setCustomizing] = useState(false)
   const enabled = useMemo(() => new Set(selectedWidgets), [selectedWidgets])
 
-  useEffect(() => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ links: selectedLinks, widgets: selectedWidgets })
-    )
-  }, [selectedLinks, selectedWidgets])
+  // Grava só quando a administração muda uma escolha (antes, a cada carga).
+  function savePrefs(prefs: HomePrefs) {
+    gravarLocal(STORAGE_KEY, JSON.stringify(prefs))
+  }
 
   function toggleLink(id: string) {
-    setSelectedLinks((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
-    )
+    const links = selectedLinks.includes(id) ? selectedLinks.filter((item) => item !== id) : [...selectedLinks, id]
+    savePrefs({ links, widgets: selectedWidgets })
   }
 
   function toggleWidget(id: WidgetId) {
-    setSelectedWidgets((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
-    )
+    const widgets = selectedWidgets.includes(id) ? selectedWidgets.filter((item) => item !== id) : [...selectedWidgets, id]
+    savePrefs({ links: selectedLinks, widgets })
   }
 
   const visibleLinks = quickLinks.filter((link) => selectedLinks.includes(link.id))

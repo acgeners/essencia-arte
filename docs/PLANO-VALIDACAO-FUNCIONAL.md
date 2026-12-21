@@ -451,7 +451,7 @@ Até lá, a disciplina atual continua: nada sensível no Git.
 | **UI-11** | Limitação conhecida, confirmada | Sem mensagens de confirmação na loja ("Minha conta") | P1 (já registrada) |
 | **HIG-21** (novo) | Limitação do ambiente local | As imagens do Storage local (`127.0.0.1`) não aparecem no `next/image`, porque o `next.config` só libera `*.supabase.co`: a imagem do VF-07 não dá para conferir na vitrine local (em produção, o domínio é liberado) | P2. Liberar o endereço local só em desenvolvimento |
 | **HIG-22** (novo) | Problema de teste | Os roteiros que injetam a sacola no `localStorage` logo depois de abrir a página podem ser sobrescritos pelo próprio app, que grava o estado ao carregar. Apareceu na conferência da produção depois do layout dinâmico do HIG-20 e foi resolvido esperando a página assentar. Os testes `tests/e2e` usam o mesmo padrão e podem ficar intermitentes | P2 |
-| Observação | Comportamento atual | Excluir um produto não apaga as imagens dele do Storage (ficam órfãs) | P2 |
+| Observação | Comportamento atual | Excluir um produto não apaga as imagens dele do Storage (ficam órfãs). **Resolvido na onda 3 (2026-12-20):** a fila `imagens_descartadas` e a limpeza segura (`src/server/catalogo/imagens.ts`, `docs/MELHORIAS-PAINEL.md` §8) | P2 |
 
 ### 11.3 Para as capturas do portfólio
 

@@ -1,4 +1,5 @@
 import { opcaoDisponivel } from "@/lib/montagem/regras"
+import { padraoDaBusca } from "@/lib/catalogo/busca"
 import { TIPOS_BIBLIOTECA } from "@/lib/montagem/configuracao"
 import type { OpcaoDoCatalogo } from "@/lib/montagem/motor"
 import { cache } from "react"
@@ -76,13 +77,14 @@ export const getProductsByCategory = cache(async (categorySlug: string) => {
  * Busca produtos por nome (para a busca do header).
  */
 export const searchProducts = cache(async (query: string) => {
-  const term = query.trim()
-  if (!term) return []
+  // COE-40: o termo é texto; %, _ e * não viram curingas.
+  const padrao = padraoDaBusca(query)
+  if (!padrao) return []
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("products")
     .select("id, name, base_price, images, categories!products_category_id_fkey(slug)")
-    .ilike("name", `%${term}%`)
+    .ilike("name", padrao)
     .eq("situacao", NA_LOJA)
     .order("name")
 

@@ -461,10 +461,14 @@ describe("finalizarCompra: respostas do banco", () => {
     expect(r.estado === "recusado" && r.mensagem).toContain("de: Pompom")
   })
 
-  it("COE-25 (regressão) também pela resposta do banco: mensagem própria", async () => {
-    banco.rpc.mockResolvedValue({ data: null, error: { code: "22023", message: "Adicional repetido no mesmo item", hint: "adicional_repetido" } })
+  it("COE-25 também pela resposta do banco: desde o bloco F ele recusa com personalizacao_invalida (22023), recusa definitiva sem repetir", async () => {
+    // O servidor recusa o adicional repetido antes (motor); o banco é a segunda
+    // barreira. A dica antiga (adicional_repetido) saiu da função de pedido no F4b,
+    // e o tratamento dela saiu do app em 2026-12-21.
+    banco.rpc.mockResolvedValue({ data: null, error: { code: "22023", message: "Personalização da peça inválida", hint: "personalizacao_invalida" } })
     const r = await finalizarCompra(compra())
-    expect(r.estado === "recusado" && r.mensagem).toContain("adicional repetido")
+    expect(r.estado).toBe("recusado")
+    expect(banco.rpc).toHaveBeenCalledTimes(1)
   })
 
   it("recusa definitiva do banco (ex.: CHECK): recusado, nada gravado, sem repetir", async () => {
@@ -526,13 +530,6 @@ describe("revisão final do item 38: incerteza que não se perde (2.3)", () => {
       .mockResolvedValueOnce(semResposta)
       .mockResolvedValue({ data: null, error: { code: "23514", message: "violates check constraint" } })
     expect((await finalizarCompra(compra())).estado).toBe("incerto")
-  })
-
-  it("adicional repetido (22023) depois de uma sem resposta: recusa (a anterior, igual, também foi recusada)", async () => {
-    banco.rpc
-      .mockResolvedValueOnce(semResposta)
-      .mockResolvedValue({ data: null, error: { code: "22023", message: "Adicional repetido no mesmo item", hint: "adicional_repetido" } })
-    expect(await finalizarCompra(compra())).toMatchObject({ estado: "recusado", motivo: "dados" })
   })
 
   it.each([

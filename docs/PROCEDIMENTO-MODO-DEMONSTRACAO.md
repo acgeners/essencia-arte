@@ -12,7 +12,7 @@ Convenção: **[F]** fato verificado, **[I]** inferência, **[R]** recomendaçã
 | Trava | Onde | Cobre | Liga com |
 |---|---|---|---|
 | **A. Sem `PIX_KEY`** | Variável da Vercel | A versão publicada: o servidor recusa toda compra antes de gravar (item 38) | Remover a variável e publicar de novo |
-| **B. Modo demonstração do app** | `MODO_DEMONSTRACAO=1` na Vercel, lida pelo servidor em tempo de execução; o navegador segue o servidor (HIG-20, §6). Na transição, sem ela, vale a antiga `NEXT_PUBLIC_MODO_DEMONSTRACAO=1`. Na dúvida, demonstração: só a ausência da variável, `""` ou `"0"` deixam vender | A versão publicada com este PR: compra simulada só com dados de exemplo (cliente e endereço, sem consulta de CEP fora do site), nenhum PIX (nem o gravado, nem no painel), nenhum WhatsApp, cadastro recusado no servidor | Variável e um novo deploy |
+| **B. Modo demonstração do app** | `MODO_DEMONSTRACAO`, lida pelo servidor em tempo de execução; o navegador segue o servidor (HIG-20, §6). **Seguro por padrão (§7):** num build de produção, só `MODO_DEMONSTRACAO=0` deixa vender; sem a variável, vazia ou com outro valor, demonstração. Em desenvolvimento, vazia ou `"0"` é a loja comum. O nome antigo, `NEXT_PUBLIC_MODO_DEMONSTRACAO`, não tem mais efeito | A versão publicada com este PR: compra simulada só com dados de exemplo (cliente e endereço, sem consulta de CEP fora do site), nenhum PIX (nem o gravado, nem no painel), nenhum WhatsApp, cadastro recusado no servidor | Variável e um novo deploy |
 | **C. Chave do banco** | `public.configuracao_loja.modo_demonstracao` (migration `20261218000000`) | **Qualquer versão do app**, inclusive deployments antigos restaurados: o banco recusa pedido novo (EA008). **Na dúvida, recusa:** sem a linha, ou com qualquer valor que não seja `false`. A linha não pode ser apagada nem a tabela esvaziada, e `alterado_em` marca sozinho cada mudança | Um `UPDATE` feito pelo dono do banco |
 | **D. Cadastro desligado no Auth** | `disable_signup` do Supabase Auth | Quem chamar a API do Supabase direto, sem passar pelo app | Uma alteração de configuração do Auth |
 
@@ -59,7 +59,7 @@ Ordem pensada para que nenhuma etapa intermediária mude o comportamento por aci
 **Reativação comercial controlada:** só por decisão registrada da Ana, com autorização para cada passo. Ordem:
 1. Conferir o motivo e os requisitos que estavam adiados (OPS-11, OPS-12 e OPS-13).
 2. Linha de base e backup.
-3. Remover `MODO_DEMONSTRACAO` (e `NEXT_PUBLIC_MODO_DEMONSTRACAO`, se ainda existir), recolocar `PIX_KEY` e `NEXT_PUBLIC_WHATSAPP_NUMBER` na Vercel e publicar de novo. Enquanto a chave do banco estiver ligada, nada é vendido.
+3. **Definir `MODO_DEMONSTRACAO=0`, explícito,** em Production (sem ela, a publicação continua em demonstração: §7), recolocar `PIX_KEY` e `NEXT_PUBLIC_WHATSAPP_NUMBER` na Vercel e publicar de novo. Enquanto a chave do banco estiver ligada, nada é vendido.
 4. `disable_signup = false`.
 5. **Por último**, desligar a chave do banco: `UPDATE public.configuracao_loja SET modo_demonstracao = false;`. `alterado_em` registra a hora.
 6. Uma compra real de baixo valor, já com autorização própria.
@@ -141,3 +141,34 @@ Nada do fluxo comercial foi removido, e os testes locais continuam exercitando e
 2. Conferir o `<html>` com "1".
 3. Remover `NEXT_PUBLIC_MODO_DEMONSTRACAO`.
 4. Num PR, retirar a transição de `src/lib/demonstracao.ts`.
+
+**Substituído em 2026-12-21 pela §7:** com o padrão seguro, a transição sai do código sem depender da ordem dos passos na Vercel.
+
+## 7. HIG-20, seguro por padrão (2026-12-21; aprovado pela Ana e pelos revisores, opção B)
+
+**A regra (`src/lib/demonstracao.ts`):**
+
+| Ambiente | Sem a variável, ou vazia | `0` | Qualquer outro valor (`1`, `true`, `sim`, `00`, `false`…) |
+|---|---|---|---|
+| Build de produção: Vercel (produção e prévias) e `next start` | **Demonstração** | Loja comum | Demonstração |
+| Desenvolvimento e testes: `next dev`, `pnpm dev:local`, Vitest | Loja comum | Loja comum | Demonstração |
+
+- **"Publicado"** sai do `NODE_ENV`, que o Next fixa no build. Não depende da hospedagem nem das variáveis de sistema da Vercel. As prévias, que usam o banco de produção, ficam protegidas pela mesma regra.
+- **Uma regra para os dois caminhos:** sem argumento, e com `env` (o PIX passa o `process.env` explicitamente). Um teste confere que, publicado e sem a variável, nem a compra nem o PIX funcionam.
+- **O nome antigo**, `NEXT_PUBLIC_MODO_DEMONSTRACAO`, não é lido em lugar nenhum (um teste confere): com `0`, ele não habilita a loja; com `1`, não muda nada.
+- **A trava do banco (C) não muda:** continua independente do app.
+- **Testes locais do fluxo comercial:** inalterados no `pnpm dev:local`. Num build de produção local (`next start`), passam a declarar `MODO_DEMONSTRACAO=0`, como o `test:hidratacao` faz.
+
+**Testes [F] (local):**
+- unidade: os dois regimes com a ausência, vazios, `0` com espaços e oito valores digitados errado; o caminho do PIX; o nome antigo sem efeito. Controle negativo: com o módulo anterior, os 5 testes novos falham;
+- `test:hidratacao` 19/19, com dois builds de produção e sete execuções: sem a variável, vazia e só com o nome antigo `0` dão demonstração; `0` explícito dá loja comum, inclusive com o nome antigo no build; nenhuma divergência de hidratação;
+- `test:demonstracao` 16/16; `test:demonstracao --trava-banco` 4/4 (o app comum, sem a variável, recebe a recusa do banco);
+- `test:checkout` 21/21 no app comum (o fluxo comercial local continua inteiro).
+
+**Antes de publicar (Ana, na Vercel, só olhar):** em Production e em Preview, inclusive as variáveis marcadas para todos os ambientes:
+1. `MODO_DEMONSTRACAO` não pode estar com `0`. Ausente ou `1`: tanto faz, os dois dão demonstração.
+2. `NODE_ENV` não deve estar definida: um valor próprio poderia mudar o regime do build [I]. O Next fixa `production` no `next build`, e é isso que a regra usa.
+3. `NEXT_PUBLIC_MODO_DEMONSTRACAO`: indiferente. Pode ser apagada quando quiser, sem nova publicação.
+
+**Depois de publicar:** o `<html>` com `"1"`, a loja 12/12 (compra simulada) e a linha de base igual. **Prova opcional do padrão seguro:** a Ana retira a variável só em Preview e abre a prévia de um PR qualquer: tem de mostrar a demonstração.
+

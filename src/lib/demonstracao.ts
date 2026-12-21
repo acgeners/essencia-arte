@@ -8,8 +8,11 @@
  *   - nenhum PIX é gerado nem mostrado (conferirConfiguracaoPix falha de propósito);
  *   - nenhum link abre conversa no WhatsApp (whatsappUrl leva a /demonstracao);
  *   - não há cadastro de clientes (signup recusa).
- * Sem a variável, ou com "" ou "0", tudo funciona como loja: os fluxos
- * comerciais continuam inteiros e os testes locais os exercitam.
+ * Seguro por padrão (HIG-20, decisão de 2026-12-21): num build de produção
+ * (Vercel, prévias, `next start`), só MODO_DEMONSTRACAO=0, explícito, habilita a
+ * loja; sem a variável, vazia ou com qualquer outro valor, demonstração. Em
+ * desenvolvimento e nos testes (`next dev`, `pnpm dev:local`, Vitest), vazia ou
+ * "0" é a loja comum, para os testes locais exercitarem os fluxos comerciais.
  *
  * Uma fonte só (HIG-20). Quem decide é o SERVIDOR, em tempo de execução: a
  * variável não tem o prefixo NEXT_PUBLIC_, então o Next nunca a troca pelo
@@ -19,10 +22,15 @@
  * divergem na hidratação, mesmo com o build e a execução configurados de forma
  * diferente.
  *
- * Transição: enquanto a Vercel só tiver o nome antigo, NEXT_PUBLIC_MODO_DEMONSTRACAO,
- * vale o valor dele (lido só aqui, no servidor; um teste confere que nenhum
- * outro arquivo o lê). Depois de criar MODO_DEMONSTRACAO na Vercel, apagar o
- * nome antigo e este recurso (docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md).
+ * O nome antigo, com o prefixo NEXT_PUBLIC_, não é mais lido em lugar nenhum
+ * (um teste confere): numa publicação, a ausência da variável nova já é
+ * demonstração, então a transição terminou sem depender da ordem dos passos na
+ * Vercel.
+ *
+ * "Publicado" sai do NODE_ENV, que o Next fixa no build ("production" em
+ * `next build`, "development" em `next dev`); o Vitest usa "test". A mesma regra
+ * vale para os dois caminhos: sem argumento e com `env` (o PIX passa o
+ * process.env explicitamente), para eles nunca decidirem de forma diferente.
  *
  * A trava do banco (configuracao_loja.modo_demonstracao, EA008) vale para
  * qualquer versão do app, inclusive deployments antigos.
@@ -32,28 +40,33 @@ const VARIAVEL = "MODO_DEMONSTRACAO"
 /** Atributo do <html> com a decisão do servidor: "1" demonstração, "0" loja comum. */
 export const ATRIBUTO_MODO = "data-modo-demonstracao"
 
+/** Build de produção: Vercel (produção e prévias) ou `next start`. */
+function publicado(): boolean {
+  return process.env.NODE_ENV === "production"
+}
+
 /**
- * Na dúvida, demonstração: só a ausência da variável (ou "" ou "0") deixa a
- * loja vender. Um valor digitado errado ("true", "sim", " 1") nunca reabre as compras.
+ * Na dúvida, demonstração. Publicado: só "0" deixa a loja vender. Em
+ * desenvolvimento e nos testes, também a ausência (ou ""). Um valor digitado
+ * errado ("true", "sim", " 1", "00", "false") nunca reabre as compras.
  */
-export function valorLigaDemonstracao(valor: string | undefined): boolean {
+export function valorLigaDemonstracao(valor: string | undefined, emPublicacao: boolean = publicado()): boolean {
   const v = (valor ?? "").trim()
-  return v !== "" && v !== "0"
+  if (v === "0") return false
+  if (v === "") return emPublicacao
+  return true
 }
 
 /**
  * O modo da loja. No servidor (componentes, ações, consultas e a renderização
- * dos componentes de navegador), MODO_DEMONSTRACAO em tempo de execução, ou,
- * sem ela, o nome antigo (transição). Com `env`, as variáveis desse ambiente
- * (testes e conferências). No navegador, a decisão do servidor gravada no
+ * dos componentes de navegador), MODO_DEMONSTRACAO em tempo de execução. Com
+ * `env`, a variável desse ambiente (o PIX, os testes e as conferências), com a
+ * mesma regra de publicação. No navegador, a decisão do servidor gravada no
  * <html>; sem o atributo, demonstração.
  */
 export function emDemonstracao(env?: Record<string, string | undefined>): boolean {
-  if (env) return valorLigaDemonstracao(env[VARIAVEL] ?? env.NEXT_PUBLIC_MODO_DEMONSTRACAO)
-  if (typeof window === "undefined") {
-    const atual = process.env[VARIAVEL]
-    return valorLigaDemonstracao(atual !== undefined ? atual : process.env.NEXT_PUBLIC_MODO_DEMONSTRACAO)
-  }
+  if (env) return valorLigaDemonstracao(env[VARIAVEL])
+  if (typeof window === "undefined") return valorLigaDemonstracao(process.env[VARIAVEL])
   return document.documentElement.getAttribute(ATRIBUTO_MODO) !== "0"
 }
 

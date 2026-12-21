@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 // HIG-20: o navegador segue o servidor no modo demonstração, mesmo quando o
-// build e a execução têm configurações diferentes. O cenário 1 é o incidente
-// da publicação de 2026-12-15: build sem a variável, servidor com ela.
+// build e a execução têm configurações diferentes (o incidente da publicação
+// de 2026-12-15 foi build sem a variável e servidor com ela). E, num build de
+// produção, a demonstração é o padrão: só MODO_DEMONSTRACAO=0 habilita a loja
+// (seguro por padrão, decisão de 2026-12-21), e o nome antigo, com o prefixo
+// NEXT_PUBLIC_, não tem mais efeito.
 //
-// Dois builds de produção (`next build`, banco LOCAL) e cinco execuções
+// Dois builds de produção (`next build`, banco LOCAL) e sete execuções
 // (`next start` na porta 3201):
 //   build X, sem variável nenhuma:
-//     1. execução com NEXT_PUBLIC_MODO_DEMONSTRACAO=1 (o incidente)  → demonstração
-//     2. execução com MODO_DEMONSTRACAO=1                           → demonstração
-//     3. execução sem variável                                        → loja comum
-//   build Y, só com o nome antigo NEXT_PUBLIC_MODO_DEMONSTRACAO=1 (a Vercel hoje):
-//     4. execução sem variável (transição: vale o nome antigo)        → demonstração
-//     5. execução com MODO_DEMONSTRACAO=0 (ela decide)                → loja comum
+//     1. execução com MODO_DEMONSTRACAO=1 (como o incidente)          → demonstração
+//     2. execução sem variável (seguro por padrão)                     → demonstração
+//     3. execução com MODO_DEMONSTRACAO vazia                          → demonstração
+//     4. execução com MODO_DEMONSTRACAO=0 (explícito)                  → loja comum
+//     5. execução só com o nome antigo =0 (não habilita a loja)        → demonstração
+//   build Y, com o nome antigo =1 no build (a Vercel hoje):
+//     6. execução só com o nome antigo =1                              → demonstração
+//     7. execução com MODO_DEMONSTRACAO=0 (a nova decide)              → loja comum
 // Depois da hidratação, a interface tem de seguir o servidor: faixa, aviso do
 // checkout, links de WhatsApp e, na demonstração, o pagamento simulado; sem
 // erro de hidratação no console. Nada é gravado: na loja comum, a compra não é
@@ -154,13 +159,15 @@ let falhou = false
 try {
   console.log("\n## build X: sem variável nenhuma")
   construir({})
-  await cenario("1 (o incidente)", { variaveis: { NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" }, servidor: true })
-  await cenario("2", { variaveis: { MODO_DEMONSTRACAO: "1" }, servidor: true })
-  await cenario("3", { variaveis: {}, servidor: false })
-  console.log("\n## build Y: só o nome antigo, NEXT_PUBLIC_MODO_DEMONSTRACAO=1 (a Vercel hoje)")
+  await cenario("1 (como o incidente)", { variaveis: { MODO_DEMONSTRACAO: "1" }, servidor: true })
+  await cenario("2 (sem variável: seguro por padrão)", { variaveis: {}, servidor: true })
+  await cenario("3 (vazia)", { variaveis: { MODO_DEMONSTRACAO: "" }, servidor: true })
+  await cenario("4 (0 explícito)", { variaveis: { MODO_DEMONSTRACAO: "0" }, servidor: false })
+  await cenario("5 (só o nome antigo =0)", { variaveis: { NEXT_PUBLIC_MODO_DEMONSTRACAO: "0" }, servidor: true })
+  console.log("\n## build Y: o nome antigo =1 no build (a Vercel hoje)")
   construir({ NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" })
-  await cenario("4 (transição)", { variaveis: {}, servidor: true })
-  await cenario("5", { variaveis: { MODO_DEMONSTRACAO: "0" }, servidor: false })
+  await cenario("6 (só o nome antigo =1)", { variaveis: { NEXT_PUBLIC_MODO_DEMONSTRACAO: "1" }, servidor: true })
+  await cenario("7 (0 explícito, com o nome antigo no build)", { variaveis: { MODO_DEMONSTRACAO: "0" }, servidor: false })
 } catch (e) {
   falhou = true
   console.error("ERRO:", e instanceof Error ? e.message.split("\n")[0] : e)

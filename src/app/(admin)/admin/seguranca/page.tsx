@@ -27,8 +27,10 @@ export default async function PaginaDeSeguranca() {
           <li>Com dois aplicativos cadastrados (por exemplo, o celular e um segundo aparelho), um substitui o outro.</li>
           <li>Para trocar de aparelho, cadastre o novo antes de remover o antigo.</li>
           <li>
-            Sem nenhum aplicativo, a recuperação é feita pela responsável técnica no Supabase, que remove o fator da
-            conta; na entrada seguinte, você cadastra um novo.
+            Sem nenhum aplicativo, a recuperação é feita pela responsável técnica no Supabase, com você disponível na
+            mesma hora: ela encerra as sessões da conta e remove os aplicativos cadastrados. Se o aparelho perdido
+            puder ter a sua senha, ela também define uma senha nova. Você entra com a senha, cadastra um aplicativo
+            logo em seguida, e ela confere o cadastro.
           </li>
         </ul>
       </section>

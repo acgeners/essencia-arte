@@ -19,6 +19,13 @@
   - cadastra outro (o Auth exige a sessão verificada);
   - remove um, mas nunca o único.
 - **Cada ação do painel** (`requireAdmin`, [`src/server/auth.ts`](../src/server/auth.ts)) confere a sessão no Auth e depois pergunta ao banco (`is_admin()`). Valem a mesma regra e a mesma recusa, inclusive nas ações que usam a service role (o envio e a limpeza de imagens), que não passam pela RLS.
+- **Service role no painel** (conferido em 2026-12-22) [F]:
+  - só as imagens a usam: envio, registro e limpeza, em [`src/server/catalogo/imagens.ts`](../src/server/catalogo/imagens.ts), que não é Server Action;
+  - essas funções só rodam dentro das ações de produto, depois do `requireAdmin`;
+  - nenhuma leitura do painel usa a service role: as páginas leem com a sessão da pessoa, pela RLS, que passa por `is_admin()`;
+  - os outros dois usos da service role são da loja, para o cliente: o acompanhamento e a confirmação do pedido;
+  - teste: [`tests/unit/service-role-admin.test.ts`](../tests/unit/service-role-admin.test.ts), com controle positivo.
+- **O texto "Se perder o aparelho"** da página Segurança segue a recuperação do §5: sessões encerradas e aplicativos removidos, senha nova se houver dúvida, cadastro logo em seguida e conferência.
 - **Onde fica no código:**
   - [`src/lib/auth/segundo-fator.ts`](../src/lib/auth/segundo-fator.ts): as regras das telas;
   - [`src/proxy.ts`](../src/proxy.ts), o layout do painel, `requireAdmin` e a ação de login: as conferências.

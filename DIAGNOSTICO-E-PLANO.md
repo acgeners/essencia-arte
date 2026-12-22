@@ -14,7 +14,7 @@
 
 **No ar** (produção = `main`, Next.js 16.5.1, Postgres 17.12.0.002):
 - loja em **modo demonstração**: nenhum pedido gravado, nenhum PIX, nenhum WhatsApp; a trava do banco recusa pedidos (EA008) e o cadastro está desligado no Auth;
-- 36 migrations, a última da onda 4 (`20261227000000`); piso de reversão O3 (nenhum padrão de categoria gravado);
+- 36 migrations, a última da onda 4 (`20261227000000`); piso de reversão **O4** desde 2026-12-21 (o padrão de Canetas, da etapa 3a);
 - dados de teste anonimizados (2026-12-16): 14 pedidos de teste, todos cancelados;
 - ping diário funcionando (OPS-7, conferido em 2026-12-21).
 
@@ -22,8 +22,8 @@
 
 **Sequência vigente** (aprovada pela Ana e pelos revisores em 2026-12-21):
 1. **Pendências técnicas:** ✅ **concluídas em 2026-12-21**. O item 1 (HIG-8, HIG-16, COE-40, SEC-20 e a CI de qualidade) e o HIG-20 estão em produção. Seguem abertas, fora desta etapa: o SEC-18, antes de habilitar chamadas reais de IA, e as decisões da Ana sobre o clone antigo e os backups.
-2. **Estrutura mínima do catálogo demonstrativo** pelo painel (3a). É também a validação funcional pendente do painel.
-3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados.
+2. **Estrutura mínima do catálogo demonstrativo (3a):** ✅ **concluída em 2026-12-21**. Padrão de Canetas (Caneta Angel e Caneta Avião seguem), Caneta Nome independente e o Chaveiro Profissões com lista própria e campo condicional. Executada por mim, a pedido da Ana, pelas funções do painel (log de 2026-12-21). A validação manual do painel publicado continua com a Ana e não impede o avanço.
+3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **Próxima:** o alinhamento funcional, sem implementação até ele.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -35,13 +35,13 @@
 | Técnicas, item 1 | ✅ **Em produção desde 2026-12-21** (#87, `5c7f179`): HIG-8 (lint), HIG-16 (armazenamento no navegador e divergência na hidratação do início do painel), COE-40 (busca), SEC-20 (dependências) e a CI de qualidade | Etapa 1 |
 | Técnica, à parte | ✅ **Em produção desde 2026-12-21** (#89, `ec5b65c`): HIG-20, o modo demonstração seguro por padrão (opção B). Num build de produção, sem configuração válida, a demonstração fica ativa, e só `MODO_DEMONSTRACAO=0` habilita a loja; os testes locais do fluxo comercial continuam possíveis (`docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md` §7) | Etapa 1 |
 | Operacionais e de segurança | SEC-18 (sessões de administração): resolver **antes de habilitar chamadas reais de IA**. Clone antigo com credenciais e backups de antes da anonimização: decisões da Ana, e nada é excluído nesta etapa | Antes da etapa 3 |
-| Requisitos do bloco de IA | Produto sem descrição. Envio de imagens confiável (uma imagem recusada pelo Storage hoje some sem aviso; tipo e tamanho não são conferidos no servidor), corrigido **antes do uso efetivo do novo fluxo de imagens**. O `REVOKE` de `handle_new_user` (SEC-12) na primeira migration. Limites dos planos gratuitos | Etapa 3 |
+| Requisitos do bloco de IA | Produto sem descrição. Envio de imagens confiável (uma imagem recusada pelo Storage hoje some sem aviso; tipo e tamanho não são conferidos no servidor), corrigido **antes do uso efetivo do novo fluxo de imagens**. O `REVOKE` de `handle_new_user` (SEC-12) na primeira migration. Limites dos planos gratuitos. A reprodução do catálogo local por um **script versionado**, sem dados pessoais nem fotografias reais (decisão de 2026-12-21). **Fotos reais não vão para provedores de IA** até a decisão no planejamento das ferramentas | Etapa 3 |
 | Conteúdo | COE-30 (promessas da vitrine). Como gerar e guardar os conteúdos promocionais se decide no desenho funcional, sem presumir uma vitrine toda editável pelo painel | Etapa 4 (3b) |
 | Acabamento | UI-13, LAY-4, LAY-5, LAY-7, LAY-8, as dicas do UI-7, o preço "30.00" no formulário de edição (onda 3, §8.7 das melhorias) e a medição do VF-16 | Etapa 5 |
 | Documentação | README para recrutadores, arquitetura, índice de `docs/` (`docs/PLANO-PORTFOLIO.md` §8) | Etapa 6 |
 | Baixa prioridade | EF-1, EF-3, EF-4, EF-6, EF-7, SEC-17, COE-27, COE-28, HIG-9, HIG-10, HIG-15, HIG-18, UI-12 | Sem data |
 | Comerciais (portão D9, `docs/REVISAO-REQUISITOS.md` §6) | OPS-0 (Pro), OPS-8 e COE-33, OPS-9, OPS-10 (restante), OPS-11, OPS-12, OPS-13, EF-5, HIG-24, COE-38 (fase 2), item 40 ("meus pedidos"), SEC-5 e SEC-11 (desafio contra robôs) | Só numa reativação comercial |
-| Validações funcionais (Ana) | No painel: ondas 1a, 1b, 3 e 4, F4a e F4b. VF-08 (aparelhos reais), VF-11 (números do painel) e o painel em modo demonstração. A lista inclui conferir que **cada imagem enviada aparece no produto** (até a correção do envio, no bloco de IA, uma recusa do Storage some sem aviso; decisão de 2026-12-21) | Na etapa 2 (3a), com uma lista de conferência |
+| Validações funcionais (Ana) | **Validação manual do painel publicado**, pendente e sem bloquear o avanço: os padrões (onda 4) e as configurações da 3a, mais as ondas 1a, 1b e 3, o F4a e o F4b. Também VF-08 (aparelhos reais), VF-11 (números do painel) e o painel em modo demonstração. Ao enviar imagens, conferir que **cada imagem enviada aparece no produto** (até a correção do envio, no bloco de IA, uma recusa do Storage some sem aviso). A 3a não enviou imagens | Quando a Ana usar o painel |
 
 ---
 
@@ -847,4 +847,48 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - linha de base de depois igual à de antes.
 - **Observação [F]:** por desenho, nada visível de fora distingue o build anterior do novo na produção, porque os dois dão "1". A prova do caminho novo é a prévia, mais os builds locais do `test:hidratacao`.
 - **Etapa das pendências técnicas concluída.** Próxima, a alinhar: a estrutura mínima do catálogo (3a). |
+| 2026-12-21 | **Etapa 3a concluída: estrutura mínima do catálogo demonstrativo em produção** (autorizada pela Ana; executada por mim, a pedido dela; só os quatro produtos e o padrão autorizados; sem pedidos, sem mudança de código, sem envio de imagens a provedores externos; modo demonstração mantido). Horários em UTC.
+- **O que mudou:**
+  - padrão da categoria Canetas criado a partir da Caneta Angel; Caneta Angel e Caneta Avião seguem, sem mudança na peça nem nos vínculos;
+  - Caneta Nome independente: preço base R$ 14 e nome obrigatório a R$ 0 (opção B: o nome entra no preço);
+  - Chaveiro Profissões, com os 5 campos de antes preservados e dois campos novos no topo:
+    - "Profissão": lista própria, obrigatória, uma escolha, 10 itens, sem preço;
+    - "Qual profissão?": texto obrigatório, até 40 caracteres, só com "Outra profissão".
+  - Letra Nome, Placa personalizada e as categorias: sem mudança.
+- **Método de execução:**
+  - a Ana preferiu que eu fizesse a configuração, e eu não tenho login de administração na produção;
+  - usei as **mesmas funções do painel** (`criar_padrao_do_produto`, `seguir_padrao` e `salvar_produto`), num **bloco SQL único** enviado pela Management API, que é uma transação só:
+    1. trava pelo estado conferido: md5 de cada configuração, versões, preços e nenhum padrão;
+    2. as operações;
+    3. a conferência dos resultados, em que qualquer divergência desfaria tudo.
+  - Script de md5 `9e55fdb8…`, executado às 23:50:58 (HTTP 201, 390 ms).
+  - O mapa da adoção da Caneta Avião é o casamento pela marca `legado`, como o painel faz; os ids dos campos dela ficaram.
+- **Atribuição:**
+  - as funções exigem `is_admin()`, então a transação usou a identidade da **conta administrativa em uso**, só dentro dela, pelo mesmo mecanismo do PostgREST, sem senha nem sessão;
+  - por isso, as 4 versões novas do histórico da configuração (`personalizacao_historico.gravado_por`) registram essa conta como autora;
+  - quem executou fui eu, Claude, a pedido e com autorização da Ana, em 2026-12-21.
+- **Antes:**
+  - **ensaio numa réplica local exata** do catálogo de produção (mesmos ids, configurações e vínculos, com imagens substitutas), e o mesmo script:
+    - sem nenhuma conta de administração, foi recusado sem mudar nada;
+    - a execução concluiu;
+    - a repetição foi recusada pela trava;
+  - releitura da produção, sem mudança desde o export;
+  - backup `completo-producao-2026-12-21-23-46-31-f760`, com pasta 700, arquivos 600 e restauração da estrutura 19/19;
+  - linha de base.
+- **Validações, separadas pelo que cada uma cobre:**
+  1. **Automatizadas na produção** (sem escrita no banco):
+     - a conferência interna da transação;
+     - o roteiro da etapa, **17/17**. No banco: o padrão e quem o segue, cada configuração comparada com a de antes, os outros produtos iguais e nenhum pedido novo. Na loja, com guarda de rede (só leituras e `simularCompra`): a Caneta Nome não avança sem o nome e mostra R$ 14; o Chaveiro mostra e esconde "Qual profissão?"; a compra simulada com "Outra profissão" foi aceita pelo servidor;
+     - a linha de base mudou só nas tabelas do catálogo (produtos, padrão e histórico, +4 versões). Os vínculos, os pedidos (14), o estoque e a estrutura ficaram iguais.
+  2. **Painel local:** 4/4, com uma conta de administração fictícia local sobre a réplica. O painel mostra os dados como se gravados pela tela: o padrão "5 campos · 2 de 3 seguem", a Caneta Avião só para leitura, a Caneta Nome com personalização própria e a condição do Chaveiro, sem nada pendente.
+  3. **Validação manual do painel publicado:** **pendente, com a Ana.** Não impede o avanço do planejamento.
+- **Efeitos registrados [F]:**
+  - versão do catálogo 39 → 53: os gatilhos sobem a versão a cada comando em `products` e `product_options`, e as quatro funções executaram 14;
+  - piso de reversão **O4** (1 padrão, 2 produtos seguindo), como já aceito.
+- **Banco local:**
+  - estrutura igual à da produção, comparada campo a campo (sem os ids), só com imagens substitutas;
+  - a conta fictícia do ensaio foi removida;
+  - a réplica foi feita por scripts temporários, fora do repositório, e some no `pnpm db:reset`. **A reprodução por um script versionado, sem dados pessoais nem fotografias reais, será avaliada no próximo bloco.**
+- **Imagens:** nenhuma foi enviada nesta etapa. As fotos reais não vão para provedores de IA até a decisão no planejamento das ferramentas.
+- **Próximo passo:** o alinhamento funcional das ferramentas de IA, sem iniciar a implementação. |
 

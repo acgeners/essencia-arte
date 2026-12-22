@@ -24,7 +24,7 @@ import { esperandoTrava, esperar, sleep } from "../helpers/compra-sql.mjs"
 confereBancoLocal()
 
 const ADMIN = randomUUID()
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
 const CAT = randomUUID()
 const P = randomUUID()
 const P2 = randomUUID()

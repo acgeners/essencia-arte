@@ -17,6 +17,9 @@ CREATE TEMP TABLE _rls (
 
 -- Executa p_sql como o papel certo e registra o resultado: visitante = anon,
 -- usuário fictício = authenticated com o JWT dele, 'servidor' = service_role.
+-- O JWT do usuário fictício é o de uma sessão verificada (aal2): desde o SEC-18
+-- (20261228000002), a administração só vale com o segundo fator; para o cliente,
+-- o nível não muda nada. A sessão só com a senha: supabase/tests/segundo_fator.sql.
 -- p_sql devolve um único valor; um INSERT/UPDATE/DELETE sem RETURNING devolve
 -- 'ok' se passar (sem RETURNING, para testar só a policy de escrita). Cada verificação roda numa subtransação que é sempre desfeita
 -- (pelo RAISE no fim do bloco): uma não enxerga o que a outra alterou, e o papel
@@ -32,7 +35,7 @@ BEGIN
       'request.jwt.claims',
       CASE WHEN p_papel = 'servidor' THEN '{"role":"service_role"}'
            WHEN p_usuario IS NULL THEN '{"role":"anon"}'
-           ELSE json_build_object('sub', p_usuario, 'role', 'authenticated')::text END,
+           ELSE json_build_object('sub', p_usuario, 'role', 'authenticated', 'aal', 'aal2')::text END,
       true);
     EXECUTE format('SET LOCAL ROLE %I',
       CASE WHEN p_papel = 'servidor' THEN 'service_role'

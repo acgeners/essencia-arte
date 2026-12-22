@@ -71,7 +71,7 @@ function psql(texto) {
 
 function jwt(sub) {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
-  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 900 })}`
+  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", aal: "aal2", exp: Math.floor(Date.now() / 1000) + 900 })}`
   return `${corpo}.${createHmac("sha256", status.JWT_SECRET).update(corpo).digest("base64url")}`
 }
 const TOKEN_ADMIN = jwt(ADMIN)
@@ -108,7 +108,7 @@ function pedidoEm(status) {
   const id = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [X])}`).split("\n").pop()
   const caminho = { pending_payment: [], in_production: ["payment_confirmed", "in_production"] }[status]
   for (const s of caminho) {
-    sql(`${liberaConfirmacoes(id)} SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+    sql(`${liberaConfirmacoes(id)} SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
          UPDATE public.orders SET status = '${s}' WHERE id = '${id}';`)
   }
   return id
@@ -195,7 +195,7 @@ try {
   const w = pedidoEm("in_production")
   const cancela = sessao("rv-cancela")
   const reverte = sessao("rv-reversao")
-  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
     SELECT 'C:' || (public.cancelar_pedido('${w}', 'in_production', '${JSON.stringify({ [X]: 0 })}'::jsonb) ->> 'modo');`)
   await esperar(() => /C:/.test(cancela.saida()))
   reverte.enviar(REVERSAO)

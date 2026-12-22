@@ -23,7 +23,7 @@ import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho } from "../helpers/aparelho.mjs"
-import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
+import { cadastrarSegundoFator, entrarNoPainel, tokenDeAdminVerificado } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const TRAVA_BANCO = process.argv.includes("--trava-banco")
@@ -143,9 +143,12 @@ try {
         headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({ email, password: senha, email_confirm: true, ...(papel === "admin" ? { app_metadata: { role: "admin" } } : {}) }),
       }).then((r) => r.json())
-      const token = await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
-        method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
-      }).then((r) => r.json()).then((j) => j.access_token)
+      // A administração só vale com a sessão verificada (SEC-18): o token dela é o aal2.
+      const token = papel === "admin"
+        ? await tokenDeAdminVerificado(status, email, senha)
+        : await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
+          method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
+        }).then((r) => r.json()).then((j) => j.access_token)
       return { id: u.id, email, token }
     }
     const rest = (token, metodo, caminho, corpo) => fetch(`${status.API_URL}/rest/v1/${caminho}`, {

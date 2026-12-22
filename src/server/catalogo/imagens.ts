@@ -32,40 +32,49 @@ const LOTE = 100
 type Motivo = "envio_sem_gravacao" | "envio_incerto"
 export type ImagemEnviada = { url: string; caminho: string }
 
-/** Envia um arquivo já conferido, com nome aleatório e o tipo conferido pelos bytes, sem sobrescrever. */
-async function enviarImagem(file: File, tipo: TipoDeImagem): Promise<{ ok: true; imagem: ImagemEnviada } | { ok: false }> {
+/**
+ * Envia um arquivo já conferido, com nome aleatório e o tipo conferido pelos
+ * bytes, sem sobrescrever. Na falha, o caminho volta junto: sem resposta do
+ * Storage, o arquivo pode ter sido gravado mesmo assim.
+ */
+async function enviarImagem(file: File, tipo: TipoDeImagem): Promise<{ ok: true; imagem: ImagemEnviada } | { ok: false; caminho: string }> {
   const admin = createAdminClient()
   const caminho = caminhoDoArquivoNovo(tipo, randomUUID())
   try {
     const { error } = await admin.storage.from(BUCKET).upload(caminho, file, { upsert: false, contentType: tipo })
     if (error) {
       console.error("imagens: envio recusado pelo Storage:", error.message)
-      return { ok: false }
+      return { ok: false, caminho }
     }
   } catch (e) {
     console.error("imagens: envio sem resposta do Storage:", e instanceof Error ? e.message : "erro")
-    return { ok: false }
+    return { ok: false, caminho }
   }
   return { ok: true, imagem: { url: admin.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl, caminho } }
 }
 
 export type EnvioDasImagens =
   | { ok: true; enviadas: ImagemEnviada[] }
-  /** enviadas: as que chegaram ao Storage antes da recusa (nenhum produto as usa). */
-  | { ok: false; erro: string; enviadas: ImagemEnviada[] }
+  /**
+   * orfas: os caminhos que podem estar no Storage (os enviados antes da recusa e
+   * o da própria recusa, que pode ter sido gravado sem resposta). A gravação não
+   * acontece, então nenhum produto os usa: são órfãos certos (envio_sem_gravacao).
+   */
+  | { ok: false; erro: string; orfas: string[] }
 
 /**
  * As imagens novas de uma gravação do produto (2026-12-22): todas conferidas
  * antes de enviar a primeira (tipo pelos bytes e tamanho); depois, uma a uma.
- * Uma recusa interrompe: a gravação não segue sem o arquivo, e as já enviadas
- * voltam para quem chamou registrá-las como órfãs (envio_sem_gravacao).
+ * Uma recusa interrompe: a gravação não segue sem o arquivo, e quem chamou
+ * registra os órfãos para a limpeza (que só remove o que nenhum produto usa e,
+ * se o arquivo não existir, só deixa a lápide).
  */
 export async function enviarImagens(files: File[]): Promise<EnvioDasImagens> {
   const conferidas: { file: File; tipo: TipoDeImagem }[] = []
   for (const file of files) {
     const inicio = new Uint8Array(await file.slice(0, 16).arrayBuffer())
     const c = conferirImagem(file.name, file.size, inicio)
-    if (!c.ok) return { ok: false, erro: `${c.erro} Nada foi gravado.`, enviadas: [] }
+    if (!c.ok) return { ok: false, erro: `${c.erro} Nada foi gravado.`, orfas: [] }
     conferidas.push({ file, tipo: c.tipo })
   }
   const enviadas: ImagemEnviada[] = []
@@ -75,7 +84,7 @@ export async function enviarImagens(files: File[]): Promise<EnvioDasImagens> {
       return {
         ok: false,
         erro: `A imagem "${file.name.slice(0, 80)}" não foi enviada (o armazenamento recusou ou não respondeu). Nada foi gravado: tente de novo.`,
-        enviadas,
+        orfas: [...enviadas.map((e) => e.caminho), r.caminho],
       }
     }
     enviadas.push(r.imagem)

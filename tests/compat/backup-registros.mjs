@@ -18,7 +18,7 @@ import { adicionaisXY, apagarPedidos, liberaConfirmacoes, sqlPedidoDeApoio, sqlP
 confereBancoLocal()
 const NOME = "Teste backup registros"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0b4c0"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
 const HOJE = sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")
 const [X] = adicionaisXY()
 const estoqueX = sql(`SELECT quantity FROM public.inventory WHERE option_id = '${X}'`)

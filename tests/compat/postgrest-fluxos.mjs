@@ -65,7 +65,7 @@ function psql(texto) {
 }
 function jwt(sub) {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
-  const c = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 900 })}`
+  const c = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", aal: "aal2", exp: Math.floor(Date.now() / 1000) + 900 })}`
   return `${c}.${createHmac("sha256", status.JWT_SECRET).update(c).digest("base64url")}`
 }
 const TOKEN_ADMIN = jwt(ADMIN)
@@ -146,7 +146,7 @@ try {
 
   // 2. Limite de linhas: a leitura direta trunca; os agregados não ----------------------------
   const muitos = pedidoNovo()
-  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
        SELECT count(public.registrar_recebimento('${muitos}', 0.01, '${HOJE}', 'dinheiro', NULL, NULL, gen_random_uuid(), true)) FROM generate_series(1, 1005);`)
   const direto = await api(`movimentos_do_pedido?order_id=eq.${muitos}&select=id`, { metodo: "GET", token: TOKEN_ADMIN })
   const conc = await api("rpc/conciliacao", { corpo: { p_de: HOJE, p_ate: HOJE }, token: TOKEN_ADMIN })
@@ -173,13 +173,13 @@ try {
   apagarPedidos(NOME)
   const o2 = pedidoNovo()
   const d2 = pedidoNovo()
-  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
        SELECT public.registrar_recebimento('${o2}', 5, '${HOJE}', 'dinheiro', NULL, NULL, gen_random_uuid(), true);
        SELECT public.cancelar_pedido('${o2}', 'pending_payment', NULL);`)
   const semAplicacoes = sql("SELECT count(*) FROM public.movimentos_do_pedido WHERE tipo LIKE 'aplicacao%'") === "0"
   const aplica = sessao("fx-aplica")
   const reverte = sessao("fx-reversao")
-  aplica.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+  aplica.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
     SELECT 'C:' || (public.aplicar_valor('${o2}', '${d2}', 5, '${JSON.stringify(consent)}'::jsonb, gen_random_uuid(), true) ->> 'repetido');`)
   await esperar(() => /C:/.test(aplica.saida()))
   reverte.enviar(REVERSAO)

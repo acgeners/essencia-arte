@@ -28,6 +28,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 import { apagarPedidos, brCode, codigo, hash, itemComInstantaneo, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { tokenDeAdminVerificado } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -90,9 +91,12 @@ async function conta(papel) {
     headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password: senha, email_confirm: true, ...(papel === "admin" ? { app_metadata: { role: "admin" } } : {}) }),
   }).then((r) => r.json())
-  const token = await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
-    method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
-  }).then((r) => r.json()).then((j) => j.access_token)
+  // A administração só vale com a sessão verificada (SEC-18): o token dela é o aal2.
+  const token = papel === "admin"
+    ? await tokenDeAdminVerificado(status, email, senha)
+    : await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
+    }).then((r) => r.json()).then((j) => j.access_token)
   return { id: u.id, token }
 }
 const ler = (token, caminho) => fetch(`${status.API_URL}/rest/v1/${caminho}`, {

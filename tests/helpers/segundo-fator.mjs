@@ -6,10 +6,11 @@ import { codigoTotp } from "./totp.mjs"
 
 /**
  * Cadastra e confirma um fator TOTP na conta (pela API de Auth local). Devolve o
- * segredo, para gerar os códigos. Confirmar o fator encerra as outras sessões
- * da conta que estão só com a senha (comportamento do Auth).
+ * segredo, para gerar os códigos, e o token de acesso da sessão já verificada
+ * (aal2). Confirmar o fator encerra as outras sessões da conta que estão só com a
+ * senha (comportamento do Auth).
  */
-export async function cadastrarSegundoFator(status, email, senha) {
+export async function cadastrarComToken(status, email, senha) {
   if (new URL(status.API_URL).hostname !== "127.0.0.1") throw new Error("Só no Supabase local.")
   const pub = (token) => ({ apikey: status.ANON_KEY, Authorization: `Bearer ${token ?? status.ANON_KEY}`, "Content-Type": "application/json" })
   const pedir = async (caminho, token, corpo) => {
@@ -21,8 +22,22 @@ export async function cadastrarSegundoFator(status, email, senha) {
   const sessao = await pedir("token?grant_type=password", null, { email, password: senha })
   const fator = await pedir("factors", sessao.access_token, { factor_type: "totp", friendly_name: "Aplicativo de teste" })
   const desafio = await pedir(`factors/${fator.id}/challenge`, sessao.access_token)
-  await pedir(`factors/${fator.id}/verify`, sessao.access_token, { challenge_id: desafio.id, code: codigoTotp(fator.totp.secret) })
-  return fator.totp.secret
+  const verificada = await pedir(`factors/${fator.id}/verify`, sessao.access_token, { challenge_id: desafio.id, code: codigoTotp(fator.totp.secret) })
+  return { segredo: fator.totp.secret, token: verificada.access_token }
+}
+
+/** Cadastra e confirma o fator; devolve o segredo (para entrar pela tela). */
+export async function cadastrarSegundoFator(status, email, senha) {
+  return (await cadastrarComToken(status, email, senha)).segredo
+}
+
+/**
+ * O token de acesso de uma conta de administração com a sessão verificada (aal2),
+ * para os testes que usam a API direto: desde o SEC-18 (20261228000002), só ele
+ * vale como administração no banco.
+ */
+export async function tokenDeAdminVerificado(status, email, senha) {
+  return (await cadastrarComToken(status, email, senha)).token
 }
 
 /** O endereço do painel (e não o das telas de entrada em /login). */

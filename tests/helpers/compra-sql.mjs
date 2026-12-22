@@ -219,7 +219,7 @@ export async function criarECancelar({ nome, admin, X, Y, sqlCriacao, anterior =
   const cria = sessao("ck-cria")
   trava.enviar(`BEGIN; SELECT 1 FROM public.inventory WHERE option_id = '${X}' FOR UPDATE;`)
   await sleep(300)
-  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${admin}","role":"authenticated"}', false); SET ROLE authenticated;
+  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${admin}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
     UPDATE public.orders SET status = 'cancelled' WHERE id = '${o}'; SELECT 'R:cancelou'; COMMIT;`)
   const cancelaEsperou = await esperar(() => esperandoTrava("ck-cancela"))
   cria.enviar(`BEGIN; SET ROLE service_role; ${sqlCriacao} COMMIT;`)

@@ -61,7 +61,7 @@ BEGIN
   BEGIN
     PERFORM set_config('request.jwt.claims',
       CASE p_papel WHEN 'service_role' THEN '{"role":"service_role"}' WHEN 'anon' THEN '{"role":"anon"}'
-                   ELSE json_build_object('sub', p_usuario, 'role', 'authenticated')::text END, true);
+                   ELSE json_build_object('sub', p_usuario, 'role', 'authenticated', 'aal', 'aal2')::text END, true);
     EXECUTE format('SET LOCAL ROLE %I', p_papel);
     EXECUTE p_sql INTO v;
     RESET ROLE;

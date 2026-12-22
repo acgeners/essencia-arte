@@ -30,7 +30,7 @@ import {
 confereBancoLocal()
 const NOME = "Teste corrida devolução"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0de39"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
 
 const [X, Y] = adicionaisXY()
 const inicial = { X: estoque(X), Y: estoque(Y) }

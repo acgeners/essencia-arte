@@ -49,7 +49,7 @@ const COR = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY nam
 function gravacaoAntiga(nome) {
   const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [], vinculos: [COR] }
   try {
-    return sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+    return sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
       SELECT public.salvar_produto('${PROD}', '${JSON.stringify(dados)}'::jsonb, ARRAY['color', 'glitter', 'tassel_color', 'extra', 'shipping'])`).split("\n").pop()
   } catch (e) {
     return `erro: ${String(e.stderr ?? e).slice(0, 160)}`

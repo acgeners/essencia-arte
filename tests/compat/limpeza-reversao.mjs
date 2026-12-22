@@ -78,7 +78,7 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('$
        VALUES ('${PROD}', '${CAT}', 'Produto reversão F4a', 10, public.personalizacao_padrao(), ARRAY['imagem-de-teste'], 'publicado');`)
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1")
 const COR2 = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name OFFSET 1 LIMIT 1")
-const comoAdmin = (q) => sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated; ${q}`).split("\n").pop()
+const comoAdmin = (q) => sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated; ${q}`).split("\n").pop()
 function tenta(q) {
   try {
     return comoAdmin(q)

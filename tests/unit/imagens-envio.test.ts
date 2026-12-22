@@ -74,7 +74,7 @@ describe("imagens: redução e limite por gravação", () => {
 describe("imagens: o envio no servidor", () => {
   it("tudo conferido antes do primeiro envio: um arquivo inválido e nada vai ao Storage", async () => {
     const r = await enviarImagens([arquivo("boa.jpg", JPEG), arquivo("falsa.jpg", TEXTO)])
-    expect(r).toEqual({ ok: false, erro: 'A imagem "falsa.jpg" não é JPG, PNG nem WEBP. Nada foi gravado.', enviadas: [] })
+    expect(r).toEqual({ ok: false, erro: 'A imagem "falsa.jpg" não é JPG, PNG nem WEBP. Nada foi gravado.', orfas: [] })
     expect(sim.enviados).toEqual([])
   })
 
@@ -86,20 +86,23 @@ describe("imagens: o envio no servidor", () => {
     ])
   })
 
-  it("recusa do Storage no meio: para, devolve a mensagem e as já enviadas (para virarem órfãs certas)", async () => {
+  it("recusa do Storage no meio: para (a terceira nem vai), com a mensagem; a enviada e a recusada voltam como órfãs certas", async () => {
     sim.recusarNo = 1
     const r = await enviarImagens([arquivo("1.jpg", JPEG), arquivo("2.jpg", JPEG), arquivo("3.jpg", JPEG)])
     expect(r.ok).toBe(false)
     if (!r.ok) {
       expect(r.erro).toBe('A imagem "2.jpg" não foi enviada (o armazenamento recusou ou não respondeu). Nada foi gravado: tente de novo.')
-      expect(r.enviadas).toHaveLength(1)
+      expect(r.orfas).toHaveLength(2)
+      expect(r.orfas[0]).toBe(sim.enviados[0]?.caminho)
+      expect(r.orfas[1]).toMatch(/^products\/[0-9a-f-]{36}\.jpg$/)
     }
     expect(sim.enviados).toHaveLength(1)
   })
 
-  it("falha de comunicação com o Storage: o mesmo tratamento (antes, a imagem sumia sem aviso)", async () => {
-    sim.lancarNo = 0
-    const r = await enviarImagens([arquivo("1.jpg", JPEG)])
-    expect(r).toMatchObject({ ok: false, enviadas: [] })
+  it("falha de comunicação no envio: o arquivo pode ter sido gravado sem resposta, então o caminho dele também vai para a limpeza", async () => {
+    sim.lancarNo = 1
+    const r = await enviarImagens([arquivo("1.jpg", JPEG), arquivo("2.jpg", JPEG)])
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.orfas).toEqual([sim.enviados[0]?.caminho, expect.stringMatching(/^products\/[0-9a-f-]{36}\.jpg$/)])
   })
 })

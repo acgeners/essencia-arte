@@ -2,7 +2,10 @@
 // Verificação em duas etapas do painel (SEC-18, 2026-12-22), no ambiente LOCAL
 // (pnpm dev:local e o Supabase local, com o TOTP ligado no supabase/config.toml):
 //   1. conta de administração sem fator: depois da senha, só a ativação; o
-//      painel leva a ela; antes da ativação, o banco ainda a aceita (aal1);
+//      painel leva a ela; o banco não a aceita como administração (aal1); a
+//      conta nova ganha o cadastro de cliente (gatilho, SEC-12); uma sessão
+//      encerrada ("Sair", que encerra todas) não cadastra fator pela API, mesmo
+//      com o token ainda dentro da validade;
 //   2. ativação pela tela (código QR e chave, primeiro código): entra no painel;
 //      a outra sessão da conta, aberta antes só com a senha, é encerrada; o
 //      token antigo dela deixa de valer como administração no banco na hora;
@@ -13,8 +16,9 @@
 //   5. Segurança: o único aplicativo não pode ser removido; um segundo é
 //      cadastrado pela tela e depois removido (a sessão, que se ligou a ele no
 //      cadastro, volta a pedir o código: comportamento do Auth);
-//   6. recuperação (docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md §5): sem os
-//      fatores (removidos no banco), a próxima entrada volta à ativação.
+//   6. recuperação (docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md §5): fatores
+//      e sessões removidos no banco; a sessão do navegador acaba, a senha sozinha
+//      não é administração no banco, e a próxima entrada volta à ativação.
 // Uso: pnpm db:local; pnpm dev:local; pnpm test:segundo-fator
 import { randomBytes } from "node:crypto"
 import { APP, aba, browser, confere, contexto, resumo, sql, status } from "../helpers/painel-local.mjs"
@@ -52,7 +56,24 @@ try {
   await antiga.goto(APP + "/admin/pedidos")
   confere("sem fator", "o painel leva à ativação", /\/login\/ativar-verificacao/.test(antiga.url()), antiga.url())
   const tokenAntigo = await tokenDeSenha()
-  confere("sem fator", "o banco ainda aceita a conta com a senha só (sem fator, aal1)", (await ehAdminNoBanco(tokenAntigo)) === true)
+  confere("sem fator", "o banco não aceita a conta como administração só com a senha (aal1)", (await ehAdminNoBanco(tokenAntigo)) === false)
+  confere("sem fator", "a conta nova ganhou o cadastro de cliente (gatilho handle_new_user, sem EXECUTE para ninguém)",
+    sql(`SELECT count(*) FROM public.customers WHERE id = '${criado.id}'`) === "1")
+  {
+    // Ponto 3 da revisão: a sessão antiga, encerrada, não cadastra um fator pela API.
+    const velha = await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, { method: "POST", headers: pub(), body: JSON.stringify({ email, password: senha }) }).then((r) => r.json())
+    const outra = await tokenDeSenha()
+    const saiu = await fetch(`${status.API_URL}/auth/v1/logout?scope=global`, { method: "POST", headers: pub(outra) })
+    const tentativa = await fetch(`${status.API_URL}/auth/v1/factors`, {
+      method: "POST", headers: pub(velha.access_token), body: JSON.stringify({ factor_type: "totp", friendly_name: "Tentativa" }),
+    }).then(async (r) => `${r.status} ${(await r.json().catch(() => ({})))?.error_code ?? ""}`)
+    confere("sem fator", "depois do \"Sair\" (todas as sessões), o token antigo ainda válido não cadastra fator (session_not_found)",
+      saiu.status === 204 && tentativa === "403 session_not_found" && fatores() === "0", tentativa)
+    await antiga.goto(APP + "/admin/pedidos")
+    confere("sem fator", "e a aba que estava aberta volta à entrada", /\/login$/.test(antiga.url()), antiga.url())
+    await entrarComSenha(antiga)
+    await antiga.waitForURL(/\/login\/ativar-verificacao/)
+  }
 
   // 2. Ativação pela tela ----------------------------------------------------------
   const ctx = await contexto()
@@ -136,10 +157,11 @@ try {
   }
   confere("segurança", "com o aplicativo que ficou, o painel continua acessível", NO_PAINEL.test(p.url()), p.url())
 
-  // 6. Recuperação: fatores removidos pela responsável técnica (no banco) ------------------
-  sql(`DELETE FROM auth.mfa_factors WHERE user_id = '${criado.id}'`)
+  // 6. Recuperação: fatores e sessões removidos pela responsável técnica (no banco) ---------
+  sql(`DELETE FROM auth.mfa_factors WHERE user_id = '${criado.id}'; DELETE FROM auth.sessions WHERE user_id = '${criado.id}';`)
   await p.goto(APP + "/admin")
-  await Promise.all([p.waitForURL(/\/$/), p.getByRole("button", { name: "Sair" }).first().click()])
+  confere("recuperação", "fatores e sessões removidos: a sessão do navegador acabou", /\/login$/.test(p.url()), p.url())
+  confere("recuperação", "sem fator, a senha sozinha não é administração no banco", (await ehAdminNoBanco(await tokenDeSenha())) === false)
   await entrarComSenha(p)
   await p.waitForURL(/\/login\/ativar-verificacao/)
   confere("recuperação", "sem os fatores, a entrada volta à ativação (cadastra um novo)", p.url().endsWith("/login/ativar-verificacao"), p.url())

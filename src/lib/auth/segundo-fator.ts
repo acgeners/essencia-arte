@@ -10,9 +10,12 @@
  *   - conta sem fator: cadastra o primeiro (/login/ativar-verificacao) antes de
  *     usar o painel. Não há bloqueio: a própria sessão com a senha cadastra.
  *
- * No banco, is_admin() exige aal2 de quem já tem fator verificado (migration
- * 20261228000002): um token só de senha dessa conta não vale como administração
- * nem direto na API.
+ * No banco, is_admin() só aceita a sessão verificada (aal2) de uma conta de
+ * administração (migration 20261228000002): sem fator, a conta não age como
+ * administração nem direto na API. O cadastro do fator é no Auth e não depende
+ * disso. A senha recente da ativação é defesa a mais na tela: contra sessões
+ * antigas, vale o encerramento delas (o Auth recusa o cadastro de fator por
+ * sessão encerrada; docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md §3).
  */
 
 export type EstadoDoSegundoFator = "verificado" | "falta_verificar" | "falta_cadastrar"

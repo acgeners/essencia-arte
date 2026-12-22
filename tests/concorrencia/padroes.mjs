@@ -31,7 +31,7 @@ import { COM_VERSAO, apagarPedidos, brCode, codigo, esperandoTrava, esperar, has
 confereBancoLocal()
 
 const ADMIN = randomUUID()
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
 const COMO_SERVIDOR = `SELECT set_config('request.jwt.claims', '{"role":"service_role"}', false); SET ROLE service_role;`
 const NOME = "Corrida padrão"
 const CAT = randomUUID()

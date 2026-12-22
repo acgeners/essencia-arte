@@ -16,7 +16,7 @@ import { apagarPedidos, esperandoTrava, esperar, sqlPedidoDeApoio } from "../hel
 confereBancoLocal()
 const NOME = "Teste corrida fluxos"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0392b"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
 const HOJE = sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")
 
 const pedido = () => sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop() // total 10, entrada 5

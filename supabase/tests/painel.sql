@@ -25,7 +25,7 @@ BEGIN
   BEGIN
     PERFORM set_config('request.jwt.claims',
       CASE WHEN p_usuario IS NULL THEN '{"role":"anon"}'
-           ELSE json_build_object('sub', p_usuario, 'role', 'authenticated')::text END, true);
+           ELSE json_build_object('sub', p_usuario, 'role', 'authenticated', 'aal', 'aal2')::text END, true);
     EXECUTE format('SET LOCAL ROLE %I', CASE WHEN p_usuario IS NULL THEN 'anon' ELSE 'authenticated' END);
     IF p_sql ~* '^\s*select\s' THEN
       EXECUTE p_sql INTO v;

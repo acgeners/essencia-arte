@@ -82,15 +82,17 @@ function lerFormulario(formData: FormData):
 
 /**
  * As imagens novas do formulário (2026-12-22): uma recusa (tipo, tamanho ou o
- * Storage) interrompe a gravação com a mensagem; o que já tinha sido enviado
- * vira órfão certo (nenhum produto o usa) e sai na limpeza.
+ * Storage) interrompe a gravação com a mensagem, antes de salvar_produto. O que
+ * pode ter chegado ao Storage (os enviados e o da recusa) vira órfão certo,
+ * porque nenhum produto o usa, e sai na limpeza da onda 3 (reserva sob a trava,
+ * lápide). Depois do envio completo, valem os destinos de depoisDaGravacao.
  */
 async function imagensNovas(formData: FormData): Promise<{ ok: true; enviadas: ImagemEnviada[] } | { ok: false; erro: string }> {
   const files = formData.getAll("imageFiles").filter((f): f is File => f instanceof File)
   const r = await enviarImagens(files)
   if (r.ok) return r
-  if (r.enviadas.length > 0) {
-    await registrarEnvios(r.enviadas.map((e) => e.caminho), "envio_sem_gravacao")
+  if (r.orfas.length > 0) {
+    await registrarEnvios(r.orfas, "envio_sem_gravacao")
     limparDepois()
   }
   return { ok: false, erro: r.erro }

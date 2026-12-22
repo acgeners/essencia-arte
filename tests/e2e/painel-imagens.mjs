@@ -9,7 +9,9 @@
 //   2. arquivo que não é imagem: recusado na tela, com a mensagem, sem enviar nada;
 //   3. imagens novas acima do limite por gravação: recusadas na tela, nada enviado;
 //   4. recusa do Storage (bucket local restrito durante o teste): a mensagem
-//      aparece e o produto NÃO é gravado (antes, a imagem sumia sem aviso);
+//      aparece e o produto NÃO é gravado (antes, a imagem sumia sem aviso); com
+//      a primeira imagem aceita e a segunda recusada (envio parcial), as duas
+//      viram órfãs certas e a limpeza da onda 3 não deixa arquivo no Storage;
 //   5. descrição: normalizada, gravada, mostrada na loja e na meta descrição;
 //      acima de 1.000 caracteres, a mensagem no campo e nada gravado;
 //   6. bucket: tipo fora de JPEG/PNG/WebP e arquivo acima de 5 MiB recusados
@@ -176,6 +178,32 @@ try {
   } finally {
     sql("UPDATE storage.buckets SET allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp'] WHERE id = 'essencia_arte'")
   }
+
+  // 4b. Envio parcial: a pequena entra, a grande é recusada pelo tamanho.
+  const objetosAntesParcial = um("SELECT count(*) FROM storage.objects WHERE bucket_id = 'essencia_arte'")
+  const inicioParcial = um("SELECT now()")
+  sql("UPDATE storage.buckets SET file_size_limit = 60000 WHERE id = 'essencia_arte'")
+  try {
+    await abrirEdicao()
+    await pa.setInputFiles("#imageFileInput", [
+      { name: "pequena.jpg", mimeType: "image/jpeg", buffer: await foto(pa, 320, 240, { ruido: 2 }) },
+      { name: "grande.jpg", mimeType: "image/jpeg", buffer: await foto(pa, 1800, 1800, { ruido: 40 }) },
+    ])
+    await esperarPreparo()
+    await salvar().click()
+    await esperarAviso(/A imagem "grande\.webp" não foi enviada .* Nada foi gravado/)
+  } finally {
+    sql("UPDATE storage.buckets SET file_size_limit = 5242880 WHERE id = 'essencia_arte'")
+  }
+  const registradas = () => JSON.parse(um(`SELECT json_build_object('total', count(*), 'removidas', count(removida_em)) FROM imagens_descartadas
+    WHERE motivo = 'envio_sem_gravacao' AND registrada_em >= '${inicioParcial}'`))
+  for (let i = 0; i < 40 && registradas().removidas < 2; i++) await pa.waitForTimeout(250)
+  const parcial = registradas()
+  confere("recusas", "envio parcial: produto não gravado; a enviada e a recusada registradas como órfãs certas; a limpeza não deixa arquivo (lápides)",
+    JSON.stringify(estado()) === JSON.stringify(depois) && parcial.total === 2 && parcial.removidas === 2 &&
+      um("SELECT count(*) FROM storage.objects WHERE bucket_id = 'essencia_arte'") === objetosAntesParcial,
+    `${JSON.stringify(parcial)} | objetos ${objetosAntesParcial} → ${um("SELECT count(*) FROM storage.objects WHERE bucket_id = 'essencia_arte'")}`)
+  sql(`DELETE FROM imagens_descartadas WHERE motivo = 'envio_sem_gravacao' AND registrada_em >= '${inicioParcial}'`)
 
   // 5b. Descrição longa ----------------------------------------------------------------------------
   await abrirEdicao()

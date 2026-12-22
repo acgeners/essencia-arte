@@ -18,7 +18,7 @@ import { apagarPedidos, brCode, codigo, esperandoTrava, esperar, hash, sleep, te
 confereBancoLocal()
 
 const ADMIN = "7c7c7c7c-7c7c-47c7-87c7-7c7c7c7c7c7c"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
 const NOME = "Corrida personalização"
 const CAT = randomUUID()
 const PROD = randomUUID()

@@ -62,7 +62,7 @@ function psql(texto) {
 
 function jwt(sub) {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
-  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 900 })}`
+  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", aal: "aal2", exp: Math.floor(Date.now() / 1000) + 900 })}`
   return `${corpo}.${createHmac("sha256", status.JWT_SECRET).update(corpo).digest("base64url")}`
 }
 const TOKEN_ADMIN = jwt(ADMIN)
@@ -164,7 +164,7 @@ try {
   const p = pedidoNovo()
   const lanca = sessao("lv-lanca")
   const reverte = sessao("lv-reversao")
-  lanca.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;
+  lanca.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
     SELECT 'C:' || (public.registrar_recebimento('${p}', 2, '${HOJE}', 'dinheiro', NULL, NULL, '${randomUUID()}', false) ->> 'id');`)
   await esperar(() => /C:/.test(lanca.saida()))
   reverte.enviar(REVERSAO)

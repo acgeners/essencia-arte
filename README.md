@@ -40,7 +40,7 @@ Para remover, use `raw_app_meta_data - 'role'`. Vale na hora para o banco; o pai
 **Verificação em duas etapas (SEC-18):**
 - o painel inteiro exige, além da senha, o código de um aplicativo autenticador (TOTP);
 - quem ainda não tem o fator o ativa na primeira entrada, com a senha digitada há até 15 minutos;
-- no banco, `is_admin()` exige a sessão verificada (aal2) de quem já tem fator;
+- no banco, `is_admin()` só aceita a sessão verificada (aal2): sem fator, a conta não age como administração, nem direto na API;
 - ativar o fator encerra as outras sessões da conta que estão só com a senha;
 - a página **Segurança** do painel cadastra um segundo aplicativo.
 

@@ -1,6 +1,15 @@
 # Procedimento: verificação em duas etapas da administração (SEC-18)
 
-> Preparado em 2026-12-22, **só no ambiente local**, e revisto no mesmo dia duas vezes: primeiro a regra definitiva no banco; depois a conferência da sessão atual a cada chamada. A publicação, o encerramento das sessões reais e a ativação nas contas reais dependem de autorização da Ana. Decisão de origem: "MFA para todo o painel administrativo, com implantação segura para evitar bloqueio das contas existentes" (`docs/PROPOSTA-FERRAMENTAS-IA.md` §2).
+> Preparado em 2026-12-22 e revisto no mesmo dia duas vezes: primeiro a regra definitiva no banco; depois a conferência da sessão atual a cada chamada.
+>
+> **Publicado em 2026-12-22** (#92, `0f00649`), com autorização da Ana, na ordem do §4 (horários em UTC):
+> - passo 1: sessões das duas contas encerradas pelo banco às 22:06:53;
+> - passo 2: migrations às 22:07:13;
+> - passo 3: deploy às 22:08:28;
+> - passo 4: autenticador ativado numa das duas contas. A outra ainda não entrou e, até ativar, não age como administração;
+> - passo 5: conferido.
+>
+> O registro completo está no log do `DIAGNOSTICO-E-PLANO.md`. Decisão de origem: "MFA para todo o painel administrativo, com implantação segura para evitar bloqueio das contas existentes" (`docs/PROPOSTA-FERRAMENTAS-IA.md` §2).
 
 **Legenda:** [F] fato verificado · [I] inferência · [R] recomendação
 

@@ -37,6 +37,15 @@ WHERE email = 'pessoa@exemplo.com';
 
 Para remover, use `raw_app_meta_data - 'role'`. Vale na hora para o banco; o painel pode pedir novo login.
 
+**Verificação em duas etapas (SEC-18):**
+- o painel inteiro exige, além da senha, o código de um aplicativo autenticador (TOTP);
+- quem ainda não tem o fator o ativa na primeira entrada, com a senha digitada há até 15 minutos;
+- no banco, `is_admin()` exige a sessão verificada (aal2) de quem já tem fator;
+- ativar o fator encerra as outras sessões da conta que estão só com a senha;
+- a página **Segurança** do painel cadastra um segundo aplicativo.
+
+Publicação, recuperação de acesso e o que continua em aberto: [`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md`](docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md).
+
 ## Testes
 
 Nenhum teste grava em produção. O desenvolvimento local, as prévias e a produção usam hoje o **mesmo banco**; por isso os testes de banco rodam só num Supabase local (Docker), montado com as migrations do repositório e sem dados reais.
@@ -49,7 +58,12 @@ pnpm db:reset    # refaz o banco LOCAL do zero com todas as migrations (ex.: dep
 pnpm db:stop     # desliga os contêineres (os dados locais ficam num volume do Docker)
 pnpm dev:local   # o app (porta 3200) contra o banco local; as chaves vêm de `supabase status` e valem mais que o .env.local
                  # (o PIX é fictício; para testar outro: PIX_KEY=... pnpm dev:local)
+pnpm catalogo:exemplo   # troca o catálogo fictício das migrations pela estrutura do catálogo de demonstração
+                        # (etapa 3a), sem dados pessoais e com imagens substitutas; --ensaio importa, confere e desfaz.
+                        # Os testes usam o catálogo fictício: pnpm db:reset o restaura
 ```
+
+Para entrar no painel local, crie uma conta de administração fictícia pela API de Auth local e cadastre um aplicativo autenticador na primeira entrada; os testes fazem isso sozinhos ([`tests/helpers/segundo-fator.mjs`](tests/helpers/segundo-fator.mjs)).
 
 **Testes:**
 
@@ -71,6 +85,8 @@ pnpm dev:local   # o app (porta 3200) contra o banco local; as chaves vêm de `s
 | `pnpm test:melhorias` | Onda 1b das melhorias do painel: prévia da personalização no computador (altura da janela, rolagem própria, preço sempre visível com a página rolada, recolher pelo teclado e guardado no navegador) e no celular (barra com o preço e gaveta); campos obrigatórios do produto com a mensagem em cada campo e a nota da entrega (vínculos de entrega preservados); "Onde é usada" com cabeçalho, contagem, grupos por categoria e usos protegidos; aviso exato ao desativar a única opção de um campo obrigatório ([`painel-melhorias.mjs`](tests/e2e/painel-melhorias.mjs), `docs/MELHORIAS-PAINEL.md`). Com `PRINTS=/pasta`, grava capturas de tela. Precisa do app local rodando | App e banco locais |
 | `pnpm test:situacao` | Onda 3: rascunho, publicado e arquivado. Produto novo nasce rascunho, com as imagens de nome aleatório no Storage; a loja não mostra nem vende o que não está publicado (início, busca, categoria, página própria de "não disponível" com `noindex`); publicar pela lista com o resumo e o aviso de "sem campos"; recusa quando outra tela mudou o produto (EA009); edição aberta no rascunho e salva depois de outra aba publicar é recusada; tirar a última imagem de um publicado é recusado; imagem retirada e produto excluído saem do Storage, e um envio com a gravação recusada não deixa arquivo; sacola antiga com produto arquivado recusada com a peça indicada; produto com pedido não se exclui; lista no celular ([`painel-situacao.mjs`](tests/e2e/painel-situacao.mjs), `docs/MELHORIAS-PAINEL.md` §8). Com `PRINTS=/pasta`, grava capturas de tela. Precisa do app local rodando | App e banco locais |
 | `pnpm test:padroes` | Onda 4: padrão de personalização por categoria. Criar o padrão a partir de um produto, com a escolha explícita de ele seguir; seguidor só para leitura; adoção com a prévia, com os ids do produto preservados e a sacola montada antes finalizando sem revisão; gravação do padrão com o efeito em cada seguidor (rascunho, publicado, arquivado); etiqueta na lista e os três caminhos da criação; vínculo do seguidor travado na página de opções; prévia desatualizada recusada; tornar independente; remover o padrão; "Onde é usada" de um padrão sem seguidores; exclusão de categoria com o padrão criado em outra aba recusada; categorias no celular ([`painel-padroes.mjs`](tests/e2e/painel-padroes.mjs), `docs/MELHORIAS-PAINEL.md` §9). Com `PRINTS=/pasta`, grava capturas de tela. Precisa do app local rodando | App e banco locais |
+| `pnpm test:segundo-fator` | SEC-18 no navegador e no banco: conta sem fator levada à ativação; ativação pelo código QR e pela chave, com código errado recusado; a outra sessão da conta, só com a senha, encerrada, e o token dela sem valer como administração; entrada com senha e código; página Segurança (o único aplicativo não sai; segundo cadastrado e removido); token só de senha recusado pelo banco e aal2 aceito; recuperação sem os fatores volta à ativação ([`painel-segundo-fator.mjs`](tests/e2e/painel-segundo-fator.mjs)). Precisa do app local rodando | App e banco locais |
+| `pnpm test:imagens` | Envio de imagens e descrição (2026-12-22), só com imagens fictícias: três fotos de 4000×1848 (mais de 4,5 MB juntas) reduzidas a 2.000 px, sem os metadados da câmera, e salvas; arquivo que não é imagem e limite por gravação recusados na tela; recusa do Storage mostrada, sem gravar o produto; descrição normalizada na loja e na meta descrição, e acima de 1.000 caracteres recusada no campo; bucket recusando outro tipo e arquivo acima de 5 MiB ([`painel-imagens.mjs`](tests/e2e/painel-imagens.mjs)). Precisa do app local rodando | App e banco locais |
 | `pnpm test:vitrine` | Busca pelo nome e favoritos, no computador e no celular (HIG-25); `%`, `_` e `*` na busca como texto (COE-40); favoritos com os dados do site bloqueados (HIG-16); início do painel com escolhas guardadas, sem divergência na hidratação ([`loja-vitrine.mjs`](tests/e2e/loja-vitrine.mjs)). Precisa do app local rodando | App e banco locais |
 | `pnpm test:backup-registros` | Backup e restauração preservam os registros imutáveis (lançamentos, anulações, aplicações, confirmações com saldo declarado, devolução de materiais) e um pedido no formato anterior ao F4b: conteúdo e guardas ativas iguais à origem. Sobe um 2º Supabase local; demora ([`backup-registros.mjs`](tests/compat/backup-registros.mjs)) | Banco local |
 | `pnpm test:devolucao` | Cancelamento com devolução de materiais (item 39c-1) no navegador: em produção, campos vazios e botão travado até decidir (0 é decisão; acima do reservado, não), registro e cartão; antes da produção, devolução integral com os avisos da 39a; pedido antigo, sem materiais, material removido do catálogo e tela desatualizada ([`painel-devolucao.mjs`](tests/e2e/painel-devolucao.mjs)). Precisa do `pnpm dev:local` rodando | App e banco locais |

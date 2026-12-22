@@ -99,12 +99,12 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
 
 ## 6. Pré-requisitos e estado
 
-| Pré-requisito | Estado (2026-12-22) |
+| Pré-requisito | Estado (2026-12-22; em produção desde então, #92) |
 |---|---|
-| P1. Envio de imagens confiável | ✅ **Local.** O navegador reduz cada foto (lado maior de até 2.000 px, WebP ou JPEG) e tira os metadados da câmera. A tela limita a 3,5 MB e 12 imagens novas por gravação. O servidor confere tipo pelos bytes e tamanho (3 MB) antes de enviar qualquer arquivo. O bucket aceita só JPEG, PNG e WebP até 5 MiB, e o `bodySizeLimit` caiu para 4 MB. Uma recusa do Storage agora aparece e o produto não é gravado sem o arquivo. A limpeza da onda 3 continua valendo: num envio interrompido, os arquivos enviados e o da falha (que pode ter sido gravado sem resposta) viram órfãos certos e saem pela reserva sob a trava, com lápide |
-| Descrição manual | ✅ **Local.** Coluna `products.descricao`, `salvar_produto` com a chave `descricao` (o app anterior continua gravando), formulário, página do produto e meta descrição |
-| SEC-12 | ✅ **Local.** `REVOKE EXECUTE` de `handle_new_user` (visitante, cliente, service role); o gatilho continua criando o cadastro do cliente |
-| P2. SEC-18 | 🟦 **Preparado no local.** MFA (TOTP) obrigatório em todo o painel, com ativação pela própria conta (sem bloqueio) e `is_admin()` aceitando só o token de uma sessão verificada (aal2) que ainda existe e está ligada a um fator verificado. A ativação encerra as outras sessões da conta; uma sessão encerrada não cadastra fator, e o token dela deixa de valer na hora [F]. Publicação, encerramento das sessões reais e ativação nas contas reais dependem de autorização (`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md` §4) |
+| P1. Envio de imagens confiável | ✅ **Em produção desde 2026-12-22** (#92). O navegador reduz cada foto (lado maior de até 2.000 px, WebP ou JPEG) e tira os metadados da câmera. A tela limita a 3,5 MB e 12 imagens novas por gravação. O servidor confere tipo pelos bytes e tamanho (3 MB) antes de enviar qualquer arquivo. O bucket aceita só JPEG, PNG e WebP até 5 MiB, e o `bodySizeLimit` caiu para 4 MB. Uma recusa do Storage agora aparece e o produto não é gravado sem o arquivo. A limpeza da onda 3 continua valendo: num envio interrompido, os arquivos enviados e o da falha (que pode ter sido gravado sem resposta) viram órfãos certos e saem pela reserva sob a trava, com lápide |
+| Descrição manual | ✅ **Em produção desde 2026-12-22** (#92). Coluna `products.descricao`, `salvar_produto` com a chave `descricao` (o app anterior continua gravando), formulário, página do produto e meta descrição |
+| SEC-12 | ✅ **Em produção desde 2026-12-22** (#92). `REVOKE EXECUTE` de `handle_new_user` (visitante, cliente, service role); o gatilho continua criando o cadastro do cliente |
+| P2. SEC-18 | ✅ **Em produção desde 2026-12-22** (#92). O autenticador foi ativado numa das duas contas de administração; a outra segue sem acesso de administração até ativar. MFA (TOTP) obrigatório em todo o painel, com ativação pela própria conta (sem bloqueio) e `is_admin()` aceitando só o token de uma sessão verificada (aal2) que ainda existe e está ligada a um fator verificado. A ativação encerra as outras sessões da conta; uma sessão encerrada não cadastra fator, e o token dela deixa de valer na hora [F]. Publicado na ordem do procedimento (`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md` §4) |
 | Catálogo local de exemplo | ✅ `pnpm catalogo:exemplo`: a estrutura do catálogo de demonstração depois da etapa 3a, sem dados pessoais e com imagens substitutas geradas pelo script |
 | P3. Controle de custos | ⬜ Desenho aprovado, sem implementação: créditos pré-pagos sem recarga automática, cota no banco reservada antes da chamada e interruptor desligado por padrão |
 | P4. Provedor simulado nos testes | ⬜ Junto com a sugestão de descrição |
@@ -149,16 +149,14 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
 
 ## 9. Próximas etapas (cada uma com autorização própria)
 
-1. Revisão e publicação da preparação técnica (P1, descrição, SEC-12 e o MFA), na ordem do procedimento do SEC-18.
-2. Ativação do segundo fator nas duas contas de administração (Ana), com o efeito nas sessões descrito no procedimento.
+1. ✅ Revisão e publicação da preparação técnica (P1, descrição, SEC-12 e o MFA), na ordem do procedimento do SEC-18: concluídas em 2026-12-22 (#92).
+2. Ativação do segundo fator nas contas de administração: ✅ numa delas em 2026-12-22. A outra fica pendente e, até ativar, não age como administração.
 3. Prova de conceito das imagens (A e B), no navegador da Ana, com as peças reais.
 4. Sugestão de descrição com o provedor simulado; depois, a avaliação real com Haiku 5.5 e GPT-6 Luna (compra mínima de créditos, com autorização).
 5. Integração definitiva ao painel do que passar nas provas.
 6. Decisão sobre a alternativa C (fotos reais a provedores e chamadas pagas).
 
-**Não autorizado nesta etapa:**
-- push, merge, publicação ou alterações em produção;
-- revogação de sessões reais;
+**Continuam dependendo de autorização própria:**
 - chamadas pagas;
 - envio de fotos reais a provedores externos;
 - implementação definitiva das ferramentas de IA.

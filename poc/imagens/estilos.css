@@ -1,0 +1,27 @@
+:root { color-scheme: light; --borda: #d9d4ce; --texto: #2b2724; --suave: #6f6862; --fundo: #faf8f6; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--texto); background: var(--fundo); }
+header, main { max-width: 1500px; margin: 0 auto; padding: 0 20px; }
+header { padding-top: 16px; }
+h1 { font-size: 22px; margin: 8px 0; }
+h2 { font-size: 17px; margin: 0 0 8px; }
+section { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 14px 16px; margin: 14px 0; }
+.aviso { background: #eef6ee; border: 1px solid #b9d8b9; border-radius: 8px; padding: 8px 12px; }
+.dica { color: var(--suave); font-size: 13px; }
+.parametros { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 10px; }
+.parametros label { display: flex; align-items: center; gap: 6px; }
+.linha { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-width: 640px; }
+button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #b7aea6; background: #f4f1ee; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+.barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.paineis { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
+figure { margin: 0; }
+figcaption { font-size: 13px; color: var(--suave); margin-bottom: 4px; min-height: 2.6em; }
+.visor { position: relative; height: 420px; overflow: hidden; border: 1px solid var(--borda); border-radius: 6px; cursor: grab;
+  background: repeating-conic-gradient(#e9e6e3 0% 25%, #f8f7f6 0% 50%) 50% / 20px 20px; touch-action: none; }
+.visor:active { cursor: grabbing; }
+.visor canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.visor canvas.ampliado { image-rendering: pixelated; }
+table.avaliacao { border-collapse: collapse; }
+table.avaliacao th, table.avaliacao td { border: 1px solid var(--borda); padding: 6px 10px; text-align: left; }
+textarea, input[type="text"] { font: inherit; padding: 6px; border: 1px solid #b7aea6; border-radius: 6px; }

@@ -46,6 +46,9 @@
     "test:padroes": "node tests/e2e/painel-padroes.mjs",
     "test:segundo-fator": "node tests/e2e/painel-segundo-fator.mjs",
     "test:imagens": "node tests/e2e/painel-imagens.mjs",
+    "poc:imagens": "node scripts/poc-imagens.mjs",
+    "poc:imagens:preparar": "node scripts/poc-imagens-preparar.mjs",
+    "test:poc-imagens": "node tests/e2e/poc-imagens.mjs",
     "imagens:orfas": "node scripts/imagens-orfas.mjs"
   },
   "dependencies": {

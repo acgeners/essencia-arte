@@ -231,7 +231,7 @@ try {
   await pa.getByTestId("aviso-padrao-disponivel").getByRole("button", { name: "Seguir o padrão" }).click()
   await pa.getByTestId("previa-adocao").waitFor()
   // Outra tela grava o padrão (a versão sobe) enquanto a prévia está aberta.
-  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${sessao.id}","role":"authenticated"}', false); SET ROLE authenticated;
+  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${sessao.id}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
        SELECT public.salvar_padrao('${CAT}', jsonb_set(personalizacao, '{versao}', to_jsonb((personalizacao->>'versao')::int + 1)), '{}'::uuid[], '{}'::uuid[], (personalizacao->>'versao')::int)
          FROM public.padroes_personalizacao WHERE categoria = '${CAT}';`)
   await janela(pa).getByRole("button", { name: "Seguir o padrão" }).click()
@@ -264,7 +264,7 @@ try {
 
   // --- 11. Opção usada só por um padrão sem seguidores ------------------------------------------------------
   sql(`INSERT INTO options (id, name, type, price, is_active, cor_hex) VALUES ('${EXCLUSIVA}', '${NOME_EXCLUSIVA}', 'color', 0, true, '#123456');
-       SELECT set_config('request.jwt.claims', '{"sub":"${sessao.id}","role":"authenticated"}', false); SET ROLE authenticated;
+       SELECT set_config('request.jwt.claims', '{"sub":"${sessao.id}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
        SELECT public.salvar_padrao('${CAT}', '${JSON.stringify({ formato: 1, versao: 1, campos: [{ id: randomUUID(), tipo: "escolha", rotulo: "Cores", origem: { biblioteca: "color" }, min: 1, max: 1, ativo: true }] })}'::jsonb,
          ARRAY['${EXCLUSIVA}']::uuid[], '{}'::uuid[], NULL);`)
   await pa.goto(`${APP}/admin/opcoes`)
@@ -290,7 +290,7 @@ try {
   const linhaV = pa.getByTestId("linha-categoria").filter({ hasText: NOME_CAT_V }).first()
   await linhaV.waitFor()
   // Outra aba cria o padrão da categoria depois que a lista abriu (ela ainda mostra "Sem padrão").
-  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${sessao.id}","role":"authenticated"}', false); SET ROLE authenticated;
+  sql(`SELECT set_config('request.jwt.claims', '{"sub":"${sessao.id}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
        SELECT public.salvar_padrao('${CAT_V}', '{"formato": 1, "versao": 1, "campos": []}'::jsonb, '{}'::uuid[], '{}'::uuid[], NULL);`)
   await linhaV.getByTitle("Excluir").first().click()
   const textoVelho = await pa.getByTestId("confirmacao").innerText()

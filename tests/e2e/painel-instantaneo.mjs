@@ -15,6 +15,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { IMAGEM_DE_EXEMPLO, confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, brCode, codigo, hash, sqlPedidoLegado, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const RODADA = randomBytes(3).toString("hex")
@@ -79,15 +80,13 @@ await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
   body: JSON.stringify({ email: EMAIL, password: SENHA, email_confirm: true, app_metadata: { role: "admin" } }),
 }).then((r) => r.json())
+const SEGREDO = await cadastrarSegundoFator(status, EMAIL, SENHA)
 
 const exe = `${process.env.HOME}/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`
 const browser = await chromium.launch(existsSync(exe) ? { executablePath: exe } : {})
 try {
   const p = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage()
-  await p.goto(APP + "/login")
-  await p.fill('input[name="email"]', EMAIL)
-  await p.fill('input[name="password"]', SENHA)
-  await Promise.all([p.waitForURL(/\/admin/), p.click('button[type="submit"]')])
+  await entrarNoPainel(p, APP, EMAIL, SENHA, SEGREDO)
 
   const especificacoes = async () => (await p.getByTestId("especificacoes-do-item").first().innerText()).replace(/\s+/g, " ").replace(/ /g, " ")
 

@@ -23,6 +23,7 @@ import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho } from "../helpers/aparelho.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const SEM_CONFIGURACAO = process.argv.includes("--sem-configuracao")
@@ -100,12 +101,10 @@ const admin = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
   body: JSON.stringify({ email: EMAIL, password: SENHA, email_confirm: true, app_metadata: { role: "admin" } }),
 }).then((r) => r.json())
+const SEGREDO_TOTP = await cadastrarSegundoFator(status, EMAIL, SENHA)
 async function painel() {
   const p = await aba()
-  await p.goto(APP + "/login")
-  await p.fill('input[name="email"]', EMAIL)
-  await p.fill('input[name="password"]', SENHA)
-  await Promise.all([p.waitForURL(/\/admin/), p.click('button[type="submit"]')])
+  await entrarNoPainel(p, APP, EMAIL, SENHA, SEGREDO_TOTP)
   return p
 }
 const estadoNoPainel = async (pa) => {

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
 import { isAdmin } from "@/lib/auth/admin"
+import { lerSessao } from "@/lib/auth/sessao"
 
 /** Resposta padrão das server actions de admin para quem não é admin. */
 export const NAO_AUTORIZADO = {
@@ -8,17 +9,27 @@ export const NAO_AUTORIZADO = {
 }
 
 /**
+ * A conta de administração da sessão, em qualquer estado do segundo fator (as
+ * telas de verificação e de ativação precisam dela antes do aal2). Para agir no
+ * painel, requireAdmin.
+ */
+export async function lerAdministracao() {
+  const supabase = await createClient()
+  const sessao = await lerSessao(supabase)
+  if (!sessao || !isAdmin(sessao.user)) return null
+  return { supabase, ...sessao }
+}
+
+/**
  * Para server actions de admin. Server actions são endpoints públicos (qualquer
  * um pode chamá-las por POST), então cada uma confere o papel antes de agir,
  * em especial antes de usar a service role, que ignora RLS.
- * Devolve o cliente com a sessão do admin, ou null se não for admin.
+ * SEC-18: só com o segundo fator verificado nesta sessão (aal2); sem ele, a
+ * mesma recusa de quem não é admin (as telas levam à verificação antes).
+ * Devolve o cliente com a sessão do admin, ou null.
  */
 export async function requireAdmin() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user || !isAdmin(user)) return null
-  return { supabase, user }
+  const admin = await lerAdministracao()
+  if (!admin || admin.estado !== "verificado") return null
+  return { supabase: admin.supabase, user: admin.user }
 }

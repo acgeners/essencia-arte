@@ -21,6 +21,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { adicionaisXY, apagarPedidos, estoque, liberaConfirmacoes, sqlCompra, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "devolucao-e2e@teste.invalid"
@@ -42,6 +43,7 @@ const criado = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
   body: JSON.stringify({ email: EMAIL, password: SENHA, email_confirm: true, app_metadata: { role: "admin" } }),
 }).then((r) => r.json())
+const SEGREDO = await cadastrarSegundoFator(status, EMAIL, SENHA)
 
 const [X, Y] = adicionaisXY()
 const inicial = { X: estoque(X), Y: estoque(Y) }
@@ -84,10 +86,7 @@ try {
   const aba = await ctx.newPage()
   aba.on("pageerror", (e) => erros.push(e.message))
   aba.setDefaultTimeout(30000)
-  await aba.goto(APP + "/login")
-  await aba.fill('input[name="email"]', EMAIL)
-  await aba.fill('input[name="password"]', SENHA)
-  await Promise.all([aba.waitForURL(/\/admin/), aba.click('button[type="submit"]')])
+  await entrarNoPainel(aba, APP, EMAIL, SENHA, SEGREDO)
 
   const dialogo = aba.locator('[data-testid="confirmar-cancelamento"]')
   const sim = aba.getByRole("button", { name: "Sim, cancelar" })

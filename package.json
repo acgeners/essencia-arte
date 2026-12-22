@@ -43,6 +43,7 @@
     "test:melhorias": "node tests/e2e/painel-melhorias.mjs",
     "test:situacao": "node tests/e2e/painel-situacao.mjs",
     "test:padroes": "node tests/e2e/painel-padroes.mjs",
+    "test:segundo-fator": "node tests/e2e/painel-segundo-fator.mjs",
     "test:imagens": "node tests/e2e/painel-imagens.mjs",
     "imagens:orfas": "node scripts/imagens-orfas.mjs"
   },

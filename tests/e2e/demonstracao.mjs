@@ -23,6 +23,7 @@ import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho } from "../helpers/aparelho.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const TRAVA_BANCO = process.argv.includes("--trava-banco")
@@ -307,15 +308,13 @@ try {
       headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ email, password: senha, email_confirm: true, app_metadata: { role: "admin" } }),
     })
+    const segredo = await cadastrarSegundoFator(status, email, senha)
     // Um pedido antigo, aguardando pagamento, com o PIX gravado (só no banco local).
     const pedidoComPix = sql(sqlPedidoDeApoio("E2E demonstração " + randomBytes(3).toString("hex"))).trim()
     try {
       const ctxa = await contexto()
       const pa = await aba(ctxa)
-      await pa.goto(APP + "/login")
-      await pa.fill('input[name="email"]', email)
-      await pa.fill('input[name="password"]', senha)
-      await Promise.all([pa.waitForURL(/\/admin/), pa.click('button[type="submit"]')])
+      await entrarNoPainel(pa, APP, email, senha, segredo)
       await pa.goto(APP + "/admin/pedidos")
       const aviso = await pa.getByTestId("painel-demonstracao").innerText()
       confere("painel: aviso de modo demonstração, sem o alerta de \"PIX com problema\"",

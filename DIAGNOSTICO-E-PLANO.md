@@ -983,3 +983,31 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - demonstração 16 e `--trava-banco` 4; hidratação 19;
   - lint e typecheck limpos.
 - **Produção:** nada mudou. |
+| 2026-12-22 | **Preparação da publicação do PR #92** (aprovada a segunda revisão do SEC-18; autorizadas as verificações prévias só de leitura, o backup e o ensaio local; **sem** revogação de sessões reais, migrations, merge ou publicação, que aguardam a disponibilidade e a autorização da Ana).
+- **Ajustes pedidos pelos revisores:**
+  - o texto "Se perder o aparelho" da página Segurança segue a recuperação do procedimento (§5);
+  - service role no painel conferida: só as imagens a usam, sempre depois do `requireAdmin`, e nenhuma leitura do painel a usa. Teste com controle positivo (`service-role-admin.test.ts`).
+- **Produção, só leitura:**
+  - projeto ativo; 36 migrations, nenhuma das novas; funções com as impressões da onda 4; sem a coluna `descricao`;
+  - bucket sem limites, com 19 imagens JPEG e PNG, nenhuma acima de 5 MiB;
+  - `handle_new_user` ainda executável por todos (SEC-12); modo demonstração;
+  - Auth: TOTP ligado para cadastro e verificação, token de 3.600 s, sem tempo limite de sessão, cadastro público desligado;
+  - duas contas de administração, cada uma com 2 sessões só de senha e nenhum fator;
+  - avisos de segurança: 36. O de visitante para `handle_new_user` sai com o SEC-12; o outro é `track_order`, consulta pública de propósito.
+- **Backup** `completo-producao-2026-12-22-21-35-07-2464` (pasta 700, arquivos 600), com restauração só da estrutura 19/19. Linha de base `linha-de-base-2026-12-22-21-34-48.json`.
+- **Ensaio local 10/10, na ordem do procedimento (§4):**
+  - partida igual à estrutura lida na produção;
+  - a trava recusa a aplicação enquanto houver sessões das contas de administração;
+  - passo 1 (revogação, com trava de exatamente 2 contas): sessões e renovações apagadas;
+  - passo 2 em 29 ms: estrutura igual à do ramo, dados iguais; repetição recusada;
+  - ativação das duas contas e a conferência do passo 5.
+  - Banco aplicado pelo texto: `test:db` 641/641.
+  - O app anterior (`main`) com o banco novo, como no intervalo entre os passos 2 e 3: 10/10 páginas públicas, sem erro no servidor.
+- **Conferências prontas para depois:**
+  - pós-migration: hoje, a diferença entre a produção e o ensaio aplicado é exatamente a do PR (8 pontos), e os dados batem;
+  - site, só leitura: 11/11 páginas, linha de base de antes.
+- **Com a Ana:**
+  - confirmar a disponibilidade das duas pessoas das contas de administração, com o aplicativo autenticador instalado;
+  - confirmar a verificação em duas etapas das contas dona do Supabase, do GitHub e da Vercel (o token do GitHub não tem permissão para ler esse dado);
+  - autorizar, nesta ordem: passo 1 (encerrar as sessões, pelo "Sair" em cada conta ou pelo SQL), passo 2 (migrations), o merge (deploy) e as conferências.
+- **Produção:** nada mudou. |

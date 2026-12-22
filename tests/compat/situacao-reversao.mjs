@@ -28,6 +28,7 @@ import { randomBytes, randomUUID } from "node:crypto"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
 import { apagarPedidos, brCode, codigo, hash, itemComInstantaneo, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { tokenDeAdminVerificado } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -90,9 +91,12 @@ async function conta(papel) {
     headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password: senha, email_confirm: true, ...(papel === "admin" ? { app_metadata: { role: "admin" } } : {}) }),
   }).then((r) => r.json())
-  const token = await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
-    method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
-  }).then((r) => r.json()).then((j) => j.access_token)
+  // A administração só vale com a sessão verificada (SEC-18): o token dela é o aal2.
+  const token = papel === "admin"
+    ? await tokenDeAdminVerificado(status, email, senha)
+    : await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
+    }).then((r) => r.json()).then((j) => j.access_token)
   return { id: u.id, token }
 }
 const ler = (token, caminho) => fetch(`${status.API_URL}/rest/v1/${caminho}`, {
@@ -107,7 +111,7 @@ const [PUB, RAS, ARQ] = [randomUUID(), randomUUID(), randomUUID()]
 const IMG = `${status.API_URL}/storage/v1/object/public/essencia_arte/products/compat-o3-${RODADA}.webp`
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' AND is_active ORDER BY name LIMIT 1")
 let cliente, admin
-const ARQUIVO = `products/compat-o3-${RODADA}.txt`
+const ARQUIVO = `products/compat-o3-${RODADA}.png`
 
 try {
   cliente = await conta("cliente")
@@ -190,8 +194,9 @@ try {
   {
     const enviado = await fetch(`${status.API_URL}/storage/v1/object/essencia_arte/${ARQUIVO}`, {
       method: "POST",
-      headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "text/plain" },
-      body: "compat O3",
+      // Um PNG de 1×1: desde 2026-12-22 o bucket só aceita JPEG, PNG e WebP (20261228000001).
+      headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "image/png" },
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64"),
     })
     const listar = (token) => fetch(`${status.API_URL}/storage/v1/object/list/essencia_arte`, {
       method: "POST",
@@ -204,7 +209,7 @@ try {
     const publico = await fetch(`${status.API_URL}/storage/v1/object/public/essencia_arte/${ARQUIVO}`).then((r) => r.status)
     const nomes = (r) => (Array.isArray(r.corpo) ? r.corpo.map((o) => o.name) : r.status)
     confere("Storage: o arquivo existe (a service role lista), mas visitante e cliente logado não listam o bucket; o endereço público abre o arquivo (o nome não é controle de acesso)",
-      enviado.ok && nomes(pelaServiceRole).includes(`compat-o3-${RODADA}.txt`) &&
+      enviado.ok && nomes(pelaServiceRole).includes(`compat-o3-${RODADA}.png`) &&
         Array.isArray(peloVisitante.corpo) && peloVisitante.corpo.length === 0 && Array.isArray(peloCliente.corpo) && peloCliente.corpo.length === 0 && publico === 200,
       `service role: ${JSON.stringify(nomes(pelaServiceRole))} | visitante: ${JSON.stringify(nomes(peloVisitante))} | cliente: ${JSON.stringify(nomes(peloCliente))} | público: ${publico}`)
   }

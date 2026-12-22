@@ -36,6 +36,7 @@ type CatalogProductRow = {
   production_days_max?: number | null
   images?: string[] | null
   personalizacao?: unknown
+  descricao?: string | null
   categories?: { slug: string | null } | null
 }
 
@@ -137,7 +138,7 @@ export async function lerCatalogo() {
     supabase.from("categories").select("id, slug, name").order("name"),
     supabase
       .from("products")
-      .select("id, name, base_price, production_days_min, production_days_max, category_id, images, personalizacao, categories!products_category_id_fkey(slug)")
+      .select("id, name, base_price, production_days_min, production_days_max, category_id, images, personalizacao, descricao, categories!products_category_id_fkey(slug)")
       .eq("situacao", NA_LOJA)
       .order("name"),
     // A biblioteca de opções que a personalização usa (bloco F), só as ativas,
@@ -181,6 +182,8 @@ export async function lerCatalogo() {
     categorySlug: p.categories?.slug ?? "",
     /** A configuração da personalização (validada no banco; o motor confere o formato). */
     personalizacao: p.personalizacao ?? null,
+    /** Texto simples (vazio: sem descrição). */
+    descricao: p.descricao ?? "",
   }))
 
   return {

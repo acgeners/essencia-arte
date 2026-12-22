@@ -12,11 +12,12 @@
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, esperandoTrava, esperar, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const NOME = "Teste corrida livro"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0392a"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;`
 const HOJE = sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")
 const e2e = (n) => `E12345678${HOJE.replace(/-/g, "")}1200${String(n).padStart(11, "x")}`
 
@@ -56,6 +57,7 @@ async function corrida(nomeA, cmdA, cmdB) {
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      VALUES ('${ADMIN}', 'corrida-livro@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')
      ON CONFLICT (id) DO NOTHING`)
+sql(sessaoDeTeste(ADMIN))
 
 const resultados = []
 const confere = (nome, ok, detalhe) => {

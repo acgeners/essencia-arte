@@ -1,0 +1,2027 @@
+{
+  "_sobre": "Catálogo de exemplo do ambiente LOCAL (pnpm catalogo:exemplo): a estrutura do catálogo de demonstração da produção depois da etapa 3a (2026-12-21), lida do banco local depois da réplica conferida contra a produção. Só dados do catálogo (categorias, opções, preços, personalização, vínculos e o padrão da categoria Canetas): nenhum dado pessoal e nenhuma fotografia. Em produtos, imagens é só a quantidade: o script gera imagens substitutas. md5 = md5((personalizacao - 'versao')::text) calculado pelo Postgres: a importação grava tudo na versão 1, como num catálogo novo, e confere a configuração sem a versão.",
+  "categorias": [
+    {
+      "id": "488d2011-64b4-4a74-b47f-dc2a0a8b038f",
+      "slug": "acessorios",
+      "name": "Acessórios"
+    },
+    {
+      "id": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "slug": "canetas",
+      "name": "Canetas"
+    },
+    {
+      "id": "0f84add0-f7fc-421c-94c9-001a3b53ab38",
+      "slug": "chaveiros",
+      "name": "Chaveiros"
+    },
+    {
+      "id": "ca8e1905-80ab-456c-b65a-b2dd2a462f6c",
+      "slug": "lembrancas",
+      "name": "Lembranças"
+    },
+    {
+      "id": "4ba15f3e-f3e1-4e9d-91bd-e1055df67dd2",
+      "slug": "letras",
+      "name": "Letras"
+    },
+    {
+      "id": "0bdbbbe4-5339-4c3d-8328-ea10e5008840",
+      "slug": "outros",
+      "name": "Outros"
+    },
+    {
+      "id": "c0fad19d-e467-4834-9201-5b01e38d74d5",
+      "slug": "placas",
+      "name": "Placas"
+    }
+  ],
+  "opcoes": [
+    {
+      "id": "b73a8612-ca43-47e5-aff7-88563f5c6543",
+      "type": "color",
+      "name": "Amarelo",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#F7DC6F"
+    },
+    {
+      "id": "54fe77ac-3db9-4474-96dc-fdccbb31f368",
+      "type": "color",
+      "name": "Azul",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#5DADE2"
+    },
+    {
+      "id": "241aed08-6388-4ff9-a12d-1bf017fb6bb7",
+      "type": "color",
+      "name": "Branco",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#FDFEFE"
+    },
+    {
+      "id": "73ebbcbe-78bc-4919-80e5-a94aa29d47ac",
+      "type": "color",
+      "name": "Coral",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#E8836B"
+    },
+    {
+      "id": "fc8a264f-4fdf-4287-b635-3b45fe2053c3",
+      "type": "color",
+      "name": "Dourado",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#D4AC0D"
+    },
+    {
+      "id": "c0240c31-72bf-43f4-96c3-a536d91e0e19",
+      "type": "color",
+      "name": "Lilás",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#C39BD3"
+    },
+    {
+      "id": "c7874f9f-fc6d-4622-8f53-a1e38b6635f6",
+      "type": "color",
+      "name": "Preto",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#2C3E50"
+    },
+    {
+      "id": "db07fa15-e1df-4495-aca4-15cc7efb35cc",
+      "type": "color",
+      "name": "Rosa Claro",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#F4C2C2"
+    },
+    {
+      "id": "b5873a1f-623d-4755-92f0-fe80336c02d7",
+      "type": "color",
+      "name": "Rosa Escuro",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#C97A7A"
+    },
+    {
+      "id": "812f584c-f12f-4284-b68f-499dc7136c95",
+      "type": "color",
+      "name": "Roxo",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#7D3C98"
+    },
+    {
+      "id": "e2747107-bf2d-4db5-9a95-024b73cbb206",
+      "type": "color",
+      "name": "Verde",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#58D68D"
+    },
+    {
+      "id": "840927ba-33d9-4ade-9597-436cda0389f4",
+      "type": "color",
+      "name": "Vermelho",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#C0392B"
+    },
+    {
+      "id": "40a21b8e-1d89-469a-8087-7fd001d591fd",
+      "type": "extra",
+      "name": "Chaveiro",
+      "price": 2.5,
+      "is_tangible": true,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "4d837a25-0cdb-4e6f-a8b3-fbff7a757fe1",
+      "type": "extra",
+      "name": "Folha de ouro",
+      "price": 1.5,
+      "is_tangible": true,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "6bb6305a-b9c4-409f-9097-96831cf45119",
+      "type": "extra",
+      "name": "Pingente",
+      "price": 1.5,
+      "is_tangible": true,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "de0dd3c5-70f6-4b98-8ab4-de9732dfb24c",
+      "type": "extra",
+      "name": "Pompom",
+      "price": 2,
+      "is_tangible": true,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "0a085e56-a594-485f-804e-342f5c09aa99",
+      "type": "extra",
+      "name": "Tassel",
+      "price": 2,
+      "is_tangible": true,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "73eed955-8a94-41d4-90bc-13fd712f6e0d",
+      "type": "glitter",
+      "name": "Azul",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "733f5930-d41f-4098-baf6-316a7e136b1b",
+      "type": "glitter",
+      "name": "Dourado",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "b64b5449-29c0-4723-b73c-77803a9e9aa2",
+      "type": "glitter",
+      "name": "Holográfico",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "3525e67b-2bec-417d-901e-9e4f3edb307c",
+      "type": "glitter",
+      "name": "Prata",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "9c30d67e-661f-46bf-be0a-da2f459d1605",
+      "type": "glitter",
+      "name": "Rosa",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "02408dc7-34fa-4d71-97f5-8ada06b2e11c",
+      "type": "glitter",
+      "name": "Roxo",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "24778e9b-c95f-4f09-bb19-5fd1dda45419",
+      "type": "glitter",
+      "name": "Verde",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "da568e09-de7c-46d7-8fcb-cb8b68d1fd4a",
+      "type": "glitter",
+      "name": "Vermelho",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "e45bb823-ca8e-4743-b224-d06f92481ab5",
+      "type": "packaging",
+      "name": "Embalagem normal (inclusa)",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "d90e04ef-1068-4d12-9978-42718766bba1",
+      "type": "packaging",
+      "name": "Embalagem para presente",
+      "price": 3,
+      "is_tangible": true,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "91b2d1f3-0f09-423e-a9e7-f627e26d8b1f",
+      "type": "shipping",
+      "name": "PAC",
+      "price": 12.5,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "301edf66-c68c-4d58-b7fa-34213e48c5ae",
+      "type": "shipping",
+      "name": "Retirar pessoalmente",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "733ae63d-313e-42ae-bbf6-357f709667d6",
+      "type": "shipping",
+      "name": "SEDEX",
+      "price": 19.5,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "cf2e86e9-1832-499f-b22d-05012579566f",
+      "type": "shipping",
+      "name": "Transportadora",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": null
+    },
+    {
+      "id": "e1878645-de72-42b8-98ce-f835da3eb561",
+      "type": "tassel_color",
+      "name": "Azul",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#5DADE2"
+    },
+    {
+      "id": "2f2ff21a-7e54-41ba-bbd4-a06fae5202e8",
+      "type": "tassel_color",
+      "name": "Branco",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#FDFEFE"
+    },
+    {
+      "id": "5331c7c4-67d9-46ad-9150-74d5839d930f",
+      "type": "tassel_color",
+      "name": "Dourado",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#D4AC0D"
+    },
+    {
+      "id": "179b5e43-9102-4172-92c5-03b67bad1cc2",
+      "type": "tassel_color",
+      "name": "Lilás",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#C39BD3"
+    },
+    {
+      "id": "14f9aeb0-68f1-40bf-a462-f2d68a9e764c",
+      "type": "tassel_color",
+      "name": "Preto",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#2C3E50"
+    },
+    {
+      "id": "655fc981-9bcc-4103-8dd7-fd5668078f5f",
+      "type": "tassel_color",
+      "name": "Rosa",
+      "price": 0,
+      "is_tangible": false,
+      "is_active": true,
+      "cor_hex": "#F4C2C2"
+    }
+  ],
+  "estoque": [
+    {
+      "option_id": "0a085e56-a594-485f-804e-342f5c09aa99",
+      "quantity": 30
+    },
+    {
+      "option_id": "40a21b8e-1d89-469a-8087-7fd001d591fd",
+      "quantity": 1
+    },
+    {
+      "option_id": "4d837a25-0cdb-4e6f-a8b3-fbff7a757fe1",
+      "quantity": 50
+    },
+    {
+      "option_id": "6bb6305a-b9c4-409f-9097-96831cf45119",
+      "quantity": 40
+    },
+    {
+      "option_id": "de0dd3c5-70f6-4b98-8ab4-de9732dfb24c",
+      "quantity": 30
+    }
+  ],
+  "produtos": [
+    {
+      "id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "category_id": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "name": "Caneta Angel",
+      "base_price": 12,
+      "production_days_min": 3,
+      "production_days_max": 5,
+      "personalizacao": {
+        "campos": [
+          {
+            "id": "22bfb43f-a8b5-4ac8-a7a6-a1bf7946e51f",
+            "max": 2,
+            "min": 1,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cores",
+            "origem": {
+              "biblioteca": "color"
+            },
+            "rotulo": "Cores"
+          },
+          {
+            "id": "d789c12b-6715-41b0-ad66-84bf126102fa",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "glitter",
+            "origem": {
+              "biblioteca": "glitter"
+            },
+            "rotulo": "Glitter"
+          },
+          {
+            "id": "8087ae88-9f76-4224-878c-474f0759f2b8",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cor_tassel",
+            "origem": {
+              "biblioteca": "tassel_color"
+            },
+            "rotulo": "Cor do tassel",
+            "condicao": {
+              "campo": "d789c12b-6715-41b0-ad66-84bf126102fa",
+              "operador": "preenchido"
+            }
+          },
+          {
+            "id": "617dd3fe-1567-4508-b90e-f17f754c62be",
+            "tipo": "texto",
+            "ativo": true,
+            "preco": 2,
+            "legado": "nome",
+            "limite": 15,
+            "rotulo": "Nome personalizado",
+            "obrigatorio": false
+          },
+          {
+            "id": "05ec1520-0732-4846-93a7-1fccaf16c971",
+            "max": null,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "adicionais",
+            "origem": {
+              "biblioteca": "extra"
+            },
+            "rotulo": "Adicionais"
+          }
+        ],
+        "versao": 2,
+        "formato": 1
+      },
+      "situacao": "publicado",
+      "imagens": 3,
+      "md5": "1d9b4b939c47d5dfaa1cda56069d4efe"
+    },
+    {
+      "id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "category_id": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "name": "Caneta Avião",
+      "base_price": 12,
+      "production_days_min": 3,
+      "production_days_max": 5,
+      "personalizacao": {
+        "campos": [
+          {
+            "id": "ad526b72-027e-49f4-b25b-1e14b2cfb3ac",
+            "max": 2,
+            "min": 1,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cores",
+            "origem": {
+              "biblioteca": "color"
+            },
+            "rotulo": "Cores"
+          },
+          {
+            "id": "4fe15a0d-aa39-40b5-9d87-35eb01024b34",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "glitter",
+            "origem": {
+              "biblioteca": "glitter"
+            },
+            "rotulo": "Glitter"
+          },
+          {
+            "id": "c3e75c87-f384-44c9-987b-5858c62500f0",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cor_tassel",
+            "origem": {
+              "biblioteca": "tassel_color"
+            },
+            "rotulo": "Cor do tassel",
+            "condicao": {
+              "campo": "4fe15a0d-aa39-40b5-9d87-35eb01024b34",
+              "operador": "preenchido"
+            }
+          },
+          {
+            "id": "d0dce308-d841-43e4-bfb5-3524f618f0e4",
+            "tipo": "texto",
+            "ativo": true,
+            "preco": 2,
+            "legado": "nome",
+            "limite": 15,
+            "rotulo": "Nome personalizado",
+            "obrigatorio": false
+          },
+          {
+            "id": "2f7bd208-cef6-44fd-a85c-00b2d7e203a2",
+            "max": null,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "adicionais",
+            "origem": {
+              "biblioteca": "extra"
+            },
+            "rotulo": "Adicionais"
+          }
+        ],
+        "versao": 2,
+        "formato": 1
+      },
+      "situacao": "publicado",
+      "imagens": 2,
+      "md5": "601f912bc2fef3f488045cd22fa99b98"
+    },
+    {
+      "id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "category_id": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "name": "Caneta Nome",
+      "base_price": 14,
+      "production_days_min": 3,
+      "production_days_max": 5,
+      "personalizacao": {
+        "campos": [
+          {
+            "id": "005d501a-e07a-465c-ba09-f6be83ff0a65",
+            "max": 2,
+            "min": 1,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cores",
+            "origem": {
+              "biblioteca": "color"
+            },
+            "rotulo": "Cores"
+          },
+          {
+            "id": "55c8b368-4a5c-41c1-ac17-f086c84eac45",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "glitter",
+            "origem": {
+              "biblioteca": "glitter"
+            },
+            "rotulo": "Glitter"
+          },
+          {
+            "id": "a9658d59-efbc-42ec-a0cd-511c1f6335a3",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cor_tassel",
+            "origem": {
+              "biblioteca": "tassel_color"
+            },
+            "rotulo": "Cor do tassel",
+            "condicao": {
+              "campo": "55c8b368-4a5c-41c1-ac17-f086c84eac45",
+              "operador": "preenchido"
+            }
+          },
+          {
+            "id": "4db2e65a-dad6-4ff4-b10b-260ef9f5ef4b",
+            "tipo": "texto",
+            "ativo": true,
+            "preco": 0,
+            "legado": "nome",
+            "limite": 15,
+            "rotulo": "Nome personalizado",
+            "obrigatorio": true
+          },
+          {
+            "id": "9f23a900-0432-428c-b8e6-c4eafb8b5700",
+            "max": null,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "adicionais",
+            "origem": {
+              "biblioteca": "extra"
+            },
+            "rotulo": "Adicionais"
+          }
+        ],
+        "versao": 2,
+        "formato": 1
+      },
+      "situacao": "publicado",
+      "imagens": 2,
+      "md5": "09dca3cb3b5625f917959d7661b0bb79"
+    },
+    {
+      "id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "category_id": "0f84add0-f7fc-421c-94c9-001a3b53ab38",
+      "name": "Chaveiro Profissões",
+      "base_price": 12,
+      "production_days_min": 3,
+      "production_days_max": 5,
+      "personalizacao": {
+        "campos": [
+          {
+            "id": "5bb2341d-a58e-4d90-be80-66b022053229",
+            "max": 1,
+            "min": 1,
+            "tipo": "escolha",
+            "ativo": true,
+            "origem": {
+              "lista": [
+                {
+                  "id": "b0f08463-5825-4b0c-8abf-0907345ce203",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Medicina"
+                },
+                {
+                  "id": "16bd7aad-643e-42e4-b13a-33c55b74c000",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Enfermagem"
+                },
+                {
+                  "id": "9b877461-dcd2-4006-a742-0127727c9b9a",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Odontologia"
+                },
+                {
+                  "id": "a903ce60-0e65-4107-bd9b-0a8e3ac30691",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Psicologia"
+                },
+                {
+                  "id": "37502b3a-14ec-4edd-b76d-17896e8a6fc2",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Medicina Veterinária"
+                },
+                {
+                  "id": "741fcf1b-f394-4a66-8846-986d7c4e4ecf",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Direito"
+                },
+                {
+                  "id": "aa95cae4-0f79-48fb-a53d-3cace3750588",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Engenharia"
+                },
+                {
+                  "id": "0cafdcbb-ae00-4e54-843e-b01c4effc3ca",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Pedagogia"
+                },
+                {
+                  "id": "5462934d-18fe-4810-bf49-f8ae8f107f44",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Fisioterapia"
+                },
+                {
+                  "id": "9ad35997-8ccc-44a5-a89d-2cacd34d7bc2",
+                  "ativo": true,
+                  "preco": 0,
+                  "rotulo": "Outra profissão"
+                }
+              ]
+            },
+            "rotulo": "Profissão"
+          },
+          {
+            "id": "32d5a3f4-7852-4931-8b70-6032c565b2b5",
+            "tipo": "texto",
+            "ativo": true,
+            "preco": 0,
+            "limite": 40,
+            "rotulo": "Qual profissão?",
+            "condicao": {
+              "campo": "5bb2341d-a58e-4d90-be80-66b022053229",
+              "escolhas": [
+                "9ad35997-8ccc-44a5-a89d-2cacd34d7bc2"
+              ],
+              "operador": "inclui"
+            },
+            "obrigatorio": true
+          },
+          {
+            "id": "de146dc2-4ff2-4a2e-8505-3346e10c4ab0",
+            "max": 2,
+            "min": 1,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cores",
+            "origem": {
+              "biblioteca": "color"
+            },
+            "rotulo": "Cores"
+          },
+          {
+            "id": "590992c1-a9e5-4322-81d8-7d8e97292610",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "glitter",
+            "origem": {
+              "biblioteca": "glitter"
+            },
+            "rotulo": "Glitter"
+          },
+          {
+            "id": "a8006a62-1d8c-4e12-9a9a-fad1550eb676",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cor_tassel",
+            "origem": {
+              "biblioteca": "tassel_color"
+            },
+            "rotulo": "Cor do tassel",
+            "condicao": {
+              "campo": "590992c1-a9e5-4322-81d8-7d8e97292610",
+              "operador": "preenchido"
+            }
+          },
+          {
+            "id": "f88d41d9-c6a0-4c1d-9705-bf602b0582a5",
+            "tipo": "texto",
+            "ativo": true,
+            "preco": 2,
+            "legado": "nome",
+            "limite": 15,
+            "rotulo": "Nome personalizado",
+            "obrigatorio": false
+          },
+          {
+            "id": "1e0f8c64-3820-40ad-9a02-4fc6e1cfa102",
+            "max": null,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "adicionais",
+            "origem": {
+              "biblioteca": "extra"
+            },
+            "rotulo": "Adicionais"
+          }
+        ],
+        "versao": 2,
+        "formato": 1
+      },
+      "situacao": "publicado",
+      "imagens": 2,
+      "md5": "5e638870da8224b3e4d553b6468c9a91"
+    },
+    {
+      "id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "category_id": "4ba15f3e-f3e1-4e9d-91bd-e1055df67dd2",
+      "name": "Letra Nome",
+      "base_price": 12,
+      "production_days_min": 3,
+      "production_days_max": 5,
+      "personalizacao": {
+        "campos": [
+          {
+            "id": "989ce806-2097-4e5e-8d78-f617116046ba",
+            "max": 2,
+            "min": 1,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cores",
+            "origem": {
+              "biblioteca": "color"
+            },
+            "rotulo": "Cores"
+          },
+          {
+            "id": "369fa656-ac2e-4a71-8e66-8b42d682375f",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "glitter",
+            "origem": {
+              "biblioteca": "glitter"
+            },
+            "rotulo": "Glitter"
+          },
+          {
+            "id": "806b4b28-b5c7-4dc7-a0bc-659382969a31",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cor_tassel",
+            "origem": {
+              "biblioteca": "tassel_color"
+            },
+            "rotulo": "Cor do tassel",
+            "condicao": {
+              "campo": "369fa656-ac2e-4a71-8e66-8b42d682375f",
+              "operador": "preenchido"
+            }
+          },
+          {
+            "id": "8586195c-8119-4e71-b940-b3e37f190394",
+            "tipo": "texto",
+            "ativo": true,
+            "preco": 2,
+            "legado": "nome",
+            "limite": 15,
+            "rotulo": "Nome personalizado",
+            "obrigatorio": false
+          },
+          {
+            "id": "861ad715-6644-4009-9b77-50a2d04b4291",
+            "max": null,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "adicionais",
+            "origem": {
+              "biblioteca": "extra"
+            },
+            "rotulo": "Adicionais"
+          }
+        ],
+        "versao": 1,
+        "formato": 1
+      },
+      "situacao": "publicado",
+      "imagens": 2,
+      "md5": "033f4294421d263de41091fdea75629c"
+    },
+    {
+      "id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "category_id": "c0fad19d-e467-4834-9201-5b01e38d74d5",
+      "name": "Placa personalizada",
+      "base_price": 45,
+      "production_days_min": 3,
+      "production_days_max": 5,
+      "personalizacao": {
+        "campos": [
+          {
+            "id": "d8ce0f3e-b5cd-4452-9d94-986f85bdad6b",
+            "max": 2,
+            "min": 1,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cores",
+            "origem": {
+              "biblioteca": "color"
+            },
+            "rotulo": "Cores"
+          },
+          {
+            "id": "3bad24ce-3b43-4bc6-b8e8-4804a8eb20ee",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "glitter",
+            "origem": {
+              "biblioteca": "glitter"
+            },
+            "rotulo": "Glitter"
+          },
+          {
+            "id": "cab80e8b-26e3-4e78-9ad2-95f59ad1ae59",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cor_tassel",
+            "origem": {
+              "biblioteca": "tassel_color"
+            },
+            "rotulo": "Cor do tassel",
+            "condicao": {
+              "campo": "3bad24ce-3b43-4bc6-b8e8-4804a8eb20ee",
+              "operador": "preenchido"
+            }
+          },
+          {
+            "id": "e0d1acec-79c2-47da-a047-4ae674600dcb",
+            "tipo": "texto",
+            "ativo": true,
+            "preco": 2,
+            "legado": "nome",
+            "limite": 15,
+            "rotulo": "Nome personalizado",
+            "obrigatorio": false
+          },
+          {
+            "id": "cbd6723e-dc51-443e-ab15-d29a3fb701ac",
+            "max": null,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "adicionais",
+            "origem": {
+              "biblioteca": "extra"
+            },
+            "rotulo": "Adicionais"
+          }
+        ],
+        "versao": 1,
+        "formato": 1
+      },
+      "situacao": "publicado",
+      "imagens": 3,
+      "md5": "065954be3b8a69c91633b8b9e6c1d96c"
+    }
+  ],
+  "vinculos": [
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "02408dc7-34fa-4d71-97f5-8ada06b2e11c"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "0a085e56-a594-485f-804e-342f5c09aa99"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "14f9aeb0-68f1-40bf-a462-f2d68a9e764c"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "179b5e43-9102-4172-92c5-03b67bad1cc2"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "241aed08-6388-4ff9-a12d-1bf017fb6bb7"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "24778e9b-c95f-4f09-bb19-5fd1dda45419"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "2f2ff21a-7e54-41ba-bbd4-a06fae5202e8"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "301edf66-c68c-4d58-b7fa-34213e48c5ae"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "3525e67b-2bec-417d-901e-9e4f3edb307c"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "40a21b8e-1d89-469a-8087-7fd001d591fd"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "4d837a25-0cdb-4e6f-a8b3-fbff7a757fe1"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "5331c7c4-67d9-46ad-9150-74d5839d930f"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "54fe77ac-3db9-4474-96dc-fdccbb31f368"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "655fc981-9bcc-4103-8dd7-fd5668078f5f"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "6bb6305a-b9c4-409f-9097-96831cf45119"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "733ae63d-313e-42ae-bbf6-357f709667d6"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "733f5930-d41f-4098-baf6-316a7e136b1b"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "73ebbcbe-78bc-4919-80e5-a94aa29d47ac"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "73eed955-8a94-41d4-90bc-13fd712f6e0d"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "812f584c-f12f-4284-b68f-499dc7136c95"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "840927ba-33d9-4ade-9597-436cda0389f4"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "91b2d1f3-0f09-423e-a9e7-f627e26d8b1f"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "9c30d67e-661f-46bf-be0a-da2f459d1605"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "b5873a1f-623d-4755-92f0-fe80336c02d7"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "b64b5449-29c0-4723-b73c-77803a9e9aa2"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "b73a8612-ca43-47e5-aff7-88563f5c6543"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "c0240c31-72bf-43f4-96c3-a536d91e0e19"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "c7874f9f-fc6d-4622-8f53-a1e38b6635f6"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "cf2e86e9-1832-499f-b22d-05012579566f"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "d90e04ef-1068-4d12-9978-42718766bba1"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "da568e09-de7c-46d7-8fcb-cb8b68d1fd4a"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "db07fa15-e1df-4495-aca4-15cc7efb35cc"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "de0dd3c5-70f6-4b98-8ab4-de9732dfb24c"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "e1878645-de72-42b8-98ce-f835da3eb561"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "e2747107-bf2d-4db5-9a95-024b73cbb206"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "e45bb823-ca8e-4743-b224-d06f92481ab5"
+    },
+    {
+      "product_id": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "option_id": "fc8a264f-4fdf-4287-b635-3b45fe2053c3"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "02408dc7-34fa-4d71-97f5-8ada06b2e11c"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "241aed08-6388-4ff9-a12d-1bf017fb6bb7"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "24778e9b-c95f-4f09-bb19-5fd1dda45419"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "301edf66-c68c-4d58-b7fa-34213e48c5ae"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "3525e67b-2bec-417d-901e-9e4f3edb307c"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "54fe77ac-3db9-4474-96dc-fdccbb31f368"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "733ae63d-313e-42ae-bbf6-357f709667d6"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "733f5930-d41f-4098-baf6-316a7e136b1b"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "73ebbcbe-78bc-4919-80e5-a94aa29d47ac"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "73eed955-8a94-41d4-90bc-13fd712f6e0d"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "812f584c-f12f-4284-b68f-499dc7136c95"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "840927ba-33d9-4ade-9597-436cda0389f4"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "91b2d1f3-0f09-423e-a9e7-f627e26d8b1f"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "9c30d67e-661f-46bf-be0a-da2f459d1605"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "b5873a1f-623d-4755-92f0-fe80336c02d7"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "b64b5449-29c0-4723-b73c-77803a9e9aa2"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "b73a8612-ca43-47e5-aff7-88563f5c6543"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "c0240c31-72bf-43f4-96c3-a536d91e0e19"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "c7874f9f-fc6d-4622-8f53-a1e38b6635f6"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "d90e04ef-1068-4d12-9978-42718766bba1"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "da568e09-de7c-46d7-8fcb-cb8b68d1fd4a"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "db07fa15-e1df-4495-aca4-15cc7efb35cc"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "e2747107-bf2d-4db5-9a95-024b73cbb206"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "e45bb823-ca8e-4743-b224-d06f92481ab5"
+    },
+    {
+      "product_id": "a07d37a3-f6b4-401f-bf31-a59962e040c7",
+      "option_id": "fc8a264f-4fdf-4287-b635-3b45fe2053c3"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "02408dc7-34fa-4d71-97f5-8ada06b2e11c"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "0a085e56-a594-485f-804e-342f5c09aa99"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "14f9aeb0-68f1-40bf-a462-f2d68a9e764c"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "179b5e43-9102-4172-92c5-03b67bad1cc2"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "241aed08-6388-4ff9-a12d-1bf017fb6bb7"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "24778e9b-c95f-4f09-bb19-5fd1dda45419"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "2f2ff21a-7e54-41ba-bbd4-a06fae5202e8"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "301edf66-c68c-4d58-b7fa-34213e48c5ae"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "3525e67b-2bec-417d-901e-9e4f3edb307c"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "40a21b8e-1d89-469a-8087-7fd001d591fd"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "4d837a25-0cdb-4e6f-a8b3-fbff7a757fe1"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "5331c7c4-67d9-46ad-9150-74d5839d930f"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "54fe77ac-3db9-4474-96dc-fdccbb31f368"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "655fc981-9bcc-4103-8dd7-fd5668078f5f"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "6bb6305a-b9c4-409f-9097-96831cf45119"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "733ae63d-313e-42ae-bbf6-357f709667d6"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "733f5930-d41f-4098-baf6-316a7e136b1b"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "73ebbcbe-78bc-4919-80e5-a94aa29d47ac"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "73eed955-8a94-41d4-90bc-13fd712f6e0d"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "812f584c-f12f-4284-b68f-499dc7136c95"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "840927ba-33d9-4ade-9597-436cda0389f4"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "91b2d1f3-0f09-423e-a9e7-f627e26d8b1f"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "9c30d67e-661f-46bf-be0a-da2f459d1605"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "b5873a1f-623d-4755-92f0-fe80336c02d7"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "b64b5449-29c0-4723-b73c-77803a9e9aa2"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "b73a8612-ca43-47e5-aff7-88563f5c6543"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "c0240c31-72bf-43f4-96c3-a536d91e0e19"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "c7874f9f-fc6d-4622-8f53-a1e38b6635f6"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "cf2e86e9-1832-499f-b22d-05012579566f"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "d90e04ef-1068-4d12-9978-42718766bba1"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "da568e09-de7c-46d7-8fcb-cb8b68d1fd4a"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "db07fa15-e1df-4495-aca4-15cc7efb35cc"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "de0dd3c5-70f6-4b98-8ab4-de9732dfb24c"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "e1878645-de72-42b8-98ce-f835da3eb561"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "e2747107-bf2d-4db5-9a95-024b73cbb206"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "e45bb823-ca8e-4743-b224-d06f92481ab5"
+    },
+    {
+      "product_id": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "option_id": "fc8a264f-4fdf-4287-b635-3b45fe2053c3"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "02408dc7-34fa-4d71-97f5-8ada06b2e11c"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "0a085e56-a594-485f-804e-342f5c09aa99"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "14f9aeb0-68f1-40bf-a462-f2d68a9e764c"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "179b5e43-9102-4172-92c5-03b67bad1cc2"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "241aed08-6388-4ff9-a12d-1bf017fb6bb7"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "24778e9b-c95f-4f09-bb19-5fd1dda45419"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "2f2ff21a-7e54-41ba-bbd4-a06fae5202e8"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "301edf66-c68c-4d58-b7fa-34213e48c5ae"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "3525e67b-2bec-417d-901e-9e4f3edb307c"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "40a21b8e-1d89-469a-8087-7fd001d591fd"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "4d837a25-0cdb-4e6f-a8b3-fbff7a757fe1"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "5331c7c4-67d9-46ad-9150-74d5839d930f"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "54fe77ac-3db9-4474-96dc-fdccbb31f368"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "655fc981-9bcc-4103-8dd7-fd5668078f5f"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "6bb6305a-b9c4-409f-9097-96831cf45119"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "733ae63d-313e-42ae-bbf6-357f709667d6"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "733f5930-d41f-4098-baf6-316a7e136b1b"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "73ebbcbe-78bc-4919-80e5-a94aa29d47ac"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "73eed955-8a94-41d4-90bc-13fd712f6e0d"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "812f584c-f12f-4284-b68f-499dc7136c95"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "840927ba-33d9-4ade-9597-436cda0389f4"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "91b2d1f3-0f09-423e-a9e7-f627e26d8b1f"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "9c30d67e-661f-46bf-be0a-da2f459d1605"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "b5873a1f-623d-4755-92f0-fe80336c02d7"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "b64b5449-29c0-4723-b73c-77803a9e9aa2"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "b73a8612-ca43-47e5-aff7-88563f5c6543"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "c0240c31-72bf-43f4-96c3-a536d91e0e19"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "c7874f9f-fc6d-4622-8f53-a1e38b6635f6"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "cf2e86e9-1832-499f-b22d-05012579566f"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "d90e04ef-1068-4d12-9978-42718766bba1"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "da568e09-de7c-46d7-8fcb-cb8b68d1fd4a"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "db07fa15-e1df-4495-aca4-15cc7efb35cc"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "de0dd3c5-70f6-4b98-8ab4-de9732dfb24c"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "e1878645-de72-42b8-98ce-f835da3eb561"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "e2747107-bf2d-4db5-9a95-024b73cbb206"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "e45bb823-ca8e-4743-b224-d06f92481ab5"
+    },
+    {
+      "product_id": "bd7fc929-0e48-44b7-9722-1f73d7d04f66",
+      "option_id": "fc8a264f-4fdf-4287-b635-3b45fe2053c3"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "02408dc7-34fa-4d71-97f5-8ada06b2e11c"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "0a085e56-a594-485f-804e-342f5c09aa99"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "14f9aeb0-68f1-40bf-a462-f2d68a9e764c"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "179b5e43-9102-4172-92c5-03b67bad1cc2"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "241aed08-6388-4ff9-a12d-1bf017fb6bb7"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "24778e9b-c95f-4f09-bb19-5fd1dda45419"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "2f2ff21a-7e54-41ba-bbd4-a06fae5202e8"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "301edf66-c68c-4d58-b7fa-34213e48c5ae"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "3525e67b-2bec-417d-901e-9e4f3edb307c"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "40a21b8e-1d89-469a-8087-7fd001d591fd"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "4d837a25-0cdb-4e6f-a8b3-fbff7a757fe1"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "5331c7c4-67d9-46ad-9150-74d5839d930f"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "54fe77ac-3db9-4474-96dc-fdccbb31f368"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "655fc981-9bcc-4103-8dd7-fd5668078f5f"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "6bb6305a-b9c4-409f-9097-96831cf45119"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "733ae63d-313e-42ae-bbf6-357f709667d6"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "733f5930-d41f-4098-baf6-316a7e136b1b"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "73ebbcbe-78bc-4919-80e5-a94aa29d47ac"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "73eed955-8a94-41d4-90bc-13fd712f6e0d"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "812f584c-f12f-4284-b68f-499dc7136c95"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "840927ba-33d9-4ade-9597-436cda0389f4"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "91b2d1f3-0f09-423e-a9e7-f627e26d8b1f"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "9c30d67e-661f-46bf-be0a-da2f459d1605"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "b5873a1f-623d-4755-92f0-fe80336c02d7"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "b64b5449-29c0-4723-b73c-77803a9e9aa2"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "b73a8612-ca43-47e5-aff7-88563f5c6543"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "c0240c31-72bf-43f4-96c3-a536d91e0e19"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "c7874f9f-fc6d-4622-8f53-a1e38b6635f6"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "cf2e86e9-1832-499f-b22d-05012579566f"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "d90e04ef-1068-4d12-9978-42718766bba1"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "da568e09-de7c-46d7-8fcb-cb8b68d1fd4a"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "db07fa15-e1df-4495-aca4-15cc7efb35cc"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "de0dd3c5-70f6-4b98-8ab4-de9732dfb24c"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "e1878645-de72-42b8-98ce-f835da3eb561"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "e2747107-bf2d-4db5-9a95-024b73cbb206"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "e45bb823-ca8e-4743-b224-d06f92481ab5"
+    },
+    {
+      "product_id": "be5f41c4-9eea-4f73-ae3b-e68f46c4082f",
+      "option_id": "fc8a264f-4fdf-4287-b635-3b45fe2053c3"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "02408dc7-34fa-4d71-97f5-8ada06b2e11c"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "0a085e56-a594-485f-804e-342f5c09aa99"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "14f9aeb0-68f1-40bf-a462-f2d68a9e764c"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "179b5e43-9102-4172-92c5-03b67bad1cc2"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "241aed08-6388-4ff9-a12d-1bf017fb6bb7"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "24778e9b-c95f-4f09-bb19-5fd1dda45419"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "2f2ff21a-7e54-41ba-bbd4-a06fae5202e8"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "301edf66-c68c-4d58-b7fa-34213e48c5ae"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "3525e67b-2bec-417d-901e-9e4f3edb307c"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "40a21b8e-1d89-469a-8087-7fd001d591fd"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "4d837a25-0cdb-4e6f-a8b3-fbff7a757fe1"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "5331c7c4-67d9-46ad-9150-74d5839d930f"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "54fe77ac-3db9-4474-96dc-fdccbb31f368"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "655fc981-9bcc-4103-8dd7-fd5668078f5f"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "6bb6305a-b9c4-409f-9097-96831cf45119"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "733ae63d-313e-42ae-bbf6-357f709667d6"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "733f5930-d41f-4098-baf6-316a7e136b1b"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "73ebbcbe-78bc-4919-80e5-a94aa29d47ac"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "73eed955-8a94-41d4-90bc-13fd712f6e0d"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "812f584c-f12f-4284-b68f-499dc7136c95"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "840927ba-33d9-4ade-9597-436cda0389f4"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "91b2d1f3-0f09-423e-a9e7-f627e26d8b1f"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "9c30d67e-661f-46bf-be0a-da2f459d1605"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "b5873a1f-623d-4755-92f0-fe80336c02d7"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "b64b5449-29c0-4723-b73c-77803a9e9aa2"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "b73a8612-ca43-47e5-aff7-88563f5c6543"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "c0240c31-72bf-43f4-96c3-a536d91e0e19"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "c7874f9f-fc6d-4622-8f53-a1e38b6635f6"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "cf2e86e9-1832-499f-b22d-05012579566f"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "d90e04ef-1068-4d12-9978-42718766bba1"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "da568e09-de7c-46d7-8fcb-cb8b68d1fd4a"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "db07fa15-e1df-4495-aca4-15cc7efb35cc"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "de0dd3c5-70f6-4b98-8ab4-de9732dfb24c"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "e1878645-de72-42b8-98ce-f835da3eb561"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "e2747107-bf2d-4db5-9a95-024b73cbb206"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "e45bb823-ca8e-4743-b224-d06f92481ab5"
+    },
+    {
+      "product_id": "c7fa1106-2481-498b-8c0f-9372904cf984",
+      "option_id": "fc8a264f-4fdf-4287-b635-3b45fe2053c3"
+    }
+  ],
+  "padroes": [
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "personalizacao": {
+        "campos": [
+          {
+            "id": "22bfb43f-a8b5-4ac8-a7a6-a1bf7946e51f",
+            "max": 2,
+            "min": 1,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cores",
+            "origem": {
+              "biblioteca": "color"
+            },
+            "rotulo": "Cores"
+          },
+          {
+            "id": "d789c12b-6715-41b0-ad66-84bf126102fa",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "glitter",
+            "origem": {
+              "biblioteca": "glitter"
+            },
+            "rotulo": "Glitter"
+          },
+          {
+            "id": "8087ae88-9f76-4224-878c-474f0759f2b8",
+            "max": 1,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "cor_tassel",
+            "origem": {
+              "biblioteca": "tassel_color"
+            },
+            "rotulo": "Cor do tassel",
+            "condicao": {
+              "campo": "d789c12b-6715-41b0-ad66-84bf126102fa",
+              "operador": "preenchido"
+            }
+          },
+          {
+            "id": "617dd3fe-1567-4508-b90e-f17f754c62be",
+            "tipo": "texto",
+            "ativo": true,
+            "preco": 2,
+            "legado": "nome",
+            "limite": 15,
+            "rotulo": "Nome personalizado",
+            "obrigatorio": false
+          },
+          {
+            "id": "05ec1520-0732-4846-93a7-1fccaf16c971",
+            "max": null,
+            "min": 0,
+            "tipo": "escolha",
+            "ativo": true,
+            "legado": "adicionais",
+            "origem": {
+              "biblioteca": "extra"
+            },
+            "rotulo": "Adicionais"
+          }
+        ],
+        "versao": 1,
+        "formato": 1
+      },
+      "md5": "1d9b4b939c47d5dfaa1cda56069d4efe"
+    }
+  ],
+  "padrao_versoes": [
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "ultima": 1
+    }
+  ],
+  "padrao_opcoes": [
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "02408dc7-34fa-4d71-97f5-8ada06b2e11c"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "0a085e56-a594-485f-804e-342f5c09aa99"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "14f9aeb0-68f1-40bf-a462-f2d68a9e764c"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "179b5e43-9102-4172-92c5-03b67bad1cc2"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "241aed08-6388-4ff9-a12d-1bf017fb6bb7"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "24778e9b-c95f-4f09-bb19-5fd1dda45419"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "2f2ff21a-7e54-41ba-bbd4-a06fae5202e8"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "3525e67b-2bec-417d-901e-9e4f3edb307c"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "40a21b8e-1d89-469a-8087-7fd001d591fd"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "4d837a25-0cdb-4e6f-a8b3-fbff7a757fe1"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "5331c7c4-67d9-46ad-9150-74d5839d930f"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "54fe77ac-3db9-4474-96dc-fdccbb31f368"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "655fc981-9bcc-4103-8dd7-fd5668078f5f"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "6bb6305a-b9c4-409f-9097-96831cf45119"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "733f5930-d41f-4098-baf6-316a7e136b1b"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "73ebbcbe-78bc-4919-80e5-a94aa29d47ac"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "73eed955-8a94-41d4-90bc-13fd712f6e0d"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "812f584c-f12f-4284-b68f-499dc7136c95"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "840927ba-33d9-4ade-9597-436cda0389f4"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "9c30d67e-661f-46bf-be0a-da2f459d1605"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "b5873a1f-623d-4755-92f0-fe80336c02d7"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "b64b5449-29c0-4723-b73c-77803a9e9aa2"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "b73a8612-ca43-47e5-aff7-88563f5c6543"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "c0240c31-72bf-43f4-96c3-a536d91e0e19"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "c7874f9f-fc6d-4622-8f53-a1e38b6635f6"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "da568e09-de7c-46d7-8fcb-cb8b68d1fd4a"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "db07fa15-e1df-4495-aca4-15cc7efb35cc"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "de0dd3c5-70f6-4b98-8ab4-de9732dfb24c"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "e1878645-de72-42b8-98ce-f835da3eb561"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "e2747107-bf2d-4db5-9a95-024b73cbb206"
+    },
+    {
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "opcao": "fc8a264f-4fdf-4287-b635-3b45fe2053c3"
+    }
+  ],
+  "padrao_seguidores": [
+    {
+      "produto": "471aed70-f6e7-4af7-8b94-e65e2d34270d",
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "mapa": {}
+    },
+    {
+      "produto": "a5a1194a-8f61-4e43-9f22-a3e8d3e4d4ad",
+      "categoria": "562eae30-5d40-48c9-9386-0e90a3fbd736",
+      "mapa": {
+        "05ec1520-0732-4846-93a7-1fccaf16c971": "2f7bd208-cef6-44fd-a85c-00b2d7e203a2",
+        "22bfb43f-a8b5-4ac8-a7a6-a1bf7946e51f": "ad526b72-027e-49f4-b25b-1e14b2cfb3ac",
+        "617dd3fe-1567-4508-b90e-f17f754c62be": "d0dce308-d841-43e4-bfb5-3524f618f0e4",
+        "8087ae88-9f76-4224-878c-474f0759f2b8": "c3e75c87-f384-44c9-987b-5858c62500f0",
+        "d789c12b-6715-41b0-ad66-84bf126102fa": "4fe15a0d-aa39-40b5-9d87-35eb01024b34"
+      }
+    }
+  ]
+}

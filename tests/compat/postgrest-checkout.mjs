@@ -122,7 +122,7 @@ const chamadaAnterior = () => ({
 /** JWT de cliente logado (HS256 com o segredo do Supabase local). */
 function jwtCliente(sub = randomUUID()) {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
-  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", exp: Math.floor(Date.now() / 1000) + 600 })}`
+  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", aal: "aal2", session_id: sub, exp: Math.floor(Date.now() / 1000) + 600 })}`
   return `${corpo}.${createHmac("sha256", status.JWT_SECRET).update(corpo).digest("base64url")}`
 }
 

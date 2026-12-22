@@ -32,8 +32,12 @@ const nextConfig: NextConfig = {
     // colaboração do projeto; upgrades seguem a checagem de advisories e passam
     // por revisão. (O bloco "nextjs-agent-rules" continua gerenciado pelo Next.)
     agentUpgrade: false,
+    // A Vercel recusa corpos acima de 4,5 MB (erro 413, antes do app): o limite
+    // daqui fica abaixo dele, para o ambiente local falhar como a produção. As
+    // imagens chegam reduzidas pelo navegador, com limite por gravação
+    // (src/lib/catalogo/imagens.ts).
     serverActions: {
-      bodySizeLimit: "10mb",
+      bodySizeLimit: "4mb",
     },
   },
   images: {

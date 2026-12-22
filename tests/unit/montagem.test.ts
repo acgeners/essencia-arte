@@ -205,6 +205,8 @@ describe("COE-34: embalagem fora da loja no painel, com os dados preservados", (
     expect(args.p_versao_esperada).toBe(3)
     expect(args.p_dados).toEqual({
       name: "Caneta", base_price: 12, production_days_min: 3, production_days_max: 5, category_id: "cat1", images: [],
+      // A descrição vai sempre (2026-12-22): o campo vazio limpa a descrição.
+      descricao: "",
     })
   })
 

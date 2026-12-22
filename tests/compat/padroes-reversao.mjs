@@ -27,7 +27,8 @@
 import { execFileSync } from "node:child_process"
 import { randomBytes, randomUUID } from "node:crypto"
 import { confereBancoLocal, psqlArgs, ambienteLimpo, sql } from "../../scripts/banco-local.mjs"
-import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
+import { CAMADAS, naHistoria, recolocarCamada, recolocarDeCima, retirarCamada, retirarDeCima } from "../helpers/camada-personalizacao.mjs"
+import { tokenDeAdminVerificado } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -36,6 +37,9 @@ const F4A = CAMADAS.find((c) => c.versao === "20261224000000")
 const O3 = CAMADAS.find((c) => c.versao === "20261226000000")
 const O4 = CAMADAS.find((c) => c.versao === "20261227000000")
 if (!O4 || !naHistoria(O4.versao)) throw new Error("A onda 4 não está aplicada: rode pnpm db:reset.")
+// As camadas de cima (desde 2026-12-22, a descrição, que troca salvar_produto) saem
+// antes e voltam no fim: aqui se testa a onda 4 como a camada de cima.
+retirarDeCima()
 
 const RODADA = randomUUID().slice(0, 6)
 /** O corpo de uma função no texto de uma migration (a última definição), como o pg_proc.prosrc. */
@@ -99,9 +103,12 @@ async function conta(papel) {
     headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password: senha, email_confirm: true, ...(papel === "admin" ? { app_metadata: { role: "admin" } } : {}) }),
   }).then((r) => r.json())
-  const token = await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
-    method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
-  }).then((r) => r.json()).then((j) => j.access_token)
+  // A administração só vale com a sessão verificada (SEC-18): o token dela é o aal2.
+  const token = papel === "admin"
+    ? await tokenDeAdminVerificado(status, email, senha)
+    : await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
+    }).then((r) => r.json()).then((j) => j.access_token)
   return { id: u.id, token }
 }
 const api = (token, caminho, { metodo = "GET", corpo } = {}) => fetch(`${status.API_URL}/rest/v1/${caminho}`, {
@@ -234,6 +241,7 @@ try {
   }
 } finally {
   if (!naHistoria(O4.versao)) recolocarCamada(O4)
+  recolocarDeCima()
   sql(`DELETE FROM public.products WHERE category_id = '${CAT}';
        DELETE FROM public.padroes_personalizacao WHERE categoria = '${CAT}';
        DELETE FROM public.categories WHERE id = '${CAT}';

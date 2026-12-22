@@ -17,6 +17,7 @@ import {
   Wallet,
   BarChart3,
   Settings,
+  ShieldCheck,
   Plug,
   LogOut,
   Menu,
@@ -51,6 +52,7 @@ const sidebarSections = [
       { label: "Relatórios", href: "/admin/relatorios", icon: BarChart3 },
       { label: "Integrações", href: "/admin/integracoes", icon: Plug },
       { label: "Configurações", href: "/admin/configuracoes", icon: Settings },
+      { label: "Segurança", href: "/admin/seguranca", icon: ShieldCheck },
     ],
   },
 ]

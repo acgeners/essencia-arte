@@ -28,6 +28,7 @@ import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/
 import {
   adicionaisXY, apagarPedidos, brCode, codigo, corpoDaCompra, estoque, hash, itemComInstantaneo, produto, sqlCompraAnterior, sqlPedidoLegado, telefoneAleatorio,
 } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -115,9 +116,10 @@ const gravado = (id) => sql(`SELECT json_build_object(
                  'adicionais', (SELECT json_agg(json_build_object('opcao', x.extra_option_id, 'preco', x.price) ORDER BY x.extra_option_id)
                                   FROM public.order_item_extras x WHERE x.order_item_id = i.id)) ORDER BY i.created_at)
                 FROM public.order_items i WHERE i.order_id = '${id}'))::text`)
-const comoAdmin = (q) => sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated; ${q}`).split("\n").pop()
+const comoAdmin = (q) => sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated; ${q}`).split("\n").pop()
 
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${ADMIN}', 'compat-f4b-${ADMIN.slice(0, 6)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')`)
+sql(sessaoDeTeste(ADMIN))
 // A onda 3 (20261226000000) vem por cima do F4b: sai antes e volta no fim
 // (tests/compat/situacao-reversao.mjs confere a recusa com ela aplicada).
 // A onda 4 (por cima da 3) sai antes.

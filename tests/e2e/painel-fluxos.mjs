@@ -29,6 +29,7 @@ import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, liberaConfirmacoes, sqlCompra, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho } from "../helpers/aparelho.mjs"
+import { cadastrarSegundoFator, entrarNoPainel, sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "fluxos-e2e@teste.invalid"
@@ -50,7 +51,9 @@ const criado = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
   body: JSON.stringify({ email: EMAIL, password: SENHA, email_confirm: true, app_metadata: { role: "admin" } }),
 }).then((r) => r.json())
-const ADM = `SELECT set_config('request.jwt.claims', '{"sub":"${criado.id}","role":"authenticated"}', false); SET ROLE authenticated;`
+const SEGREDO = await cadastrarSegundoFator(status, EMAIL, SENHA)
+sql(sessaoDeTeste(criado.id))
+const ADM = `SELECT set_config('request.jwt.claims', '{"sub":"${criado.id}","role":"authenticated","aal":"aal2","session_id":"${criado.id}"}', false); SET ROLE authenticated;`
 const HOJE = sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")
 const pedido = () => sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop() // total 10, entrada 5
 const statusDe = (id) => sql(`SELECT status FROM orders WHERE id = '${id}'`)
@@ -74,10 +77,7 @@ try {
   const aba = await ctx.newPage()
   aba.on("pageerror", (e) => erros.push(e.message))
   aba.setDefaultTimeout(30000)
-  await aba.goto(APP + "/login")
-  await aba.fill('input[name="email"]', EMAIL)
-  await aba.fill('input[name="password"]', SENHA)
-  await Promise.all([aba.waitForURL(/\/admin/), aba.click('button[type="submit"]')])
+  await entrarNoPainel(aba, APP, EMAIL, SENHA, SEGREDO)
   const dialogo = aba.getByTestId("confirmacao-financeira")
   async function preencher(valor, meio = "pix") {
     await dialogo.locator('input[name="valor"]').fill(valor)

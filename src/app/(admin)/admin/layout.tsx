@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
-import { createClient } from "@/lib/supabase/server"
-import { isAdmin as isAdminUser } from "@/lib/auth/admin"
+import { lerAdministracao } from "@/server/auth"
+import { rotaPendente } from "@/lib/auth/segundo-fator"
 import { Toaster } from "sonner"
 import { AdminSidebar } from "@/components/admin/sidebar"
 
@@ -9,14 +9,12 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-
-  const isAdmin = isAdminUser(user)
-
-  if (!user || !isAdmin) {
-    redirect("/login")
-  }
+  // Administração com o segundo fator verificado nesta sessão (SEC-18); o proxy
+  // faz o mesmo antes, e cada ação confere de novo (requireAdmin).
+  const admin = await lerAdministracao()
+  if (!admin) redirect("/login")
+  const pendente = rotaPendente(admin.estado)
+  if (pendente) redirect(pendente)
 
   return (
     // overflow-x-clip (e não hidden): corta o excesso horizontal sem criar um contêiner

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { ENTRADA_EM_DEMONSTRACAO, ehAdministracao, emDemonstracao } from "@/lib/demonstracao"
+import { estadoDoSegundoFator, nivelDoToken, rotaPendente } from "@/lib/auth/segundo-fator"
 
 export async function login(formData: FormData) {
   const email = formData.get("email") as string
@@ -31,5 +32,11 @@ export async function login(formData: FormData) {
     return { error: ENTRADA_EM_DEMONSTRACAO }
   }
 
-  redirect(next)
+  // SEC-18: a administração vai antes à verificação do código (ou à ativação do
+  // primeiro fator). O redirect de uma action desenha o destino na mesma resposta,
+  // sem passar pelo proxy: o destino já tem de ser a tela certa.
+  const pendente = ehAdministracao(data.user) && data.session
+    ? rotaPendente(estadoDoSegundoFator(nivelDoToken(data.session.access_token), data.user.factors))
+    : null
+  redirect(pendente ?? next)
 }

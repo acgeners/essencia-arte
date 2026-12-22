@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { liberaConfirmacoes, sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const RODADA = randomBytes(3).toString("hex")
@@ -44,6 +45,7 @@ const admin = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
   body: JSON.stringify({ email: EMAIL, password: SENHA, email_confirm: true, app_metadata: { role: "admin" } }),
 }).then((r) => r.json())
+const SEGREDO = await cadastrarSegundoFator(status, EMAIL, SENHA)
 const X = sql(`SELECT o.id FROM options o JOIN inventory i ON i.option_id = o.id WHERE o.is_tangible AND o.type = 'extra' ORDER BY o.name LIMIT 1`)
 const estoqueAntes = Number(sql(`SELECT quantity FROM inventory WHERE option_id = '${X}'`))
 const novo = (horas) => {
@@ -89,10 +91,7 @@ try {
   const p = await ctx.newPage()
   p.setDefaultTimeout(30000)
   p.on("pageerror", (e) => erros.push(e.message))
-  await p.goto(APP + "/login")
-  await p.fill('input[name="email"]', EMAIL)
-  await p.fill('input[name="password"]', SENHA)
-  await Promise.all([p.waitForURL(/\/admin/), p.click('button[type="submit"]')])
+  await entrarNoPainel(p, APP, EMAIL, SENHA, SEGREDO)
 
   // 1. Painel inicial ----------------------------------------------------------
   etapa = "painel inicial"

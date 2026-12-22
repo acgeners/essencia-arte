@@ -64,11 +64,11 @@ export const catalogo: FullCatalog = {
   ],
   products: [
     { id: ID.caneta, name: "Caneta Teste", basePrice: 12, productionDaysMin: 3, productionDaysMax: 5, images: [], categorySlug: "canetas",
-      personalizacao: configuracaoPadrao("cccccccc") },
+      personalizacao: configuracaoPadrao("cccccccc"), descricao: "" },
     { id: ID.chaveiro, name: "Chaveiro Teste", basePrice: 15.5, productionDaysMin: 4, productionDaysMax: 7, images: [], categorySlug: "chaveiros",
-      personalizacao: configuracaoPadrao("dddddddd") },
+      personalizacao: configuracaoPadrao("dddddddd"), descricao: "" },
     { id: ID.semVinculos, name: "Marcador Teste", basePrice: 8, productionDaysMin: 2, productionDaysMax: 3, images: [], categorySlug: "chaveiros",
-      personalizacao: configuracaoPadrao("aaaaaaaa") },
+      personalizacao: configuracaoPadrao("aaaaaaaa"), descricao: "" },
   ],
   opcoes: [
     opcao(ID.corRosa, "Rosa", "color", 0, todos),

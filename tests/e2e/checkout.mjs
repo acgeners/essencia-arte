@@ -21,6 +21,7 @@ import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { brCode, COM_VERSAO, comInstantaneo, hash, liberaConfirmacoes, sqlApagaLancamentos } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho, gravarAntesDoApp } from "../helpers/aparelho.mjs"
 import { criarEvidencias } from "../helpers/evidencias.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const PIX_INVALIDO = process.argv.includes("--pix-invalido")
@@ -127,12 +128,10 @@ async function entrarComoAdmin() {
     headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password: senha, email_confirm: true, app_metadata: { role: "admin" } }),
   })
+  const segredo = await cadastrarSegundoFator(status, email, senha)
   const ctx = await contexto()
   const pa = await aba(ctx)
-  await pa.goto(APP + "/login")
-  await pa.fill('input[name="email"]', email)
-  await pa.fill('input[name="password"]', senha)
-  await Promise.all([pa.waitForURL(/\/admin/), pa.click('button[type="submit"]')])
+  await entrarNoPainel(pa, APP, email, senha, segredo)
   return { pa, sair: async () => { await ctx.close(); sql(`DELETE FROM auth.users WHERE email = '${email}'`) } }
 }
 const abrirSacola = (p) => p.locator('button[title="Minha Sacola"]').first().click()

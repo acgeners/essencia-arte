@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { randomBytes, randomUUID } from "node:crypto"
 import { abrirComAparelho } from "./aparelho.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "./segundo-fator.mjs"
 const RAIZ = new URL("../..", import.meta.url).pathname.replace(/\/$/, "")
 const require = createRequire(RAIZ + "/package.json")
 export const { chromium, devices } = require("@playwright/test")
@@ -66,7 +67,10 @@ export async function prepararSacola(p, itens, entrega = RETIRADA_ENTREGA) {
   await abrirComAparelho(p, APP + "/", { sacola: { items: itens, delivery: entrega }, compras: null })
 }
 
-/** Admin fictício pela API de Auth local; devolve a aba logada e a limpeza. */
+/**
+ * Admin fictício pela API de Auth local, com o segundo fator cadastrado (SEC-18:
+ * o painel o exige); devolve a aba logada (senha e código) e a limpeza.
+ */
 export async function admin(ctxOpcoes = { viewport: { width: 1366, height: 900 } }) {
   const email = `validacao-${randomBytes(3).toString("hex")}@teste.invalid`
   const senha = randomBytes(12).toString("hex")
@@ -75,12 +79,10 @@ export async function admin(ctxOpcoes = { viewport: { width: 1366, height: 900 }
     headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ email, password: senha, email_confirm: true, app_metadata: { role: "admin" } }),
   }).then((x) => x.json())
+  const segredo = await cadastrarSegundoFator(status, email, senha)
   const ctx = await contexto(ctxOpcoes)
   const pa = await aba(ctx)
-  await pa.goto(APP + "/login")
-  await pa.fill('input[name="email"]', email)
-  await pa.fill('input[name="password"]', senha)
-  await Promise.all([pa.waitForURL(/\/admin/), pa.click('button[type="submit"]')])
+  await entrarNoPainel(pa, APP, email, senha, segredo)
   return { pa, id: r.id, sair: async () => { await ctx.close(); sql(`DELETE FROM auth.users WHERE email = '${email}'`) } }
 }
 

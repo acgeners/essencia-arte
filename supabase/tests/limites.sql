@@ -25,7 +25,7 @@ BEGIN
     PERFORM set_config('request.jwt.claims',
       CASE WHEN p_papel = 'servidor' THEN '{"role":"service_role"}'
            WHEN p_usuario IS NULL THEN '{"role":"anon"}'
-           ELSE json_build_object('sub', p_usuario, 'role', 'authenticated')::text END, true);
+           ELSE pg_temp.declaracoes(p_usuario) END, true);
     EXECUTE format('SET LOCAL ROLE %I',
       CASE WHEN p_papel = 'servidor' THEN 'service_role'
            WHEN p_usuario IS NULL THEN 'anon'
@@ -234,7 +234,7 @@ BEGIN
     pg_temp.executa('visitante', NULL, 'SELECT public.estado_protecao_compras()'));
   PERFORM pg_temp.registra('admin', 'o admin lê o estado da proteção (contagens e limpeza, sem identificadores)', '1',
     pg_temp.executa('admin', adm, $$SELECT public.estado_protecao_compras() ?& ARRAY['pedidos_24h', 'recusas_24h', 'limpeza', 'registro_mais_antigo']$$));
-  PERFORM set_config('request.jwt.claims', json_build_object('sub', adm, 'role', 'authenticated')::text, true);
+  PERFORM set_config('request.jwt.claims', pg_temp.declaracoes(adm), true);
   SET LOCAL ROLE authenticated;
   msg := public.estado_protecao_compras()::text;
   RESET ROLE;

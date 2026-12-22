@@ -28,10 +28,11 @@
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import { COM_VERSAO, apagarPedidos, brCode, codigo, esperandoTrava, esperar, hash, itemComInstantaneo, sleep, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 confereBancoLocal()
 
 const ADMIN = randomUUID()
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;`
 const COMO_SERVIDOR = `SELECT set_config('request.jwt.claims', '{"role":"service_role"}', false); SET ROLE service_role;`
 const NOME = "Corrida padrão"
 const CAT = randomUUID()
@@ -112,6 +113,7 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('$
      INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images, situacao)
        VALUES ${PRODUTOS.map((p, i) => `('${p}', '${CAT}', 'Teste corrida padrão ${i}', 20, public.personalizacao_padrao(), ARRAY['${IMG}'], 'publicado')`).join(", ")};
      INSERT INTO public.product_options (product_id, option_id) VALUES ('${P}', '${COR}');`)
+sql(sessaoDeTeste(ADMIN))
 
 try {
   // O padrão nasce de P, que passa a segui-lo.

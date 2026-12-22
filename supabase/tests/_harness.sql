@@ -15,8 +15,43 @@ CREATE TEMP TABLE _rls (
   ok boolean
 );
 
+-- Sessão verificada de teste de uma conta fictícia, SÓ no banco local (SEC-18,
+-- 20261228000002): is_admin() exige que o session_id do JWT seja uma sessão aal2
+-- que existe, é da própria conta e está ligada a um fator verificado. A sessão de
+-- teste tem o id da conta; o fator de teste também, e só é criado se a conta não
+-- tiver um fator verificado. Sem a conta, não faz nada. Roda como o dono do banco
+-- (antes do SET ROLE), dentro da transação do teste, que termina em ROLLBACK.
+CREATE FUNCTION pg_temp.sessao_de_teste(p_usuario uuid) RETURNS void LANGUAGE sql AS $f$
+  INSERT INTO auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+  SELECT u.id, u.id, 'Fator de teste', 'totp', 'verified', now(), now()
+    FROM auth.users u
+   WHERE u.id = p_usuario
+     AND NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = u.id AND f.status = 'verified')
+  ON CONFLICT (id) DO NOTHING;
+  INSERT INTO auth.sessions (id, user_id, aal, factor_id, created_at, updated_at)
+  SELECT u.id, u.id, 'aal2',
+         (SELECT f.id FROM auth.mfa_factors f WHERE f.user_id = u.id AND f.status = 'verified' ORDER BY f.created_at, f.id LIMIT 1),
+         now(), now()
+    FROM auth.users u
+   WHERE u.id = p_usuario
+  ON CONFLICT (id) DO NOTHING;
+$f$;
+
+-- As declarações do JWT de uma conta fictícia, com a sessão de teste verificada.
+CREATE FUNCTION pg_temp.declaracoes(p_usuario uuid) RETURNS text LANGUAGE plpgsql AS $f$
+BEGIN
+  PERFORM pg_temp.sessao_de_teste(p_usuario);
+  RETURN json_build_object('sub', p_usuario, 'role', 'authenticated', 'aal', 'aal2', 'session_id', p_usuario)::text;
+END
+$f$;
+
 -- Executa p_sql como o papel certo e registra o resultado: visitante = anon,
 -- usuário fictício = authenticated com o JWT dele, 'servidor' = service_role.
+-- O JWT do usuário fictício é o de uma sessão verificada (aal2) que existe no
+-- banco (pg_temp.declaracoes): desde o SEC-18 (20261228000002), a administração
+-- só vale com o segundo fator e com a sessão ainda válida; para o cliente, isso
+-- não muda nada. Os outros casos (só a senha, sessão encerrada ou rebaixada,
+-- fator removido): supabase/tests/segundo_fator.sql.
 -- p_sql devolve um único valor; um INSERT/UPDATE/DELETE sem RETURNING devolve
 -- 'ok' se passar (sem RETURNING, para testar só a policy de escrita). Cada verificação roda numa subtransação que é sempre desfeita
 -- (pelo RAISE no fim do bloco): uma não enxerga o que a outra alterou, e o papel
@@ -32,7 +67,7 @@ BEGIN
       'request.jwt.claims',
       CASE WHEN p_papel = 'servidor' THEN '{"role":"service_role"}'
            WHEN p_usuario IS NULL THEN '{"role":"anon"}'
-           ELSE json_build_object('sub', p_usuario, 'role', 'authenticated')::text END,
+           ELSE pg_temp.declaracoes(p_usuario) END,
       true);
     EXECUTE format('SET LOCAL ROLE %I',
       CASE WHEN p_papel = 'servidor' THEN 'service_role'

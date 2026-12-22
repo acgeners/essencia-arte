@@ -19,6 +19,7 @@ import { randomBytes } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "pagamentos-e2e@teste.invalid"
@@ -40,6 +41,7 @@ const criado = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
   body: JSON.stringify({ email: EMAIL, password: SENHA, email_confirm: true, app_metadata: { role: "admin" } }),
 }).then((r) => r.json())
+const SEGREDO = await cadastrarSegundoFator(status, EMAIL, SENHA)
 
 const P = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop() // total 10, entrada 5
 const [CODIGO, TXID, PIX] = sql(`SELECT code || '|' || pix_txid || '|' || pix_copia_e_cola FROM orders WHERE id = '${P}'`).split("|")
@@ -61,10 +63,7 @@ try {
   const aba = await ctx.newPage()
   aba.on("pageerror", (e) => erros.push(e.message))
   aba.setDefaultTimeout(30000)
-  await aba.goto(APP + "/login")
-  await aba.fill('input[name="email"]', EMAIL)
-  await aba.fill('input[name="password"]', SENHA)
-  await Promise.all([aba.waitForURL(/\/admin/), aba.click('button[type="submit"]')])
+  await entrarNoPainel(aba, APP, EMAIL, SENHA, SEGREDO)
   const url = `${APP}/admin/pedidos/${P}`
   const card = aba.getByTestId("pagamentos-do-pedido")
   const form = aba.getByTestId("form-lancamento")

@@ -23,6 +23,7 @@ import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho } from "../helpers/aparelho.mjs"
+import { cadastrarSegundoFator, entrarNoPainel, tokenDeAdminVerificado } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const TRAVA_BANCO = process.argv.includes("--trava-banco")
@@ -142,9 +143,12 @@ try {
         headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({ email, password: senha, email_confirm: true, ...(papel === "admin" ? { app_metadata: { role: "admin" } } : {}) }),
       }).then((r) => r.json())
-      const token = await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
-        method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
-      }).then((r) => r.json()).then((j) => j.access_token)
+      // A administração só vale com a sessão verificada (SEC-18): o token dela é o aal2.
+      const token = papel === "admin"
+        ? await tokenDeAdminVerificado(status, email, senha)
+        : await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, {
+          method: "POST", headers: { apikey: status.ANON_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha }),
+        }).then((r) => r.json()).then((j) => j.access_token)
       return { id: u.id, email, token }
     }
     const rest = (token, metodo, caminho, corpo) => fetch(`${status.API_URL}/rest/v1/${caminho}`, {
@@ -307,15 +311,13 @@ try {
       headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({ email, password: senha, email_confirm: true, app_metadata: { role: "admin" } }),
     })
+    const segredo = await cadastrarSegundoFator(status, email, senha)
     // Um pedido antigo, aguardando pagamento, com o PIX gravado (só no banco local).
     const pedidoComPix = sql(sqlPedidoDeApoio("E2E demonstração " + randomBytes(3).toString("hex"))).trim()
     try {
       const ctxa = await contexto()
       const pa = await aba(ctxa)
-      await pa.goto(APP + "/login")
-      await pa.fill('input[name="email"]', email)
-      await pa.fill('input[name="password"]', senha)
-      await Promise.all([pa.waitForURL(/\/admin/), pa.click('button[type="submit"]')])
+      await entrarNoPainel(pa, APP, email, senha, segredo)
       await pa.goto(APP + "/admin/pedidos")
       const aviso = await pa.getByTestId("painel-demonstracao").innerText()
       confere("painel: aviso de modo demonstração, sem o alerta de \"PIX com problema\"",

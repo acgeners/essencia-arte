@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto"
 import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "painel-e2e@teste.invalid"
@@ -38,6 +39,7 @@ const criado = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
   body: JSON.stringify({ email: EMAIL, password: SENHA, email_confirm: true, app_metadata: { role: "admin" } }),
 }).then((r) => r.json())
+const SEGREDO = await cadastrarSegundoFator(status, EMAIL, SENHA)
 const extra = sql(`SELECT o.id FROM options o JOIN inventory i ON i.option_id = o.id WHERE o.is_tangible AND o.type = 'extra' ORDER BY o.name LIMIT 1`)
 const estoqueAntes = Number(sql(`SELECT quantity FROM inventory WHERE option_id = '${extra}'`))
 const pedido = sql(`SET ROLE service_role; ${sqlPedidoDeApoio("Cliente E2E", [extra])}`).split("\n").pop()
@@ -57,10 +59,7 @@ try {
   for (const p of [aba1]) p.on("pageerror", (e) => erros.push(e.message))
   aba1.setDefaultTimeout(30000)
 
-  await aba1.goto(APP + "/login")
-  await aba1.fill('input[name="email"]', EMAIL)
-  await aba1.fill('input[name="password"]', SENHA)
-  await Promise.all([aba1.waitForURL(/\/admin/), aba1.click('button[type="submit"]')])
+  await entrarNoPainel(aba1, APP, EMAIL, SENHA, SEGREDO)
   const url = `${APP}/admin/pedidos/${pedido}`
   await aba1.goto(url)
 

@@ -21,10 +21,11 @@
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import { esperandoTrava, esperar, sleep } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 confereBancoLocal()
 
 const ADMIN = randomUUID()
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;`
 const CAT = randomUUID()
 const P = randomUUID()
 const P2 = randomUUID()
@@ -66,6 +67,7 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('$
      INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Corrida F3', 'corrida-f3-${CAT.slice(0, 8)}');
      INSERT INTO public.products (id, category_id, name, base_price, personalizacao) VALUES ('${P}', '${CAT}', 'Produto corrida F3', 10, public.personalizacao_padrao()), ('${P2}', '${CAT}', 'Produto corrida F3 (2)', 10, public.personalizacao_padrao());
      INSERT INTO public.options (id, type, name, price, cor_hex) VALUES ${OPCOES.map((o) => `('${o.id}', 'color', '${o.nome}', 0, '#336699')`).join(", ")};`)
+sql(sessaoDeTeste(ADMIN))
 
 try {
   // 0. Controle negativo: o conjunto inteiro, montado com uma leitura de antes.

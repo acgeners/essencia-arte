@@ -8,6 +8,7 @@ import { formatBRL } from "@/lib/format"
 import { ProductGallery } from "@/components/public/product-gallery"
 import { FavoriteButton } from "@/components/public/favorite-button"
 import { ScrollToTop } from "@/components/public/scroll-to-top"
+import { descricaoParaBuscadores } from "@/lib/catalogo/descricao"
 
 interface PageProps {
   params: Promise<{ id: string }>
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   return {
     title: product.name,
-    description: `${product.name} — peça artesanal personalizada feita à mão.`,
+    description: descricaoParaBuscadores(product.descricao) ?? `${product.name} — peça artesanal personalizada feita à mão.`,
   }
 }
 
@@ -119,11 +120,18 @@ export default async function ProductDetailPage({ params }: PageProps) {
           </div>
 
           <div className="mt-8 space-y-4 text-sm leading-relaxed text-muted-foreground">
-            <p>
-              Cada peça da Essência Arte é confeccionada artesanalmente em resina, com atenção a
-              cada detalhe. Você escolhe cores, glitter, nome e adicionais para criar uma versão
-              exclusiva, que reflete a sua história.
-            </p>
+            {/* Com descrição, ela substitui o texto geral (que nem sempre vale para a peça). */}
+            {product.descricao ? (
+              <p className="whitespace-pre-line text-foreground/90" data-testid="descricao-do-produto">
+                {product.descricao}
+              </p>
+            ) : (
+              <p>
+                Cada peça da Essência Arte é confeccionada artesanalmente em resina, com atenção a
+                cada detalhe. Você escolhe cores, glitter, nome e adicionais para criar uma versão
+                exclusiva, que reflete a sua história.
+              </p>
+            )}
             <p>
               Após a confirmação do pedido, sua peça entra em produção e é enviada com cuidado
               para todo o Brasil.

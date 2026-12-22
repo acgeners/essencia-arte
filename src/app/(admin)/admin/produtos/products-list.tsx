@@ -22,6 +22,8 @@ export type Product = {
   production_days_max: number | null
   category_id: string | null
   images: string[] | null
+  /** Descrição na loja (2026-12-22). */
+  descricao?: string
   /** Onda 3: rascunho, publicado ou arquivado (só o publicado está na loja). */
   situacao: Situacao
   /** Categoria única (COE-6): a mesma que a loja usa. */

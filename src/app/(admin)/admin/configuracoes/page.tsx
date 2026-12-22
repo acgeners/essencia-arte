@@ -27,7 +27,12 @@ const sections = [
     icon: User,
     today: "Administradores são marcados no Supabase (ver README, \"Administradores\").",
   },
-  { label: "Segurança", desc: "Logs de acesso e backup do banco de dados.", icon: Shield, today: null },
+  {
+    label: "Segurança",
+    desc: "Logs de acesso e backup do banco de dados.",
+    icon: Shield,
+    today: "Verificação em duas etapas da sua conta (aplicativos autenticadores): Segurança, no menu.",
+  },
 ]
 
 export default function AdminSettingsPage() {

@@ -20,6 +20,7 @@
     "db:local": "node scripts/db-local.mjs start",
     "db:reset": "node scripts/db-local.mjs reset",
     "db:stop": "node scripts/db-local.mjs stop",
+    "catalogo:exemplo": "node scripts/catalogo-exemplo.mjs",
     "dev:local": "node scripts/dev-local.mjs",
     "test:painel": "node tests/e2e/painel-status.mjs",
     "test:revisao": "node tests/e2e/painel-revisao.mjs",

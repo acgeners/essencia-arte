@@ -107,7 +107,7 @@ const [PUB, RAS, ARQ] = [randomUUID(), randomUUID(), randomUUID()]
 const IMG = `${status.API_URL}/storage/v1/object/public/essencia_arte/products/compat-o3-${RODADA}.webp`
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' AND is_active ORDER BY name LIMIT 1")
 let cliente, admin
-const ARQUIVO = `products/compat-o3-${RODADA}.txt`
+const ARQUIVO = `products/compat-o3-${RODADA}.png`
 
 try {
   cliente = await conta("cliente")
@@ -190,8 +190,9 @@ try {
   {
     const enviado = await fetch(`${status.API_URL}/storage/v1/object/essencia_arte/${ARQUIVO}`, {
       method: "POST",
-      headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "text/plain" },
-      body: "compat O3",
+      // Um PNG de 1×1: desde 2026-12-22 o bucket só aceita JPEG, PNG e WebP (20261228000001).
+      headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "image/png" },
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64"),
     })
     const listar = (token) => fetch(`${status.API_URL}/storage/v1/object/list/essencia_arte`, {
       method: "POST",
@@ -204,7 +205,7 @@ try {
     const publico = await fetch(`${status.API_URL}/storage/v1/object/public/essencia_arte/${ARQUIVO}`).then((r) => r.status)
     const nomes = (r) => (Array.isArray(r.corpo) ? r.corpo.map((o) => o.name) : r.status)
     confere("Storage: o arquivo existe (a service role lista), mas visitante e cliente logado não listam o bucket; o endereço público abre o arquivo (o nome não é controle de acesso)",
-      enviado.ok && nomes(pelaServiceRole).includes(`compat-o3-${RODADA}.txt`) &&
+      enviado.ok && nomes(pelaServiceRole).includes(`compat-o3-${RODADA}.png`) &&
         Array.isArray(peloVisitante.corpo) && peloVisitante.corpo.length === 0 && Array.isArray(peloCliente.corpo) && peloCliente.corpo.length === 0 && publico === 200,
       `service role: ${JSON.stringify(nomes(pelaServiceRole))} | visitante: ${JSON.stringify(nomes(peloVisitante))} | cliente: ${JSON.stringify(nomes(peloCliente))} | público: ${publico}`)
   }

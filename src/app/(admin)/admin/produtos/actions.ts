@@ -13,7 +13,7 @@ import { configuracaoVazia, copiarConfiguracao } from "@/lib/montagem/editor"
 import { TIPOS_BIBLIOTECA } from "@/lib/montagem/configuracao"
 import { lerPadrao } from "@/server/queries/admin/padroes"
 import { PRODUTO_ALTERADO_EM_OUTRA_TELA, versaoLida } from "@/server/catalogo/produto-atual"
-import { enviarImagem, limparImagensDescartadas, registrarEnvios, type ImagemEnviada } from "@/server/catalogo/imagens"
+import { enviarImagens, limparImagensDescartadas, registrarEnvios, type ImagemEnviada } from "@/server/catalogo/imagens"
 
 /** Onda 3: falha de comunicação com o banco; a mudança pode ter acontecido. */
 const INCERTO = "Não deu para confirmar a gravação. Recarregue a página para ver a situação atual antes de tentar de novo."
@@ -75,19 +75,25 @@ function lerFormulario(formData: FormData):
     prazoMinimo: formData.get("productionDaysMin"),
     prazoMaximo: formData.get("productionDaysMax"),
     categoria: formData.get("categoryId"),
+    descricao: formData.get("descricao"),
   })
   return lido.ok ? lido : { ok: false, erro: mensagemDosErros(lido.erros), erros: lido.erros }
 }
 
-async function enviarImagens(files: File[]): Promise<ImagemEnviada[]> {
-  const enviadas: ImagemEnviada[] = []
-  for (const file of files) {
-    if (file && file.size > 0) {
-      const enviada = await enviarImagem(file)
-      if (enviada) enviadas.push(enviada)
-    }
+/**
+ * As imagens novas do formulário (2026-12-22): uma recusa (tipo, tamanho ou o
+ * Storage) interrompe a gravação com a mensagem; o que já tinha sido enviado
+ * vira órfão certo (nenhum produto o usa) e sai na limpeza.
+ */
+async function imagensNovas(formData: FormData): Promise<{ ok: true; enviadas: ImagemEnviada[] } | { ok: false; erro: string }> {
+  const files = formData.getAll("imageFiles").filter((f): f is File => f instanceof File)
+  const r = await enviarImagens(files)
+  if (r.ok) return r
+  if (r.enviadas.length > 0) {
+    await registrarEnvios(r.enviadas.map((e) => e.caminho), "envio_sem_gravacao")
+    limparDepois()
   }
-  return enviadas
+  return { ok: false, erro: r.erro }
 }
 
 /** salvar_produto, com a falha de comunicação separada (pode ter gravado). */
@@ -149,7 +155,9 @@ export async function createProduct(formData: FormData) {
     tipos = [...TIPOS_BIBLIOTECA]
   }
 
-  const enviadas = await enviarImagens(formData.getAll("imageFiles") as File[])
+  const envio = await imagensNovas(formData)
+  if (!envio.ok) return { success: false, error: envio.erro }
+  const { enviadas } = envio
   // D3: produto novo começa sem personalização (o editor oferece copiar de outro).
   // Onda 3: nasce rascunho (o padrão da coluna); só vai para a loja publicado.
   const { data, error, incerto } = await salvarComResultado(admin.supabase, null, {
@@ -174,7 +182,9 @@ export async function updateProduct(id: string, formData: FormData) {
   if (versao === null) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
 
   const existentes = (formData.getAll("existingImageUrls") as string[]).filter(Boolean)
-  const enviadas = await enviarImagens(formData.getAll("imageFiles") as File[])
+  const envio = await imagensNovas(formData)
+  if (!envio.ok) return { success: false, error: envio.erro }
+  const { enviadas } = envio
   const images = [...existentes, ...enviadas.map((e) => e.url)]
   // As imagens retiradas entram na fila do banco na mesma transação (gatilho).
   const { error, incerto } = await salvarComResultado(admin.supabase, id, { ...lido.dados, images }, versao)

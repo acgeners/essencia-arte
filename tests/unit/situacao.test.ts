@@ -2,18 +2,16 @@
 // e mensagens. A regra do banco está em supabase/tests/situacao.sql; as corridas,
 // em tests/concorrencia/situacao.mjs; o fluxo no navegador, em tests/e2e/painel-situacao.mjs.
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { nomeDoArquivoNovo } from "@/lib/catalogo/imagens"
+import { caminhoDoArquivoNovo } from "@/lib/catalogo/imagens"
 import { acoesDaSituacao, camposNaLoja, podeMudar, temImagem } from "@/lib/catalogo/situacao"
 import { PRODUTO_COM_PEDIDOS, mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { PRODUTO_FORA_DA_LOJA, avaliarPeca } from "@/lib/montagem/peca"
 
 describe("imagens: o nome do arquivo enviado", () => {
-  it("arquivo novo: nome aleatório na pasta do app, extensão limpa", () => {
-    expect(nomeDoArquivoNovo("Foto Final.JPG", "1b2c")).toBe("products/1b2c.jpg")
-    expect(nomeDoArquivoNovo("semextensao", "1b2c")).toBe("products/1b2c.jpg")
-    expect(nomeDoArquivoNovo("foto.jp$g", "1b2c")).toBe("products/1b2c.jpg")
-    expect(nomeDoArquivoNovo("../../outra/pasta.png", "1b2c")).toBe("products/1b2c.png")
-    expect(nomeDoArquivoNovo("imagem.webp", "1b2c")).toBe("products/1b2c.webp")
+  it("arquivo novo: nome aleatório na pasta do app, extensão do tipo conferido pelos bytes (o nome do navegador não vale)", () => {
+    expect(caminhoDoArquivoNovo("image/jpeg", "1b2c")).toBe("products/1b2c.jpg")
+    expect(caminhoDoArquivoNovo("image/png", "1b2c")).toBe("products/1b2c.png")
+    expect(caminhoDoArquivoNovo("image/webp", "1b2c")).toBe("products/1b2c.webp")
   })
 })
 

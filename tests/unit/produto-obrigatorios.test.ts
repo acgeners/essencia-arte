@@ -1,7 +1,7 @@
 // Onda 1b, item 4: os campos obrigatórios do produto, com a mesma regra na tela e
 // no servidor (src/lib/catalogo/produto.ts).
 import { describe, expect, it } from "vitest"
-import { mensagemDosErros, validarProduto } from "@/lib/catalogo/produto"
+import { mensagemDosErros, normalizarDescricao, validarProduto } from "@/lib/catalogo/produto"
 
 const valido = { nome: "Caneta", preco: "12,50", prazoMinimo: "3", prazoMaximo: "5", categoria: "cat1" }
 
@@ -9,7 +9,7 @@ describe("produto: campos obrigatórios", () => {
   it("válido: nome sem os espaços das pontas, preço em reais, prazos inteiros, categoria", () => {
     expect(validarProduto({ ...valido, nome: "  Caneta Nome  " })).toEqual({
       ok: true,
-      dados: { name: "Caneta Nome", base_price: 12.5, production_days_min: 3, production_days_max: 5, category_id: "cat1" },
+      dados: { name: "Caneta Nome", base_price: 12.5, production_days_min: 3, production_days_max: 5, category_id: "cat1", descricao: "" },
     })
     expect(validarProduto({ ...valido, prazoMinimo: "4", prazoMaximo: "4" }).ok).toBe(true)
   })
@@ -48,5 +48,23 @@ describe("produto: campos obrigatórios", () => {
       expect(Object.keys(r.erros)).toEqual(["nome", "preco", "categoria"])
       expect(mensagemDosErros(r.erros)).toMatch(/^Dê um nome ao produto\. .* Escolha a categoria\. Nada foi alterado\.$/)
     }
+  })
+
+  it("descrição (2026-12-22): opcional, normalizada e com até 1.000 caracteres contados como no banco", () => {
+    expect(validarProduto({ ...valido, descricao: "  Caneta em resina.\r\n\r\n\r\nCom glitter.  " })).toMatchObject({
+      ok: true, dados: { descricao: "Caneta em resina.\n\nCom glitter." },
+    })
+    expect(validarProduto({ ...valido, descricao: "a".repeat(1000) }).ok).toBe(true)
+    // 1.000 emojis: 2.000 unidades UTF-16, mas 1.000 caracteres (como char_length no Postgres).
+    expect(validarProduto({ ...valido, descricao: "🌸".repeat(1000) }).ok).toBe(true)
+    expect(validarProduto({ ...valido, descricao: "a".repeat(1001) })).toEqual({
+      ok: false, erros: { descricao: "A descrição pode ter até 1.000 caracteres (tem 1.001)." },
+    })
+  })
+
+  it("descrição: separadores U+2028/U+2029 e caracteres de controle viram quebra de linha ou espaço", () => {
+    expect(normalizarDescricao("Linha 1\u2028Linha 2\u2029\tFim\u0000")).toBe("Linha 1\nLinha 2\nFim")
+    expect(normalizarDescricao(null)).toBe("")
+    expect(normalizarDescricao("   ")).toBe("")
   })
 })

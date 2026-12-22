@@ -94,8 +94,9 @@ try {
   await pa.getByTestId("aviso-rascunho").waitFor()
   const aviso = await pa.getByTestId("aviso-rascunho").innerText()
   await print(pa, "01-personalizacao-aviso-rascunho")
+  // Desde 2026-12-22, o navegador grava cada imagem de novo antes do envio (WebP, ou JPEG onde não há WebP).
   confere(B, "produto novo: nasce rascunho; as duas imagens vão com nome aleatório para a pasta do app e existem no Storage; a personalização avisa que é rascunho",
-    criado.situacao === "rascunho" && caminhos.length === 2 && caminhos.every((x) => /^products\/[0-9a-f-]{36}\.png$/.test(x ?? "")) &&
+    criado.situacao === "rascunho" && caminhos.length === 2 && caminhos.every((x) => /^products\/[0-9a-f-]{36}\.(webp|jpg)$/.test(x ?? "")) &&
       caminhos.every(existe) && /rascunho/i.test(aviso),
     `${criado.situacao} | ${caminhos.join(", ")} | ${aviso}`)
 

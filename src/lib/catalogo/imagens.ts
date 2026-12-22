@@ -11,15 +11,82 @@ import { podeTerGravado, type ErroBanco } from "@/lib/supabase/erros"
 export const PASTA_DO_APP = "products/"
 
 /**
- * Nome do arquivo enviado: aleatório (o id), na pasta do app, com a extensão do
- * original só se for simples (letras e números, até 5); senão, jpg. O nome
- * aleatório evita sobrescrever um envio simultâneo e adivinhar endereços; não é
- * controle de acesso (o bucket é público pelo endereço).
+ * Envio confiável das imagens (2026-12-22; docs/PROPOSTA-FERRAMENTAS-IA.md §5).
+ * Camadas, da tela ao Storage:
+ *   1. o navegador reduz cada foto (lado maior de até LADO_MAXIMO px) e a grava
+ *      de novo (WebP, ou JPEG onde o navegador não grava WebP), o que tira os
+ *      metadados da câmera (aparelho, data e, se houver, localização);
+ *   2. a tela não envia mais que ENVIO_MAXIMO_BYTES de imagens novas numa
+ *      gravação: a Vercel recusa corpos acima de 4,5 MB (o bodySizeLimit do
+ *      next.config.ts fica abaixo disso);
+ *   3. o servidor confere cada arquivo antes de enviar qualquer um: o tipo pelos
+ *      bytes (JPEG, PNG ou WebP; o tipo e o nome informados pelo navegador não
+ *      valem) e o tamanho (IMAGEM_MAXIMA_BYTES);
+ *   4. o bucket recusa outros tipos e arquivos acima de 5 MiB (migration
+ *      20261228000001), também para a service role.
+ * Uma recusa em qualquer camada aparece na tela, e o produto não é gravado sem o
+ * arquivo (antes, a imagem recusada pelo Storage sumia sem aviso).
  */
-export function nomeDoArquivoNovo(nomeOriginal: string, id: string): string {
-  const partes = nomeOriginal.split(".")
-  const ext = partes.length > 1 ? partes.pop()!.toLowerCase() : ""
-  return `${PASTA_DO_APP}${id}.${/^[a-z0-9]{1,5}$/.test(ext) ? ext : "jpg"}`
+export const LADO_MAXIMO = 2000
+export const IMAGEM_ALVO_BYTES = 1_500_000
+export const IMAGEM_MAXIMA_BYTES = 3 * 1024 * 1024
+export const ENVIO_MAXIMO_BYTES = 3.5 * 1024 * 1024
+export const IMAGENS_POR_ENVIO = 12
+
+export type TipoDeImagem = "image/jpeg" | "image/png" | "image/webp"
+export const EXTENSAO_DO_TIPO: Record<TipoDeImagem, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }
+
+/** O tipo da imagem pelos primeiros bytes (assinatura do formato), ou null. */
+export function tipoPelosBytes(b: Uint8Array): TipoDeImagem | null {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg"
+  if (b.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v)) return "image/png"
+  const ascii = (i: number, t: string) => [...t].every((c, k) => b[i + k] === c.charCodeAt(0))
+  if (b.length >= 12 && ascii(0, "RIFF") && ascii(8, "WEBP")) return "image/webp"
+  return null
+}
+
+const mb = (n: number) => (n / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 })
+
+export type ConferenciaDaImagem = { ok: true; tipo: TipoDeImagem } | { ok: false; erro: string }
+
+/** A conferência do servidor, arquivo por arquivo (o nome só entra na mensagem). */
+export function conferirImagem(nome: string, tamanho: number, inicio: Uint8Array): ConferenciaDaImagem {
+  const rotulo = `A imagem "${nome.slice(0, 80)}"`
+  if (tamanho <= 0) return { ok: false, erro: `${rotulo} está vazia.` }
+  if (tamanho > IMAGEM_MAXIMA_BYTES) return { ok: false, erro: `${rotulo} tem ${mb(tamanho)} MB; o limite é ${mb(IMAGEM_MAXIMA_BYTES)} MB por imagem.` }
+  const tipo = tipoPelosBytes(inicio)
+  if (!tipo) return { ok: false, erro: `${rotulo} não é JPG, PNG nem WEBP.` }
+  return { ok: true, tipo }
+}
+
+/**
+ * Caminho do arquivo enviado: aleatório (o id), na pasta do app, com a extensão
+ * do tipo conferido pelos bytes. O nome aleatório evita sobrescrever um envio
+ * simultâneo e adivinhar endereços; não é controle de acesso (o bucket é
+ * público pelo endereço).
+ */
+export function caminhoDoArquivoNovo(tipo: TipoDeImagem, id: string): string {
+  return `${PASTA_DO_APP}${id}.${EXTENSAO_DO_TIPO[tipo]}`
+}
+
+/** As dimensões depois da redução (sem ampliar), com o lado maior até `ladoMaximo`. */
+export function dimensoesReduzidas(largura: number, altura: number, ladoMaximo = LADO_MAXIMO): { largura: number; altura: number } {
+  const maior = Math.max(largura, altura)
+  if (maior <= ladoMaximo) return { largura, altura }
+  const f = ladoMaximo / maior
+  return { largura: Math.max(1, Math.round(largura * f)), altura: Math.max(1, Math.round(altura * f)) }
+}
+
+/** O total das imagens novas cabe numa gravação? Senão, a mensagem. */
+export function conferirEnvio(tamanhos: readonly number[]): string | null {
+  if (tamanhos.length > IMAGENS_POR_ENVIO) {
+    return `São ${tamanhos.length} imagens novas; o limite é ${IMAGENS_POR_ENVIO} por gravação. Salve com menos e acrescente as outras depois.`
+  }
+  const total = tamanhos.reduce((a, b) => a + b, 0)
+  if (total > ENVIO_MAXIMO_BYTES) {
+    return `As imagens novas somam ${mb(total)} MB; o limite é ${mb(ENVIO_MAXIMO_BYTES)} MB por gravação. Salve com menos imagens novas e acrescente as outras depois.`
+  }
+  return null
 }
 
 /**

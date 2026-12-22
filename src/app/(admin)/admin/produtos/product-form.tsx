@@ -1,9 +1,11 @@
 "use client"
 
 import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
-import { CAMPOS_DO_PRODUTO, validarProduto, type CampoDoProduto } from "@/lib/catalogo/produto"
+import { CAMPOS_DO_PRODUTO, DESCRICAO_MAXIMA, normalizarDescricao, tamanhoDaDescricao, validarProduto, type CampoDoProduto } from "@/lib/catalogo/produto"
 import { PUBLICADO_SEM_IMAGEM } from "@/lib/catalogo/mensagens"
 import { ROTULO_DA_SITUACAO, type Situacao } from "@/lib/catalogo/situacao"
+import { conferirEnvio } from "@/lib/catalogo/imagens"
+import { prepararImagem } from "@/lib/catalogo/preparar-imagem"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -21,6 +23,8 @@ type Product = {
   production_days_max: number | null
   category_id: string | null
   images: string[] | null
+  /** Descrição na loja (2026-12-22): texto simples, opcional. */
+  descricao?: string | null
   /** Só a versão: vai junto na gravação (EA009 se outra tela gravou depois). */
   personalizacao: { versao: number } | null
   /** Onda 3: publicado exige imagem; a situação muda na lista. */
@@ -58,6 +62,7 @@ const ID_DO_CAMPO: Record<CampoDoProduto, string> = {
   prazoMinimo: "productionDaysMin",
   prazoMaximo: "productionDaysMax",
   categoria: "product-category",
+  descricao: "descricao",
 }
 const CAMPO_DO_ID = Object.fromEntries(Object.entries(ID_DO_CAMPO).map(([c, id]) => [id, c])) as Record<string, CampoDoProduto>
 
@@ -97,6 +102,8 @@ export function ProductForm({
 }) {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
+  /** Imagens novas sendo preparadas no navegador (redução, sem metadados). */
+  const [preparando, setPreparando] = useState(0)
   const [previews, setPreviews] = useState<Preview[]>(
     (product?.images ?? []).filter(Boolean).map((src) => ({ src, isExisting: true }))
   )
@@ -113,6 +120,8 @@ export function ProductForm({
   const [erros, setErros] = useState<Erros>({})
   /** Onda 4: a personalização do produto novo, se a categoria tiver padrão. */
   const [modo, setModo] = useState<ModoDaPersonalizacao>("seguir")
+  /** Caracteres da descrição como o banco conta (depois da normalização). */
+  const [tamanhoDescricao, setTamanhoDescricao] = useState(() => tamanhoDaDescricao(normalizarDescricao(product?.descricao ?? "")))
   const padraoDaCategoria = localCategories.find((c) => c.id === selectedCategoryId)?.padrao ?? null
   const saiDoPadrao = product?.heranca === "padrao" && !!selectedCategoryId && selectedCategoryId !== product.category_id
 
@@ -133,16 +142,27 @@ export function ProductForm({
 
   // ── Imagens ──────────────────────────────────────────────────────────────
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  /**
+   * Cada foto escolhida é preparada aqui antes de entrar na lista (2026-12-22):
+   * reduzida a até 2.000 px no lado maior e gravada de novo, sem os metadados da
+   * câmera. A que não abrir (formato que o navegador não lê) fica de fora, com a
+   * mensagem.
+   */
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])
-    if (!files.length) return
-    const newPreviews: Preview[] = files.map((file) => ({
-      src: URL.createObjectURL(file),
-      isExisting: false,
-      file,
-    }))
-    setPreviews((prev) => [...prev, ...newPreviews])
     e.target.value = ""
+    if (!files.length) return
+    setAlterado(true)
+    setPreparando((n) => n + files.length)
+    for (const original of files) {
+      const r = await prepararImagem(original)
+      setPreparando((n) => n - 1)
+      if (!r.ok) {
+        toast.error(r.erro)
+        continue
+      }
+      setPreviews((prev) => [...prev, { src: URL.createObjectURL(r.file), isExisting: false, file: r.file }])
+    }
   }
 
   function removePreview(index: number) {
@@ -197,9 +217,21 @@ export function ProductForm({
       prazoMinimo: formData.get("productionDaysMin"),
       prazoMaximo: formData.get("productionDaysMax"),
       categoria: selectedCategoryId,
+      descricao: formData.get("descricao"),
     })
     if (!lido.ok) {
       mostrarErros(lido.erros)
+      return
+    }
+    if (preparando > 0) {
+      toast.error("Espere as imagens terminarem de ser preparadas.")
+      return
+    }
+    // A Vercel recusa corpos acima de 4,5 MB: as imagens novas de uma gravação têm limite.
+    const excesso = conferirEnvio(previews.flatMap((p) => (p.isExisting ? [] : [p.file.size])))
+    if (excesso) {
+      toast.error(excesso)
+      document.getElementById("botao-adicionar-imagem")?.focus()
       return
     }
     // Onda 3: o banco recusa publicado sem imagem; aqui, antes de enviar qualquer arquivo.
@@ -433,12 +465,12 @@ export function ProductForm({
                   <span className="text-sm text-muted-foreground mt-1">
                     {previews.length > 0 ? "Adicionar mais imagens" : "Clique para selecionar imagens"}
                   </span>
-                  <span className="text-xs text-muted-foreground">JPG, PNG, WEBP</span>
+                  <span className="text-xs text-muted-foreground">JPG, PNG, WEBP (reduzidas a até 2.000 px, sem os dados da câmera)</span>
                 </button>
                 <input
                   id="imageFileInput"
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   multiple
                   className="hidden"
                   onChange={handleFileChange}
@@ -564,6 +596,36 @@ export function ProductForm({
             </div>
           </div>
 
+          {/* Descrição (2026-12-22): na página do produto e para os buscadores. */}
+          <div>
+            <label htmlFor="descricao" className="mb-1 flex items-baseline justify-between text-sm font-medium text-foreground">
+              <span>
+                Descrição <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
+              </span>
+              <span
+                className={cn("text-xs font-normal", tamanhoDescricao > DESCRICAO_MAXIMA ? "text-destructive" : "text-muted-foreground")}
+                data-testid="tamanho-descricao"
+              >
+                {tamanhoDescricao.toLocaleString("pt-BR")}/{DESCRICAO_MAXIMA.toLocaleString("pt-BR")}
+              </span>
+            </label>
+            <textarea
+              id="descricao"
+              name="descricao"
+              rows={5}
+              defaultValue={product?.descricao ?? ""}
+              onInput={(e) => setTamanhoDescricao(tamanhoDaDescricao(normalizarDescricao(e.currentTarget.value)))}
+              aria-invalid={erros.descricao ? true : undefined}
+              aria-describedby={erros.descricao ? "erro-descricao" : "dica-descricao"}
+              className={classeEntrada(erros.descricao)}
+            />
+            <p id="dica-descricao" className="mt-1 text-xs text-muted-foreground">
+              Aparece na página do produto. Texto simples: descreva a peça, os materiais e o que o cliente personaliza. Preço,
+              prazo e entrega já aparecem na loja.
+            </p>
+            <MensagemDoCampo campo="descricao" erros={erros} />
+          </div>
+
           <div className="flex justify-end gap-3 pt-4 border-t border-border">
             <button
               type="button"
@@ -574,10 +636,10 @@ export function ProductForm({
             </button>
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || preparando > 0}
               className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
             >
-              {isLoading ? "Salvando..." : "Salvar"}
+              {isLoading ? "Salvando..." : preparando > 0 ? "Preparando imagens..." : "Salvar"}
             </button>
           </div>
         </form>

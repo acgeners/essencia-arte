@@ -24,7 +24,7 @@
  */
 import { randomUUID } from "node:crypto"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { nomeDoArquivoNovo } from "@/lib/catalogo/imagens"
+import { caminhoDoArquivoNovo, conferirImagem, type TipoDeImagem } from "@/lib/catalogo/imagens"
 
 const BUCKET = "essencia_arte"
 const LOTE = 100
@@ -32,16 +32,55 @@ const LOTE = 100
 type Motivo = "envio_sem_gravacao" | "envio_incerto"
 export type ImagemEnviada = { url: string; caminho: string }
 
-/** Envia um arquivo com nome aleatório, sem sobrescrever. null se o Storage recusou. */
-export async function enviarImagem(file: File): Promise<ImagemEnviada | null> {
+/** Envia um arquivo já conferido, com nome aleatório e o tipo conferido pelos bytes, sem sobrescrever. */
+async function enviarImagem(file: File, tipo: TipoDeImagem): Promise<{ ok: true; imagem: ImagemEnviada } | { ok: false }> {
   const admin = createAdminClient()
-  const caminho = nomeDoArquivoNovo(file.name, randomUUID())
-  const { error } = await admin.storage.from(BUCKET).upload(caminho, file, { upsert: false, contentType: file.type || undefined })
-  if (error) {
-    console.error("imagens: envio recusado pelo Storage:", error.message)
-    return null
+  const caminho = caminhoDoArquivoNovo(tipo, randomUUID())
+  try {
+    const { error } = await admin.storage.from(BUCKET).upload(caminho, file, { upsert: false, contentType: tipo })
+    if (error) {
+      console.error("imagens: envio recusado pelo Storage:", error.message)
+      return { ok: false }
+    }
+  } catch (e) {
+    console.error("imagens: envio sem resposta do Storage:", e instanceof Error ? e.message : "erro")
+    return { ok: false }
   }
-  return { url: admin.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl, caminho }
+  return { ok: true, imagem: { url: admin.storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl, caminho } }
+}
+
+export type EnvioDasImagens =
+  | { ok: true; enviadas: ImagemEnviada[] }
+  /** enviadas: as que chegaram ao Storage antes da recusa (nenhum produto as usa). */
+  | { ok: false; erro: string; enviadas: ImagemEnviada[] }
+
+/**
+ * As imagens novas de uma gravação do produto (2026-12-22): todas conferidas
+ * antes de enviar a primeira (tipo pelos bytes e tamanho); depois, uma a uma.
+ * Uma recusa interrompe: a gravação não segue sem o arquivo, e as já enviadas
+ * voltam para quem chamou registrá-las como órfãs (envio_sem_gravacao).
+ */
+export async function enviarImagens(files: File[]): Promise<EnvioDasImagens> {
+  const conferidas: { file: File; tipo: TipoDeImagem }[] = []
+  for (const file of files) {
+    const inicio = new Uint8Array(await file.slice(0, 16).arrayBuffer())
+    const c = conferirImagem(file.name, file.size, inicio)
+    if (!c.ok) return { ok: false, erro: `${c.erro} Nada foi gravado.`, enviadas: [] }
+    conferidas.push({ file, tipo: c.tipo })
+  }
+  const enviadas: ImagemEnviada[] = []
+  for (const { file, tipo } of conferidas) {
+    const r = await enviarImagem(file, tipo)
+    if (!r.ok) {
+      return {
+        ok: false,
+        erro: `A imagem "${file.name.slice(0, 80)}" não foi enviada (o armazenamento recusou ou não respondeu). Nada foi gravado: tente de novo.`,
+        enviadas,
+      }
+    }
+    enviadas.push(r.imagem)
+  }
+  return { ok: true, enviadas }
 }
 
 /** Registra envios que não chegaram a um produto (ou podem não ter chegado). Falha: só o log. */

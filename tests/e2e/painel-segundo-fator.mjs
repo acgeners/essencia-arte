@@ -15,10 +15,19 @@
 //      direto na API); com o código (aal2), é;
 //   5. Segurança: o único aplicativo não pode ser removido; um segundo é
 //      cadastrado pela tela e depois removido (a sessão, que se ligou a ele no
-//      cadastro, volta a pedir o código: comportamento do Auth);
-//   6. recuperação (docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md §5): fatores
-//      e sessões removidos no banco; a sessão do navegador acaba, a senha sozinha
-//      não é administração no banco, e a próxima entrada volta à ativação.
+//      cadastro, é rebaixada pelo Auth; o banco deixa de aceitá-la, e o painel,
+//      que segue o banco, pede o código do outro);
+//   6. API direta, sem o painel: tokens aal2 ainda dentro da validade deixam de
+//      valer como administração assim que a sessão deles muda no Auth: "Sair",
+//      sessão apagada pela dona do projeto, fator da sessão removido pela API
+//      (o Auth rebaixa a sessão) ou pela API de administração (o Auth mantém a
+//      sessão aal2, e a renovação também; o banco recusa pelo fator);
+//      e o SQL do procedimento (§6), que ancora a identidade na sessão
+//      verificada atual, age como administração;
+//   7. recuperação (docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md §5): fatores
+//      e sessões removidos no banco; o token aal2 de antes deixa de valer na hora,
+//      a sessão do navegador acaba, a senha sozinha não é administração no banco,
+//      o SQL do §6 não acha sessão verificada, e a próxima entrada volta à ativação.
 // Uso: pnpm db:local; pnpm dev:local; pnpm test:segundo-fator
 import { randomBytes } from "node:crypto"
 import { APP, aba, browser, confere, contexto, resumo, sql, status } from "../helpers/painel-local.mjs"
@@ -37,6 +46,42 @@ const tokenDeSenha = async () =>
   (await fetch(`${status.API_URL}/auth/v1/token?grant_type=password`, { method: "POST", headers: pub(), body: JSON.stringify({ email, password: senha }) }).then((r) => r.json())).access_token
 const ehAdminNoBanco = async (t) => fetch(`${status.API_URL}/rest/v1/rpc/is_admin`, { method: "POST", headers: pub(t), body: "{}" }).then((r) => r.json())
 const fatores = () => sql(`SELECT count(*) FROM auth.mfa_factors WHERE user_id = '${criado.id}' AND status = 'verified'`)
+const srv = { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}`, "Content-Type": "application/json" }
+const auth = (caminho, token, corpo, metodo = "POST") =>
+  fetch(`${status.API_URL}/auth/v1/${caminho}`, { method: metodo, headers: pub(token), body: metodo === "DELETE" ? undefined : JSON.stringify(corpo ?? {}) })
+const declaracoes = (t) => JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString())
+/** O nível da sessão do token no Auth (auth.sessions), ou "nenhuma". */
+const sessaoNoAuth = (t) => sql(`SELECT coalesce((SELECT aal::text FROM auth.sessions WHERE id = '${declaracoes(t).session_id}'), 'nenhuma')`)
+/** Entra com a senha e verifica o fator dado: devolve a sessão aal2 (tokens). */
+async function sessaoVerificada(fator, segredo, entrada) {
+  const s = entrada ?? (await auth("token?grant_type=password", null, { email, password: senha }).then((r) => r.json()))
+  const d = await auth(`factors/${fator}/challenge`, s.access_token).then((r) => r.json())
+  return auth(`factors/${fator}/verify`, s.access_token, { challenge_id: d.id, code: codigoTotp(segredo) }).then((r) => r.json())
+}
+/**
+ * O SQL do procedimento, §6 (operações pela Management API em nome da conta): a
+ * identidade aponta para a sessão verificada mais recente da conta que a regra
+ * aceita (ligada a um fator verificado, dentro do prazo), numa transação, como o
+ * dono do banco. Devolve o resultado de is_admin() ali. Sem o filtro do fator, a
+ * sessão mais recente pode ser uma que o Auth mantém aal2 sem o fator (caso da
+ * API de administração, acima).
+ */
+const comoNaSessaoAtual = () => sql(`BEGIN;
+  SELECT set_config('request.jwt.claims',
+           json_build_object('sub', s.user_id, 'role', 'authenticated', 'aal', 'aal2', 'session_id', s.id)::text, true)
+    FROM auth.sessions s
+    JOIN auth.mfa_factors f ON f.id = s.factor_id AND f.user_id = s.user_id AND f.status = 'verified'
+   WHERE s.user_id = '${criado.id}' AND s.aal = 'aal2' AND (s.not_after IS NULL OR s.not_after > now())
+   ORDER BY s.updated_at DESC NULLS LAST
+   LIMIT 1;
+  SET LOCAL ROLE authenticated;
+  SELECT public.is_admin()::text;
+  COMMIT;`).split("\n").filter(Boolean).pop()
+/** Cadastra e confirma um fator novo com a sessão dada; a sessão passa a ser dele. */
+async function fatorTemporario(sessao, nome) {
+  const f = await auth("factors", sessao.access_token, { factor_type: "totp", friendly_name: nome }).then((r) => r.json())
+  return { id: f.id, sessao: await sessaoVerificada(f.id, f.totp.secret, sessao) }
+}
 
 async function entrarComSenha(p) {
   await p.goto(APP + "/login")
@@ -147,18 +192,62 @@ try {
   const janela = p.getByTestId("confirmacao")
   await janela.getByRole("button", { name: "Remover aplicativo" }).click()
   await janela.waitFor({ state: "hidden" })
-  await p.waitForFunction(() => document.querySelectorAll('[data-testid="aplicativos-da-conta"] li').length === 1)
+  await p.waitForFunction(() => location.pathname === "/login/verificacao" ||
+    document.querySelectorAll('[data-testid="aplicativos-da-conta"] li').length === 1)
   confere("segurança", "removido um dos dois; sobra um", fatores() === "1")
   await p.goto(APP + "/admin/pedidos")
   await p.waitForURL(/\/login\/verificacao|\/admin/)
-  if (/\/login\/verificacao/.test(p.url())) {
-    await p.fill("#codigo", codigoTotp(chave))
-    await Promise.all([p.waitForURL(NO_PAINEL), p.getByRole("button", { name: "Verificar" }).click()])
-  }
-  confere("segurança", "com o aplicativo que ficou, o painel continua acessível", NO_PAINEL.test(p.url()), p.url())
+  confere("segurança", "removido o aplicativo que a sessão usou (o Auth a rebaixa), o painel pede o código do outro: segue o banco, e não o nível do token",
+    /\/login\/verificacao/.test(p.url()), p.url())
+  await p.fill("#codigo", codigoTotp(chave))
+  await Promise.all([p.waitForURL(NO_PAINEL), p.getByRole("button", { name: "Verificar" }).click()])
+  confere("segurança", "com o código do aplicativo que ficou, o painel volta", NO_PAINEL.test(p.url()), p.url())
 
-  // 6. Recuperação: fatores e sessões removidos pela responsável técnica (no banco) ---------
-  sql(`DELETE FROM auth.mfa_factors WHERE user_id = '${criado.id}'; DELETE FROM auth.sessions WHERE user_id = '${criado.id}';`)
+  // 6. API direta: tokens aal2 desatualizados, sem passar pelo painel ---------------------
+  // Todos os tokens abaixo são aal2 e estão dentro da validade (1 h): o PostgREST só
+  // confere a assinatura; quem recusa é is_admin(), pela sessão no Auth.
+  {
+    const a = await sessaoVerificada(fatorId, chave)
+    const valia = await ehAdminNoBanco(a.access_token)
+    const saiu = await auth("logout?scope=local", a.access_token)
+    confere("API direta", "\"Sair\": a sessão sai do Auth e o token aal2 dela deixa de valer na hora (função só da administração: 42501)",
+      valia === true && saiu.status === 204 && sessaoNoAuth(a.access_token) === "nenhuma" &&
+        (await ehAdminNoBanco(a.access_token)) === false && (await piso(a.access_token)) === "403 42501", await piso(a.access_token))
+    const b = await sessaoVerificada(fatorId, chave)
+    sql(`DELETE FROM auth.sessions WHERE id = '${declaracoes(b.access_token).session_id}'`)
+    confere("API direta", "sessão apagada pela dona do projeto (DELETE em auth.sessions): o token aal2 dela deixa de valer",
+      (await ehAdminNoBanco(b.access_token)) === false)
+  }
+  {
+    const t = await fatorTemporario(await sessaoVerificada(fatorId, chave), "Temporário A")
+    const valia = await ehAdminNoBanco(t.sessao.access_token)
+    const removeu = await auth(`factors/${t.id}`, t.sessao.access_token, null, "DELETE")
+    confere("API direta", "fator da sessão removido pela própria conta: o Auth rebaixa a sessão (aal1) e o token aal2 dela deixa de valer",
+      valia === true && removeu.ok && sessaoNoAuth(t.sessao.access_token) === "aal1" && (await ehAdminNoBanco(t.sessao.access_token)) === false,
+      `${removeu.status} ${sessaoNoAuth(t.sessao.access_token)}`)
+  }
+  {
+    const t = await fatorTemporario(await sessaoVerificada(fatorId, chave), "Temporário B")
+    const valia = await ehAdminNoBanco(t.sessao.access_token)
+    const removeu = await fetch(`${status.API_URL}/auth/v1/admin/users/${criado.id}/factors/${t.id}`, { method: "DELETE", headers: srv })
+    const renovada = await auth("token?grant_type=refresh_token", null, { refresh_token: t.sessao.refresh_token }).then((r) => r.json())
+    confere("API direta", "fator removido pela API de administração (botão do painel do Supabase): o Auth mantém a sessão aal2 e a renova com aal2; o banco recusa os dois tokens",
+      valia === true && removeu.ok && sessaoNoAuth(t.sessao.access_token) === "aal2" && declaracoes(renovada.access_token).aal === "aal2" &&
+        (await ehAdminNoBanco(t.sessao.access_token)) === false && (await ehAdminNoBanco(renovada.access_token)) === false,
+      `${removeu.status} ${sessaoNoAuth(t.sessao.access_token)}`)
+  }
+  confere("API direta", "sobrou só o aplicativo da conta, e a sessão do navegador continua no painel", fatores() === "1" &&
+    (await p.goto(APP + "/admin/pedidos"), NO_PAINEL.test(p.url())), p.url())
+  confere("API direta", "procedimento §6: a identidade ancorada na sessão verificada atual (a do navegador) age como administração",
+    comoNaSessaoAtual() === "true", comoNaSessaoAtual())
+
+  // 7. Recuperação: fatores e sessões removidos pela responsável técnica (no banco) ---------
+  const antesDaRecuperacao = await sessaoVerificada(fatorId, chave)
+  sql(`DELETE FROM auth.sessions WHERE user_id = '${criado.id}'; DELETE FROM auth.mfa_factors WHERE user_id = '${criado.id}';`)
+  confere("recuperação", "o token aal2 de antes da recuperação, ainda dentro da validade, deixa de valer na hora",
+    (await ehAdminNoBanco(antesDaRecuperacao.access_token)) === false)
+  confere("recuperação", "procedimento §6 depois da recuperação: sem sessão verificada, a identidade não age como administração",
+    comoNaSessaoAtual() === "false", comoNaSessaoAtual())
   await p.goto(APP + "/admin")
   confere("recuperação", "fatores e sessões removidos: a sessão do navegador acabou", /\/login$/.test(p.url()), p.url())
   confere("recuperação", "sem fator, a senha sozinha não é administração no banco", (await ehAdminNoBanco(await tokenDeSenha())) === false)

@@ -41,7 +41,7 @@ BEGIN
     PERFORM set_config('request.jwt.claims',
       CASE WHEN p_papel = 'servidor' THEN '{"role":"service_role"}'
            WHEN p_usuario IS NULL THEN '{"role":"anon"}'
-           ELSE json_build_object('sub', p_usuario, 'role', 'authenticated', 'aal', 'aal2')::text END, true);
+           ELSE pg_temp.declaracoes(p_usuario) END, true);
     EXECUTE format('SET LOCAL ROLE %I', CASE WHEN p_papel = 'servidor' THEN 'service_role'
                                              WHEN p_usuario IS NULL THEN 'anon' ELSE 'authenticated' END);
     IF p_sql ~* '^\s*select\s' THEN

@@ -15,10 +15,11 @@
 import { randomUUID } from "node:crypto"
 import { IMAGEM_DE_EXEMPLO, confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, brCode, codigo, esperandoTrava, esperar, hash, sleep, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 confereBancoLocal()
 
 const ADMIN = "7c7c7c7c-7c7c-47c7-87c7-7c7c7c7c7c7c"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;`
 const NOME = "Corrida personalização"
 const CAT = randomUUID()
 const PROD = randomUUID()
@@ -64,6 +65,7 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      INSERT INTO public.categories (id, name, slug) VALUES ('${CAT}', 'Corrida F', 'corrida-f-${CAT.slice(0, 8)}');
      INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images, situacao)
        VALUES ('${PROD}', '${CAT}', 'Produto corrida F', 10, public.personalizacao_padrao(), ARRAY['${IMAGEM_DE_EXEMPLO}'], 'publicado');`)
+sql(sessaoDeTeste(ADMIN))
 MAT = sql(`INSERT INTO public.options (type, name, price, is_tangible) VALUES ('material', 'Material corrida', 0, true) RETURNING id`)
 sql(`INSERT INTO public.inventory (option_id, quantity) VALUES ('${MAT}', 100000);
      UPDATE public.products SET personalizacao = jsonb_build_object('formato', 1, 'versao', 2, 'campos', jsonb_build_array(

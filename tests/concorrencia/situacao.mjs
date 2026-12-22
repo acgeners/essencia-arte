@@ -28,10 +28,11 @@
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import { COM_VERSAO, apagarPedidos, brCode, codigo, esperandoTrava, esperar, hash, itemComInstantaneo, sleep, telefoneAleatorio } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 confereBancoLocal()
 
 const ADMIN = randomUUID()
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;`
 const COMO_SERVIDOR = `SELECT set_config('request.jwt.claims', '{"role":"service_role"}', false); SET ROLE service_role;`
 const NOME = "Corrida situação"
 const CAT = randomUUID()
@@ -92,6 +93,7 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('$
      INSERT INTO public.options (id, type, name, price, cor_hex) VALUES ('${OPCAO}', 'color', 'Corrida situação cor', 0, '#336699');
      INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images)
        VALUES ${PRODUTOS.map((p, i) => `('${p}', '${CAT}', 'Teste corrida situação ${i}', 20, public.personalizacao_padrao(), ARRAY['${IMG(p.slice(0, 8))}'])`).join(", ")};`)
+sql(sessaoDeTeste(ADMIN))
 
 try {
   // 1. Ordem das travas do catálogo.

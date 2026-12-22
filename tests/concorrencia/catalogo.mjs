@@ -10,9 +10,10 @@
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import { esperandoTrava, esperar } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 confereBancoLocal()
 const ADMIN = "22222222-2222-4222-8222-2222c0e31c0e"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;`
 const PREFIXO = "Corrida COE-31"
 const existe = (tabela, id) => sql(`SELECT count(*) FROM public.${tabela} WHERE id = '${id}'`) === "1"
 // Desde o F4a (20261224000000) o produto nasce com a configuração (o banco não põe mais o
@@ -21,6 +22,7 @@ const PADRAO = sql("SELECT public.personalizacao_padrao()::text").replaceAll("'"
 
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      VALUES ('${ADMIN}', 'corrida-catalogo@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')`)
+sql(sessaoDeTeste(ADMIN))
 let falhas = 0
 const total = 4
 try {

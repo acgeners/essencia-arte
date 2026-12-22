@@ -5,6 +5,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { sessao, sql } from "../../scripts/banco-local.mjs"
 import { FUNCAO_LEGADA } from "./pedido-legado.mjs"
+import { sessaoDeTeste } from "./segundo-fator.mjs"
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -210,6 +211,7 @@ export async function criarECancelar({ nome, admin, X, Y, sqlCriacao, anterior =
   sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
        VALUES ('${admin}', 'corrida-${admin.slice(-4)}@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')
        ON CONFLICT (id) DO NOTHING`)
+  sql(sessaoDeTeste(admin))
   const o = anterior
     ? sql(`SET ROLE service_role; ${sqlCompraAnterior(nome, [[X, Y]])}`).split("\n").pop().replace("R:", "")
     : sql(`SET ROLE service_role; ${sqlPedidoDeApoio(nome, [X, Y])}`).split("\n").pop()
@@ -219,7 +221,7 @@ export async function criarECancelar({ nome, admin, X, Y, sqlCriacao, anterior =
   const cria = sessao("ck-cria")
   trava.enviar(`BEGIN; SELECT 1 FROM public.inventory WHERE option_id = '${X}' FOR UPDATE;`)
   await sleep(300)
-  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${admin}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
+  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${admin}","role":"authenticated","aal":"aal2","session_id":"${admin}"}', false); SET ROLE authenticated;
     UPDATE public.orders SET status = 'cancelled' WHERE id = '${o}'; SELECT 'R:cancelou'; COMMIT;`)
   const cancelaEsperou = await esperar(() => esperandoTrava("ck-cancela"))
   cria.enviar(`BEGIN; SET ROLE service_role; ${sqlCriacao} COMMIT;`)

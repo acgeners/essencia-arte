@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS_DE_CIMA, naHistoria, recolocarDeCima, retirarCamada } from "../helpers/camada-personalizacao.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const D = CAMADAS_DE_CIMA.find((c) => c.versao === "20261228000000")
@@ -61,7 +62,8 @@ try {
     !temColuna() && !naHistoria(D.versao) && md5DoBanco() === md5(corpo(O4, "salvar_produto")), `${r.trim()} ${md5DoBanco()}`)
   const adm = randomUUID()
   sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('${adm}', 'compat-descricao-${RODADA}@teste.invalid', 'authenticated', 'authenticated', '{"provider":"email","role":"admin"}')`)
-  const gravou = sql(`SELECT set_config('request.jwt.claims', '{"sub":"${adm}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
+  sql(sessaoDeTeste(adm))
+  const gravou = sql(`SELECT set_config('request.jwt.claims', '{"sub":"${adm}","role":"authenticated","aal":"aal2","session_id":"${adm}"}', false); SET ROLE authenticated;
     SELECT public.salvar_produto('${P}', '{"name": "Compat descrição editado"}'::jsonb, '{}'::text[], 1)::text; RESET ROLE;`).split("\n").filter(Boolean).pop()
   confere("revertida: o app anterior grava (sem a chave da descrição)", gravou === P, gravou)
   confere("a revogação do SEC-12 fica: handle_new_user sem permissão para visitante e cliente",

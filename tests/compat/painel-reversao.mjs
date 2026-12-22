@@ -14,6 +14,7 @@
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { CAMADAS, naHistoria, recolocarCamada, retirarCamada } from "../helpers/camada-personalizacao.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const [F1, F3, F4A, F4B, O3, O4] = CAMADAS
@@ -45,11 +46,12 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES ('$
      -- Publicado (com imagem): a reversão da onda 3, que sai antes, recusa produto fora da loja.
      INSERT INTO public.products (id, category_id, name, base_price, personalizacao, images, situacao)
        VALUES ('${PROD}', '${CAT}', 'Produto reversão F3', 10, public.personalizacao_padrao(), ARRAY['imagem-de-teste'], 'publicado');`)
+sql(sessaoDeTeste(ADMIN))
 const COR = sql("SELECT id FROM public.options WHERE type = 'color' ORDER BY name LIMIT 1")
 function gravacaoAntiga(nome) {
   const dados = { name: nome, base_price: 10, production_days_min: 3, production_days_max: 5, category_id: CAT, images: [], vinculos: [COR] }
   try {
-    return sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
+    return sql(`SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;
       SELECT public.salvar_produto('${PROD}', '${JSON.stringify(dados)}'::jsonb, ARRAY['color', 'glitter', 'tassel_color', 'extra', 'shipping'])`).split("\n").pop()
   } catch (e) {
     return `erro: ${String(e.stderr ?? e).slice(0, 160)}`

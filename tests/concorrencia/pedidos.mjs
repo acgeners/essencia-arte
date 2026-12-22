@@ -14,10 +14,11 @@
 
 import { confereBancoLocal, sessao, sql } from "../../scripts/banco-local.mjs"
 import { sqlApagaLancamentos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const ADMIN = "22222222-2222-4222-8222-2222c0c0c0c0"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function esperar(cond, ms = 5000) {
@@ -84,6 +85,7 @@ const estoqueInicial = Number(sql(`SELECT quantity FROM public.inventory WHERE o
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      VALUES ('${ADMIN}', 'concorrencia@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')
      ON CONFLICT (id) DO NOTHING`)
+sql(sessaoDeTeste(ADMIN))
 
 const pedidos = []
 let falhas = 0

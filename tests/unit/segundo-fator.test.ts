@@ -1,6 +1,6 @@
 // SEC-18 (2026-12-22): as regras do segundo fator da administração
 // (src/lib/auth/segundo-fator.ts). O fluxo no navegador e no banco:
-// tests/e2e/painel-segundo-fator.mjs; o banco: supabase/tests/contas.sql.
+// tests/e2e/painel-segundo-fator.mjs; o banco: supabase/tests/segundo_fator.sql.
 import { describe, expect, it } from "vitest"
 import {
   ROTA_DA_ATIVACAO, ROTA_DA_VERIFICACAO, declaracoesDoToken, entrouComSenhaHaPouco, estadoDoSegundoFator, nivelDoToken, rotaPendente,

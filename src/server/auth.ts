@@ -26,10 +26,14 @@ export async function lerAdministracao() {
  * em especial antes de usar a service role, que ignora RLS.
  * SEC-18: só com o segundo fator verificado nesta sessão (aal2); sem ele, a
  * mesma recusa de quem não é admin (as telas levam à verificação antes).
+ * A palavra final é a do banco, is_admin() (20261228000002), consultada em
+ * lerSessao: a sessão do token ainda existe, continua verificada, e o fator dela
+ * também. Sem essa confirmação (inclusive se a consulta falhar), a ação não segue;
+ * vale também para as que usam a service role (as imagens), que não passam pela RLS.
  * Devolve o cliente com a sessão do admin, ou null.
  */
 export async function requireAdmin() {
   const admin = await lerAdministracao()
-  if (!admin || admin.estado !== "verificado") return null
+  if (!admin || admin.estado !== "verificado" || !admin.administracaoNoBanco) return null
   return { supabase: admin.supabase, user: admin.user }
 }

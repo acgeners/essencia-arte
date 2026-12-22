@@ -27,6 +27,7 @@ import { readFileSync } from "node:fs"
 import { ambienteLimpo, confereBancoLocal, psqlArgs, sessao, sql } from "../../scripts/banco-local.mjs"
 import { adicionaisXY, apagarPedidos, corpoDaCompra, esperandoTrava, esperar, estoque, liberaConfirmacoes, sleep, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { desfazer2b, reaplicar2b } from "../helpers/camada-2b.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const status = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }))
@@ -71,7 +72,7 @@ function psql(texto) {
 
 function jwt(sub) {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url")
-  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", aal: "aal2", exp: Math.floor(Date.now() / 1000) + 900 })}`
+  const corpo = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", aud: "authenticated", aal: "aal2", session_id: sub, exp: Math.floor(Date.now() / 1000) + 900 })}`
   return `${corpo}.${createHmac("sha256", status.JWT_SECRET).update(corpo).digest("base64url")}`
 }
 const TOKEN_ADMIN = jwt(ADMIN)
@@ -108,7 +109,7 @@ function pedidoEm(status) {
   const id = sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [X])}`).split("\n").pop()
   const caminho = { pending_payment: [], in_production: ["payment_confirmed", "in_production"] }[status]
   for (const s of caminho) {
-    sql(`${liberaConfirmacoes(id)} SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
+    sql(`${liberaConfirmacoes(id)} SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;
          UPDATE public.orders SET status = '${s}' WHERE id = '${id}';`)
   }
   return id
@@ -136,6 +137,7 @@ sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data) VALUES
        ('${ADMIN}', 'admin-compat-devolucao@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}'),
        ('${CLIENTE}', 'cliente-compat-devolucao@teste.invalid', 'authenticated', 'authenticated', '{}')
      ON CONFLICT (id) DO NOTHING`)
+sql(sessaoDeTeste(ADMIN))
 
 // A 39c-2b vem por cima: desfeita aqui, reaplicada no fim (tests/helpers/camada-2b.mjs).
 const tinha2b = desfazer2b()
@@ -195,7 +197,7 @@ try {
   const w = pedidoEm("in_production")
   const cancela = sessao("rv-cancela")
   const reverte = sessao("rv-reversao")
-  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;
+  cancela.enviar(`BEGIN; SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;
     SELECT 'C:' || (public.cancelar_pedido('${w}', 'in_production', '${JSON.stringify({ [X]: 0 })}'::jsonb) ->> 'modo');`)
   await esperar(() => /C:/.test(cancela.saida()))
   reverte.enviar(REVERSAO)

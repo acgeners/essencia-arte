@@ -14,11 +14,12 @@ import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { adicionaisXY, apagarPedidos, liberaConfirmacoes, sqlPedidoDeApoio, sqlPedidoLegado } from "../helpers/compra-sql.mjs"
+import { sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 confereBancoLocal()
 const NOME = "Teste backup registros"
 const ADMIN = "22222222-2222-4222-8222-2222c0c0b4c0"
-const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
+const COMO_ADMIN = `SELECT set_config('request.jwt.claims', '{"sub":"${ADMIN}","role":"authenticated","aal":"aal2","session_id":"${ADMIN}"}', false); SET ROLE authenticated;`
 const HOJE = sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")
 const [X] = adicionaisXY()
 const estoqueX = sql(`SELECT quantity FROM public.inventory WHERE option_id = '${X}'`)
@@ -33,6 +34,7 @@ const confere = (nome, ok, detalhe = "") => {
 sql(`INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data)
      VALUES ('${ADMIN}', 'backup-registros@teste.invalid', 'authenticated', 'authenticated', '{"role":"admin"}')
      ON CONFLICT (id) DO NOTHING`)
+sql(sessaoDeTeste(ADMIN))
 
 try {
   // Pedido 1: recebimento por PIX, devolução parcial do PIX, recebimento anulado.

@@ -29,7 +29,7 @@ import { chromium } from "@playwright/test"
 import { confereBancoLocal, sql } from "../../scripts/banco-local.mjs"
 import { apagarPedidos, liberaConfirmacoes, sqlCompra, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
 import { abrirComAparelho } from "../helpers/aparelho.mjs"
-import { cadastrarSegundoFator, entrarNoPainel } from "../helpers/segundo-fator.mjs"
+import { cadastrarSegundoFator, entrarNoPainel, sessaoDeTeste } from "../helpers/segundo-fator.mjs"
 
 const APP = "http://localhost:3200"
 const EMAIL = "fluxos-e2e@teste.invalid"
@@ -52,7 +52,8 @@ const criado = await fetch(`${status.API_URL}/auth/v1/admin/users`, {
   body: JSON.stringify({ email: EMAIL, password: SENHA, email_confirm: true, app_metadata: { role: "admin" } }),
 }).then((r) => r.json())
 const SEGREDO = await cadastrarSegundoFator(status, EMAIL, SENHA)
-const ADM = `SELECT set_config('request.jwt.claims', '{"sub":"${criado.id}","role":"authenticated","aal":"aal2"}', false); SET ROLE authenticated;`
+sql(sessaoDeTeste(criado.id))
+const ADM = `SELECT set_config('request.jwt.claims', '{"sub":"${criado.id}","role":"authenticated","aal":"aal2","session_id":"${criado.id}"}', false); SET ROLE authenticated;`
 const HOJE = sql("SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date")
 const pedido = () => sql(`SET ROLE service_role; ${sqlPedidoDeApoio(NOME, [])}`).split("\n").pop() // total 10, entrada 5
 const statusDe = (id) => sql(`SELECT status FROM orders WHERE id = '${id}'`)

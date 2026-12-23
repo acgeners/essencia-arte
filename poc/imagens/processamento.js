@@ -301,3 +301,69 @@ export function parametrosDaReferencia(img) {
   }
   return { proporcao, fundo: { r: Math.round(fundo.r), g: Math.round(fundo.g), b: Math.round(fundo.b) }, luminancia: Math.round(luminancia(fundo.r, fundo.g, fundo.b)), margem }
 }
+
+/** Percentil `p` (0 a 1) da luminância, só nos pontos com máscara > 0,5 (ou em todos). */
+export function percentilDaLuminancia(img, mascara, p) {
+  const { dados } = img
+  const hist = new Uint32Array(256)
+  let n = 0
+  for (let q = 0, i = 0; i < dados.length; q++, i += 4) {
+    if (mascara && !(mascara[q] > 0.5)) continue
+    hist[Math.min(255, Math.round(luminancia(dados[i], dados[i + 1], dados[i + 2])))]++
+    n++
+  }
+  if (n === 0) return 255
+  let acumulado = 0
+  for (let v = 0; v < 256; v++) { acumulado += hist[v]; if (acumulado >= p * n) return v }
+  return 255
+}
+
+/**
+ * O ajuste de cor de A (e da peça em B), conforme a foto:
+ *   - "fundo claro": fundo claro e liso (luminância ≥ 200, dispersão ≤ 12): o branco
+ *     pelo fundo e o fundo levado ao alvo (curva com ombro);
+ *   - "conservador": nos outros casos (fundo escuro, colorido ou com textura, como mesa
+ *     ou tecido), sem mexer no branco (o fundo não é referência de neutro) e clareando
+ *     pela própria peça: o percentil 98 da luminância dela vai a ~235, com ganho entre
+ *     1 e 1,6, para não lavar a peça. Com `preservarFoto` (A, que mantém o fundo), o
+ *     ganho também não deixa o percentil 99 da foto inteira passar de 250: um fundo
+ *     mais claro que a peça não estoura.
+ * @param {{ largura: number, altura: number, dados: Uint8ClampedArray }} img
+ * @param {{ r: number, g: number, b: number, dispersao: number }} fundo
+ * @param {{ mascara?: Float32Array | null, luminanciaAlvo?: number, preservarFoto?: boolean }} [opcoes]
+ * @returns {{ ganhos: { r: number, g: number, b: number }, lut: Uint8ClampedArray, modo: string }}
+ */
+export function ajusteDeCor(img, fundo, { mascara = null, luminanciaAlvo = 243, preservarFoto = false } = {}) {
+  const lumFundo = luminancia(fundo.r, fundo.g, fundo.b)
+  if (lumFundo >= 200 && fundo.dispersao <= 12) {
+    const ganhos = ganhosDeBranco(fundo)
+    return { ganhos, lut: curvaDeExposicao(luminancia(fundo.r * ganhos.r, fundo.g * ganhos.g, fundo.b * ganhos.b), luminanciaAlvo), modo: "fundo claro" }
+  }
+  const p98 = Math.max(1, percentilDaLuminancia(img, mascara, 0.98))
+  let ganho = Math.min(1.6, Math.max(1, 235 / p98))
+  let de = p98
+  if (preservarFoto) {
+    const p99 = Math.max(1, percentilDaLuminancia(img, null, 0.99))
+    ganho = Math.min(ganho, Math.max(1, 250 / p99))
+    de = p99
+  }
+  return { ganhos: { r: 1, g: 1, b: 1 }, lut: curvaDeExposicao(de, Math.min(250, de * ganho)), modo: "conservador" }
+}
+
+/** A caixa parece de uma peça (nem um ponto, nem a foto inteira)? Entre 0,5% e 85% da área. */
+export function caixaPlausivel(caixa, largura, altura) {
+  if (!caixa) return false
+  const f = ((caixa.x1 - caixa.x0) * (caixa.y1 - caixa.y0)) / (largura * altura)
+  return f >= 0.005 && f <= 0.85
+}
+
+/**
+ * O quadro dentro da foto (para A, que não troca o fundo e não deve completar bordas):
+ * reduzido, mantendo a proporção, se for maior que a foto, e deslocado para dentro.
+ */
+export function dentroDaFoto(quadro, largura, altura) {
+  const k = Math.min(1, largura / quadro.w, altura / quadro.h)
+  const w = quadro.w * k, h = quadro.h * k
+  const cx = quadro.x + quadro.w / 2, cy = quadro.y + quadro.h / 2
+  return { x: Math.min(largura - w, Math.max(0, cx - w / 2)), y: Math.min(altura - h, Math.max(0, cy - h / 2)), w, h }
+}

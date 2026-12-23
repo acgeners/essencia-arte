@@ -96,6 +96,15 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
   - Página local com A e B lado a lado, mais a original e a máscara, com zoom sincronizado e 100% (pixel real).
   - Parâmetros vindos da foto de referência e ficha de avaliação pelos critérios acima, exportável em JSON sem as fotos.
   - Testada com foto fictícia (`pnpm test:poc-imagens`, 14/14).
+- **Galeria pronta para a primeira avaliação (2026-12-22):** A e B já processados nas 14 fotos usadas pelos 6 produtos publicados, vindas do backup local, em http://127.0.0.1:3300/galeria.
+  - As 4 sugeridas são escolhidas por medidas, uma por produto, **sem olhar as fotos**.
+  - Os resultados ficam em `poc/imagens/local/`, fora do Git.
+- **Achado: as fotos atuais do catálogo não são de estúdio** [F, por medidas]. O fundo tem luminância de 95 a 171 (escala até 255) e textura ou variação (dispersão de 10 a 45). Várias fotos estão em resolução de WhatsApp (720 a 851 px de largura).
+  - Com isso, o A pensado para fundo claro (levar o fundo ao branco) estouraria a foto. A primeira versão o fez: até 45% dos pontos acima de 250.
+  - O A ficou conforme a foto:
+    - **enquadramento:** pela máscara de B, só para achar a peça;
+    - **cor:** nessas fotos, um ajuste conservador que não mexe no branco, clareia pela peça e não deixa o percentil 99 da foto passar de 250. Resultado: no máximo 1,5% de pontos acima de 250.
+  - B troca o fundo, que é justamente o problema dessas fotos. O risco continua o mesmo: o fundo antigo, visto através da resina translúcida, fica dentro da peça.
 - **Achado: B não roda no navegador** (medido em 2026-12-22, Apple M4, Chrome, `onnxruntime-web` 1.31.1) [F]:
   - o BiRefNet-lite tem entrada fixa de 1024×1024 e pico de ~4,2 GB, acima dos 4 GB do WebAssembly de 32 bits;
   - no WebGPU, as implementações do `onnxruntime-web` pedem 11 e 17 buffers por shader, e a GPU da Apple oferece 10.

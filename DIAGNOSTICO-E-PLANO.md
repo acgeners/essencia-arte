@@ -23,7 +23,7 @@
 **Sequência vigente** (aprovada pela Ana e pelos revisores em 2026-12-21):
 1. **Pendências técnicas:** ✅ **concluídas em 2026-12-21**. O item 1 (HIG-8, HIG-16, COE-40, SEC-20 e a CI de qualidade) e o HIG-20 estão em produção. O SEC-18 entrou em produção em 2026-12-22 (#92). Seguem com a Ana as decisões sobre o clone antigo e os backups.
 2. **Estrutura mínima do catálogo demonstrativo (3a):** ✅ **concluída em 2026-12-21**. Padrão de Canetas (Caneta Angel e Caneta Avião seguem), Caneta Nome independente e o Chaveiro Profissões com lista própria e campo condicional. Executada por mim, a pedido da Ana, pelas funções do painel (log de 2026-12-21). A validação manual do painel publicado continua com a Ana e não impede o avanço.
-3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **MVP aprovado em 2026-12-22** com ajustes da Ana ([`docs/PROPOSTA-FERRAMENTAS-IA.md`](docs/PROPOSTA-FERRAMENTAS-IA.md)): padronização de imagens (tratamento local primeiro, se passar na prova de conceito com as peças de resina) e descrição (manual, com sugestão por IA aprovada pela administração). **Preparação técnica ✅ concluída e em produção desde 2026-12-22** (#92, `0f00649`): envio de imagens confiável, descrição manual, SEC-12, catálogo de exemplo versionado e o MFA do SEC-18. A loja segue em modo demonstração. Um dos dois autenticadores das contas de administração foi ativado; o outro segue pendente, e a conta sem ele não age como administração. **Prova de conceito das imagens pronta em 2026-12-22** (`poc/imagens`, local e sem custo), à espera da avaliação da Ana com as peças reais. Depois, a de texto. Sem chamadas pagas nem fotos reais a provedores sem autorização.
+3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **MVP aprovado em 2026-12-22** com ajustes da Ana ([`docs/PROPOSTA-FERRAMENTAS-IA.md`](docs/PROPOSTA-FERRAMENTAS-IA.md)): padronização de imagens (tratamento local primeiro, se passar na prova de conceito com as peças de resina) e descrição (manual, com sugestão por IA aprovada pela administração). **Preparação técnica ✅ concluída e em produção desde 2026-12-22** (#92, `0f00649`): envio de imagens confiável, descrição manual, SEC-12, catálogo de exemplo versionado e o MFA do SEC-18. A loja segue em modo demonstração. Um dos dois autenticadores das contas de administração foi ativado; o outro segue pendente, e a conta sem ele não age como administração. **Prova de conceito das imagens pronta em 2026-12-22** (`poc/imagens`, local e sem custo; PR #94, só para revisão), com uma galeria de A e B já processados nas fotos do catálogo, à espera da avaliação qualitativa da Ana. Depois, a de texto. Sem chamadas pagas nem fotos reais a provedores sem autorização.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -1055,3 +1055,22 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - `test:poc-imagens` 14/14 com uma foto fictícia de resina: A, B, downloads, avaliação sem imagens e privacidade (nenhum pedido sai do `127.0.0.1`; envio para fora barrado; outro Host recusado);
   - lint e tipos limpos.
 - **Próximo:** a avaliação da Ana com as peças reais, neste computador. Depois, a decisão sobre A, B ou C. |
+| 2026-12-22 | **Galeria da prova de conceito das imagens** (autorizado pela Ana: push e PR da prova de conceito, sem merge; galeria local com fotos do catálogo, sem enviá-las a provedores nem incluí-las no repositório; avaliação qualitativa).
+- **PR #94** aberto, só para revisão.
+- **Galeria:** `pnpm poc:imagens:galeria` processa cada foto pela própria página da ferramenta, num navegador sem tela, e grava original, A, B e máscara em `poc/imagens/local/galeria/`, fora do Git.
+  - A página `/galeria` mostra tudo com zoom sincronizado, sem nada a carregar nem a preencher.
+  - Fotos: as 14 usadas pelos 6 produtos publicados, do backup local da produção (sem pedido à produção). Outros 5 arquivos do bucket não pertencem a nenhum produto e ficaram de fora.
+  - As 4 sugeridas são escolhidas por medidas, sem olhar as fotos, uma por produto: mais transição na máscara, luz mais diferente, fundo com mais textura e a mais diferente das demais.
+- **Achado: as fotos do catálogo têm fundo escuro ou com textura** [F]: luminância de 95 a 171 e dispersão de 10 a 45. A primeira versão de A estourava a foto (até 45% dos pontos acima de 250) e errava o enquadramento (quadro de 19 px numa foto, maior que a foto em outras).
+  - Correções, conferidas por números, sem olhar as imagens:
+    - enquadramento de A pela máscara de B, só para achar a peça, e o quadro dentro da foto;
+    - ajuste de cor conforme a foto: no fundo claro e liso, pelo fundo; nos outros casos, conservador, com no máximo 1,5% de pontos acima de 250.
+- **Memória:** um servidor com o modelo aberto o mantinha (~4 GB), e dois abertos levaram o computador ao disco [F]. Cada recorte passou a rodar num processo curto, de 7 a 10 s por foto.
+- **Testes:**
+  - unidade 644/644;
+  - `test:poc-imagens` 17/17, com a galeria de fotos fictícias;
+  - na galeria real, nenhum pedido para fora.
+- **Limitações registradas:**
+  - fotos já publicadas, algumas em resolução de WhatsApp, e não fotos novas do celular;
+  - parâmetros padrão, sem uma foto de referência escolhida pela Ana;
+  - a escolha das sugeridas é por medidas, não por olhar. |

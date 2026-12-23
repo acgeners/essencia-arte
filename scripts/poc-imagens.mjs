@@ -13,10 +13,9 @@
 // Uso: pnpm poc:imagens [porta]   (padrão 3300)
 import { createServer } from "node:http"
 import { createReadStream, existsSync, statSync } from "node:fs"
-import { createRequire } from "node:module"
+import { spawn } from "node:child_process"
 import { extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { entradaDoModelo } from "../poc/imagens/processamento.js"
 
 const RAIZ = fileURLToPath(new URL("..", import.meta.url))
 const PAGINA = join(RAIZ, "poc", "imagens")
@@ -25,10 +24,12 @@ const MODELO = join(LOCAL, "model.onnx")
 const LADO = 1024
 const porta = Number(process.argv[2] ?? process.env.PORTA ?? 3300)
 const preparado = () => existsSync(MODELO) && existsSync(join(LOCAL, "node_modules", "onnxruntime-node"))
+// Os resultados da galeria (pnpm poc:imagens:galeria), também fora do Git.
+const GALERIA = process.env.POC_GALERIA_DIR ?? join(LOCAL, "galeria")
 
 const TIPOS = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".webp": "image/webp", ".json": "application/json; charset=utf-8",
 }
 const CSP = [
   "default-src 'none'", "script-src 'self'", "connect-src 'self'",
@@ -44,27 +45,31 @@ function dentro(base, relativo) {
 
 function resolver(caminho) {
   if (caminho === "/") return dentro(PAGINA, "index.html")
+  if (caminho === "/galeria") return dentro(PAGINA, "galeria.html")
+  if (caminho.startsWith("/galeria/")) {
+    const nome = caminho.slice("/galeria/".length)
+    return /^[\w.-]+\.(webp|json)$/.test(nome) ? dentro(GALERIA, nome) : null
+  }
   return /^\/[\w-]+\.(js|css)$/.test(caminho) ? dentro(PAGINA, caminho.slice(1)) : null
 }
 
-// O recorte: uma sessão do modelo, criada no primeiro pedido, e um recorte por vez.
-let sessao = null
+// O recorte: um processo curto por foto (scripts/poc-imagens-recorte.mjs), um por vez.
+// Ao terminar, ele devolve ao sistema os ~4,2 GB do modelo; este servidor fica leve.
 let fila = Promise.resolve()
-async function obterSessao() {
-  if (!sessao) {
-    const ort = createRequire(join(LOCAL, "package.json"))("onnxruntime-node")
-    sessao = { ort, s: await ort.InferenceSession.create(MODELO, { graphOptimizationLevel: "all" }) }
-  }
-  return sessao
-}
-/** RGBA 1024×1024 → máscara de 0 a 255 (1024×1024), pela sigmoide da saída. */
-async function recortar(rgba) {
-  const { ort, s } = await obterSessao()
-  const entrada = new ort.Tensor("float32", entradaDoModelo({ largura: LADO, altura: LADO, dados: rgba }), [1, 3, LADO, LADO])
-  const saida = (await s.run({ [s.inputNames[0]]: entrada }))[s.outputNames[0]].data
-  const mascara = new Uint8Array(saida.length)
-  for (let i = 0; i < saida.length; i++) mascara[i] = Math.round(255 / (1 + Math.exp(-saida[i])))
-  return mascara
+function recortar(rgba) {
+  return new Promise((ok, falha) => {
+    const filho = spawn(process.execPath, [join(RAIZ, "scripts", "poc-imagens-recorte.mjs")], { stdio: ["pipe", "pipe", "pipe"] })
+    const saida = [], erro = []
+    filho.stdout.on("data", (d) => saida.push(d))
+    filho.stderr.on("data", (d) => erro.push(d))
+    filho.on("error", falha)
+    filho.on("exit", (codigo) => {
+      const mascara = Buffer.concat(saida)
+      if (codigo === 0 && mascara.length === LADO * LADO) ok(mascara)
+      else falha(new Error(Buffer.concat(erro).toString().trim().slice(-300) || `o recorte saiu com ${codigo}`))
+    })
+    filho.stdin.end(rgba)
+  })
 }
 
 function lerCorpo(req, limite) {
@@ -102,9 +107,9 @@ const servidor = createServer((req, res) => {
       if (corpo.length !== tamanho) return texto(400, `Esperado RGBA ${LADO}×${LADO} (${tamanho} bytes).`)
       const vez = fila.then(async () => {
         const t0 = Date.now()
-        const mascara = await recortar(new Uint8ClampedArray(corpo.buffer, corpo.byteOffset, corpo.length))
+        const mascara = await recortar(corpo)
         res.writeHead(200, { ...cabecalhos, "Content-Type": "application/octet-stream", "Content-Length": String(mascara.length),
-          "X-Recorte-Ms": String(Date.now() - t0), "Cache-Control": "no-store" }).end(Buffer.from(mascara.buffer))
+          "X-Recorte-Ms": String(Date.now() - t0), "Cache-Control": "no-store" }).end(mascara)
       })
       fila = vez.catch(() => {})
       return vez
@@ -127,5 +132,6 @@ const servidor = createServer((req, res) => {
 
 servidor.listen(porta, "127.0.0.1", () => {
   console.log(`Prova de conceito das imagens em http://127.0.0.1:${porta}/ (só neste computador).`)
+  if (existsSync(join(GALERIA, "indice.json"))) console.log(`Galeria pronta: http://127.0.0.1:${porta}/galeria`)
   if (!preparado()) console.log("Para a alternativa B, prepare o recorte antes: pnpm poc:imagens:preparar")
 })

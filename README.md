@@ -65,6 +65,7 @@ pnpm catalogo:exemplo   # troca o catálogo fictício das migrations pela estrut
 pnpm poc:imagens:preparar   # prova de conceito do tratamento de imagens: baixa o modelo e o onnxruntime nativo
                             # para poc/imagens/local/ (fora do Git; ver poc/imagens/LEIAME.md)
 pnpm poc:imagens            # a página da prova de conceito em http://127.0.0.1:3300/ (tudo neste computador)
+pnpm poc:imagens:galeria --fotos <pasta> [--rotulos <json>]   # A e B já processados, para a galeria em /galeria
 ```
 
 Para entrar no painel local, crie uma conta de administração fictícia pela API de Auth local e cadastre um aplicativo autenticador na primeira entrada; os testes fazem isso sozinhos ([`tests/helpers/segundo-fator.mjs`](tests/helpers/segundo-fator.mjs)).

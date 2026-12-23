@@ -11,11 +11,16 @@
 //      computador, pelo servidor local; o fundo vira a cor escolhida, a peça fica, há
 //      sombra abaixo dela e a máscara mostra o xadrez no fundo; um Host de fora (DNS
 //      rebinding) é recusado;
-//   4. downloads de A e B (WebP) e a avaliação exportada (JSON sem nenhuma imagem).
+//   4. downloads de A e B (WebP) e a avaliação exportada (JSON sem nenhuma imagem);
+//   5. galeria (se o recorte foi preparado): duas fotos fictícias processadas pelo
+//      pnpm poc:imagens:galeria numa pasta temporária; a página mostra a lista (uma
+//      sugerida), os quatro quadros, o zoom e a troca pelo teclado, sem pedidos para fora.
 // Uso: pnpm test:poc-imagens  (não usa o banco nem o app da loja)
 import { spawn } from "node:child_process"
 import { request } from "node:http"
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 
@@ -151,6 +156,60 @@ try {
   confere("avaliação", "exportada em JSON, com os critérios da peça e sem nenhuma imagem",
     lido.avaliacoes.length === 1 && lido.avaliacoes[0].peca === "Peça fictícia" && lido.avaliacoes[0].A.transparencias === "parcial" &&
       !/data:image|base64/.test(json) && json.length < 5000, `${json.length} bytes`)
+
+  // 5. Galeria ------------------------------------------------------------------------------
+  if (temModelo) {
+    const pasta = mkdtempSync(join(tmpdir(), "poc-galeria-"))
+    try {
+      writeFileSync(join(pasta, "clara.png"), Buffer.from(foto, "base64"))
+      const escura = await p.evaluate(async (b64) => {
+        const img = new Image() // a política da página barra fetch de data:, mas permite <img>
+        img.src = `data:image/png;base64,${b64}`
+        await img.decode()
+        const c = document.createElement("canvas")
+        c.width = img.width; c.height = img.height
+        const g = c.getContext("2d")
+        g.filter = "brightness(0.6)"
+        g.drawImage(img, 0, 0)
+        return c.toDataURL("image/png").split(",")[1]
+      }, foto)
+      writeFileSync(join(pasta, "escura.png"), Buffer.from(escura, "base64"))
+      const montar = spawn(process.execPath, [RAIZ + "scripts/poc-imagens-galeria.mjs", "--fotos", pasta, "--saida", join(pasta, "galeria"), "--sugerir", "1", "--porta", "3304"], { stdio: ["ignore", "pipe", "pipe"] })
+      let saidaMontar = ""
+      montar.stdout.on("data", (d) => { saidaMontar += d })
+      montar.stderr.on("data", (d) => { saidaMontar += d })
+      const codigo = await new Promise((ok) => montar.on("exit", ok))
+      const indice = codigo === 0 ? JSON.parse(readFileSync(join(pasta, "galeria", "indice.json"), "utf8")) : null
+      confere("galeria", "duas fotos processadas por A e B, uma sugerida, com as medidas", codigo === 0 && indice.fotos.length === 2 &&
+        indice.fotos.filter((f) => f.sugerida).length === 1 && indice.fotos.every((f) => f.b && Object.keys(f.arquivos).length === 4 && f.medidas.luminanciaDoFundo > 0),
+        codigo === 0 ? indice.fotos.map((f) => `${f.rotulo}: fundo ${f.medidas.luminanciaDoFundo}, transição ${f.medidas.transicao}`).join("; ") : saidaMontar.slice(-300))
+      const outro = spawn(process.execPath, [RAIZ + "scripts/poc-imagens.mjs", "3305"], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, POC_GALERIA_DIR: join(pasta, "galeria") } })
+      await new Promise((ok) => outro.stdout.on("data", (d) => { if (String(d).includes("http://127.0.0.1")) ok() }))
+      try {
+        const g = await ctx.newPage()
+        const pedidosG = []
+        g.on("request", (r) => pedidosG.push(r.url()))
+        await g.goto("http://127.0.0.1:3305/galeria")
+        await g.waitForFunction(() => [...document.querySelectorAll(".visor img")].every((i) => i.complete && i.naturalWidth > 0))
+        const titulo1 = await g.getByTestId("titulo").innerText()
+        const lista = [await g.locator("#sugeridas li").count(), await g.locator("#outras li").count()]
+        const antes = await g.locator("#img-a").evaluate((i) => i.style.transform)
+        await g.click('[data-zoom="pixel"]')
+        const depois = await g.locator("#img-a").evaluate((i) => i.style.transform)
+        await g.keyboard.press("ArrowRight")
+        await g.waitForFunction((t) => document.querySelector('[data-testid="titulo"]').textContent !== t, titulo1)
+        const titulo2 = await g.getByTestId("titulo").innerText()
+        confere("galeria", "a página mostra a lista (1 sugerida, 1 outra), os quatro quadros, o zoom de 100% e a troca pelo teclado",
+          lista[0] === 1 && lista[1] === 1 && /sugerida/.test(titulo1) && antes !== depois && titulo2 !== titulo1, `${titulo1} → ${titulo2}`)
+        confere("galeria", "a galeria só falou com o servidor local", pedidosG.every((u) => u.startsWith("http://127.0.0.1:3305/") || /^(blob|data):/.test(u)), `${pedidosG.length} pedidos`)
+        await g.close()
+      } finally {
+        outro.kill()
+      }
+    } finally {
+      rmSync(pasta, { recursive: true, force: true })
+    }
+  }
 
   // Privacidade, no fim: nenhum pedido saiu do 127.0.0.1.
   const externos = pedidos.filter((u) => !u.startsWith(APP + "/") && !u.startsWith("blob:") && !u.startsWith("data:"))

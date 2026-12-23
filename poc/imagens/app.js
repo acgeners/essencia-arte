@@ -2,9 +2,10 @@
 // contas ficam em processamento.js; o recorte (B) roda neste computador, pelo servidor
 // local. A página só fala com esse servidor (127.0.0.1): nada sai do aparelho.
 import {
-  caixaDoObjeto, compor, corDoFundo, corrigirCores, curvaDeExposicao, enquadramento, ganhosDeBranco,
+  ajusteDeCor, caixaDoObjeto, caixaPlausivel, compor, corDoFundo, corrigirCores, dentroDaFoto, enquadramento,
   luminancia, mascaraNoQuadro, mascaraPorDiferenca, parametrosDaReferencia, sombraDaMascara, tamanhoDaSaida,
 } from "./processamento.js"
+import { criarVista } from "./vista.js"
 
 const $ = (id) => document.getElementById(id)
 const LADO_DO_MODELO = 1024
@@ -18,9 +19,8 @@ const CRITERIOS = [
   ["melhor", "Melhor que a original para a loja"],
 ]
 
-const estado = { foto: null, analise: null, mascara: null, carregado: false, provedor: null, tempoB: null }
+const estado = { foto: null, analise: null, mascara: null, caixaB: null, carregado: false, provedor: null, tempoB: null }
 const telas = ["tela-original", "tela-a", "tela-b", "tela-mascara"].map($)
-const vista = { z: null, cx: 0.5, cy: 0.5 }
 
 // --- utilidades --------------------------------------------------------------------
 const hexParaRgb = (h) => ({ r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) })
@@ -53,6 +53,8 @@ function contexto(largura, altura) {
 /** A foto inteira (ou a região dada) redesenhada em largura×altura, como imagem RGBA. */
 function pixels(fonte, largura, altura) {
   const ctx = contexto(largura, altura)
+  ctx.fillStyle = "#fff" // PNG com transparência: achatado sobre branco
+  ctx.fillRect(0, 0, largura, altura)
   ctx.drawImage(fonte, 0, 0, largura, altura)
   return { largura, altura, dados: ctx.getImageData(0, 0, largura, altura).data }
 }
@@ -87,25 +89,34 @@ function limpar(canvas) {
   canvas.height = 0
 }
 
-function correcao(fundo, p) {
-  const ganhos = ganhosDeBranco(fundo)
-  const de = luminancia(fundo.r * ganhos.r, fundo.g * ganhos.g, fundo.b * ganhos.b)
-  return { ganhos, lut: curvaDeExposicao(de, p.luminancia), intensidade: p.intensidade }
-}
 
 // --- A: enquadramento e ajuste geral, sem recorte -------------------------------------
+// A peça é achada pela máscara de B, quando ela já existe (só para enquadrar: A não
+// recorta nem troca o fundo); antes disso, pela diferença para a cor da borda, ou pelo
+// centro da foto se essa caixa não parecer de uma peça. O quadro fica dentro da foto.
 function gerarA() {
   if (!estado.foto) return
   const p = parametros()
   const { foto, analise } = estado
-  const quadro = enquadramento(analise.caixa, p)
+  const plausivel = caixaPlausivel(analise.caixa, foto.width, foto.height)
+  const caixa = estado.caixaB ?? (plausivel ? analise.caixa : { x0: foto.width * 0.1, y0: foto.height * 0.1, x1: foto.width * 0.9, y1: foto.height * 0.9 })
+  const quadro = dentroDaFoto(enquadramento(caixa, p), foto.width, foto.height)
   const { largura: W, altura: H } = tamanhoDaSaida(quadro, p.proporcao)
   const original = quadroDaFoto(foto, quadro, W, H, analise.fundo)
   desenhar($("tela-original"), original)
-  desenhar($("tela-a"), corrigirCores(original, correcao(analise.fundo, p)))
+  const mascara = estado.mascara ? mascaraNoQuadro(estado.mascara, LADO_DO_MODELO, LADO_DO_MODELO, { largura: foto.width, altura: foto.height }, quadro, W, H) : null
+  const ajuste = ajusteDeCor(original, analise.fundo, { mascara, luminanciaAlvo: p.luminancia, preservarFoto: true })
+  desenhar($("tela-a"), corrigirCores(original, { ...ajuste, intensidade: p.intensidade }))
   $("baixar-a").disabled = false
   const lado = Math.round(Math.max(quadro.w, quadro.h))
-  $("estado-a").textContent = `A: ${W}×${H} px. Fundo da foto: ${rgb(analise.fundo)}.` +
+  const telaA = $("tela-a")
+  telaA.dataset.luminanciaDoFundo = String(Math.round(luminancia(analise.fundo.r, analise.fundo.g, analise.fundo.b)))
+  telaA.dataset.dominante = String(Math.round(Math.max(analise.fundo.r, analise.fundo.g, analise.fundo.b) - Math.min(analise.fundo.r, analise.fundo.g, analise.fundo.b)))
+  telaA.dataset.dispersaoDoFundo = analise.fundo.dispersao.toFixed(1)
+  telaA.dataset.ladoDaPeca = String(lado)
+  telaA.dataset.modoDeCor = ajuste.modo
+  telaA.dataset.enquadramento = estado.caixaB ? "pela máscara" : plausivel ? "pela diferença do fundo" : "pelo centro da foto"
+  $("estado-a").textContent = `A: ${W}×${H} px; enquadrado ${telaA.dataset.enquadramento}; ajuste de cor ${ajuste.modo}. Fundo da foto: ${rgb(analise.fundo)}.` +
     (lado < 2000 ? ` A peça ocupa ${lado} px da foto: o resultado não é ampliado além disso.` : "")
   aplicarVista()
 }
@@ -130,7 +141,9 @@ async function gerarB() {
     estado.mascara = mascara
     estado.tempoB = Number(r.headers.get("X-Recorte-Ms")) || null
     estado.provedor = "este computador (onnxruntime nativo, CPU)"
-    if (montarB()) $("estado-b").textContent = `B pronto: recorte em ${(estado.tempoB / 1000).toFixed(1)} s, ${estado.provedor}.`
+    if (montarB()) $("tela-b").dataset.ms = String(estado.tempoB ?? "")
+    gerarA() // A passa a ser enquadrado pela máscara
+    if (estado.mascara && $("tela-b").width) $("estado-b").textContent = `B pronto: recorte em ${(estado.tempoB / 1000).toFixed(1)} s, ${estado.provedor}.`
   } catch (e) {
     $("estado-b").textContent = `Não foi possível gerar B: ${e.message}`
   } finally {
@@ -167,12 +180,25 @@ function montarB() {
   }
   const kx = foto.width / L, ky = foto.height / L
   const caixa = { x0: caixaNaMascara.x0 * kx, y0: caixaNaMascara.y0 * ky, x1: caixaNaMascara.x1 * kx, y1: caixaNaMascara.y1 * ky }
+  estado.caixaB = caixa
   const quadro = enquadramento(caixa, p)
   const { largura: W, altura: H } = tamanhoDaSaida(quadro, p.proporcao)
-  const objeto = corrigirCores(quadroDaFoto(foto, quadro, W, H, analise.fundo), correcao(analise.fundo, p))
+  const semAjuste = quadroDaFoto(foto, quadro, W, H, analise.fundo)
   const alfa = mascaraNoQuadro(mascara, L, L, { largura: foto.width, altura: foto.height }, quadro, W, H)
+  const ajuste = ajusteDeCor(semAjuste, analise.fundo, { mascara: alfa, luminanciaAlvo: p.luminancia })
+  const objeto = corrigirCores(semAjuste, { ...ajuste, intensidade: p.intensidade })
+  $("tela-b").dataset.modoDeCor = ajuste.modo
   const sombra = p.sombra ? sombraDaMascara(alfa, W, H) : null
   desenhar($("tela-b"), compor(objeto, alfa, p.corDoFundo, { sombra, opacidade: p.opacidade }))
+  // Medidas informativas da máscara: a área da peça no quadro e a fração dela em
+  // transição (nem fundo nem peça), onde estão as bordas finas e as partes translúcidas.
+  let peca = 0, transicao = 0
+  for (let i = 0; i < alfa.length; i++) {
+    if (alfa[i] > 0.5) peca++
+    if (alfa[i] > 0.1 && alfa[i] < 0.9) transicao++
+  }
+  $("tela-b").dataset.areaDaPeca = (peca / alfa.length).toFixed(3)
+  $("tela-b").dataset.transicao = (transicao / Math.max(1, peca)).toFixed(3)
   desenhar($("tela-mascara"), sobreXadrez(objeto, alfa))
   $("baixar-b").disabled = false
   aplicarVista()
@@ -203,6 +229,7 @@ $("arquivo-foto").addEventListener("change", async (ev) => {
   estado.foto?.close()
   estado.foto = await lerBitmap(arquivo)
   estado.mascara = null
+  estado.caixaB = null
   estado.tempoB = null
   const pequena = reduzida(estado.foto, LADO_DA_ANALISE)
   const fundo = corDoFundo(pequena)
@@ -214,8 +241,7 @@ $("arquivo-foto").addEventListener("change", async (ev) => {
   $("baixar-b").disabled = true
   $("estado-b").textContent = ""
   $("gerar-b").disabled = false
-  vista.z = null
-  vista.cx = vista.cy = 0.5
+  vista.ajustar()
   gerarA()
 })
 
@@ -229,8 +255,8 @@ function atualizar() {
   agendado = true
   requestAnimationFrame(() => {
     agendado = false
+    montarB() // primeiro B: a caixa da máscara enquadra A
     gerarA()
-    montarB()
   })
 }
 for (const id of ["proporcao", "margem", "cor-do-fundo", "luminancia", "intensidade", "sombra", "opacidade", "zoom-quadro", "dx", "dy"]) {
@@ -238,56 +264,12 @@ for (const id of ["proporcao", "margem", "cor-do-fundo", "luminancia", "intensid
 }
 $("gerar-b").addEventListener("click", gerarB)
 
-// --- comparação: zoom e arrasto sincronizados --------------------------------------
-function zoomAjustado(c) {
-  const v = c.parentElement
-  return Math.min(v.clientWidth / c.width, v.clientHeight / c.height)
-}
-function aplicarVista() {
-  for (const c of telas) {
-    if (!c.width) continue
-    const v = c.parentElement
-    const z = vista.z ?? zoomAjustado(c)
-    const tx = v.clientWidth / 2 - vista.cx * c.width * z
-    const ty = v.clientHeight / 2 - vista.cy * c.height * z
-    c.style.transform = `translate(${tx}px, ${ty}px) scale(${z})`
-    c.classList.toggle("ampliado", z > 1.01)
-  }
-}
+// --- comparação: zoom e arrasto sincronizados (vista.js) ---------------------------
+const vista = criarVista(telas)
+const aplicarVista = vista.aplicar
 for (const b of document.querySelectorAll("[data-zoom]")) {
-  b.addEventListener("click", () => {
-    const dpr = window.devicePixelRatio || 1
-    vista.z = b.dataset.zoom === "ajustar" ? null : (b.dataset.zoom === "pixel" ? 1 : 2) / dpr
-    if (b.dataset.zoom === "ajustar") vista.cx = vista.cy = 0.5
-    aplicarVista()
-  })
+  b.addEventListener("click", () => (b.dataset.zoom === "ajustar" ? vista.ajustar() : b.dataset.zoom === "pixel" ? vista.pixelReal() : vista.dobro()))
 }
-for (const c of telas) {
-  const v = c.parentElement
-  let arrasto = null
-  v.addEventListener("pointerdown", (e) => {
-    if (!c.width) return
-    arrasto = { x: e.clientX, y: e.clientY }
-    v.setPointerCapture(e.pointerId)
-  })
-  v.addEventListener("pointermove", (e) => {
-    if (!arrasto || !c.width) return
-    const z = vista.z ?? zoomAjustado(c)
-    vista.cx -= (e.clientX - arrasto.x) / (c.width * z)
-    vista.cy -= (e.clientY - arrasto.y) / (c.height * z)
-    arrasto = { x: e.clientX, y: e.clientY }
-    aplicarVista()
-  })
-  v.addEventListener("pointerup", () => { arrasto = null })
-  v.addEventListener("wheel", (e) => {
-    if (!c.width) return
-    e.preventDefault()
-    const z = vista.z ?? zoomAjustado(c)
-    vista.z = Math.min(16, Math.max(0.02, z * Math.pow(1.15, -e.deltaY / 100)))
-    aplicarVista()
-  }, { passive: false })
-}
-window.addEventListener("resize", aplicarVista)
 
 // --- baixar os resultados ----------------------------------------------------------
 const nomeDoArquivo = () => ($("nome-da-peca").value.trim() || "peca").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "peca"

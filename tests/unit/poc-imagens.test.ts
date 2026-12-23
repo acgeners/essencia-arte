@@ -3,8 +3,9 @@
 // o recorte e a privacidade: tests/e2e/poc-imagens.mjs.
 import { describe, expect, it } from "vitest"
 import {
-  caixaDoObjeto, compor, corDoFundo, corrigirCores, curvaDeExposicao, enquadramento, entradaDoModelo, ganhosDeBranco,
-  luminancia, mascaraNoQuadro, mascaraPorDiferenca, parametrosDaReferencia, sombraDaMascara, tamanhoDaSaida,
+  ajusteDeCor, caixaDoObjeto, caixaPlausivel, compor, corDoFundo, corrigirCores, curvaDeExposicao, dentroDaFoto, enquadramento,
+  entradaDoModelo, ganhosDeBranco, luminancia, mascaraNoQuadro, mascaraPorDiferenca, parametrosDaReferencia, percentilDaLuminancia,
+  sombraDaMascara, tamanhoDaSaida,
 } from "../../poc/imagens/processamento.js"
 
 type Img = { largura: number; altura: number; dados: Uint8ClampedArray }
@@ -149,5 +150,58 @@ describe("poc imagens: recorte e composição (B)", () => {
     const s = sombraDaMascara(alfa, w, h, { deslocamento: 0.1, raio: 0.05 })
     const soma = (y0: number, y1: number) => { let t = 0; for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) t += s[y * w + x]!; return t }
     expect(soma(40, 52)).toBeGreaterThan(soma(8, 20) * 3)
+  })
+})
+
+describe("poc imagens: fotos com fundo escuro ou com textura (as do catálogo)", () => {
+  it("fundo claro e liso: branco pelo fundo e o fundo levado ao alvo", () => {
+    const img = foto(300, 200, [236, 230, 222])
+    const a = ajusteDeCor(img, corDoFundo(img))
+    expect(a.modo).toBe("fundo claro")
+    expect(a.ganhos.b).toBeGreaterThan(1)
+  })
+  it("fundo escuro: conservador, sem mexer no branco e clareando pela peça, com ganho de no máximo 1,6", () => {
+    const img = foto(300, 200, [95, 80, 70], { x0: 0.3, y0: 0.3, x1: 0.7, y1: 0.7, cor: [120, 150, 190] })
+    const a = ajusteDeCor(img, corDoFundo(img))
+    expect(a.modo).toBe("conservador")
+    expect(a.ganhos).toEqual({ r: 1, g: 1, b: 1 })
+    const p98 = percentilDaLuminancia(img, null, 0.98)
+    expect(a.lut[p98]! / p98).toBeLessThanOrEqual(1.6 + 0.01)
+    // Nada fica mais escuro, e o fundo escuro não vira branco (o problema do modo "fundo claro" aqui).
+    for (let v = 0; v < 256; v++) expect(a.lut[v]!).toBeGreaterThanOrEqual(v)
+    expect(a.lut[90]!).toBeLessThan(160)
+  })
+  it("em A (preservarFoto), um fundo mais claro que a peça não estoura: o percentil 99 da foto fica em até 250", () => {
+    const img = foto(300, 200, [205, 200, 195], { x0: 0.3, y0: 0.3, x1: 0.7, y1: 0.7, cor: [90, 110, 140] })
+    const fundo = { ...corDoFundo(img), dispersao: 20 } // fundo com textura: modo conservador
+    const soPelaPeca = ajusteDeCor(img, fundo, { mascara: mascaraPorDiferenca(img, corDoFundo(img)) })
+    const a = ajusteDeCor(img, fundo, { mascara: mascaraPorDiferenca(img, corDoFundo(img)), preservarFoto: true })
+    const p99 = percentilDaLuminancia(img, null, 0.99)
+    expect(soPelaPeca.lut[p99]!).toBeGreaterThan(250) // clarear só pela peça estouraria o fundo
+    expect(a.lut[p99]!).toBeLessThanOrEqual(251)
+    for (let v = 0; v < 256; v++) expect(a.lut[v]!).toBeGreaterThanOrEqual(v)
+  })
+  it("o percentil usa só a peça quando há máscara", () => {
+    const img = foto(100, 100, [20, 20, 20], { x0: 0.4, y0: 0.4, x1: 0.6, y1: 0.6, cor: [200, 200, 200] })
+    const m = new Float32Array(100 * 100)
+    for (let y = 40; y < 60; y++) for (let x = 40; x < 60; x++) m[y * 100 + x] = 1
+    expect(Math.abs(percentilDaLuminancia(img, m, 0.5) - 200)).toBeLessThanOrEqual(4)
+    expect(percentilDaLuminancia(img, null, 0.5)).toBeLessThan(30)
+  })
+  it("caixa plausível: nem um ponto, nem a foto inteira", () => {
+    expect(caixaPlausivel({ x0: 0, y0: 0, x1: 19, y1: 19 }, 1848, 4000)).toBe(false)
+    expect(caixaPlausivel({ x0: 0, y0: 0, x1: 1848, y1: 4000 }, 1848, 4000)).toBe(false)
+    expect(caixaPlausivel({ x0: 400, y0: 1000, x1: 1400, y1: 3000 }, 1848, 4000)).toBe(true)
+    expect(caixaPlausivel(null, 10, 10)).toBe(false)
+  })
+  it("o quadro de A fica dentro da foto: deslocado e, se preciso, reduzido na mesma proporção", () => {
+    const q = dentroDaFoto({ x: -100, y: 50, w: 400, h: 400 }, 1000, 800)
+    expect(q).toEqual({ x: 0, y: 50, w: 400, h: 400 })
+    const grande = dentroDaFoto({ x: -500, y: -500, w: 5000, h: 5000 }, 1848, 4000)
+    expect(grande.w).toBeCloseTo(1848, 6)
+    expect(grande.h).toBeCloseTo(1848, 6)
+    expect(grande.x).toBe(0)
+    expect(grande.y).toBeGreaterThanOrEqual(0)
+    expect(grande.y + grande.h).toBeLessThanOrEqual(4000)
   })
 })

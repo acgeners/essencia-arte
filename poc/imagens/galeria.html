@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Galeria: tratamento de imagens</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/estilos.css">
+  <script type="module" src="/galeria.js"></script>
+</head>
+<body class="galeria">
+  <header>
+    <h1>Galeria: A e B nas fotos do catálogo</h1>
+    <p class="aviso" data-testid="aviso-privacidade">
+      Resultados já processados neste computador, a partir das fotos do backup local. Nada sai do aparelho, e nada disto vai para o Git.
+      A original nunca é alterada.
+    </p>
+    <p class="dica">
+      <strong>A</strong>: enquadramento e ajuste de cor, sem recorte. <strong>B</strong>: recorte, fundo claro padrão e sombra suave.
+      Para ver os detalhes, use "100% (pixel real)" e arraste. As setas ← → trocam de foto.
+    </p>
+  </header>
+  <main class="layout-galeria">
+    <nav class="lista" aria-label="Fotos">
+      <h2>Para começar</h2>
+      <ul id="sugeridas" data-testid="sugeridas"></ul>
+      <details id="bloco-outras">
+        <summary>Outras fotos do catálogo</summary>
+        <ul id="outras" data-testid="outras"></ul>
+      </details>
+    </nav>
+    <section class="comparacao">
+      <h2 id="titulo" data-testid="titulo"></h2>
+      <p id="detalhes" class="dica" data-testid="detalhes"></p>
+      <div class="barra">
+        <button type="button" data-zoom="ajustar">Ajustar à tela</button>
+        <button type="button" data-zoom="pixel">100% (pixel real)</button>
+        <button type="button" data-zoom="dobro">200%</button>
+        <button type="button" id="anterior">← Anterior</button>
+        <button type="button" id="proxima">Próxima →</button>
+      </div>
+      <div class="paineis">
+        <figure><figcaption>Original (mesmo enquadramento de A, sem correção)</figcaption><div class="visor"><img id="img-original" alt="Original"></div></figure>
+        <figure><figcaption>A. Enquadramento e ajuste geral, sem recorte</figcaption><div class="visor"><img id="img-a" alt="Alternativa A"></div></figure>
+        <figure><figcaption>B. Recorte, fundo padrão e sombra</figcaption><div class="visor"><img id="img-b" alt="Alternativa B"></div></figure>
+        <figure><figcaption>Máscara de B sobre xadrez (o que o recorte considerou peça)</figcaption><div class="visor"><img id="img-mascara" alt="Máscara de B"></div></figure>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prova de conceito: tratamento de imagens</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/estilos.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Prova de conceito: tratamento de imagens</h1>
+    <p class="aviso" data-testid="aviso-privacidade">
+      Tudo roda neste computador: a página e o recorte (B), pelo servidor local. As fotos não saem do aparelho, e a página bloqueia qualquer endereço de fora.
+      A original nunca é alterada: os resultados só existem aqui, até você baixá-los.
+    </p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Foto de referência</h2>
+      <p class="dica">Uma foto aprovada define a proporção, a margem e a cor do fundo do resultado. Sem ela, valem os valores abaixo.</p>
+      <input type="file" id="arquivo-referencia" accept="image/jpeg,image/png,image/webp">
+      <div class="parametros">
+        <label>Proporção
+          <select id="proporcao">
+            <option value="1">1:1 (quadrada)</option>
+            <option value="0.8">4:5 (retrato)</option>
+            <option value="0.75">3:4 (retrato)</option>
+            <option value="1.3333333333">4:3 (paisagem)</option>
+            <option value="1.25">5:4 (paisagem)</option>
+          </select>
+        </label>
+        <label>Margem <input type="range" id="margem" min="0.02" max="0.3" step="0.01" value="0.1"> <output id="margem-valor"></output></label>
+        <label>Cor do fundo (B) <input type="color" id="cor-do-fundo" value="#f7f6f4"></label>
+        <label>Luminância do fundo (A e B) <input type="range" id="luminancia" min="180" max="252" step="1" value="243"> <output id="luminancia-valor"></output></label>
+        <label>Intensidade da correção de cor <input type="range" id="intensidade" min="0" max="1" step="0.05" value="1"> <output id="intensidade-valor"></output></label>
+        <label><input type="checkbox" id="sombra" checked> Sombra suave (B)</label>
+        <label>Opacidade da sombra <input type="range" id="opacidade" min="0" max="0.5" step="0.01" value="0.2"> <output id="opacidade-valor"></output></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Foto da peça</h2>
+      <input type="file" id="arquivo-foto" accept="image/jpeg,image/png,image/webp">
+      <label class="linha">Nome da peça (para a avaliação) <input type="text" id="nome-da-peca" maxlength="80" placeholder="Ex.: Caneta Angel, foto 1"></label>
+      <div class="parametros">
+        <label>Aproximar <input type="range" id="zoom-quadro" min="0.6" max="2.5" step="0.01" value="1"> <output id="zoom-quadro-valor"></output></label>
+        <label>Mover na horizontal <input type="range" id="dx" min="-0.3" max="0.3" step="0.005" value="0"></label>
+        <label>Mover na vertical <input type="range" id="dy" min="-0.3" max="0.3" step="0.005" value="0"></label>
+      </div>
+      <p>
+        <button type="button" id="gerar-b" disabled>Gerar B (recorte neste computador)</button>
+        <span id="estado-b" data-testid="estado-b" aria-live="polite"></span>
+      </p>
+      <p id="estado-a" data-testid="estado-a" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2>Comparação</h2>
+      <div class="barra">
+        <button type="button" data-zoom="ajustar">Ajustar à tela</button>
+        <button type="button" data-zoom="pixel">100% (pixel real)</button>
+        <button type="button" data-zoom="dobro">200%</button>
+        <span class="dica">Arraste para mover; a roda do mouse aproxima. Os quatro quadros andam juntos.</span>
+      </div>
+      <div class="paineis">
+        <figure><figcaption>Original (mesmo enquadramento de A, sem correção)</figcaption><div class="visor"><canvas id="tela-original"></canvas></div></figure>
+        <figure><figcaption>A. Enquadramento e ajuste geral, sem recorte</figcaption><div class="visor"><canvas id="tela-a"></canvas></div></figure>
+        <figure><figcaption>B. Recorte local, fundo padrão e sombra</figcaption><div class="visor"><canvas id="tela-b"></canvas></div></figure>
+        <figure><figcaption>Máscara de B sobre xadrez (o que o recorte considerou peça)</figcaption><div class="visor"><canvas id="tela-mascara"></canvas></div></figure>
+      </div>
+      <p>
+        <button type="button" id="baixar-a" disabled>Baixar A</button>
+        <button type="button" id="baixar-b" disabled>Baixar B</button>
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Avaliação</h2>
+      <p class="dica">Critérios da proposta (§5). Compare com a original no zoom de 100%.</p>
+      <table class="avaliacao" data-testid="avaliacao">
+        <thead><tr><th>Critério</th><th>A</th><th>B</th></tr></thead>
+        <tbody id="criterios"></tbody>
+      </table>
+      <label class="linha">Observações <textarea id="observacoes" rows="3" maxlength="1000"></textarea></label>
+      <p>
+        <button type="button" id="salvar-avaliacao">Salvar a avaliação desta peça</button>
+        <button type="button" id="exportar">Exportar as avaliações (JSON, sem as fotos)</button>
+        <span id="estado-avaliacao" data-testid="estado-avaliacao" aria-live="polite"></span>
+      </p>
+    </section>
+  </main>
+</body>
+</html>

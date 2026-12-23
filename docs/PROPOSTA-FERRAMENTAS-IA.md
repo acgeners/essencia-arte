@@ -92,8 +92,26 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
   - as cores.
   O resultado precisa ser melhor que a original para a loja.
 - **Se B falhar na resina e A for insuficiente:** a próxima decisão é sobre a C. Se a C for o caminho, envio de fotos reais e chamadas pagas exigem autorização própria. [R] Uma alternativa sem IA e sem custo melhora a entrada de qualquer opção: um roteiro de fotografia (fundo, luz difusa, enquadramento, mesmo lugar).
+- **Prova de conceito pronta (2026-12-22), à espera da avaliação da Ana com as peças reais:** [`poc/imagens/LEIAME.md`](../poc/imagens/LEIAME.md).
+  - Página local com A e B lado a lado, mais a original e a máscara, com zoom sincronizado e 100% (pixel real).
+  - Parâmetros vindos da foto de referência e ficha de avaliação pelos critérios acima, exportável em JSON sem as fotos.
+  - Testada com foto fictícia (`pnpm test:poc-imagens`, 14/14).
+- **Galeria pronta para a primeira avaliação (2026-12-22):** A e B já processados nas 14 fotos usadas pelos 6 produtos publicados, vindas do backup local, em http://127.0.0.1:3300/galeria.
+  - As 4 sugeridas são escolhidas por medidas, uma por produto, **sem olhar as fotos**.
+  - Os resultados ficam em `poc/imagens/local/`, fora do Git.
+- **Achado: as fotos atuais do catálogo não são de estúdio** [F, por medidas]. O fundo tem luminância de 95 a 171 (escala até 255) e textura ou variação (dispersão de 10 a 45). Várias fotos estão em resolução de WhatsApp (720 a 851 px de largura).
+  - Com isso, o A pensado para fundo claro (levar o fundo ao branco) estouraria a foto. A primeira versão o fez: até 45% dos pontos acima de 250.
+  - O A ficou conforme a foto:
+    - **enquadramento:** pela máscara de B, só para achar a peça;
+    - **cor:** nessas fotos, um ajuste conservador que não mexe no branco, clareia pela peça e não deixa o percentil 99 da foto passar de 250. Resultado: no máximo 1,5% de pontos acima de 250.
+  - B troca o fundo, que é justamente o problema dessas fotos. O risco continua o mesmo: o fundo antigo, visto através da resina translúcida, fica dentro da peça.
+- **Achado: B não roda no navegador** (medido em 2026-12-22, Apple M4, Chrome, `onnxruntime-web` 1.31.1) [F]:
+  - o BiRefNet-lite tem entrada fixa de 1024×1024 e pico de ~4,2 GB, acima dos 4 GB do WebAssembly de 32 bits;
+  - no WebGPU, as implementações do `onnxruntime-web` pedem 11 e 17 buffers por shader, e a GPU da Apple oferece 10.
+  - Na prova de conceito, o recorte roda **neste computador**, pelo servidor local, com o `onnxruntime` nativo: cerca de 6 a 10 s por foto, sem custo e sem a foto sair do aparelho. A qualidade da máscara é a mesma (mesmo modelo, mesmos pesos).
+  - Se B for aprovado, a integração ao painel precisa de outro caminho. Uma função da Vercel Hobby tem 2 GB [I], abaixo do pico. Fica para a decisão seguinte.
 - **Privacidade da prova de conceito:**
-  - A e B rodam no navegador da Ana, e nenhuma foto sai do aparelho;
+  - A e B rodam neste computador (a página e o servidor local), e nenhuma foto sai do aparelho: a página só fala com o `127.0.0.1`;
   - as fotos reais ficam fora do Git;
   - quem olha as fotos reais é a Ana: eu não as abro (abrir uma imagem a envia a um provedor de IA).
 
@@ -151,7 +169,7 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
 
 1. ✅ Revisão e publicação da preparação técnica (P1, descrição, SEC-12 e o MFA), na ordem do procedimento do SEC-18: concluídas em 2026-12-22 (#92).
 2. Ativação do segundo fator nas contas de administração: ✅ numa delas em 2026-12-22. A outra fica pendente e, até ativar, não age como administração.
-3. Prova de conceito das imagens (A e B), no navegador da Ana, com as peças reais.
+3. Prova de conceito das imagens (A e B): ✅ ferramenta pronta em 2026-12-22 (`poc/imagens`). Falta a avaliação da Ana com as peças reais, neste computador.
 4. Sugestão de descrição com o provedor simulado; depois, a avaliação real com Haiku 5.5 e GPT-6 Luna (compra mínima de créditos, com autorização).
 5. Integração definitiva ao painel do que passar nas provas.
 6. Decisão sobre a alternativa C (fotos reais a provedores e chamadas pagas).

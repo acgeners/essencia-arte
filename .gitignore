@@ -47,3 +47,6 @@ supabase/.temp/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# prova de conceito das imagens: o modelo (~224 MB) e o onnxruntime nativo ficam fora do Git
+/poc/imagens/local/

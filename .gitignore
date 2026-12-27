@@ -44,6 +44,12 @@ supabase/.temp/
 /scratch/
 /public/backups/
 
+# provas de conceito das imagens: fotos, resultados, registro de chamadas e
+# modelos ficam só neste computador. A pasta da prova anterior (A e B, PR #94
+# fechado) continua no disco e precisa seguir fora do Git.
+/poc/imagens/local/
+/poc/imagens-ia/local/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

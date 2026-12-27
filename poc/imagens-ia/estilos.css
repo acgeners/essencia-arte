@@ -1,0 +1,28 @@
+:root { --borda: #d9d2cb; --texto: #2f2a26; --fundo: #f7f5f3; --destaque: #8a5a3c; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 20px 24px 60px; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--texto); background: var(--fundo); }
+h1 { font-size: 22px; margin: 0 0 8px; }
+h2 { font-size: 17px; margin: 0; }
+header { max-width: 1100px; }
+.resumo { margin: 4px 0; }
+.aviso { margin: 6px 0; padding: 8px 12px; border-radius: 8px; background: #fff4d6; border: 1px solid #e7c96b; font-weight: 600; }
+.dica { color: #6b625b; font-size: 13px; }
+details { margin: 8px 0; background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 8px 12px; }
+summary { cursor: pointer; font-weight: 600; }
+section.foto { margin-top: 26px; }
+.cabecalho { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 14px; margin-bottom: 10px; }
+.sub { color: #6b625b; font-size: 13px; }
+.botoes { margin-left: auto; display: flex; gap: 6px; }
+button { font: inherit; padding: 4px 12px; border: 1px solid #b7aea6; border-radius: 6px; background: #fff; cursor: pointer; }
+button:hover { border-color: var(--destaque); }
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+figure.cartao { margin: 0; background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 8px; }
+.titulo { font-weight: 600; font-size: 14px; margin: 0 0 6px; }
+.legenda { margin: 6px 0 0; font-size: 13px; color: #6b625b; }
+.visor { position: relative; height: 46vh; min-height: 300px; overflow: hidden; border: 1px solid var(--borda); border-radius: 6px; cursor: grab;
+  background: repeating-conic-gradient(#e9e6e3 0% 25%, #f8f7f6 0% 50%) 50% / 20px 20px; touch-action: none; }
+.visor:active { cursor: grabbing; }
+.visor img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; }
+.visor img.ampliado { image-rendering: pixelated; }
+.visor.vazio { display: flex; align-items: center; justify-content: center; cursor: default; background: #fbeeee; }
+.erro { margin: 12px; color: #8a2b2b; font-size: 14px; overflow-wrap: anywhere; }

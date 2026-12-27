@@ -8,7 +8,7 @@
 
 ---
 
-## 0. Situação em 2026-12-22 (comece por aqui)
+## 0. Situação em 2026-12-27 (comece por aqui)
 
 > **Objetivo desde 2026-12-15: portfólio, sem operação comercial** ([`docs/PLANO-PORTFOLIO.md`](docs/PLANO-PORTFOLIO.md)). As funcionalidades comerciais ficam preservadas e reativáveis. O retrato anterior deste §0 (2026-12-10) fica no histórico do Git; as etapas, no log (§12).
 
@@ -23,7 +23,7 @@
 **Sequência vigente** (aprovada pela Ana e pelos revisores em 2026-12-21):
 1. **Pendências técnicas:** ✅ **concluídas em 2026-12-21**. O item 1 (HIG-8, HIG-16, COE-40, SEC-20 e a CI de qualidade) e o HIG-20 estão em produção. O SEC-18 entrou em produção em 2026-12-22 (#92). Seguem com a Ana as decisões sobre o clone antigo e os backups.
 2. **Estrutura mínima do catálogo demonstrativo (3a):** ✅ **concluída em 2026-12-21**. Padrão de Canetas (Caneta Angel e Caneta Avião seguem), Caneta Nome independente e o Chaveiro Profissões com lista própria e campo condicional. Executada por mim, a pedido da Ana, pelas funções do painel (log de 2026-12-21). A validação manual do painel publicado continua com a Ana e não impede o avanço.
-3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **MVP aprovado em 2026-12-22** com ajustes da Ana ([`docs/PROPOSTA-FERRAMENTAS-IA.md`](docs/PROPOSTA-FERRAMENTAS-IA.md)): padronização de imagens (tratamento local primeiro, se passar na prova de conceito com as peças de resina) e descrição (manual, com sugestão por IA aprovada pela administração). **Preparação técnica ✅ concluída e em produção desde 2026-12-22** (#92, `0f00649`): envio de imagens confiável, descrição manual, SEC-12, catálogo de exemplo versionado e o MFA do SEC-18. A loja segue em modo demonstração. Um dos dois autenticadores das contas de administração foi ativado; o outro segue pendente, e a conta sem ele não age como administração. **Próximo:** as provas de conceito de imagem e de texto. Sem chamadas pagas nem fotos reais a provedores sem autorização.
+3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **MVP aprovado em 2026-12-22** com ajustes da Ana ([`docs/PROPOSTA-FERRAMENTAS-IA.md`](docs/PROPOSTA-FERRAMENTAS-IA.md)): imagens e descrição (manual, com sugestão por IA aprovada pela administração). **Imagens revistas em 2026-12-27:** o tratamento local (A e B) não chegou a uma foto profissional na avaliação da Ana (PR #94 fechado sem merge), e o caminho passa a ser a **edição generativa**, com um só estilo de catálogo, fidelidade eliminatória e aprovação humana de cada resultado. **Preparação técnica ✅ concluída e em produção desde 2026-12-22** (#92, `0f00649`): envio de imagens confiável, descrição manual, SEC-12, catálogo de exemplo versionado e o MFA do SEC-18. A loja segue em modo demonstração. Um dos dois autenticadores das contas de administração foi ativado; o outro segue pendente, e a conta sem ele não age como administração. **Prova de conceito da edição generativa preparada em 2026-12-27** (`poc/imagens-ia`, OpenAI `gpt-image-2.6-sunburst`; testada só com fotos fictícias e provedor simulado). **Próximo:** as providências da Ana (conta, créditos, chave e conferência das fotos, em `poc/imagens-ia/LEIAME.md`) e a autorização das chamadas e de cada foto; teto de 13 chamadas e US$ 3. A sugestão de descrição continua planejada, sem escolha antecipada do modelo.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -35,7 +35,7 @@
 | Técnicas, item 1 | ✅ **Em produção desde 2026-12-21** (#87, `5c7f179`): HIG-8 (lint), HIG-16 (armazenamento no navegador e divergência na hidratação do início do painel), COE-40 (busca), SEC-20 (dependências) e a CI de qualidade | Etapa 1 |
 | Técnica, à parte | ✅ **Em produção desde 2026-12-21** (#89, `ec5b65c`): HIG-20, o modo demonstração seguro por padrão (opção B). Num build de produção, sem configuração válida, a demonstração fica ativa, e só `MODO_DEMONSTRACAO=0` habilita a loja; os testes locais do fluxo comercial continuam possíveis (`docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md` §7) | Etapa 1 |
 | Operacionais e de segurança | SEC-18 (sessões de administração): resolver **antes de habilitar chamadas reais de IA**. ✅ **Em produção desde 2026-12-22 (#92):** MFA (TOTP) em todo o painel e `is_admin()` aceitando só o token de uma sessão verificada (aal2) que ainda existe e está ligada a um fator verificado, de modo que o token de uma sessão encerrada ou rebaixada deixa de valer na hora; ativar o fator encerra as outras sessões da conta, e as sessões das duas contas são encerradas antes da publicação ([`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md`](docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md)). Autenticador ativado numa das duas contas; a outra fica pendente e, até ativar, não age como administração. Clone antigo com credenciais e backups de antes da anonimização: decisões da Ana, e nada é excluído nesta etapa | Antes da etapa 3 |
-| Requisitos do bloco de IA | ✅ **Em produção desde 2026-12-22 (#92):** descrição do produto (campo manual, loja e meta descrição); envio de imagens confiável (redução no navegador sem metadados, tipo pelos bytes e tamanho no servidor, limites no bucket, recusa do Storage na tela sem gravar o produto); o `REVOKE` de `handle_new_user` (SEC-12) na primeira migration; o catálogo de exemplo por script versionado (`pnpm catalogo:exemplo`, sem dados pessoais nem fotografias reais). Limites dos planos gratuitos avaliados na proposta. **Fotos reais não vão para provedores de IA**: só a alternativa generativa (fora do MVP) dependeria disso | Etapa 3 |
+| Requisitos do bloco de IA | ✅ **Em produção desde 2026-12-22 (#92):** descrição do produto (campo manual, loja e meta descrição); envio de imagens confiável (redução no navegador sem metadados, tipo pelos bytes e tamanho no servidor, limites no bucket, recusa do Storage na tela sem gravar o produto); o `REVOKE` de `handle_new_user` (SEC-12) na primeira migration; o catálogo de exemplo por script versionado (`pnpm catalogo:exemplo`, sem dados pessoais nem fotografias reais). Limites dos planos gratuitos avaliados na proposta. **Fotos reais só vão a provedores com autorização específica de cada foto** (desde 2026-12-27 a edição generativa é o caminho das imagens; o teste da Ana no ChatGPT não autoriza enviar o catálogo) | Etapa 3 |
 | Conteúdo | COE-30 (promessas da vitrine). Como gerar e guardar os conteúdos promocionais se decide no desenho funcional, sem presumir uma vitrine toda editável pelo painel | Etapa 4 (3b) |
 | Acabamento | UI-13, LAY-4, LAY-5, LAY-7, LAY-8, as dicas do UI-7, o preço "30.00" no formulário de edição (onda 3, §8.7 das melhorias) e a medição do VF-16 | Etapa 5 |
 | Documentação | README para recrutadores, arquitetura, índice de `docs/` (`docs/PLANO-PORTFOLIO.md` §8) | Etapa 6 |
@@ -1029,3 +1029,27 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - Pelo procedimento, isso não deixa nada aberto, porque sem o fator ela não age como administração. A ativação dela fica pendente, com a Ana.
 - **Backup antes:** `completo-producao-2026-12-22-21-35-07-2464`.
 - **Conclusão:** a preparação técnica do bloco de IA está concluída. Seguem as provas de conceito de imagem e de texto, cada uma com autorização própria. |
+| 2026-12-22 a 27 | **Tratamento local das imagens (A e B): prova de conceito avaliada e encerrada** (autorizados pela Ana: a prova local, sem custo e sem envio de fotos; depois, o push e o PR, sem merge).
+- **O que foi feito:** a prova rodou neste computador. A e B, já processados, entraram numa galeria com as 14 fotos dos 6 produtos publicados, tiradas do backup local. Ficou no PR #94.
+- **Achados [F]:**
+  - as fotos atuais do catálogo não são de estúdio: fundo escuro ou com textura, e cinco fotos em resolução de WhatsApp;
+  - B (BiRefNet-lite) não roda no navegador, por memória e pelos limites do WebGPU, e rodou num servidor local.
+- **Avaliação da Ana (2026-12-27):** A melhora a foto, mas ela continua amadora; B isola a peça, mas não chega a uma foto profissional.
+- **Destino:** o #94 foi fechado sem merge, e o ramo `poc-imagens` fica como registro. Os arquivos locais da prova (`poc/imagens/local/`, fora do Git) ficam no disco por enquanto. |
+| 2026-12-27 | **Edição generativa: reavaliação do MVP de imagens e prova de conceito preparada.** Autorizados pela Ana: fechar o #94, o ramo novo, o script, o provedor simulado, a galeria, os testes sem chamadas reais, a documentação, os commits, o push e o PR. Não autorizados: chamadas pagas, envio de fotos reais, exclusão dos arquivos da prova anterior, integração definitiva, merge e alterações em produção.
+- **Decisão da Ana:** edição generativa com um só estilo de catálogo, fidelidade eliminatória e aprovação humana de cada resultado; primeiro a OpenAI, pela qualidade do teste dela no ChatGPT (`docs/PROPOSTA-FERRAMENTAS-IA.md` §2 e §5).
+- **Pesquisa na documentação oficial [F]:**
+  - modelo `gpt-image-2.6-sunburst`, indicado para edições precisas; o `gpt-image-1` foi desligado em 2026-10-23;
+  - saída de 1024×1024 em alta qualidade a US$ 0,053;
+  - o custo da foto de entrada e a cobrança de pedidos com erro não são publicados;
+  - num pedido em JSON, a edição é guardada por padrão, por isso `store: false`, que mesmo assim não elimina os 30 dias de monitoramento de abuso;
+  - sem nível gratuito para imagens e compra mínima de US$ 5.
+- **Prova de conceito (`poc/imagens-ia`, `scripts/poc-imagens-ia.mjs`):**
+  - **preparar:** a foto passa pelo mesmo preparo do painel, num Chromium sem rede;
+  - **gerar:** uma chamada por vez, só para foto com envio autorizado;
+  - **teto de 13 chamadas e US$ 3:** reserva antes do envio, estimativa conservadora da próxima e pior caso para as incertas, as recusas e as interrompidas. O script para na primeira falha, e uma trava impede execuções simultâneas;
+  - **galeria:** local, aberta do disco;
+  - o texto original do ChatGPT vai só na Caneta Angel; nas outras peças, um genérico, para o modelo não inventar corrente e pompom;
+  - a lista local das quatro fotos propostas foi gravada com o envio desautorizado.
+- **Testes:** unidade 649/649 (24 novos); `pnpm test:poc-imagens-ia` 34/34, com fotos fictícias e um servidor falso da OpenAI; lint e typecheck limpos. Nenhuma chamada real.
+- **Próximo:** as providências da Ana (`poc/imagens-ia/LEIAME.md`) e a autorização das chamadas e de cada foto. |

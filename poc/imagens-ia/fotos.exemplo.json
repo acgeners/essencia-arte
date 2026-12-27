@@ -1,0 +1,7 @@
+{
+  "_comentario": "Copie para poc/imagens-ia/local/fotos.json (fora do Git) e troque os caminhos. 'texto': 'original' é o pedido do teste no ChatGPT, que cita corrente e pompom; o padrão é 'generico'. 'envioAutorizado' só vira true depois da autorização da Ana para aquela foto. 'referencia' é opcional: o resultado do ChatGPT, só para a galeria (nunca é enviado).",
+  "fotos": [
+    { "n": 1, "rotulo": "Peça com glitter, transparência e pompom", "arquivo": "/caminho/local/da/foto-1.jpg", "texto": "original", "envioAutorizado": false, "referencia": "/caminho/local/do/resultado-do-chatgpt.png" },
+    { "n": 2, "rotulo": "Caneta com detalhes finos", "arquivo": "/caminho/local/da/foto-2.jpg", "envioAutorizado": false }
+  ]
+}

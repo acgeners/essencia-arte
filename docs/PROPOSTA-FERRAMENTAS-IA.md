@@ -131,7 +131,7 @@ A original fica preservada. Nenhuma imagem gerada substitui a original sozinha n
 
 ### 5.2 A nova prova de conceito (`poc/imagens-ia`)
 
-**Estado (2026-12-27):** pronta e testada só com fotos fictícias e um provedor simulado. Nenhuma chamada real foi feita, e nenhuma foto real foi enviada. Instruções em [`poc/imagens-ia/LEIAME.md`](../poc/imagens-ia/LEIAME.md).
+**Estado (2026-12-27, PR #95):** pronta e testada só com fotos fictícias e um provedor simulado. Nenhuma chamada real foi feita, e nenhuma foto real foi enviada. Instruções em [`poc/imagens-ia/LEIAME.md`](../poc/imagens-ia/LEIAME.md).
 
 **Como funciona:**
 1. **Preparar:** cada foto passa pelo mesmo preparo do painel (`src/lib/catalogo/preparar-imagem.ts`), num Chromium sem tela e sem rede: orientação aplicada, lado maior de até 2.000 px, WebP e nenhum metadado. O resultado é exatamente o que seria enviado.
@@ -301,7 +301,7 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
 1. ✅ Revisão e publicação da preparação técnica (P1, descrição, SEC-12 e o MFA), na ordem do procedimento do SEC-18: concluídas em 2026-12-22 (#92).
 2. Ativação do segundo fator nas contas de administração: ✅ numa delas em 2026-12-22. A outra fica pendente e, até ativar, não age como administração.
 3. Prova de conceito do tratamento local (A e B): ✅ avaliada pela Ana em 2026-12-27. Não atende; o PR #94 foi fechado sem merge.
-4. Prova de conceito da edição generativa: ✅ preparada em 2026-12-27 (script, provedor simulado e galeria; testada sem chamadas reais). **Próximo:** as providências da Ana (conta, créditos, chave e a conferência das fotos) e a autorização das chamadas e de cada foto. Depois, a rodada inicial (uma geração por foto) e a avaliação na galeria.
+4. Prova de conceito da edição generativa: ✅ preparada em 2026-12-27 (#95: script, provedor simulado e galeria; testada sem chamadas reais). **Próximo:** as providências da Ana (conta, créditos, chave e a conferência das fotos) e a autorização das chamadas e de cada foto. Depois, a rodada inicial (uma geração por foto) e a avaliação na galeria.
 5. Se a prova passar:
    - P3 e P4, compartilhados pelas duas ferramentas;
    - a integração do **Gerar foto profissional** ao formulário (seção 5.3);

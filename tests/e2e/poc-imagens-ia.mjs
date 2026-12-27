@@ -4,18 +4,21 @@
 // nomes de pessoa nos arquivos), um servidor falso da OpenAI em 127.0.0.1 e uma pasta
 // temporária no lugar de poc/imagens-ia/local. Confere o preparo (orientação, tamanho,
 // metadados), o pedido enviado (só as chaves previstas, store false, sem nome de arquivo
-// nem rótulo), o teto (pior caso das incertas, 13 chamadas, US$ 3), as recusas (foto
-// sem autorização, repetição, trava, endereço), o provedor simulado e a galeria (abre do
-// disco, sem pedidos para fora, sem HTML vindo do provedor).
+// nem rótulo), o teto (pior caso das incertas, 13 chamadas, US$ 3, a primeira chamada de
+// cada variante sozinha, a parada quando o custo real passa do reservado), as recusas
+// (foto sem autorização, repetição, trava, endereço), a conferência da chave sem mostrá-la,
+// o provedor simulado e a galeria (a conferência antes do envio e os resultados; abre do
+// disco, sem pedidos para fora, sem HTML vindo do provedor). O .env.local de verdade
+// nunca é lido: o script usa um arquivo de teste (POC_IA_ENV_ARQUIVO).
 import { spawn } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { crc32 } from "node:zlib"
-import { CHAVES_DO_PEDIDO, TEXTO_GENERICO, TEXTO_ORIGINAL, custoContabilizado, custoDoUso, metadadosNaImagem } from "../../poc/imagens-ia/nucleo.mjs"
+import { CHAVES_DO_PEDIDO, TEXTO_GENERICO, TEXTO_ORIGINAL, custoContabilizado, custoDoUso, metadadosNaImagem, passouDaEstimativa } from "../../poc/imagens-ia/nucleo.mjs"
 
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url))
 const SCRIPT = join(RAIZ, "scripts", "poc-imagens-ia.mjs")
@@ -101,6 +104,8 @@ writeFileSync(join(dir, "fotos.json"), JSON.stringify({
 const pedidos = []
 let comportamento = "sucesso"
 const USO = { input_tokens: 2300, input_tokens_details: { text_tokens: 300, image_tokens: 2000 }, output_tokens: 1756, total_tokens: 4056 }
+// Uma saída muito acima da publicada: o custo real passa do valor reservado.
+const USO_CARO = { ...USO, output_tokens: 20000, total_tokens: 22300 }
 const servidor = createServer(async (req, res) => {
   const partes = []
   for await (const c of req) partes.push(c)
@@ -109,7 +114,7 @@ const servidor = createServer(async (req, res) => {
   try { corpo = JSON.parse(bruto) } catch { /* fica null */ }
   pedidos.push({ metodo: req.method, url: req.url, auth: req.headers.authorization, tipo: req.headers["content-type"], corpo, bruto })
   const json = (status, dados) => { res.writeHead(status, { "content-type": "application/json", "x-request-id": "req_teste" }); res.end(JSON.stringify(dados)) }
-  if (comportamento === "sucesso") json(200, { created: 1, data: [{ b64_json: geradas.png }], usage: USO, size: "1024x1024", quality: "high", output_format: "png" })
+  if (comportamento === "sucesso" || comportamento === "caro") json(200, { created: 1, data: [{ b64_json: geradas.png }], usage: comportamento === "caro" ? USO_CARO : USO, size: "1024x1024", quality: "high", output_format: "png" })
   else if (comportamento === "401") json(401, { error: { message: `Incorrect API key provided: sk-test-****${CHAVE.slice(-4)}. You can find your API key...`, type: "invalid_request_error", code: "invalid_api_key" } })
   else if (comportamento === "400") json(400, { error: { message: "Recusado <img src=x onerror=\"window.__injetado=1\"> pelo filtro", type: "invalid_request_error", code: "moderation_blocked" } })
   // "demora": não responde; o script desiste pelo tempo limite.
@@ -120,7 +125,7 @@ const PORTA = servidor.address().port
 function rodar(args, env = {}) {
   return new Promise((resolver) => {
     const filho = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", SCRIPT, ...args], {
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, POC_IA_DIR: dir, ...env },
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, POC_IA_DIR: dir, POC_IA_ENV_ARQUIVO: join(dir, "env-de-teste"), ...env },
       stdio: ["ignore", "pipe", "pipe"],
     })
     let saida = ""
@@ -132,6 +137,15 @@ function rodar(args, env = {}) {
 const comOpenAI = { OPENAI_API_KEY: CHAVE, POC_IA_BASE_URL: `http://127.0.0.1:${PORTA}/v1`, POC_IA_TEMPO_LIMITE_MS: "1500" }
 const registro = () => JSON.parse(readFileSync(join(dir, "registro-openai.json"), "utf8"))
 const ultima = () => registro().chamadas.at(-1)
+async function abrirGaleria() {
+  const p = await navegador.newPage()
+  const fora = [], bloqueios = []
+  p.on("request", (q) => { if (!q.url().startsWith("file://")) fora.push(q.url()) })
+  p.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) bloqueios.push(m.text()) })
+  await p.goto(pathToFileURL(join(dir, "galeria", "index.html")).href)
+  await p.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 10000 })
+  return { p, fora, bloqueios }
+}
 
 try {
   // ---------------------------------------------------------------- preparar
@@ -146,8 +160,31 @@ try {
   verificar(metadadosNaImagem(entrada1).length === 0 && metadadosNaImagem(readFileSync(join(dir, "entradas", e2.arquivo))).length === 0, "preparar: as fotos preparadas saem sem metadados")
   verificar(e1.arquivo === "foto-1.webp" && !prep.saida.includes("Maria"), "preparar: nome neutro, sem o nome do arquivo original")
 
+  // ---------------------------------------------------------------- conferência antes do envio
+  let r = await rodar(["galeria", "--provedor", "openai"])
+  {
+    const { p, fora, bloqueios } = await abrirGaleria()
+    const c = await p.evaluate(() => ({
+      titulo: document.querySelector("h1")?.textContent ?? "",
+      caixa: !!document.querySelector(".conferencia"),
+      frase: document.querySelector(".frase")?.textContent ?? "",
+      secoes: document.querySelectorAll("section.foto.conferir").length,
+      imagens: [...document.images].map((i) => i.naturalWidth),
+      selos: [...document.querySelectorAll(".selo")].map((e) => e.textContent),
+      fichas: [...document.querySelectorAll(".ficha")].map((e) => e.textContent),
+    }))
+    verificar(r.codigo === 0 && c.caixa && c.titulo.includes("conferência") && c.secoes === 2 && c.imagens.length === 2 && c.imagens.every((w) => w > 0), "conferência: as fotos preparadas, uma por seção, antes de qualquer chamada", JSON.stringify(c))
+    verificar(c.frase.includes("da foto 2 (Peça fictícia em PNG)") && !c.frase.includes("Peça fictícia com EXIF") && c.selos[0] === "envio autorizado" && c.selos[1].includes("aguardando"), "conferência: a frase de autorização traz só as fotos que faltam", JSON.stringify([c.frase, c.selos]))
+    verificar(c.fichas[0].includes("texto original") && c.fichas[0].includes("EXIF") && c.fichas[1].includes("texto genérico") && c.fichas[1].includes("textos do PNG") && c.fichas[0].includes("800×1600"), "conferência: o que vai (imagem, texto, pedido) e o que não vai (nome, metadados do original)", JSON.stringify(c.fichas))
+    verificar(fora.length === 0 && bloqueios.length === 0 && !JSON.stringify(c).includes("Maria"), "conferência: nada sai do disco e o nome do arquivo original não aparece", JSON.stringify([fora, bloqueios]))
+    await p.close()
+  }
+
   // ---------------------------------------------------------------- gerar com o servidor falso
-  let r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1"], comOpenAI)
+  r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1,2"], comOpenAI)
+  verificar(r.codigo === 1 && r.saida.includes("vai sozinha") && pedidos.length === 0, "a primeira chamada real da variante vai sozinha", r.saida)
+
+  r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1"], comOpenAI)
   const p1 = pedidos[0]
   verificar(r.codigo === 0 && pedidos.length === 1, "gerar: uma chamada concluída", r.saida)
   verificar(p1?.metodo === "POST" && p1.url === "/v1/images/edits" && p1.tipo === "application/json" && p1.auth === `Bearer ${CHAVE}`, "pedido: POST /v1/images/edits em JSON, com a chave no cabeçalho")
@@ -183,55 +220,69 @@ try {
   c = ultima()
   verificar(pedidos[3]?.corpo?.size === "1536x1536" && c.estado === "recusada" && custoContabilizado(c) === c.custoEstimado && c.custoEstimado > 0.3, "erro do provedor: recusada, pior caso; 1536 com a estimativa maior", JSON.stringify(c))
 
+  comportamento = "caro"
+  r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1", "--nova"], comOpenAI)
+  c = ultima()
+  verificar(r.codigo === 1 && pedidos.length === 5 && c.estado === "concluida" && passouDaEstimativa(c) && existsSync(join(dir, "resultados", c.resultado)) && r.saida.includes("passou do valor reservado"), "custo real acima do reservado: guarda o resultado e para para conferir", r.saida)
+  r = await rodar(["situacao", "--provedor", "openai"])
+  const estimada = Number(/próxima chamada padrao: estimativa conservadora US\$ ([\d.]+)/.exec(r.saida)?.[1])
+  verificar(r.saida.includes("PASSOU DO RESERVADO") && estimada > c.custoReal, "a estimativa seguinte é recalculada com o uso medido (1,5 vez o maior)", r.saida)
+
   // Teto: com o registro semeado, a próxima chamada não sai.
   const real = readFileSync(join(dir, "registro-openai.json"), "utf8")
   const semear = (chamadas) => writeFileSync(join(dir, "registro-openai.json"), JSON.stringify({ versao: 1, chamadas }))
   comportamento = "sucesso"
   semear(Array.from({ length: 13 }, (_, i) => ({ id: i + 1, foto: 9, variante: "padrao", estado: "concluida", custoEstimado: 0.19, custoReal: 0.01 })))
   r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1", "--nova"], comOpenAI)
-  verificar(r.codigo === 1 && r.saida.includes("13 chamadas") && pedidos.length === 4, "teto: a 14ª chamada não sai", r.saida)
+  verificar(r.codigo === 1 && r.saida.includes("13 chamadas") && pedidos.length === 5, "teto: a 14ª chamada não sai", r.saida)
   semear([{ id: 1, foto: 9, variante: "padrao", estado: "incerta", custoEstimado: 2.9 }])
   r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1", "--nova"], comOpenAI)
-  verificar(r.codigo === 1 && r.saida.includes("passaria do teto") && pedidos.length === 4, "teto: o pior caso de uma incerta segura a próxima", r.saida)
+  verificar(r.codigo === 1 && r.saida.includes("passaria do teto") && pedidos.length === 5, "teto: o pior caso de uma incerta segura a próxima", r.saida)
   writeFileSync(join(dir, "registro-openai.json"), real)
 
   writeFileSync(join(dir, ".trava"), String(process.pid))
   r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1", "--nova"], comOpenAI)
-  verificar(r.codigo === 1 && r.saida.includes("outra execução") && pedidos.length === 4, "trava: duas execuções ao mesmo tempo não chamam em dobro", r.saida)
+  verificar(r.codigo === 1 && r.saida.includes("outra execução") && pedidos.length === 5, "trava: duas execuções ao mesmo tempo não chamam em dobro", r.saida)
   rmSync(join(dir, ".trava"))
 
   r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1", "--nova"], { ...comOpenAI, POC_IA_BASE_URL: "https://example.com/v1" })
-  verificar(r.codigo === 1 && r.saida.includes("não permitido") && pedidos.length === 4, "endereço fora da OpenAI e do próprio computador: recusado", r.saida)
+  verificar(r.codigo === 1 && r.saida.includes("não permitido") && pedidos.length === 5, "endereço fora da OpenAI e do próprio computador: recusado", r.saida)
 
   // ---------------------------------------------------------------- provedor simulado
   r = await rodar(["gerar", "--fotos", "1,2"])
   const sim = JSON.parse(readFileSync(join(dir, "registro-simulado.json"), "utf8")).chamadas
-  verificar(r.codigo === 0 && sim.length === 2 && sim.every((x) => x.estado === "concluida") && pedidos.length === 4, "simulado: sem chave, sem rede e sem pedir autorização das fotos", r.saida)
+  verificar(r.codigo === 0 && sim.length === 2 && sim.every((x) => x.estado === "concluida") && pedidos.length === 5, "simulado: sem chave, sem rede e sem pedir autorização das fotos", r.saida)
   verificar(sim[1].texto === "generico", "simulado: a foto sem texto definido usa o genérico")
   verificar(TEXTO_GENERICO !== TEXTO_ORIGINAL, "os dois textos existem e são diferentes")
 
   r = await rodar(["situacao", "--provedor", "openai"])
   verificar(r.codigo === 0 && r.saida.includes("de 13 chamadas") && r.saida.includes("pior caso"), "situação: chamadas, custo real e pior caso", r.saida)
+  verificar(r.saida.includes("chave da OpenAI: não encontrada") && r.saida.includes("foto 2 (Peça fictícia em PNG): preparada · envio não autorizado"), "situação: sem a chave, e foto por foto (preparada, autorizada)", r.saida)
+  const envTeste = join(dir, "env-de-teste")
+  writeFileSync(envTeste, `OUTRA=1\nOPENAI_API_KEY=${CHAVE}\n`)
+  chmodSync(envTeste, 0o644)
+  r = await rodar(["situacao", "--provedor", "openai"])
+  verificar(r.saida.includes("encontrada no .env.local, formato esperado, permissões 644") && !r.saida.includes(CHAVE) && !r.saida.includes(CHAVE.slice(-4)), "situação: a chave encontrada, sem mostrar o valor, e o aviso das permissões", r.saida)
+  writeFileSync(envTeste, `OPENAI_API_KEY="${CHAVE} "\n`, { mode: 0o600 })
+  chmodSync(envTeste, 0o600)
+  r = await rodar(["situacao", "--provedor", "openai"])
+  verificar(r.saida.includes("FORMATO INESPERADO") && r.saida.includes("arquivo só seu (600)") && !r.saida.includes(CHAVE.slice(-4)), "situação: uma chave mal colada é apontada, sem mostrar o valor", r.saida)
+  rmSync(envTeste)
 
   // ---------------------------------------------------------------- galeria
   r = await rodar(["galeria", "--provedor", "openai"])
   const pagina = join(dir, "galeria", "index.html")
   verificar(r.codigo === 0 && existsSync(pagina), "galeria: montada", r.saida)
-  const p = await navegador.newPage()
-  const fora = []
-  p.on("request", (q) => { if (!q.url().startsWith("file://")) fora.push(q.url()) })
-  const bloqueios = []
-  p.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) bloqueios.push(m.text()) })
-  await p.goto(pathToFileURL(pagina).href)
-  await p.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 10000 })
+  const { p, fora, bloqueios } = await abrirGaleria()
   const g = await p.evaluate(() => ({
     secoes: document.querySelectorAll("section.foto").length,
+    conferir: document.querySelectorAll("section.foto.conferir").length,
     imagens: [...document.images].map((i) => [i.getAttribute("src"), i.naturalWidth]),
     vazios: [...document.querySelectorAll(".visor.vazio .erro")].map((e) => e.textContent),
     injetado: window.__injetado ?? null,
     aviso: !!document.querySelector(".aviso"),
   }))
-  verificar(g.secoes === 2 && g.imagens.length === 4 && g.imagens.every(([, w]) => w > 0), "galeria: enviada, referência e resultado carregam do disco (CSP respeitada)", JSON.stringify(g.imagens))
+  verificar(g.secoes === 2 && g.conferir === 1 && g.imagens.length === 5 && g.imagens.every(([, w]) => w > 0), "galeria: enviada, referência e resultados carregam do disco; a foto sem chamada fica para conferência", JSON.stringify(g))
   verificar(g.vazios.length === 3 && g.vazios.some((t) => t.includes("<img")) && g.injetado === null, "galeria: as falhas aparecem como texto, sem HTML do provedor", JSON.stringify(g.vazios))
   verificar(fora.length === 0 && bloqueios.length === 0 && !g.aviso, "galeria: nenhum pedido para fora e nenhum bloqueio", JSON.stringify([fora, bloqueios]))
   await p.click("section.foto >> nth=0 >> text=100%")

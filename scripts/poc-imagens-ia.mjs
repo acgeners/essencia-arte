@@ -15,30 +15,40 @@
 //       "envioAutorizado": true na lista, e a chamada só sai se couber no teto:
 //       13 chamadas e US$ 3 no total, contando o custo real das concluídas, o pior
 //       caso das incertas e a estimativa conservadora da próxima (nucleo.mjs).
-//       Uma foto que já tem geração na variante só vai de novo com --nova. Para na
-//       primeira falha, sem nova tentativa automática.
+//       Uma foto que já tem geração na variante só vai de novo com --nova. A primeira
+//       chamada real de cada variante vai sozinha (as estimativas são recalculadas com o
+//       uso medido antes das próximas). Para na primeira falha, sem nova tentativa
+//       automática, e também quando o custo real passa do valor reservado.
 //
 //   pnpm poc:imagens-ia situacao [--provedor simulado|openai]
+//       Chamadas, custos e estimativas. Com openai, também se a chave está no .env.local
+//       (sem mostrá-la) e, foto por foto, se está preparada e se o envio foi autorizado.
+//
 //   pnpm poc:imagens-ia galeria [--provedor simulado|openai] [--abrir]
+//       A galeria local. Uma foto ainda sem chamada aparece para conferência: a imagem
+//       exata que seria enviada, o que vai e o que não vai, e a frase de autorização.
 //
 // A chave da OpenAI vem de OPENAI_API_KEY ou do .env.local (só essa linha é lida) e
 // nunca é impressa nem gravada.
 import { spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs"
 import { createRequire, stripTypeScriptTypes } from "node:module"
 import { extname, join, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs, parseEnv } from "node:util"
 import {
   LIMITES, MODELO, TEXTOS, VARIANTES, classificarFalha, corpoDoPedido, custoContabilizado, custoDoUso,
-  estimativaConservadora, jaGerada, lerResposta, metadadosNaImagem, podeChamar, situacao, tipoDaImagem,
+  estimativaConservadora, formatoDeChave, jaGerada, lerResposta, metadadosNaImagem, passouDaEstimativa, podeChamar,
+  situacao, temMedida, tipoDaImagem,
 } from "../poc/imagens-ia/nucleo.mjs"
 import { enderecoPermitido, provedorOpenAI, provedorSimulado } from "../poc/imagens-ia/provedores.mjs"
 
 const RAIZ = fileURLToPath(new URL("..", import.meta.url))
 const PASTA_POC = join(RAIZ, "poc", "imagens-ia")
 const DIR = process.env.POC_IA_DIR ? resolve(process.env.POC_IA_DIR) : join(PASTA_POC, "local")
+// Só os testes trocam o arquivo da chave, para nunca lerem o .env.local de verdade.
+const ARQ_ENV = process.env.POC_IA_ENV_ARQUIVO ? resolve(process.env.POC_IA_ENV_ARQUIVO) : join(RAIZ, ".env.local")
 const EXT = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" }
 
 const [comando, ...resto] = process.argv.slice(2)
@@ -165,8 +175,21 @@ async function preparar() {
 
 function lerChave() {
   if (process.env.OPENAI_API_KEY) return process.env.OPENAI_API_KEY
-  const arq = join(RAIZ, ".env.local")
-  return existsSync(arq) ? parseEnv(readFileSync(arq, "utf8")).OPENAI_API_KEY : undefined
+  return existsSync(ARQ_ENV) ? parseEnv(readFileSync(ARQ_ENV, "utf8")).OPENAI_API_KEY : undefined
+}
+
+/** Onde a chave está, se o formato parece certo e as permissões do arquivo; nunca o valor. */
+function estadoDaChave() {
+  const chave = lerChave()
+  if (!chave) return "não encontrada: falta a linha OPENAI_API_KEY=... no .env.local"
+  const onde = process.env.OPENAI_API_KEY ? "na variável de ambiente" : "no .env.local"
+  const partes = [`encontrada ${onde}`]
+  partes.push(formatoDeChave(chave) ? "formato esperado" : "FORMATO INESPERADO: confira se a linha é OPENAI_API_KEY=sk-..., com a chave inteira, sem espaços nem aspas")
+  if (!process.env.OPENAI_API_KEY) {
+    const modo = (statSync(ARQ_ENV).mode & 0o777).toString(8)
+    partes.push(modo === "600" ? "arquivo só seu (600)" : `permissões ${modo}: o recomendado é 600 (chmod 600 .env.local)`)
+  }
+  return `${partes.join(", ")} (o valor não é exibido)`
 }
 
 function criarProvedor(nome) {
@@ -199,6 +222,9 @@ async function gerar() {
   const fotos = escolher(lerLista())
   const indice = indiceDasEntradas()
   const provedor = criarProvedor(op.provedor)
+  if (provedor.nome === "openai" && fotos.length > 1 && !temMedida(lerRegistro(provedor.nome).chamadas, variante)) {
+    throw new Recusa(`a primeira chamada real da variante ${variante} vai sozinha (--fotos com uma foto): depois dela, as estimativas são recalculadas com o uso medido e o custo real é conferido antes das próximas`)
+  }
   mkdirSync(join(DIR, "resultados"), { recursive: true, mode: 0o700 })
   const destravar = travar()
   try {
@@ -253,6 +279,10 @@ async function gerar() {
       console.log(`#${id} foto ${f.n} (${f.rotulo}), ${variante}: ${chamada.estado}, ${custo}, ${(r.ms / 1000).toFixed(1)} s · comprometido ${usd(s.comprometido)} de US$ ${LIMITES.dolares} · ${s.chamadas} de ${LIMITES.chamadas} chamadas`)
       if (chamada.erro) console.log(`   ${chamada.erro.status ?? ""} ${chamada.erro.codigo ?? ""}: ${chamada.erro.mensagem}`.trimEnd())
       if (chamada.estado !== "concluida" || !chamada.resultado) throw new Recusa("parado na primeira falha, sem nova tentativa automática")
+      console.log(`   estimativa recalculada da próxima chamada ${variante}: ${usd(estimativaConservadora(variante, reg.chamadas).dolares)}`)
+      if (passouDaEstimativa(chamada)) {
+        throw new Recusa(`o custo real (${usd(chamada.custoReal)}) passou do valor reservado (${usd(chamada.custoEstimado)}): a premissa da estimativa falhou. Parado para conferir; as próximas estimativas já usam o valor medido`)
+      }
     }
   } finally {
     destravar()
@@ -264,12 +294,20 @@ async function gerar() {
 function mostrarSituacao() {
   const reg = lerRegistro(op.provedor)
   const s = situacao(reg.chamadas)
+  if (op.provedor === "openai") {
+    console.log(`chave da OpenAI: ${estadoDaChave()}`)
+    const indice = indiceDasEntradas()
+    for (const f of lerLista()) {
+      const ent = indice.fotos[f.n]
+      console.log(`foto ${f.n} (${f.rotulo}): ${ent ? "preparada" : "NÃO preparada"} · envio ${f.envioAutorizado === true ? "autorizado" : "não autorizado"} · texto ${f.texto ?? "generico"}`)
+    }
+  }
   console.log(`provedor ${op.provedor}: ${s.chamadas} de ${LIMITES.chamadas} chamadas`)
   console.log(`custo real ${usd(s.custoReal)} · pior caso pendente ${usd(s.piorCasoPendente)} · comprometido ${usd(s.comprometido)} · restante ${usd(s.restante)} de US$ ${LIMITES.dolares}`)
-  for (const v of Object.keys(VARIANTES)) console.log(`próxima chamada ${v}: estimativa conservadora ${usd(estimativaConservadora(v, reg.chamadas).dolares)}`)
+  for (const v of Object.keys(VARIANTES)) console.log(`próxima chamada ${v}: estimativa conservadora ${usd(estimativaConservadora(v, reg.chamadas).dolares)}${temMedida(reg.chamadas, v) ? "" : " (só pelas premissas; a primeira vai sozinha)"}`)
   for (const c of reg.chamadas) {
-    const custo = c.estado === "concluida" && typeof c.custoReal === "number" ? usd(c.custoReal) : `${usd(custoContabilizado(c))} (pior caso)`
-    console.log(`#${c.id} foto ${c.foto}, ${c.variante}: ${c.estado}, ${custo}${c.ms ? `, ${(c.ms / 1000).toFixed(1)} s` : ""}`)
+    const custo = c.estado === "concluida" && typeof c.custoReal === "number" ? `${usd(c.custoReal)} (reservado ${usd(c.custoEstimado ?? 0)})` : `${usd(custoContabilizado(c))} (pior caso)`
+    console.log(`#${c.id} foto ${c.foto}, ${c.variante}: ${c.estado}, ${custo}${c.ms ? `, ${(c.ms / 1000).toFixed(1)} s` : ""}${passouDaEstimativa(c) ? " · PASSOU DO RESERVADO" : ""}`)
   }
 }
 
@@ -313,7 +351,11 @@ function montarGaleria() {
         custo: custoContabilizado(c), custoReal: c.estado === "concluida" ? c.custoReal ?? null : null,
       }
     })
-    dados.fotos.push({ n: f.n, rotulo: f.rotulo, texto: f.texto ?? "generico", enviada: { arquivo: `enviada-${ent.arquivo}`, largura: ent.largura, altura: ent.altura, bytes: ent.bytes }, referencia, chamadas })
+    dados.fotos.push({
+      n: f.n, rotulo: f.rotulo, texto: f.texto ?? "generico", envioAutorizado: f.envioAutorizado === true,
+      enviada: { arquivo: `enviada-${ent.arquivo}`, largura: ent.largura, altura: ent.altura, bytes: ent.bytes, metadadosNoOriginal: ent.metadadosNoOriginal ?? [] },
+      referencia, chamadas,
+    })
   }
   // O JSON vai num <script type="application/json">, que não executa; o "<" escapado
   // impede que um texto vindo de fora (uma mensagem de erro) feche a tag.

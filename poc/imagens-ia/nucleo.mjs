@@ -167,6 +167,30 @@ export function podeChamar(chamadas, estimativa, limites = LIMITES) {
   return { ok: true, motivo: null }
 }
 
+/**
+ * Se já há uma chamada real medida (com o `usage`) nesta variante. Sem ela, a chamada vai
+ * sozinha: a estimativa ainda depende só das premissas; depois dela, passa a usar o uso
+ * medido, e o custo real é conferido antes das próximas.
+ * @param {Array<{ variante?: string, uso?: unknown, [campo: string]: unknown }>} chamadas
+ * @param {string} variante
+ */
+export const temMedida = (chamadas, variante) => chamadas.some((c) => c.variante === variante && c.uso)
+
+/**
+ * Se o custo real passou do valor reservado antes do envio: a premissa da estimativa
+ * falhou, e o script para para conferir (a próxima estimativa já usa o valor medido).
+ * @param {{ estado: string, custoEstimado?: number, custoReal?: number | null }} c
+ */
+export const passouDaEstimativa = (c) =>
+  c.estado === "concluida" && typeof c.custoReal === "number" && typeof c.custoEstimado === "number" && c.custoReal > c.custoEstimado + 1e-12
+
+/**
+ * Só o formato da chave (sk- e o resto sem espaços nem aspas), para avisar de uma linha
+ * mal colada no .env.local sem mostrar nada dela.
+ * @param {unknown} chave
+ */
+export const formatoDeChave = (chave) => typeof chave === "string" && /^sk-[A-Za-z0-9_-]{20,}$/.test(chave)
+
 /** Erros de rede em que a conexão não chegou a ser feita: o pedido não saiu. */
 const SEM_CONEXAO = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT", "ENETUNREACH", "EHOSTUNREACH"])
 

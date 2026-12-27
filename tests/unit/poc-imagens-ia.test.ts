@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest"
 import {
   CHAVES_DO_PEDIDO, LIMITES, MODELO, PRECOS, SAIDA_1024, TEXTO_GENERICO, TEXTO_ORIGINAL, VARIANTES,
   classificarFalha, contaComoChamada, corpoDoPedido, custoContabilizado, custoDoUso, estimativaConservadora,
-  jaGerada, lerResposta, metadadosNaImagem, podeChamar, situacao, tipoDaImagem,
+  formatoDeChave, jaGerada, lerResposta, metadadosNaImagem, passouDaEstimativa, podeChamar, situacao, temMedida,
+  tipoDaImagem,
 } from "../../poc/imagens-ia/nucleo.mjs"
 import { enderecoPermitido, mensagem } from "../../poc/imagens-ia/provedores.mjs"
 
@@ -192,5 +193,34 @@ describe("poc imagens-ia: metadados", () => {
     const png = (...blocos: number[][]) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...blocos.flat()])
     expect(metadadosNaImagem(png(bloco("IHDR", 13), bloco("IDAT", 5)))).toEqual([])
     expect(metadadosNaImagem(png(bloco("IHDR", 13), bloco("tEXt", 6), bloco("eXIf", 8), bloco("tIME", 7)))).toEqual(["texto", "exif", "data"])
+  })
+})
+
+describe("poc imagens-ia: controles da rodada real", () => {
+  it("a primeira chamada medida de cada variante libera as seguintes daquela variante, e só dela", () => {
+    const medida = { variante: "padrao", estado: "concluida", uso: { input_tokens: 10, output_tokens: 10 } }
+    expect(temMedida([], "padrao")).toBe(false)
+    expect(temMedida([{ variante: "padrao", estado: "incerta" }, { variante: "padrao", estado: "concluida_sem_uso" }], "padrao")).toBe(false)
+    expect(temMedida([medida], "padrao")).toBe(true)
+    expect(temMedida([medida], "1536x1536")).toBe(false)
+  })
+
+  it("o custo real acima do reservado é apontado; igual ou abaixo, não", () => {
+    expect(passouDaEstimativa({ estado: "concluida", custoEstimado: 0.19, custoReal: 0.2 })).toBe(true)
+    expect(passouDaEstimativa({ estado: "concluida", custoEstimado: 0.19, custoReal: 0.19 })).toBe(false)
+    expect(passouDaEstimativa({ estado: "concluida", custoEstimado: 0.19, custoReal: 0.07 })).toBe(false)
+    expect(passouDaEstimativa({ estado: "incerta", custoEstimado: 0.19 })).toBe(false)
+    expect(passouDaEstimativa({ estado: "concluida", custoEstimado: 0.19, custoReal: null })).toBe(false)
+  })
+
+  it("o formato da chave: sk- e o resto sem espaços nem aspas", () => {
+    expect(formatoDeChave("sk-proj-" + "a".repeat(40))).toBe(true)
+    expect(formatoDeChave("sk-test-chave-de-teste-Zq9x")).toBe(true)
+    expect(formatoDeChave(undefined)).toBe(false)
+    expect(formatoDeChave("")).toBe(false)
+    expect(formatoDeChave("sk-curta")).toBe(false)
+    expect(formatoDeChave(`"sk-proj-${"a".repeat(40)}"`)).toBe(false)
+    expect(formatoDeChave(`sk-proj-${"a".repeat(40)} `)).toBe(false)
+    expect(formatoDeChave(`sk-proj-${"a".repeat(20)} ${"b".repeat(20)}`)).toBe(false)
   })
 })

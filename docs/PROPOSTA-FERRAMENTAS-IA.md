@@ -131,12 +131,17 @@ A original fica preservada. Nenhuma imagem gerada substitui a original sozinha n
 
 ### 5.2 A nova prova de conceito (`poc/imagens-ia`)
 
-**Estado (2026-12-27, PR #95):** pronta e testada só com fotos fictícias e um provedor simulado. Nenhuma chamada real foi feita, e nenhuma foto real foi enviada. Instruções em [`poc/imagens-ia/LEIAME.md`](../poc/imagens-ia/LEIAME.md).
+**Estado (2026-12-27, PR #95):** testada só com fotos fictícias e um provedor simulado. A Ana aprovou o avanço para a preparação da rodada real, com o texto original só na Caneta Angel e o genérico nas outras. As quatro fotos foram preparadas neste computador, sem rede, e estão numa galeria local de conferência. Nenhuma chamada real foi feita, e nenhuma foto real foi enviada. A rodada inicial depende da configuração da conta pela Ana e da autorização das fotos e dos custos. Instruções em [`poc/imagens-ia/LEIAME.md`](../poc/imagens-ia/LEIAME.md).
 
 **Como funciona:**
 1. **Preparar:** cada foto passa pelo mesmo preparo do painel (`src/lib/catalogo/preparar-imagem.ts`), num Chromium sem tela e sem rede: orientação aplicada, lado maior de até 2.000 px, WebP e nenhum metadado. O resultado é exatamente o que seria enviado.
 2. **Gerar:** uma chamada por vez, só para as fotos com o envio autorizado, e só se couber no teto.
 3. **Galeria:** uma página local, aberta direto do disco, com a foto enviada e os resultados lado a lado, zoom sincronizado, custo e tempo de cada geração e uma linha de consistência entre produtos.
+   - **Antes do envio**, cada foto ainda sem chamada aparece para conferência:
+     - a imagem exata que iria, com zoom;
+     - o que vai (a imagem, o texto e o pedido) e o que não vai (o nome do arquivo, o rótulo e os metadados do original);
+     - uma lista do que procurar (dados de clientes, rostos, objetos pessoais, reflexos);
+     - a frase de autorização das fotos que faltam.
 
 **O pedido** ([referência da edição](https://developers.openai.com/api/reference/resources/images/methods/edit)):
 - `POST /v1/images/edits` em JSON;
@@ -192,6 +197,11 @@ Não vão: nomes de arquivo, rótulos, nomes de produto, preços, dados de clien
   - texto: 1.000 tokens, ou 1,5 vez o maior já medido.
   - Dá US$ 0,19 no 1024 e US$ 0,32 no 1536. As 13 chamadas no pior caso somam US$ 2,61, dentro do teto.
 - **A regra do teto:** a chamada é gravada como reservada antes do envio, e só sai se o comprometido somado à estimativa dela couber em US$ 3. O comprometido é o custo real das concluídas mais o pior caso das demais.
+- **O recálculo depois da primeira chamada real:**
+  - a primeira chamada real de cada variante vai sozinha; o script recusa mais de uma foto antes dela;
+  - com o `usage` medido, a estimativa da próxima passa a 1,5 vez o maior valor medido, sem baixar das premissas;
+  - o custo real é conferido antes das seguintes;
+  - se o custo real de uma chamada passar do valor reservado, o script guarda o resultado e para, porque a premissa falhou.
 - **As chamadas sem confirmação:**
   - tempo esgotado ou conexão caída depois do envio ficam incertas e pesam o pior caso;
   - um erro do provedor fica como recusa e também pesa o pior caso;
@@ -199,7 +209,9 @@ Não vão: nomes de arquivo, rótulos, nomes de produto, preços, dados de clien
   - só a credencial recusada (401/403) [I] e a conexão que nem foi feita não pesam;
   - o script para na primeira falha, sem nova tentativa automática;
   - uma trava impede duas execuções ao mesmo tempo.
-- **Teto absoluto:** os créditos pré-pagos sem recarga automática (mínimo de US$ 5).
+- **O controle que vale é o do script, que é preventivo.** Os controles da OpenAI são uma segunda camada e **não garantem um teto absoluto** [F]:
+  - os créditos pré-pagos ficam sem recarga automática (mínimo de US$ 5). A OpenAI avisa que o acesso pode não parar na hora em que eles acabam: o uso processado nesse intervalo vira saldo negativo, descontado da compra seguinte ("Do not rely on the prepaid balance as an instantaneous spending cutoff");
+  - o limite rígido do projeto fica em US$ 3. O bloqueio também não é instantâneo ("recorded spend can slightly exceed the configured amount"). Além disso, o limite é mensal, e o teto do script vale para a prova inteira.
 - **Custo previsto:** em torno de US$ 1 a 1,50, se as 13 chamadas forem usadas.
 
 **Limitações:**
@@ -241,7 +253,7 @@ A fidelidade é eliminatória.
 | SEC-12 | ✅ **Em produção desde 2026-12-22** (#92). `REVOKE EXECUTE` de `handle_new_user` (visitante, cliente, service role); o gatilho continua criando o cadastro do cliente |
 | P2. SEC-18 | ✅ **Em produção desde 2026-12-22** (#92). O autenticador foi ativado numa das duas contas de administração; a outra segue sem acesso de administração até ativar. MFA (TOTP) obrigatório em todo o painel, com ativação pela própria conta (sem bloqueio) e `is_admin()` aceitando só o token de uma sessão verificada (aal2) que ainda existe e está ligada a um fator verificado. A ativação encerra as outras sessões da conta; uma sessão encerrada não cadastra fator, e o token dela deixa de valer na hora [F]. Publicado na ordem do procedimento (`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md` §4) |
 | Catálogo local de exemplo | ✅ `pnpm catalogo:exemplo`: a estrutura do catálogo de demonstração depois da etapa 3a, sem dados pessoais e com imagens substitutas geradas pelo script |
-| P3. Controle de custos | ⬜ Desenho aprovado, sem implementação: créditos pré-pagos sem recarga automática, cota no banco reservada antes da chamada e interruptor desligado por padrão. A prova de conceito das imagens já aplica a mesma regra num registro local (seção 5.2): reserva antes do envio e pior caso para o que ficar sem confirmação |
+| P3. Controle de custos | ⬜ Desenho aprovado, sem implementação: créditos pré-pagos sem recarga automática, cota no banco reservada antes da chamada e interruptor desligado por padrão. A cota é o controle principal; os créditos e os limites da OpenAI são uma segunda camada, porque o bloqueio deles não é instantâneo [F]. A prova de conceito das imagens já aplica a mesma regra num registro local (seção 5.2): reserva antes do envio e pior caso para o que ficar sem confirmação |
 | P4. Provedor simulado nos testes | ⬜ Na primeira integração (imagens ou descrição), compartilhado pelas duas. A prova de conceito das imagens já tem um provedor simulado e, nos testes, um servidor falso da OpenAI |
 
 ## 7. Provedores, custos e limites (pesquisa de 2026-12-22)
@@ -301,7 +313,10 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
 1. ✅ Revisão e publicação da preparação técnica (P1, descrição, SEC-12 e o MFA), na ordem do procedimento do SEC-18: concluídas em 2026-12-22 (#92).
 2. Ativação do segundo fator nas contas de administração: ✅ numa delas em 2026-12-22. A outra fica pendente e, até ativar, não age como administração.
 3. Prova de conceito do tratamento local (A e B): ✅ avaliada pela Ana em 2026-12-27. Não atende; o PR #94 foi fechado sem merge.
-4. Prova de conceito da edição generativa: ✅ preparada em 2026-12-27 (#95: script, provedor simulado e galeria; testada sem chamadas reais). **Próximo:** as providências da Ana (conta, créditos, chave e a conferência das fotos) e a autorização das chamadas e de cada foto. Depois, a rodada inicial (uma geração por foto) e a avaliação na galeria.
+4. Prova de conceito da edição generativa: ✅ preparada em 2026-12-27 (#95: script, provedor simulado e galeria; testada sem chamadas reais).
+   - ✅ Aprovada a preparação da rodada real; fotos preparadas localmente e galeria de conferência aberta.
+   - **Próximo:** a conta, os créditos e a chave, pela Ana (lista no [LEIAME](../poc/imagens-ia/LEIAME.md)), e a autorização das fotos e dos custos.
+   - Depois, a rodada inicial: uma geração padrão por produto. A primeira chamada vai sozinha; as estimativas são recalculadas e conferidas antes das outras três. Em seguida, a avaliação na galeria.
 5. Se a prova passar:
    - P3 e P4, compartilhados pelas duas ferramentas;
    - a integração do **Gerar foto profissional** ao formulário (seção 5.3);
@@ -319,6 +334,6 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
 - Vercel: [limites das funções](https://vercel.com/docs/functions/limitations), [preços do AI Gateway](https://vercel.com/docs/ai-gateway/pricing)
 - Supabase: [preços](https://supabase.com/pricing), [MFA](https://supabase.com/docs/guides/auth/auth-mfa)
 - Google: [preços do Gemini](https://aistudio.google.com/docs/pricing), [teto de gasto](https://blog.google/innovation-and-ai/technology/developers-tools/more-control-over-gemini-api-costs/)
-- OpenAI: [preços](https://developers.openai.com/api/docs/pricing), [geração de imagens](https://developers.openai.com/api/docs/guides/image-generation), [referência da edição](https://developers.openai.com/api/reference/resources/images/methods/edit), [2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst), [2.6 Flare](https://developers.openai.com/api/docs/models/gpt-image-2.6-flare), [entradas de imagem](https://developers.openai.com/api/docs/guides/images-vision), [dados na API](https://developers.openai.com/api/docs/guides/your-data), [códigos de erro](https://developers.openai.com/api/docs/guides/error-codes), [créditos pré-pagos](https://help.openai.com/en/articles/8264644-how-does-prepaid-billing-work)
+- OpenAI: [preços](https://developers.openai.com/api/docs/pricing), [geração de imagens](https://developers.openai.com/api/docs/guides/image-generation), [referência da edição](https://developers.openai.com/api/reference/resources/images/methods/edit), [2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst), [2.6 Flare](https://developers.openai.com/api/docs/models/gpt-image-2.6-flare), [entradas de imagem](https://developers.openai.com/api/docs/guides/images-vision), [dados na API](https://developers.openai.com/api/docs/guides/your-data), [códigos de erro](https://developers.openai.com/api/docs/guides/error-codes), [créditos pré-pagos](https://help.openai.com/en/articles/8264644-setting-up-and-managing-prepaid-api-billing), [limites de gasto](https://developers.openai.com/api/docs/guides/spend-limits), [chaves da API](https://developers.openai.com/api/docs/guides/api-keys), [projetos e permissões das chaves](https://help.openai.com/en/articles/8867743-assign-api-key-permissions), [verificação da organização](https://help.openai.com/en/articles/10910291-api-organization-verification), [compartilhamento de dados](https://help.openai.com/en/articles/10306912-sharing-feedback-evaluation-and-fine-tuning-data-and-api-inputs-and-outputs-with-openai)
 - Anthropic: [retenção na API](https://platform.claude.com/docs/en/build-with-claude/api-and-data-retention)
 - Imagens: [FLUX Kontext na fal.ai](https://fal.ai/models/fal-ai/flux-pro/kontext), [Photoroom](https://photoroom.com/api/api-pricing-transition), [BiRefNet-lite ONNX](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX)

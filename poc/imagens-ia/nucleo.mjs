@@ -33,6 +33,117 @@ export const TEXTO_GENERICO = TEXTO_ORIGINAL.replace(
 /** @type {Record<string, string>} */
 export const TEXTOS = { original: TEXTO_ORIGINAL, generico: TEXTO_GENERICO }
 
+/**
+ * Os presets da avaliação complementar (2026-12-28): os três modos e as quatro paletas
+ * do escopo revisto (docs/PROPOSTA-FERRAMENTAS-IA.md, seção 5). A instrução é montada por
+ * blocos, com o mesmo bloco de fidelidade em todos os modos; é o desenho proposto para a
+ * integração (src/lib/ia/fotos/presets.ts). Uma mudança em qualquer texto muda a versão.
+ */
+export const PRESETS_VERSAO = "2026-12-28"
+
+/** @type {Record<string, { nome: string, paleta: boolean }>} */
+export const MODOS = {
+  aprimorar: { nome: "Aprimorar original", paleta: false },
+  estudio: { nome: "Fotografia de estúdio", paleta: true },
+  decorativo: { nome: "Cenário decorativo", paleta: true },
+}
+
+/** As paletas orientam a composição; a cor é do cenário, nunca da peça. */
+/** @type {Record<string, { nome: string, superficie: string }>} */
+export const PALETAS = {
+  offwhite: { nome: "Off-white quente", superficie: "neutra e clara, em tom off-white quente" },
+  branco: { nome: "Branco neutro", superficie: "branca e neutra" },
+  rosa: { nome: "Rosa suave", superficie: "clara, em tom rosa suave" },
+  lavanda: { nome: "Lavanda", superficie: "clara, em tom lavanda suave" },
+}
+
+/** Referências opcionais do modo decorativo, confirmadas pela Ana (2026-12-28): nenhuma é obrigatória. */
+export const DECORACAO = "tecido de linho, papel texturizado ou pequenas flores secas"
+
+const BLOCOS = {
+  abertura: {
+    aprimorar: "Melhore esta foto para uma fotografia profissional de catálogo, em formato quadrado.",
+    outros: "Transforme esta foto em uma fotografia profissional de catálogo, em formato quadrado.",
+  },
+  cena: {
+    aprimorar:
+      "Mantenha o cenário, a superfície e os objetos da foto. Melhore a iluminação, a exposição e a nitidez, suavize sombras " +
+      "duras e retire pequenas distrações do cenário, como poeira e manchas, sem mudar o ambiente. Corrija a luz " +
+      "só para mostrar as cores como elas são. Enquadre a peça no centro do quadrado; para isso, você pode recortar ou " +
+      "estender discretamente o cenário em volta dela, nunca a peça.",
+    estudio: "Substitua o fundo por uma superfície {superficie}, com cenário minimalista e elegante, luz difusa e sombra suave e natural.",
+    decorativo:
+      "Componha um cenário fotográfico profissional sobre uma superfície {superficie}, com luz difusa e sombra suave e natural. " +
+      `Inclua um ou dois elementos decorativos discretos, como ${DECORACAO}, escolhidos conforme combinem com a peça; não é ` +
+      "preciso usar todos. Eles ficam ao fundo ou nas bordas, afastados da peça, um pouco fora de foco e em harmonia com a " +
+      "paleta. A peça é o elemento principal: nítida, centralizada e em destaque.",
+  },
+  paletaSoNoCenario: "A cor da paleta vale só para o cenário: a peça mantém exatamente as cores reais.",
+  fidelidade:
+    "Preserve exatamente a peça e tudo o que faz parte dela: formato, proporções, cores, materiais, desenhos, textos, " +
+    "glitter, transparências, reflexos, acessórios e a quantidade de elementos. A luz pode melhorar, mas as cores reais " +
+    "da peça não podem mudar.",
+  transparencia: {
+    aprimorar: "Nas partes transparentes, mantenha o que aparece através delas.",
+    outros: "Nas partes transparentes, deixe ver o novo fundo, sem tingir a peça: a transparência mantém a cor e a clareza da foto.",
+  },
+  restricoes:
+    "Não adicione, remova, complete nem redesenhe nenhum elemento da peça. Se ela estiver cortada na foto, mantenha o " +
+    "corte encostado na borda da imagem, sem inventar a parte que falta.",
+  restricaoDoModo: {
+    aprimorar: "Não acrescente objetos ao cenário.",
+    estudio: "",
+    decorativo:
+      "Não use objetos parecidos com produtos, como canetas, chaveiros, letras, placas, pingentes ou correntes, nem objetos " +
+      "que toquem a peça, pareçam fazer parte dela ou acompanhá-la na compra.",
+  },
+  prioridade: "Se a estética e a fidelidade entrarem em conflito, fique com a fidelidade: esta imagem vai representar a peça à venda.",
+}
+
+/**
+ * A instrução de um modo e uma paleta (o aprimorar não tem paleta).
+ * @param {string} modo
+ * @param {string | null | undefined} paleta
+ */
+export function montarInstrucao(modo, paleta) {
+  const m = MODOS[modo]
+  if (!m) throw new Error(`modo desconhecido: ${modo}`)
+  if (m.paleta && !PALETAS[paleta ?? ""]) throw new Error(`o modo ${modo} precisa de uma paleta: ${Object.keys(PALETAS).join(", ")}`)
+  if (!m.paleta && paleta) throw new Error(`o modo ${modo} não aceita paleta`)
+  const outros = modo === "aprimorar" ? "aprimorar" : "outros"
+  const cena = BLOCOS.cena[modo].replace("{superficie}", m.paleta ? PALETAS[paleta ?? ""].superficie : "")
+  return [
+    BLOCOS.abertura[outros], cena, m.paleta ? BLOCOS.paletaSoNoCenario : "", BLOCOS.fidelidade, BLOCOS.transparencia[outros],
+    BLOCOS.restricoes, BLOCOS.restricaoDoModo[modo], BLOCOS.prioridade,
+  ].filter(Boolean).join(" ")
+}
+
+/** A saída da avaliação complementar: WebP, com a compressão proposta para a integração. */
+export const SAIDA_WEBP = { formato: "webp", compressao: 90 }
+
+/**
+ * O plano da avaliação complementar, autorizado pela Ana em 2026-12-28: sete chamadas,
+ * nesta ordem, com as quatro fotos da rodada inicial. É uma lista fechada; cada item vai
+ * uma vez. O produto confere a foto: se a lista local mudar de número, o item é recusado.
+ * @type {Array<{ item: number, foto: number, produto: string, modo: string, paleta: string | null }>}
+ */
+export const PLANO_COMPLEMENTAR = [
+  { item: 1, foto: 1, produto: "Caneta Angel", modo: "aprimorar", paleta: null },
+  { item: 2, foto: 3, produto: "Letra Nome", modo: "aprimorar", paleta: null },
+  { item: 3, foto: 2, produto: "Caneta Avião", modo: "estudio", paleta: "branco" },
+  { item: 4, foto: 1, produto: "Caneta Angel", modo: "estudio", paleta: "rosa" },
+  { item: 5, foto: 4, produto: "Placa personalizada", modo: "estudio", paleta: "lavanda" },
+  { item: 6, foto: 1, produto: "Caneta Angel", modo: "decorativo", paleta: "offwhite" },
+  { item: 7, foto: 4, produto: "Placa personalizada", modo: "decorativo", paleta: "lavanda" },
+]
+
+/**
+ * O modo e a paleta de uma chamada do registro. As da rodada inicial não têm os campos:
+ * foram o estúdio com off-white (o texto validado).
+ * @param {{ modo?: string, paleta?: string | null }} c
+ */
+export const estiloDaChamada = (c) => ({ modo: c.modo ?? "estudio", paleta: c.modo ? (c.paleta ?? null) : "offwhite" })
+
 /** Preços em US$ por 1 milhão de tokens (Standard, sem lote). */
 export const PRECOS = { textoEntrada: 5, imagemEntrada: 8, imagemSaida: 30 }
 
@@ -168,13 +279,15 @@ export function podeChamar(chamadas, estimativa, limites = LIMITES) {
 }
 
 /**
- * Se já há uma chamada real medida (com o `usage`) nesta variante. Sem ela, a chamada vai
- * sozinha: a estimativa ainda depende só das premissas; depois dela, passa a usar o uso
- * medido, e o custo real é conferido antes das próximas.
- * @param {Array<{ variante?: string, uso?: unknown, [campo: string]: unknown }>} chamadas
+ * Se já há uma chamada real medida (com o `usage`) nesta variante e neste formato de
+ * saída. Sem ela, a chamada vai sozinha: a estimativa ainda depende só das premissas;
+ * depois dela, passa a usar o uso medido, e o custo real é conferido antes das próximas.
+ * As chamadas da rodada inicial não têm o campo: foram em PNG.
+ * @param {Array<{ variante?: string, formato?: string, uso?: unknown, [campo: string]: unknown }>} chamadas
  * @param {string} variante
  */
-export const temMedida = (chamadas, variante) => chamadas.some((c) => c.variante === variante && c.uso)
+export const temMedida = (chamadas, variante, formato = "png") =>
+  chamadas.some((c) => c.variante === variante && (c.formato ?? "png") === formato && c.uso)
 
 /**
  * Se o custo real passou do valor reservado antes do envio: a premissa da estimativa
@@ -213,19 +326,21 @@ function base64(/** @type {Uint8Array} */ bytes) {
 }
 
 /** As chaves que o pedido pode ter, e nenhuma outra (o teste confere). */
-export const CHAVES_DO_PEDIDO = ["model", "prompt", "images", "size", "quality", "complexity", "output_format", "n", "store"]
+export const CHAVES_DO_PEDIDO = ["model", "prompt", "images", "size", "quality", "complexity", "output_format", "output_compression", "n", "store"]
 
 /**
  * O corpo JSON do pedido de edição. A foto vai como data URL, então não há nome de
  * arquivo; `store: false` pede para a OpenAI não guardar a edição (num pedido em JSON,
  * ela guarda por padrão quando o projeto tem edições salvas). Sem `safety_identifier`
- * nem qualquer dado do produto.
- * @param {{ imagem: Uint8Array, tipo: string, variante: string, texto: string }} p
+ * nem qualquer dado do produto. O texto vem de `texto` (os da rodada inicial) ou de
+ * `modo` e `paleta` (os presets da avaliação complementar, que saem em WebP).
+ * @param {{ imagem: Uint8Array, tipo: string, variante: string, texto?: string, modo?: string, paleta?: string | null }} p
  */
-export function corpoDoPedido({ imagem, tipo, variante, texto }) {
+export function corpoDoPedido({ imagem, tipo, variante, texto, modo, paleta }) {
   const v = VARIANTES[variante]
   if (!v) throw new Error(`variante desconhecida: ${variante}`)
-  const prompt = TEXTOS[texto]
+  if (texto && modo) throw new Error("use o texto da rodada inicial ou o modo, não os dois")
+  const prompt = modo ? montarInstrucao(modo, paleta) : TEXTOS[texto ?? ""]
   if (!prompt) throw new Error(`texto desconhecido: ${texto}`)
   if (!["image/webp", "image/jpeg", "image/png"].includes(tipo)) throw new Error(`tipo de imagem não aceito: ${tipo}`)
   /** @type {Record<string, unknown>} */
@@ -235,10 +350,11 @@ export function corpoDoPedido({ imagem, tipo, variante, texto }) {
     images: [{ image_url: `data:${tipo};base64,${base64(imagem)}` }],
     size: v.size,
     quality: v.quality,
-    output_format: "png",
+    output_format: modo ? SAIDA_WEBP.formato : "png",
     n: 1,
     store: false,
   }
+  if (modo) corpo.output_compression = SAIDA_WEBP.compressao
   if (v.complexity) corpo.complexity = v.complexity
   return corpo
 }
@@ -311,7 +427,88 @@ export function metadadosNaImagem(b) {
 }
 
 /**
- * Se já há uma geração da mesma foto na mesma variante (para não repetir sem querer).
- * @param {Array<{ foto: number, variante: string, estado: string }>} chamadas
+ * Se já há uma geração da mesma foto na mesma variante e no mesmo estilo (modo e
+ * paleta), para não repetir sem querer. Sem estilo, vale o da rodada inicial.
+ * @param {Array<{ foto: number, variante: string, estado: string, modo?: string, paleta?: string | null }>} chamadas
+ * @param {number} foto
+ * @param {string} variante
+ * @param {{ modo?: string, paleta?: string | null }} [estilo]
  */
-export const jaGerada = (chamadas, foto, variante) => chamadas.some((c) => c.foto === foto && c.variante === variante && contaComoChamada(c))
+export function jaGerada(chamadas, foto, variante, estilo = {}) {
+  const alvo = estiloDaChamada(estilo)
+  return chamadas.some((c) => {
+    const e = estiloDaChamada(c)
+    return c.foto === foto && c.variante === variante && e.modo === alvo.modo && e.paleta === alvo.paleta && contaComoChamada(c)
+  })
+}
+
+/**
+ * O manifesto C2PA (a procedência que a OpenAI grava na imagem), procurado pela
+ * estrutura do arquivo: o bloco caBX do PNG, o bloco C2PA do WebP ou o segmento APP11
+ * (JUMBF) do JPEG. Não valida a assinatura (isso pede uma biblioteca própria); diz se o
+ * manifesto está lá, o tamanho e se ele cita a OpenAI.
+ * @param {Uint8Array} b
+ * @returns {{ c2pa: boolean, bytes: number, openai: boolean }}
+ */
+export function procedenciaNaImagem(b) {
+  const tipo = tipoDaImagem(b)
+  const ascii = (/** @type {number} */ i, /** @type {number} */ n) => String.fromCharCode(...b.subarray(i, i + n))
+  const blocos = []
+  if (tipo === "image/png") {
+    let i = 8
+    while (i + 8 <= b.length) {
+      const len = (((b[i] ?? 0) << 24) | ((b[i + 1] ?? 0) << 16) | ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0)) >>> 0
+      if (ascii(i + 4, 4) === "caBX") blocos.push([i + 8, len])
+      i += 12 + len
+    }
+  } else if (tipo === "image/webp") {
+    let i = 12
+    while (i + 8 <= b.length) {
+      const len = (b[i + 4] ?? 0) | ((b[i + 5] ?? 0) << 8) | ((b[i + 6] ?? 0) << 16) | ((b[i + 7] ?? 0) << 24)
+      if (ascii(i, 4) === "C2PA") blocos.push([i + 8, len])
+      i += 8 + len + (len % 2)
+    }
+  } else if (tipo === "image/jpeg") {
+    let i = 2
+    while (i + 4 <= b.length && b[i] === 0xff) {
+      const m = b[i + 1] ?? 0
+      if (m === 0xd9 || m === 0xda) break
+      const len = ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0)
+      if (m === 0xeb && ascii(i + 4, len - 2).includes("c2pa")) blocos.push([i + 4, len - 2])
+      i += 2 + len
+    }
+  }
+  const bytes = blocos.reduce((s, [, n]) => s + n, 0)
+  const openai = blocos.some(([ini, n]) => ascii(ini, Math.min(n, b.length - ini)).includes("OpenAI"))
+  return { c2pa: blocos.length > 0, bytes, openai }
+}
+
+/**
+ * Se a imagem pode ter transparência, pelo cabeçalho: o PNG com canal alfa (tipo de cor 4
+ * ou 6) ou com tRNS, e o WebP com a marca de alfa (VP8X) ou o alfa do sem perdas (VP8L).
+ * O JPEG nunca tem. A galeria só põe o quadriculado atrás das imagens que podem ter.
+ * @param {Uint8Array} b
+ */
+export function podeTerTransparencia(b) {
+  const tipo = tipoDaImagem(b)
+  const ascii = (/** @type {number} */ i, /** @type {number} */ n) => String.fromCharCode(...b.subarray(i, i + n))
+  if (tipo === "image/png") {
+    if (b[25] === 4 || b[25] === 6) return true
+    let i = 8
+    while (i + 8 <= b.length) {
+      const len = (((b[i] ?? 0) << 24) | ((b[i + 1] ?? 0) << 16) | ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0)) >>> 0
+      const id = ascii(i + 4, 4)
+      if (id === "tRNS") return true
+      if (id === "IDAT") return false
+      i += 12 + len
+    }
+    return false
+  }
+  if (tipo === "image/webp") {
+    const id = ascii(12, 4)
+    if (id === "VP8X") return ((b[20] ?? 0) & 0x10) !== 0
+    if (id === "VP8L") return (((b[24] ?? 0) >> 4) & 1) === 1
+    return false
+  }
+  return false
+}

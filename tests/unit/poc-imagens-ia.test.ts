@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
 import {
-  CHAVES_DO_PEDIDO, LIMITES, MODELO, PRECOS, SAIDA_1024, TEXTO_GENERICO, TEXTO_ORIGINAL, VARIANTES,
-  classificarFalha, contaComoChamada, corpoDoPedido, custoContabilizado, custoDoUso, estimativaConservadora,
-  formatoDeChave, jaGerada, lerResposta, metadadosNaImagem, passouDaEstimativa, podeChamar, situacao, temMedida,
+  CHAVES_DO_PEDIDO, DECORACAO, LIMITES, MODELO, MODOS, PALETAS, PLANO_COMPLEMENTAR, PRECOS, SAIDA_1024, SAIDA_WEBP,
+  TEXTO_GENERICO, TEXTO_ORIGINAL, VARIANTES, classificarFalha, contaComoChamada, corpoDoPedido, custoContabilizado,
+  custoDoUso, estiloDaChamada, estimativaConservadora, formatoDeChave, jaGerada, lerResposta, metadadosNaImagem,
+  montarInstrucao, passouDaEstimativa, podeChamar, podeTerTransparencia, procedenciaNaImagem, situacao, temMedida,
   tipoDaImagem,
 } from "../../poc/imagens-ia/nucleo.mjs"
 import { enderecoPermitido, mensagem } from "../../poc/imagens-ia/provedores.mjs"
@@ -150,6 +151,7 @@ describe("poc imagens-ia: pedido e resposta", () => {
     expect(Object.keys(c).every((k) => CHAVES_DO_PEDIDO.includes(k))).toBe(true)
     expect(c).toMatchObject({ model: MODELO, prompt: TEXTO_ORIGINAL, size: "1024x1024", quality: "high", output_format: "png", n: 1, store: false })
     expect(c).not.toHaveProperty("complexity")
+    expect(c).not.toHaveProperty("output_compression")
     expect(c.images).toEqual([{ image_url: `data:image/webp;base64,${Buffer.from(foto).toString("base64")}` }])
   })
 
@@ -222,5 +224,133 @@ describe("poc imagens-ia: controles da rodada real", () => {
     expect(formatoDeChave(`"sk-proj-${"a".repeat(40)}"`)).toBe(false)
     expect(formatoDeChave(`sk-proj-${"a".repeat(40)} `)).toBe(false)
     expect(formatoDeChave(`sk-proj-${"a".repeat(20)} ${"b".repeat(20)}`)).toBe(false)
+  })
+})
+
+describe("poc imagens-ia: presets da avaliação complementar", () => {
+  const todas = [
+    ["aprimorar", null],
+    ...Object.keys(PALETAS).flatMap((p) => [["estudio", p], ["decorativo", p]]),
+  ] as Array<[string, string | null]>
+
+  it("três modos e quatro paletas, com os nomes do escopo revisto", () => {
+    expect(Object.values(MODOS).map((m) => m.nome)).toEqual(["Aprimorar original", "Fotografia de estúdio", "Cenário decorativo"])
+    expect(Object.values(PALETAS).map((p) => p.nome)).toEqual(["Off-white quente", "Branco neutro", "Rosa suave", "Lavanda"])
+    expect(MODOS.aprimorar?.paleta).toBe(false)
+  })
+
+  it("toda combinação leva o mesmo bloco de fidelidade, as restrições e a prioridade da fidelidade", () => {
+    for (const [modo, paleta] of todas) {
+      const t = montarInstrucao(modo, paleta)
+      expect(t).toContain("Preserve exatamente a peça e tudo o que faz parte dela: formato, proporções, cores, materiais, desenhos, textos, glitter, transparências, reflexos, acessórios e a quantidade de elementos.")
+      expect(t).toContain("as cores reais da peça não podem mudar")
+      expect(t).toContain("Não adicione, remova, complete nem redesenhe nenhum elemento da peça.")
+      expect(t).toContain("sem inventar a parte que falta")
+      expect(t).toContain("fique com a fidelidade")
+      expect(t).not.toMatch(/\{|\}/)
+    }
+  })
+
+  it("a paleta vale só para o cenário, e a transparência não tinge a peça", () => {
+    for (const [modo, paleta] of todas.filter(([m]) => m !== "aprimorar")) {
+      const t = montarInstrucao(modo, paleta)
+      expect(t).toContain(PALETAS[paleta as string]?.superficie ?? "?")
+      expect(t).toContain("A cor da paleta vale só para o cenário")
+      expect(t).toContain("sem tingir a peça")
+    }
+  })
+
+  it("o aprimorar não aceita paleta e só mexe no cenário; o estúdio e o decorativo exigem uma", () => {
+    const a = montarInstrucao("aprimorar", null)
+    expect(a).toContain("Mantenha o cenário")
+    expect(a).toContain("nunca a peça")
+    expect(a).toContain("Não acrescente objetos ao cenário.")
+    expect(a).not.toContain("reflexos indesejados")
+    expect(() => montarInstrucao("aprimorar", "rosa")).toThrow(/não aceita paleta/)
+    expect(() => montarInstrucao("estudio", null)).toThrow(/precisa de uma paleta/)
+    expect(() => montarInstrucao("estudio", "verde")).toThrow(/precisa de uma paleta/)
+    expect(() => montarInstrucao("filtro", null)).toThrow(/modo desconhecido/)
+  })
+
+  it("o decorativo traz as referências opcionais e proíbe objetos que pareçam produtos", () => {
+    const t = montarInstrucao("decorativo", "lavanda")
+    expect(t).toContain(`como ${DECORACAO}`)
+    expect(t).toContain("não é preciso usar todos")
+    expect(t).toContain("canetas, chaveiros, letras, placas, pingentes ou correntes")
+  })
+
+  it("o estúdio com off-white repete a cena validada na rodada inicial", () => {
+    expect(montarInstrucao("estudio", "offwhite")).toContain("Substitua o fundo por uma superfície neutra e clara, em tom off-white quente, com cenário minimalista e elegante, luz difusa e sombra suave e natural.")
+    expect(TEXTO_ORIGINAL).toContain("superfície neutra e clara, em tom off-white quente, com cenário minimalista e elegante")
+  })
+
+  it("o pedido com modo sai em WebP 90, com só as chaves previstas", () => {
+    const foto = bytes("RIFF", le32(4), "WEBP")
+    const c = corpoDoPedido({ imagem: foto, tipo: "image/webp", variante: "padrao", modo: "estudio", paleta: "rosa" })
+    expect(Object.keys(c).every((k) => CHAVES_DO_PEDIDO.includes(k))).toBe(true)
+    expect(c).toMatchObject({ output_format: "webp", output_compression: SAIDA_WEBP.compressao, prompt: montarInstrucao("estudio", "rosa"), store: false, n: 1 })
+    expect(() => corpoDoPedido({ imagem: foto, tipo: "image/webp", variante: "padrao", texto: "original", modo: "estudio", paleta: "rosa" })).toThrow()
+  })
+
+  it("o plano: sete itens, cada combinação uma vez, todos válidos", () => {
+    expect(PLANO_COMPLEMENTAR).toHaveLength(7)
+    expect(PLANO_COMPLEMENTAR.map((i) => i.item)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    const chaves = PLANO_COMPLEMENTAR.map((i) => `${i.foto}-${i.modo}-${i.paleta}`)
+    expect(new Set(chaves).size).toBe(7)
+    for (const i of PLANO_COMPLEMENTAR) expect(() => montarInstrucao(i.modo, i.paleta)).not.toThrow()
+    expect(LIMITES.chamadas - 4).toBeGreaterThanOrEqual(PLANO_COMPLEMENTAR.length)
+  })
+
+  it("o plano inteiro cabe no teto mesmo com cada chamada no valor reservado", () => {
+    const medidas = [{ uso: { input_tokens: 1634, input_tokens_details: { text_tokens: 152, image_tokens: 1482 }, output_tokens: 1756 } }]
+    const reservado = estimativaConservadora("padrao", medidas).dolares
+    expect(0.2567 + PLANO_COMPLEMENTAR.length * reservado).toBeLessThan(LIMITES.dolares)
+  })
+
+  it("as chamadas da rodada inicial contam como estúdio com off-white e PNG", () => {
+    expect(estiloDaChamada({})).toEqual({ modo: "estudio", paleta: "offwhite" })
+    expect(estiloDaChamada({ modo: "aprimorar", paleta: null })).toEqual({ modo: "aprimorar", paleta: null })
+    const inicial = [{ foto: 1, variante: "padrao", estado: "concluida", uso: { output_tokens: 1 } }]
+    expect(jaGerada(inicial, 1, "padrao", { modo: "estudio", paleta: "offwhite" })).toBe(true)
+    expect(jaGerada(inicial, 1, "padrao", { modo: "estudio", paleta: "rosa" })).toBe(false)
+    expect(temMedida(inicial, "padrao")).toBe(true)
+    expect(temMedida(inicial, "padrao", "webp")).toBe(false)
+    expect(temMedida([{ variante: "padrao", formato: "webp", uso: {} }], "padrao", "webp")).toBe(true)
+  })
+})
+
+describe("poc imagens-ia: procedência e transparência", () => {
+  const be = (id: string, conteudo: string) => [...be32(conteudo.length), ...[...id].map((c) => c.charCodeAt(0)), ...[...conteudo].map((c) => c.charCodeAt(0)), 0, 0, 0, 0]
+  const ihdr = (tipoDeCor: number) => [...be32(13), ...[..."IHDR"].map((c) => c.charCodeAt(0)), ...be32(1024), ...be32(1024), 8, tipoDeCor, 0, 0, 0, 0, 0, 0, 0]
+  const png = (...blocos: number[][]) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...blocos.flat()])
+  const le = (id: string, conteudo: number[]) => [...[...id].map((c) => c.charCodeAt(0)), ...le32(conteudo.length), ...conteudo, ...(conteudo.length % 2 ? [0] : [])]
+  const webp = (...blocos: number[][]) => new Uint8Array([...bytes("RIFF", le32(0), "WEBP"), ...blocos.flat()])
+  const txt = (t: string) => [...t].map((c) => c.charCodeAt(0))
+
+  it("PNG: o bloco caBX é o manifesto; sem ele, nada", () => {
+    expect(procedenciaNaImagem(png(ihdr(2), be("caBX", "jumbc2pa OpenAI"), be("IDAT", "x")))).toEqual({ c2pa: true, bytes: 15, openai: true })
+    expect(procedenciaNaImagem(png(ihdr(2), be("IDAT", "x")))).toEqual({ c2pa: false, bytes: 0, openai: false })
+  })
+
+  it("WebP: o bloco C2PA é o manifesto", () => {
+    expect(procedenciaNaImagem(webp(le("VP8 ", [1, 2, 3]), le("C2PA", txt("c2pa-OpenAI"))))).toEqual({ c2pa: true, bytes: 11, openai: true })
+    expect(procedenciaNaImagem(webp(le("VP8 ", [1, 2, 3])))).toEqual({ c2pa: false, bytes: 0, openai: false })
+  })
+
+  it("JPEG: o segmento APP11 com c2pa é o manifesto", () => {
+    const seg = (m: number, conteudo: string) => [0xff, m, 0, conteudo.length + 2, ...txt(conteudo)]
+    const jpeg = (...segs: number[][]) => new Uint8Array([0xff, 0xd8, ...segs.flat(), 0xff, 0xda, 0, 2])
+    expect(procedenciaNaImagem(jpeg(seg(0xeb, "JP..jumbc2pa")))).toMatchObject({ c2pa: true, openai: false })
+    expect(procedenciaNaImagem(jpeg(seg(0xe0, "JFIF")))).toMatchObject({ c2pa: false })
+  })
+
+  it("transparência pelo cabeçalho: PNG RGB não, RGBA e tRNS sim; WebP pela marca de alfa", () => {
+    expect(podeTerTransparencia(png(ihdr(2), be("IDAT", "x")))).toBe(false)
+    expect(podeTerTransparencia(png(ihdr(6), be("IDAT", "x")))).toBe(true)
+    expect(podeTerTransparencia(png(ihdr(2), be("tRNS", "ab"), be("IDAT", "x")))).toBe(true)
+    expect(podeTerTransparencia(webp(le("VP8 ", [1, 2, 3])))).toBe(false)
+    expect(podeTerTransparencia(webp(le("VP8X", [0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0])))).toBe(true)
+    expect(podeTerTransparencia(webp(le("VP8X", [0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0])))).toBe(false)
+    expect(podeTerTransparencia(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(false)
   })
 })

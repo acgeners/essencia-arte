@@ -1,6 +1,6 @@
 # Ferramentas de IA da administração: MVP
 
-> Proposta aprovada pela Ana em 2026-12-22, com os ajustes da seção 2. **Revista em 2026-12-27:** depois da avaliação da Ana, as imagens passam do tratamento local (A e B) para a **edição generativa**, com um só estilo e aprovação humana de cada resultado (seções 2 e 5). **Revista em 2026-12-28:** depois da rodada inicial, aprovada pela Ana, a ferramenta passa a ter três modos de edição e quatro paletas, numa só integração (seções 2 e 5). Registra o escopo, as decisões, os pré-requisitos e o estado de cada um. Autor: Claude (Anthropic), a pedido da Ana; revisores: ChatGPT e Antigravity.
+> Proposta aprovada pela Ana em 2026-12-22, com os ajustes da seção 2. **Revista em 2026-12-27:** depois da avaliação da Ana, as imagens passam do tratamento local (A e B) para a **edição generativa**, com um só estilo e aprovação humana de cada resultado (seções 2 e 5). **Revista em 2026-12-28:** depois da rodada inicial, aprovada pela Ana, a ferramenta passa a ter três modos de edição e quatro paletas, numa só integração (seções 2 e 5). No mesmo dia, a avaliação complementar dos modos e das paletas foi executada, e o editor foi redesenhado (seções 5.5 e 5.6). Registra o escopo, as decisões, os pré-requisitos e o estado de cada um. Autor: Claude (Anthropic), a pedido da Ana; revisores: ChatGPT e Antigravity.
 >
 > **Transparência:** quem propôs e implementou é um modelo da Anthropic, e um dos provedores avaliados é a Anthropic. Por isso a avaliação de texto compara sempre com um modelo de outro provedor, e a escolha é da Ana.
 
@@ -106,11 +106,13 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
 
 | Modo | O que faz | Paleta | Para quê | Estado |
 |---|---|---|---|---|
-| **A. Melhorar a original** | Mantém o cenário. Melhora a luz, a exposição, as cores, a nitidez e o enquadramento, e reduz sombras e distrações sem mudar o ambiente de forma significativa | Não | Foto com um cenário aproveitável | A validar |
-| **B. Fotografia de estúdio** | Troca o cenário por um fundo profissional e minimalista, com luz difusa e sombras naturais, e padroniza a composição | Sim | O caso geral do catálogo | **Validado de forma preliminar** na rodada inicial, com o off-white (seção 5.2) |
-| **C. Cenário decorativo** | Compõe uma cena profissional com poucos elementos decorativos discretos, em harmonia com a paleta. O produto é o elemento principal | Sim | Destaque e variedade na vitrine | A validar |
+| **A. Aprimorar original** | Mantém o cenário. Melhora a luz, a exposição, as cores, a nitidez e o enquadramento, e reduz sombras e distrações sem mudar o ambiente de forma significativa | Não | Foto com um cenário aproveitável | Gerado na Caneta Angel e na Letra Nome (seção 5.5); a avaliar |
+| **B. Fotografia de estúdio** | Troca o cenário por um fundo profissional e minimalista, com luz difusa e sombras naturais, e padroniza a composição | Sim | O caso geral do catálogo | **Validado de forma preliminar** na rodada inicial, com o off-white (seção 5.2). Branco, rosa e lavanda gerados (seção 5.5); a avaliar |
+| **C. Cenário decorativo** | Compõe uma cena profissional com poucos elementos decorativos discretos, em harmonia com a paleta. O produto é o elemento principal | Sim | Destaque e variedade na vitrine | Gerado na Caneta Angel (off-white) e na Placa (lavanda) (seção 5.5); a avaliar |
 
-**As paletas (só em B e C):** off-white quente (o padrão), branco neutro, rosa suave e lavanda. Elas orientam a composição, sem prometer a reprodução exata de uma cor ou de um cenário.
+**As paletas (só em B e C):** off-white quente (o padrão), branco neutro, rosa suave e lavanda. Elas orientam a composição, sem prometer a reprodução exata de uma cor ou de um cenário. A cor vale para o cenário, nunca para a peça.
+
+**Os elementos decorativos do C** (confirmados pela Ana em 2026-12-28): tecido de linho, papel texturizado ou pequenas flores secas, como referências opcionais. Nenhum é obrigatório, e eles não precisam aparecer juntos.
 
 **Formato:** quadrado (1024×1024), como a loja mostra as imagens. Retrato e paisagem ficam para a etapa de conteúdo promocional e redes sociais.
 
@@ -125,15 +127,15 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
 Partes ausentes da foto não são completadas, e nenhuma característica é inventada. Nada que possa ser confundido com parte do produto é acrescentado.
 
 **O fluxo no formulário do produto:**
-1. A administração seleciona uma foto do produto e escolhe **Editar fotografia com IA**.
-2. Escolhe o modo, em cartões com um exemplo e uma frase.
-3. Escolhe a paleta, por amostras de cor, quando o modo tiver.
-4. Gera a imagem, com a indicação de que está processando.
-5. Compara o resultado com a original, ampliado e com zoom.
-6. Usa o resultado, descarta ou pede uma nova geração.
-7. A imagem aprovada entra no formulário, e o produto é salvo pelo fluxo normal.
+1. A administração escolhe **IA** numa foto do produto.
+2. Escolhe o estilo, em cartões com um exemplo real.
+3. Escolhe o fundo, por amostras de cor, quando o estilo tiver.
+4. Gera uma versão, com a indicação de que está processando.
+5. Compara a versão com a original, lado a lado ou alternando, com zoom.
+6. Gera outras versões, sempre a partir da original, e as compara entre si. As versões ficam numa tira, só na memória da janela; as indesejadas são descartadas.
+7. Confere a escolhida a 100% e a adiciona ao formulário. O produto é salvo pelo fluxo normal.
 
-Estúdio e off-white vêm marcados, então o caso comum se resolve com um clique. A tela mostra as falhas e o consumo da cota com clareza. O protótipo local dessa experiência fica ao lado da galeria (`prototipo.html`, seção 5.2).
+Estúdio e off-white vêm marcados, então o caso comum se resolve com um clique. A tela mostra as falhas e o consumo da cota com clareza. O protótipo local dessa experiência fica ao lado da galeria (`prototipo.html`); o desenho está na seção 5.6.
 
 O produto original fica preservado. Nenhuma imagem é salva sozinha, substitui a original ou é publicada sem aprovação humana.
 
@@ -159,7 +161,8 @@ O produto original fica preservado. Nenhuma imagem é salva sozinha, substitui a
 **Estado (2026-12-28, PR #95):**
 - **Rodada inicial (2026-12-27):** executada com a autorização da Ana, numa conta própria: organização verificada, compartilhamento de dados desligado, projeto exclusivo com limite rígido de US$ 3, só o modelo da prova liberado e a chave restrita a `/v1/images`. Foram quatro gerações, todas concluídas, por US$ 0,2567.
 - **Avaliação da Ana (2026-12-28):** satisfatória na qualidade fotográfica, na consistência estética, no tempo e no custo. Ela valida de forma preliminar o modo Estúdio com o off-white.
-- **Ainda não validados:** a fidelidade definitiva de cada imagem (abaixo), os modos A e C e as outras três paletas (seção 5.5).
+- **Avaliação complementar (2026-12-28):** as sete chamadas autorizadas pela Ana, com os presets dos três modos e das quatro paletas e a saída em WebP: todas concluídas, por US$ 0,4573 (seção 5.5). A prova inteira: 11 de 13 chamadas, US$ 0,7140.
+- **Ainda não validados:** a fidelidade definitiva de cada imagem (abaixo), os modos A e C e as outras três paletas, que dependem da avaliação da Ana na galeria.
 
 Instruções em [`poc/imagens-ia/LEIAME.md`](../poc/imagens-ia/LEIAME.md).
 
@@ -178,7 +181,7 @@ Instruções em [`poc/imagens-ia/LEIAME.md`](../poc/imagens-ia/LEIAME.md).
 - **Tempo:** de 29 s a 32 s, bem abaixo dos 2 minutos que a documentação admite.
 - **A chave restrita a `/v1/images`** funcionou na edição. A lista da conta previa a permissão padrão por falta de documentação; a restrição é melhor.
 - **Saída quadrada:** as fotos enviadas são verticais, então o modelo recompôs a cena no quadrado. É o formato da loja: a busca, as coleções e a página do produto mostram as imagens em quadrado (`aspect-square`, `object-cover`).
-- **O arquivo:** PNG de 1,15 MB a 1,6 MB, com um manifesto C2PA da OpenAI (bloco `caBX`, ~21 KB) que identifica a imagem como gerada por IA. O preparo do painel, que regrava a imagem, apagaria esse manifesto (seção 5.4).
+- **O arquivo:** PNG de 1,15 MB a 1,6 MB, com um manifesto C2PA da OpenAI (bloco `caBX`, ~21 KB) que identifica a imagem como gerada por IA. O preparo do painel, que regrava a imagem, apaga esse manifesto: conferido nos 11 resultados da prova (seção 5.4). Na avaliação complementar, em WebP, os arquivos ficaram entre 53 KB e 231 KB, com o manifesto (seção 5.5).
 - **O resultado do ChatGPT** da Caneta Angel não está salvo neste computador. A comparação fica pendente, e a galeria a mostra se o arquivo for indicado na lista (`referencia`).
 - **Variação:** com uma geração por foto, a variação entre gerações da mesma foto não foi medida.
 
@@ -191,11 +194,13 @@ Instruções em [`poc/imagens-ia/LEIAME.md`](../poc/imagens-ia/LEIAME.md).
 1. **Preparar:** cada foto passa pelo mesmo preparo do painel (`src/lib/catalogo/preparar-imagem.ts`), num Chromium sem tela e sem rede: orientação aplicada, lado maior de até 2.000 px, WebP e nenhum metadado. O resultado é exatamente o que seria enviado.
 2. **Gerar:** uma chamada por vez, só para as fotos com o envio autorizado, e só se couber no teto.
 3. **Galeria:** uma página local, aberta direto do disco:
-   - a foto enviada e os resultados lado a lado, grandes (cada quadro com quase metade da largura da tela), com zoom sincronizado e o custo e o tempo de cada geração;
-   - a separação entre a avaliação estética e a validação de fidelidade, com a lista dos itens;
-   - a **vitrine simulada**, com o cartão da busca e das coleções da loja: as fotos atuais numa linha e as editadas na outra;
-   - a referência do ChatGPT, na linha da Caneta Angel, se o arquivo for indicado na lista;
-   - ao lado, o **protótipo da edição no painel** (`prototipo.html`): o fluxo inteiro (modo, paleta, gerar, comparar, conferir, usar), sem IA e sem rede, com o resultado real da Caneta Angel no modo Estúdio e as falhas simuladas.
+   - os três critérios separados: a estética (preliminar), a fidelidade (definitiva e eliminatória, com a lista dos itens) e o layout da ferramenta (no protótipo);
+   - o **mapa das gerações**: os produtos nas linhas, os modos e as paletas nas colunas;
+   - por produto, a enviada e uma versão lado a lado, grandes (cada quadro com quase metade da largura da tela), com zoom sincronizado. As versões ficam em abas, com o modo, a paleta, a rodada, o custo, o tempo, o formato, o manifesto e a instrução enviada. A opção **Todas** mostra a enviada e todas as versões juntas, com o mesmo zoom;
+   - a **vitrine simulada**, com o cartão da busca e das coleções da loja, em duas linhas. O estilo de cada linha é escolhido na hora: as fotos atuais ou um modo e uma paleta;
+   - os **custos e tempos** de cada chamada, por rodada e no total, com o tamanho do arquivo e o manifesto, antes e depois do preparo do formulário;
+   - a referência do ChatGPT, nas abas da Caneta Angel, se o arquivo for indicado na lista;
+   - ao lado, o **protótipo da edição no painel** (`prototipo.html`, seção 5.6), sem IA e sem rede, com os resultados reais de cada produto.
    - **Antes do envio**, cada foto ainda sem chamada aparece para conferência:
      - a imagem exata que iria, com zoom;
      - o que vai (a imagem, o texto e o pedido) e o que não vai (o nome do arquivo, o rótulo e os metadados do original);
@@ -271,7 +276,7 @@ Não vão: nomes de arquivo, rótulos, nomes de produto, preços, dados de clien
 - **O controle que vale é o do script, que é preventivo.** Os controles da OpenAI são uma segunda camada e **não garantem um teto absoluto** [F]:
   - os créditos pré-pagos ficam sem recarga automática (mínimo de US$ 5). A OpenAI avisa que o acesso pode não parar na hora em que eles acabam: o uso processado nesse intervalo vira saldo negativo, descontado da compra seguinte ("Do not rely on the prepaid balance as an instantaneous spending cutoff");
   - o limite rígido do projeto fica em US$ 3. O bloqueio também não é instantâneo ("recorded spend can slightly exceed the configured amount"). Além disso, o limite é mensal, e o teto do script vale para a prova inteira.
-- **Custo previsto:** em torno de US$ 1 a 1,50, se as 13 chamadas forem usadas. **Medido na rodada inicial:** US$ 0,061 a 0,065 por geração; com isso, as 13 ficariam em cerca de US$ 0,85.
+- **Custo previsto:** em torno de US$ 1 a 1,50, se as 13 chamadas forem usadas. **Medido:** US$ 0,061 a 0,066 por geração; as 11 feitas somam US$ 0,7140.
 
 **Limitações:**
 - [F] A documentação não diz qual modelo o ChatGPT usa. Lá, um modelo de conversa pode reescrever o pedido; na rota de edição, o texto vai direto. [I] O resultado do teste no ChatGPT pode não se repetir. A galeria mostra o resultado dele ao lado, na linha da Caneta Angel, quando o arquivo é indicado na lista. Ele não está salvo neste computador.
@@ -340,7 +345,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 
 **O pedido, fixo** (a administração não vê):
 - `gpt-image-2.6-sunburst`, 1024×1024, `quality` high, `n` 1 e `store: false`;
-- **saída em WebP** (`output_format: "webp"`, com `output_compression` de 0 a 100 [F]). A compressão é escolhida na avaliação complementar; a proposta é 90. [I] O arquivo deve ficar em centenas de KB, contra 1,15 MB a 1,6 MB do PNG;
+- **saída em WebP 90** (`output_format: "webp"`, `output_compression: 90`). [F] Na avaliação complementar: de 53 KB a 231 KB, com o manifesto C2PA e o mesmo custo do PNG (seção 5.5);
 - sem `input_fidelity` [F: é legado, e a OpenAI manda omitir a partir do GPT Image 2];
 - sem máscara [F: no GPT Image, a máscara é só orientação];
 - `complexity` no padrão.
@@ -401,7 +406,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 - **O resultado:**
   - volta na resposta da ação [I: em WebP, centenas de KB; mesmo um PNG de 1,6 MB caberia nos 4,5 MB de resposta da Vercel, F];
   - entra no formulário como prévia nova, marcada "IA · ainda não salva", ao lado da original;
-  - não passa de novo pelo preparo, que regravaria a imagem e apagaria o manifesto C2PA. [R] Manter o manifesto: ele identifica a edição por IA e não traz dado pessoal. [I] O WebP pode não trazer o manifesto; isso é conferido na avaliação complementar.
+  - não passa de novo pelo preparo, que regravaria a imagem e apagaria o manifesto C2PA. [R] Manter o manifesto: ele identifica a edição por IA e não traz dado pessoal.
 - **Nada vai ao Storage antes do salvamento.** Um resultado descartado, ou aceito e não salvo, nunca é gravado. O salvamento usa o caminho de hoje (o formulário já trata assim os arquivos novos [F]):
   - a conferência, o limite de 3,5 MB por gravação e o envio;
   - o `salvar_produto`;
@@ -413,6 +418,30 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
   - a administração decide a ordem (a capa) e pode remover imagens pelo formulário, como hoje [I: a leitura da regra "o produto original deve permanecer preservado"];
   - o arquivo gerado é gravado com o prefixo `ia-` no nome, para o painel reconhecê-lo e não oferecer uma edição sobre outra.
 - **Storage:** o plano Free tem 1 GB [F], e cada resultado aprovado ocupa centenas de KB [I].
+
+**A procedência, da OpenAI à loja** (o manifesto C2PA que identifica a imagem como gerada por IA):
+
+| Etapa | O manifesto | Base |
+|---|---|---|
+| A resposta da OpenAI | Presente nos 11 resultados, PNG e WebP, citando a OpenAI | [F] conferido na prova (`procedencia`) |
+| O preparo do formulário (`prepararImagem`) | **Apagado** nos 11, porque o preparo regrava a imagem no canvas | [F] conferido na prova, no mesmo preparo do painel |
+| A imagem gerada, do jeito proposto | Preservado: o resultado entra no formulário como arquivo, sem passar pelo preparo | [R] |
+| O envio ao Storage (`enviarImagens`) | Preservado: o servidor confere o tipo e o tamanho e envia os bytes como estão | [F] `src/server/catalogo/imagens.ts` |
+| A loja | O arquivo do Storage mantém o manifesto, mas a loja mostra versões otimizadas pelo `next/image` (AVIF ou WebP). O otimizador do Next regrava sem os metadados; na Vercel, a otimização é da própria Vercel | [F] `node_modules/next/dist/server/image-optimizer/sharp.js`, sem `withMetadata`; [I] na Vercel |
+
+- [R] **Conferir no servidor, ao salvar**, que um arquivo `ia-` ainda tem o bloco do manifesto: uma leitura dos blocos do arquivo, sem dependência nova (a função `procedenciaNaImagem` da prova). Validar a assinatura pediria uma biblioteca própria (C2PA), sem necessidade concreta agora.
+- [R] **O registro `ia_chamadas`** guarda que a geração aconteceu, com os parâmetros. É a procedência do lado do painel, mesmo que o manifesto se perca numa cópia.
+- [L] Um aviso visível ao cliente de que a foto foi editada com IA é outra decisão, de produto e jurídica. O Código de Defesa do Consumidor exige que a apresentação do produto seja correta e não enganosa; a exigência de fidelidade da ferramenta existe para isso. Não conheço uma norma em vigor que obrigue o aviso em fotos de produto; o assunto pede confirmação antes da publicação.
+
+**Os ambientes:**
+- **Desenvolvimento local:** o provedor simulado por padrão. Uma chamada real só com a chave e o interruptor explícitos no `.env.local`.
+- **Prévias da Vercel:** a ferramenta desligada, sem a chave e sem o interruptor. [F] As prévias usam o banco de produção.
+- **Produção:** o interruptor e a chave, só no ambiente Production.
+- **CI e testes:** o provedor simulado e o servidor falso; a chave nunca existe ali.
+
+**As versões da sessão e as chamadas concorrentes:**
+- as versões ficam só na memória da janela, com o limite de 8, e são liberadas ao descartar e ao fechar (seção 5.6). Nada vai ao Storage nem ao banco antes de salvar;
+- a janela permite uma geração por vez (o botão fica desabilitado enquanto gera). A trava de `ia_reservar` cobre duas abas, duas contas e o clique duplo, e a chave de idempotência cobre o reenvio do mesmo pedido.
 
 **Testes e CI:**
 - **Presets (unidade):**
@@ -440,72 +469,152 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 - **Depois:** o cliente do provedor, os presets e a tela. Edição de imagem e geração de texto são APIs diferentes, e o provedor do texto ainda não foi escolhido. Uma interface comum de provedor só vale quando a segunda ferramenta existir e mostrar o que de fato se repete.
 
 **Ordem proposta** (cada passo com autorização própria):
-1. A avaliação complementar (seção 5.5).
-2. A implementação local, com o simulado e um PR.
+1. ✅ A avaliação complementar (seção 5.5), em 2026-12-28; falta a avaliação da Ana.
+2. A implementação local, com o simulado e um PR, com o editor da seção 5.6.
 3. A revisão, depois a migration em produção e o merge, com a chave só em Production e o interruptor desligado.
 4. Ligar o interruptor e conferir com uma foto autorizada.
 
 No começo, só o Estúdio com off-white aparece. Os outros modos e paletas entram conforme forem validados.
 
-### 5.5 Avaliação complementar dos modos e paletas (proposta, não executada)
+### 5.5 Avaliação complementar dos modos e paletas (executada em 2026-12-28)
 
-**Objetivo:** validar o modo A, o modo C e as paletas branco neutro, rosa suave e lavanda com o menor número de chamadas.
+**Autorização da Ana (2026-12-28):** sete chamadas com as quatro fotos já autorizadas, dentro do teto acumulado de US$ 3 e 13 chamadas, com saída em WebP. A distribuição é a dela, para cobrir produtos com características diferentes (transparência, glitter, detalhes finos e acessórios). Ela confirmou tecido de linho, papel texturizado e pequenas flores secas como referências **opcionais** do modo C: nenhuma é obrigatória, e elas não precisam aparecer juntas.
 
-**As fotos:** as mesmas quatro da rodada inicial, já preparadas e conferidas pela Ana. Os textos são novos, então o envio precisa de uma autorização nova.
+**Avaliação da distribuição** [R: adequada]:
+- [F] Cada paleta nova cai num produto que já tem o estúdio com off-white da rodada inicial. A comparação de cada paleta é, portanto, com a mesma peça.
+- [F] A peça transparente (Placa) recebe a paleta colorida duas vezes, no B e no C: é o teste do ponto 2 da seção 5.3.
+- [I] Limitação: cada paleta foi testada numa peça só, e o rosa e o branco não foram testados numa peça transparente.
+- [F] Uma diferença de texto: as gerações novas da Caneta Angel usam o preset genérico, como a integração usaria. O estúdio com off-white da rodada inicial usou o texto do ChatGPT, que cita "corrente e pompom". A comparação do rosa com o off-white na Angel muda, então, um pouco mais que a paleta.
 
-**As chamadas** (recomendado: 7; mínimo: as 5 primeiras):
+**O plano executado** (`PLANO_COMPLEMENTAR` em `poc/imagens-ia/nucleo.mjs`; cada item vai uma vez, e o primeiro foi sozinho):
 
-| # | Foto | Modo | Paleta | O que mostra |
-|---|---|---|---|---|
-| 1 | Caneta Angel | A | — | O A na peça de referência |
-| 2 | Caneta Angel | C | off-white | O C ao lado do B já gerado, na mesma peça e na mesma paleta |
-| 3 | Caneta Angel | B | branco neutro | Só a paleta muda: mesma peça e mesmo modo do resultado #1 |
-| 4 | Caneta Angel | B | rosa suave | Idem |
-| 5 | Caneta Angel | B | lavanda | Idem |
-| 6 | Placa personalizada | C | lavanda | O C e uma paleta colorida numa peça transparente com reflexos (o ponto 2 da seção 5.3) |
-| 7 | Letra Nome | A | — | O A com texto personalizado. Se a Ana achar outra das quatro fotos com um cenário mais aproveitável, ela entra no lugar |
+| Item | # | Produto | Modo · paleta | Tempo | Tokens: imagem / texto / saída | Custo real | Arquivo |
+|---|---|---|---|---|---|---|---|
+| 1 | 5 | Caneta Angel | Aprimorar original | 41,3 s | 1.482 / 276 / 1.756 | US$ 0,0659 | WebP, 185 KB |
+| 2 | 6 | Letra Nome | Aprimorar original | 37,2 s | 1.482 / 276 / 1.756 | US$ 0,0659 | WebP, 231 KB |
+| 3 | 7 | Caneta Avião | Estúdio · Branco neutro | 25,5 s | 920 / 238 / 1.756 | US$ 0,0612 | WebP, 53 KB |
+| 4 | 8 | Caneta Angel | Estúdio · Rosa suave | 32,0 s | 1.482 / 240 / 1.756 | US$ 0,0657 | WebP, 167 KB |
+| 5 | 9 | Placa personalizada | Estúdio · Lavanda | 32,7 s | 1.482 / 241 / 1.756 | US$ 0,0657 | WebP, 130 KB |
+| 6 | 10 | Caneta Angel | Decorativo · Off-white quente | 30,9 s | 1.482 / 373 / 1.756 | US$ 0,0664 | WebP, 181 KB |
+| 7 | 11 | Placa personalizada | Decorativo · Lavanda | 35,2 s | 1.482 / 370 / 1.756 | US$ 0,0664 | WebP, 179 KB |
+| | | | **Total** | média 33,5 s | | **US$ 0,4573** | |
 
-**Como:**
-- uma chamada por vez; a primeira de cada modo novo vai sozinha, e o custo real é conferido antes das outras;
-- todas em WebP, com compressão 90, o que valida o formato da integração sem chamadas a mais.
+**A prova inteira:** 11 de 13 chamadas, US$ 0,7140 de US$ 3 [F, registro local]. Nenhuma falha, recusa ou chamada incerta.
 
-**A galeria:**
-- a matriz da Caneta Angel: a original, o A, o B e o C, e as quatro paletas lado a lado;
-- a vitrine com as opções;
-- os exemplos reais nos cartões do protótipo.
+**O que os números mostram** [F]:
+- **O formato não muda o custo:** a saída teve os mesmos 1.756 tokens em PNG e em WebP.
+- **O texto maior custa centavos de centavo:** os presets têm de 238 a 373 tokens, contra 148 a 152 da rodada inicial, o que acrescenta de US$ 0,0004 a 0,0011 por geração.
+- **O WebP é de 7 a 22 vezes menor que o PNG:** de 53 KB a 231 KB, contra 1,15 MB a 1,6 MB. Cerca de 23 KB de cada arquivo são o manifesto C2PA.
+- **O manifesto está nos 11 resultados**, PNG e WebP, e cita a OpenAI.
+- **O WebP da OpenAI vem no formato simples:** um bloco VP8 com o bloco C2PA anexado, sem o cabeçalho estendido (VP8X). O Chromium o abre normalmente, e o servidor do painel o aceita (`tipoPelosBytes`). [I] Uma ferramenta mais estrita pode recusar o arquivo ou descartar o bloco.
+- **Nenhuma das 15 imagens tem transparência real** (as quatro enviadas e os 11 resultados), conferido pixel a pixel. As enviadas têm canal alfa no arquivo, porque o canvas do Chrome o grava, mas todos os pixels são opacos.
+- **O tempo:** de 25 s a 41 s; o aprimorar foi o mais lento.
 
-**Custo:**
-- **Por chamada:** cerca de US$ 0,066 (o medido), com uma reserva conservadora de US$ 0,19.
-- **As 7:** cerca de US$ 0,46, com até US$ 1,33 reservados. A prova inteira fica em cerca de US$ 0,72, em 11 de 13 chamadas, dentro do teto de US$ 3.
-- **As 5:** cerca de US$ 0,33.
+**Os presets** (o texto exato de cada geração está na galeria, em "Instrução enviada"). A instrução é montada por blocos, nesta ordem:
+1. **Abertura:** "Melhore esta foto…" no A; "Transforme esta foto…" no B e no C; sempre "…em formato quadrado".
+2. **Cena:**
+   - **A:** mantém o cenário, a superfície e os objetos. Melhora a luz, a exposição e a nitidez, suaviza sombras duras e retira pequenas distrações **do cenário**. A luz é corrigida "só para mostrar as cores como elas são". A peça vai ao centro do quadrado, e para isso o cenário pode ser recortado ou estendido discretamente, nunca a peça;
+   - **B:** a superfície da paleta, cenário minimalista, luz difusa e sombra natural (a cena validada);
+   - **C:** a superfície da paleta e "um ou dois elementos decorativos discretos, como tecido de linho, papel texturizado ou pequenas flores secas, escolhidos conforme combinem com a peça; não é preciso usar todos". Eles ficam ao fundo ou nas bordas, afastados da peça e um pouco fora de foco.
+3. **A paleta só no cenário** (B e C): "A cor da paleta vale só para o cenário: a peça mantém exatamente as cores reais."
+4. **Fidelidade** (todos, o mesmo bloco): formato, proporções, cores, materiais, desenhos, textos, glitter, transparências, reflexos, acessórios e a quantidade de elementos. "A luz pode melhorar, mas as cores reais da peça não podem mudar."
+5. **Transparência:** no B e no C, "deixe ver o novo fundo, sem tingir a peça: a transparência mantém a cor e a clareza da foto"; no A, "mantenha o que aparece através delas".
+6. **Restrições** (todos): não adicionar, remover, completar nem redesenhar nenhum elemento da peça, e não inventar a parte cortada.
+7. **Restrições do modo:** no A, nenhum objeto novo; no C, nada parecido com produtos (canetas, chaveiros, letras, placas, pingentes, correntes) e nada que toque a peça ou pareça acompanhá-la na compra.
+8. **Prioridade** (todos): "Se a estética e a fidelidade entrarem em conflito, fique com a fidelidade: esta imagem vai representar a peça à venda."
 
-**A preparação, depois da aprovação e sem chamadas:**
-- o script passa a aceitar modo e paleta, com os presets abaixo, e saída em WebP;
-- o teste ponta a ponta é ampliado;
-- a galeria ganha a matriz.
+**Os ajustes feitos às diretrizes, com o motivo:**
+- **O A não retira mais "reflexos indesejados".** [F] O texto proposto antes pedia isso, e o bloco de fidelidade manda preservar os reflexos. Os dois juntos dariam ao modelo uma ordem contraditória sobre a peça. A limpeza ficou restrita ao cenário.
+- **No A, o quadrado obriga a recortar ou estender o cenário.** [F] As fotos são verticais (até 924×2000). [I] Para manter a peça inteira no quadrado, o modelo precisa estender o cenário dos lados, o que é inventar cenário (não a peça). A instrução permite isso de forma explícita e proíbe na peça. Se a Ana achar o cenário estendido inaceitável, a alternativa é o A só com recorte, o que pode cortar peças compridas. [F] A loja já recorta as fotos verticais ao centro do quadrado (`object-cover`).
+- **"A paleta vale para o cenário, não para a peça" e "mostre o novo fundo nas partes transparentes" puxam em sentidos opostos.** [I] Numa resina transparente sobre o lavanda, um pouco de lilás através dela é físico. A instrução pede que a transparência mantenha a cor e a clareza da foto. É a Ana quem julga, a 100%, na Placa (B e C com lavanda).
 
-**Os textos propostos:** o B com off-white é o texto validado, com a lista do que preservar ampliada pelas regras da seção 5. Cada instrução é a junção dos blocos:
-- **Abertura:**
-  - A: "Melhore esta foto para uma fotografia profissional de catálogo, em formato quadrado."
-  - B e C: "Transforme esta foto em uma fotografia profissional de catálogo, em formato quadrado."
-- **Cena:**
-  - **A:** "Mantenha o cenário, a superfície e os objetos da foto. Melhore a iluminação, a exposição, as cores e a nitidez, suavize sombras duras e retire pequenas distrações, como poeira, manchas e reflexos indesejados, sem mudar o ambiente. Ajuste o enquadramento ao quadrado, com a peça centralizada."
-  - **B:** "Substitua o fundo por uma superfície {paleta}, com cenário minimalista e elegante, luz difusa e sombra suave e natural."
-  - **C:** "Componha um cenário fotográfico profissional sobre uma superfície {paleta}, com poucos elementos decorativos discretos ao fundo, fora de foco e afastados da peça, como {decoração}, em harmonia com a paleta, luz difusa e sombra suave e natural. A peça é o elemento principal: nítida, centralizada e em destaque."
-  - **{paleta}:**
-    - off-white: "neutra e clara, em tom off-white quente" (o texto validado);
-    - branco: "branca e neutra";
-    - rosa: "clara, em tom rosa suave";
-    - lavanda: "clara, em tom lavanda suave".
-  - **{decoração}:** proposta "tecido de linho, papel texturizado ou pequenas flores secas". É uma escolha da Ana.
-- **Fidelidade** (todos): "Preserve exatamente a peça e tudo o que faz parte dela: formato, proporções, cores, materiais, desenhos, textos, glitter, transparências, reflexos, acessórios e a quantidade de elementos."
-- **Transparência:**
-  - B e C: "Nas partes transparentes, mostre o novo fundo."
-  - A: "Nas partes transparentes, mantenha o que aparece através delas."
-- **Restrições** (todos): "Não adicione, remova nem redesenhe nenhum elemento da peça. Se ela estiver cortada na foto, mantenha o corte encostado na borda da imagem, sem inventar a parte que falta."
-- **Restrições do modo:**
-  - A: "Não acrescente objetos ao cenário."
-  - C: "Não use objetos parecidos com o produto, como canetas, chaveiros, letras, placas, pingentes ou correntes, nem objetos que toquem a peça ou pareçam acompanhá-la na compra."
+**Pendente, e da Ana:** a qualidade visual, a fidelidade de cada uma das sete imagens e quais modos e paletas aparecem no painel. A galeria mostra as sete no mapa das gerações, por produto (em abas e todas juntas) e na vitrine.
+
+### 5.6 O editor no painel: experiência e layout (protótipo, segunda versão)
+
+O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias pedidas pela Ana em 2026-12-28. Ele usa os tokens, as fontes e os padrões dos componentes do painel, sem IA e sem rede. Na faixa do topo, escolhem-se o produto (as quatro peças da prova, com os resultados reais de cada uma) e a situação a simular. **O layout ainda não está aprovado:** ele é o objeto da revisão da Ana, separado da qualidade das fotos e da fidelidade.
+
+**No formulário:**
+- **Miniaturas quadradas**, com o recorte que a loja mostra. Hoje, elas têm 96 px de altura e largura variável (`h-24 w-full object-cover`) [F].
+- Um botão **"IA"** sempre visível no canto de cada foto real: funciona também no toque, onde não há passar o mouse.
+- As imagens geradas não têm o botão (a edição parte sempre da foto real). Elas levam o selo "IA · nova", e o formulário avisa que ainda não foram salvas.
+- **Com o interruptor desligado, o botão não aparece.**
+
+**O editor** (uma janela grande, no padrão do `Dialog` do painel):
+- **Cabeçalho:** o título, o produto e a cota do mês, discreta (um medidor e "36 de 40 gerações neste mês"; no celular, "36/40").
+- **O palco**, à esquerda:
+  - a original e a versão escolhida lado a lado, com o zoom sincronizado (ajustar, 100%, 200%, roda do mouse e arrasto);
+  - a imagem inteira, sem corte, sobre uma superfície neutra. O quadriculado só aparece se houver transparência real;
+  - a opção **Alternar** mostra uma imagem por vez, no mesmo lugar, o que facilita notar diferenças. No celular, é o único modo.
+- **A tira das versões**, embaixo do palco: cada geração da sessão, com o número. Ao lado, as ações da versão escolhida:
+  - a conferência ("Conferi a 100%: formato, cores, textos, transparências e acessórios estão fiéis à peça");
+  - **Descartar**, com "Desfazer" no aviso;
+  - **Adicionar ao produto**, só depois da conferência.
+- **A lateral**, à direita:
+  - **Estilo:** três cartões inteiramente clicáveis, com um exemplo real de cada modo e o nome ("Aprimorar original", "Fotografia de estúdio", "Cenário decorativo"). Embaixo, uma frase sobre o escolhido;
+  - **Fundo:** quatro amostras de cor, só no estúdio e no decorativo;
+  - **Gerar versão**, com "Usa 1 da cota. Sempre a partir da original · cerca de 30 s".
+
+**O que consome a cota:** só **Gerar** e **Tentar de novo** (depois de uma falha). Comparar, descartar e adicionar não consomem.
+
+**Os estados:**
+
+| Situação | O que a tela faz |
+|---|---|
+| Nenhuma versão | O palco mostra a original e o convite para gerar |
+| Gerando | A versão nova aparece na tira e no palco, com o indicador. O estilo e o fundo ficam travados; as versões anteriores continuam disponíveis para comparar |
+| Falha (recusa ou sem resposta) | Um alerta na lateral, com o que aconteceu e que conta na cota. O botão vira "Tentar de novo" |
+| Cota esgotada | Gerar fica desabilitado, com "A cota do mês acabou. Renova no dia 1º". As versões já geradas continuam |
+| Oito versões na sessão | Gerar fica desabilitado até descartar uma (o limite de memória, abaixo) |
+| Versão adicionada | O selo "No produto" na tira e no palco. A imagem entra no formulário logo depois da original, sem mudar a capa |
+| Fechar com versões não adicionadas | Confirmação: elas não ficam guardadas em lugar nenhum, e a cota usada não volta |
+| Fechar durante a geração | Confirmação: a geração continua e conta na cota, e o resultado se perde |
+| Combinação sem resultado real (só no protótipo) | Um quadro na cor da paleta, "Sem exemplo real desta combinação". Não pode ser adicionado |
+
+**As versões da sessão** [R]:
+- ficam só na memória da janela, como `Blob` com um endereço `blob:`. Nada vai ao Storage nem ao banco;
+- **o limite de 8 versões por sessão** mantém a memória pequena: [I] cerca de 200 KB cada em WebP, menos de 2 MB no total;
+- descartar libera o endereço (`URL.revokeObjectURL`) quando o prazo do "Desfazer" acaba. Fechar a janela libera todos, menos os das versões adicionadas, que passam a ser arquivos do formulário;
+- recarregar a página perde as versões. É o mesmo comportamento de hoje para uma foto escolhida e não salva.
+
+**Acessibilidade:**
+- os cartões de estilo e as amostras são grupos de rádio: setas para navegar e foco visível, sem o rádio nativo;
+- a tira é uma lista de opções;
+- a confirmação é um `alertdialog`;
+- o foco fica preso no editor e volta ao botão de origem, e Esc fecha (pedindo confirmação quando há algo a perder);
+- a cota é anunciada quando muda (`aria-live`);
+- todas as imagens têm texto alternativo.
+
+**Responsividade** [F, conferida no protótipo pelo DOM e em capturas com imagens sintéticas]:
+- **notebook de 1366×768:** palco e lateral lado a lado, cada quadro com cerca de 424×470 px;
+- **até 1100 px:** a lateral estreita para 330 px;
+- **celular (até 760 px):** o editor ocupa a tela, em uma coluna. A comparação alterna, o botão Gerar fica fixo embaixo, e gerar leva a tela de volta à comparação.
+
+**Na implementação, com os componentes do painel** [R]:
+
+| No protótipo | No painel |
+|---|---|
+| A janela grande | `DialogContent` (Base UI): o foco preso e devolvido, Esc e a página atrás sem rolagem. O padrão de confirmação da `Janela` |
+| Os cartões de estilo e as amostras | `RadioGroup` (Base UI, `src/components/ui/radio-group.tsx`) com o visual de cartão e de amostra. [F] O `ColorSwatch` do painel é um botão com `aria-pressed`, que serve para alternar, não para uma escolha única; o padrão de rádio é o correto aqui |
+| Lado a lado e Alternar | `Tabs` do painel, no estilo segmentado |
+| A conferência | `Checkbox` do painel |
+| Desfazer e os avisos | O `sonner`, já usado no painel |
+| A confirmação | `useConfirmacao` |
+| Os ícones | `lucide-react` (os mesmos desenhados no protótipo) |
+
+**Decisões que ficam para a implementação:**
+- **De onde vêm os exemplos dos cartões.** No protótipo, são resultados reais da prova. No painel, precisam ser imagens fixas. Gravá-las no repositório, que é público, publica fotos derivadas do catálogo; a alternativa é guardá-las no Storage. As fotos do catálogo já são públicas na loja [F].
+- **O texto de ajuda do primeiro uso.** No protótipo, é uma linha só, embaixo das miniaturas.
+
+**O que mudou em relação à primeira versão do protótipo:**
+- os cartões inteiros e maiores, sem o rádio nativo;
+- o fundo só onde se aplica;
+- a tira de versões, com descartar e desfazer;
+- a superfície neutra no lugar do quadriculado;
+- as miniaturas quadradas;
+- a cota com medidor, e "Usa 1 da cota" no botão;
+- a confirmação ao fechar;
+- as fontes e os ícones do painel.
 
 ## 6. Pré-requisitos e estado
 
@@ -576,7 +685,7 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
 - **Imagens:**
   - quatro peças reais, depois da autorização de cada foto, revistas pela Ana na galeria, pelos critérios da seção 5.2;
   - de forma progressiva: uma geração por foto primeiro, e as demais só conforme os resultados. ✅ Rodada inicial em 2026-12-27, aprovada pela Ana em 2026-12-28 (estética, preliminar);
-  - a avaliação complementar dos modos A e C e das paletas, com 5 a 7 chamadas (seção 5.5);
+  - ✅ a avaliação complementar dos modos A e C e das paletas, com 7 chamadas, em 2026-12-28 (seção 5.5). A avaliação da Ana, em três critérios separados (a qualidade visual, a fidelidade e o layout), está pendente;
   - imagens fictícias geradas por código servem para os testes automáticos.
 - **Reavaliação:** a cada troca de modelo ou de instrução, com os mesmos casos.
 
@@ -589,8 +698,9 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
    - ✅ Rodada inicial em 2026-12-27: uma geração padrão por produto, US$ 0,2567 no total.
    - ✅ Avaliação da Ana em 2026-12-28: satisfatória, e o escopo foi revisto para três modos e quatro paletas (seção 5).
    - ✅ Galeria melhorada (comparação grande, vitrine simulada) e protótipo local da edição no painel, sem chamadas novas.
-   - **Próximo:** a autorização da avaliação complementar (seção 5.5) e a escolha dos elementos decorativos do modo C. A conferência de fidelidade das quatro imagens fica com a Ana, na galeria.
-5. Depois da avaliação complementar:
+   - ✅ Avaliação complementar em 2026-12-28: as sete chamadas autorizadas, US$ 0,4573 (seção 5.5). A galeria ganhou o mapa das gerações, as versões em abas e juntas, a vitrine com estilos e os custos. O protótipo foi refeito (seção 5.6).
+   - **Próximo:** a avaliação da Ana, em três critérios separados: a qualidade visual das imagens, a fidelidade de cada uma (eliminatória) e o layout do editor. Dela saem os modos e as paletas que entram no painel.
+5. Depois da avaliação da Ana:
    - a integração da **Edição de fotografias com IA** ao formulário (seção 5.4), com P3 e P4 compartilhados pelas duas ferramentas. A implementação é local, com o provedor simulado, num PR;
    - a publicação, com autorização própria. No começo, só os modos e as paletas validados.
 6. Sugestão de descrição: continua planejada, com o escopo aprovado. Primeiro com o provedor simulado; depois, uma avaliação comparativa antes de escolher o modelo.

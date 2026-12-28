@@ -1,29 +1,29 @@
 # Prova de conceito: foto profissional por edição generativa
 
-Transforma a foto amadora de um produto real numa foto de catálogo pela API de edição de imagens da OpenAI (`gpt-image-2.6-sunburst`). Serve para decidir se a ferramenta atende ao catálogo antes de qualquer integração ao painel. O desenho, as decisões e as limitações estão em [`docs/PROPOSTA-FERRAMENTAS-IA.md`](../../docs/PROPOSTA-FERRAMENTAS-IA.md) §5: os modos e as paletas, os resultados (§5.2), a proposta de integração (§5.4) e a avaliação complementar (§5.5).
+Transforma a foto amadora de um produto real numa foto de catálogo pela API de edição de imagens da OpenAI (`gpt-image-2.6-sunburst`). Serve para decidir se a ferramenta atende ao catálogo antes de qualquer integração ao painel. O desenho, as decisões e as limitações estão em [`docs/PROPOSTA-FERRAMENTAS-IA.md`](../../docs/PROPOSTA-FERRAMENTAS-IA.md) §5: os modos e as paletas, os resultados (§5.2), a proposta de integração (§5.4), a avaliação complementar (§5.5) e a experiência do editor (§5.6).
 
 **Estado (2026-12-28):**
-- **Rodada inicial, em 2026-12-27:** uma geração padrão por produto, com as quatro fotos autorizadas pela Ana. As 4 foram concluídas, entre 29 s e 32 s cada, por US$ 0,2567 no total (o detalhe está na proposta, §5.2).
-- **Avaliação da Ana, em 2026-12-28:** satisfatória. Ela valida, de forma preliminar, o modo Estúdio com off-white.
-- **Galeria e protótipo:** a galeria foi melhorada e ganhou o protótipo da edição no painel, sem chamadas novas.
-- **Ainda pendentes:**
-  - a conferência de fidelidade das quatro imagens, que é da Ana;
-  - a avaliação complementar dos modos e das paletas, que precisa de autorização.
+- **Rodada inicial, em 2026-12-27:** uma geração padrão (estúdio com off-white, em PNG) por produto, com as quatro fotos autorizadas pela Ana: 4 chamadas, US$ 0,2567.
+- **Avaliação complementar, em 2026-12-28:** as sete chamadas autorizadas pela Ana, com os presets dos três modos e das quatro paletas e a saída em WebP: 7 chamadas, US$ 0,4573, de 25 s a 41 s cada. Todas concluídas, sem falha.
+- **A prova inteira:** 11 de 13 chamadas, US$ 0,7140 de US$ 3. O detalhe está na proposta, §5.2 e §5.5.
+- **Galeria e protótipo:** a galeria tem o mapa das gerações, as versões de cada produto em abas e juntas, a vitrine com o estilo escolhido e os custos. O protótipo foi refeito: os estilos em cartões com exemplos reais, a tira de versões da sessão e a aprovação.
+- **Ainda pendentes, da Ana e separados:** a qualidade visual, a fidelidade de cada imagem (eliminatória) e o layout do editor.
 
 ## Onde fica cada coisa
 
 | Caminho | O quê | No Git? |
 |---|---|---|
-| `nucleo.mjs` | Contas e regras: textos do pedido, variantes, preços, estimativa conservadora, teto, montagem do pedido, metadados | Sim |
+| `nucleo.mjs` | Contas e regras: os textos da rodada inicial, os presets (modos, paletas e a instrução por blocos), o plano da avaliação complementar, variantes, preços, estimativa conservadora, teto, montagem do pedido, metadados, o manifesto C2PA e a transparência pelo cabeçalho | Sim |
 | `provedores.mjs` | OpenAI (fetch, sem SDK) e o simulado | Sim |
-| `galeria.js`, `vista.js`, `estilos.css` | A galeria: a conferência antes do envio; os resultados lado a lado, grandes, com zoom sincronizado (veio da prova anterior); a vitrine simulada, com o cartão da loja | Sim |
-| `prototipo.js`, `prototipo.css` | O protótipo da edição no painel: o modo, a paleta, gerar, comparar, conferir e usar, com falhas simuladas. Não usa IA nem rede | Sim |
+| `galeria.js`, `vista.js`, `estilos.css` | A galeria: a conferência antes do envio; o mapa das gerações; por produto, a enviada e uma versão lado a lado, grandes, com zoom sincronizado (veio da prova anterior), ou todas juntas; a vitrine simulada, com o cartão da loja e o estilo de cada linha escolhido; os custos e os tempos | Sim |
+| `prototipo.js`, `prototipo.css` | O protótipo da edição no painel: o estilo e o fundo, gerar, a tira de versões, comparar, descartar (com desfazer), conferir e adicionar, com falhas, cota e ferramenta desligada simuladas. Não usa IA nem rede | Sim |
 | `fotos.exemplo.json` | Modelo da lista das fotos | Sim |
 | `local/fotos.json` | A lista das fotos: rótulo, caminho, `texto`, `envioAutorizado`, `referencia` | **Não** |
 | `local/entradas/` | As fotos preparadas: exatamente o que seria enviado | **Não** |
 | `local/resultados/` | O que o provedor devolveu | **Não** |
-| `local/registro-openai.json` | Cada chamada real: estado, custo reservado e real, tempo, erro | **Não** |
-| `local/galeria/index.html`, `prototipo.html` | A galeria e o protótipo montados (abrem direto do disco) | **Não** |
+| `local/registro-openai.json` | Cada chamada real: estado, custo reservado e real, tempo, erro; nas da avaliação complementar, o item, o modo, a paleta, o formato e o manifesto C2PA | **Não** |
+| `local/procedencia-openai.json` | O manifesto de cada resultado, como veio e depois do preparo do formulário, e a transparência real de cada imagem | **Não** |
+| `local/galeria/index.html`, `prototipo.html` | A galeria e o protótipo montados (abrem direto do disco). As fontes do painel vêm do build local (`.next`), se houver | **Não** |
 
 ## Comandos
 
@@ -35,9 +35,16 @@ pnpm poc:imagens-ia situacao --provedor openai     # a chave (sem mostrá-la), a
 pnpm poc:imagens-ia gerar --provedor openai --fotos 1   # REAL: só depois da autorização; a primeira vai sozinha
 pnpm poc:imagens-ia gerar --provedor openai --fotos 2,3,4
 
+pnpm poc:imagens-ia gerar --provedor openai --plano complementar --itens 1        # REAL: a avaliação complementar
+pnpm poc:imagens-ia gerar --provedor openai --plano complementar --itens 2,3,4,5,6,7
+pnpm poc:imagens-ia procedencia --provedor openai  # o manifesto C2PA antes e depois do preparo, sem rede
+
 pnpm poc:imagens-ia gerar --fotos 1,2,3,4          # simulado: sem rede e sem custo
+pnpm poc:imagens-ia gerar --plano complementar --itens 1,2,3,4,5,6,7   # o plano no simulado
 pnpm poc:imagens-ia galeria --abrir                # galeria do simulado
 ```
+
+- `--plano complementar --itens`: só os itens do plano fechado (`PLANO_COMPLEMENTAR`), cada um uma vez, com o preset do modo e da paleta e a saída em WebP 90. A foto precisa ser do produto do item.
 
 - `--variante padrao | complexidade-baixa | 1536x1536`: o padrão é `padrao` (1024×1024, alta qualidade).
 - `--nova`: uma nova geração da mesma foto na mesma variante (sem ela, a repetição é recusada).
@@ -45,7 +52,8 @@ pnpm poc:imagens-ia galeria --abrir                # galeria do simulado
 
 ## Proteções
 
-- **Envio:** com `--provedor openai`, só sai foto com `"envioAutorizado": true` na lista.
+- **Envio:** com `--provedor openai`, só sai foto com `"envioAutorizado": true` na lista. Na avaliação complementar, só os sete itens do plano, uma vez cada (sem `--nova`).
+- **A fonte de cada geração:** sempre a foto original preparada, nunca um resultado anterior.
 - **Preparo:** cada foto passa pelo mesmo preparo do painel (`src/lib/catalogo/preparar-imagem.ts`), num Chromium sem rede. O resultado tem a orientação aplicada, até 2.000 px, WebP e nenhum metadado. O script confere os metadados de novo antes de enviar e recusa a foto se achar algum.
 - **O pedido:**
   - JSON, com a foto como data URL, então sem nome de arquivo;
@@ -74,7 +82,8 @@ pnpm poc:imagens-ia galeria --abrir                # galeria do simulado
 - **A galeria e o protótipo:**
   - locais, com uma política de conteúdo que só aceita os arquivos da própria pasta;
   - as mensagens do provedor entram como texto, nunca como HTML;
-  - o protótipo não chama nada: a "geração" mostra o resultado real que já existe, ou um quadro de "sem exemplo real";
+  - o protótipo não chama nada: a "geração" mostra o resultado real que já existe para o produto, o modo e a paleta, ou um quadro de "sem exemplo real";
+  - atrás das imagens, uma superfície neutra; o quadriculado só aparece numa imagem com transparência real (pelos pixels, no comando `procedencia`). Nenhuma das 15 imagens da prova tem;
   - a comparação com o ChatGPT aparece se a imagem for salva no computador e indicada na lista (`"referencia": "<caminho>"` na foto 1).
 
 ## Antes das chamadas reais: o que a Ana precisa fazer
@@ -104,4 +113,6 @@ O resto fica com o Claude: o preparo das fotos, a galeria, a conferência da cha
    - avisar o Claude, que confere com `situacao` sem ver o valor.
 7. **Ao fim da prova:** revogar a chave em **API keys** e apagar a linha do `.env.local`.
 
-**A rodada inicial**, ✅ feita em 2026-12-27: uma geração `padrao` por produto. A primeira chamada foi sozinha; o custo real (US$ 0,0653, contra US$ 0,1904 reservados) foi conferido antes das outras três. Restam 9 chamadas e US$ 2,74 no teto. Qualquer chamada nova (os modos e as paletas da avaliação complementar, variação, complexidade baixa, 1536) só sai com uma nova autorização; os modos e as paletas exigem também a preparação do script (proposta, §5.5).
+**A rodada inicial**, ✅ feita em 2026-12-27: uma geração `padrao` por produto. A primeira chamada foi sozinha; o custo real (US$ 0,0653, contra US$ 0,1904 reservados) foi conferido antes das outras três.
+
+**A avaliação complementar**, ✅ feita em 2026-12-28: os sete itens do plano. O item 1 foi sozinho (US$ 0,0659, WebP de 185 KB com o manifesto C2PA); os outros seis foram em seguida, sem falha. Restam 2 chamadas e US$ 2,29 no teto. Qualquer chamada nova só sai com uma nova autorização.

@@ -1,11 +1,13 @@
-// Galeria da prova de conceito da edição generativa. Para cada foto com chamadas, a
-// enviada e os resultados lado a lado, grandes, com zoom sincronizado; depois, a vitrine
-// simulada (o cartão da loja, com as fotos atuais e com as editadas) e o link para o
-// protótipo da edição no painel (prototipo.html, sem IA). Uma foto ainda sem chamada
-// aparece para conferência antes do envio: a imagem exata que iria, o que vai e o que não
-// vai, e a frase de autorização das que faltam. Os dados vêm do próprio index.html
-// (montado por scripts/poc-imagens-ia.mjs). Todo texto entra por textContent: mensagens
-// de erro vêm do provedor e nunca viram HTML.
+// Galeria da prova de conceito da edição generativa (2026-12-28). Mostra, nesta ordem:
+// - como avaliar (três critérios separados: a qualidade visual, a fidelidade e o layout);
+// - o mapa das gerações (produto × modo e paleta);
+// - por produto, a enviada e uma versão lado a lado, grandes, com zoom sincronizado, ou
+//   todas as versões juntas;
+// - a vitrine simulada, com duas linhas e o estilo de cada uma escolhido na hora;
+// - as chamadas, com os custos, os tempos, os tokens, o tamanho e o manifesto C2PA.
+// Uma foto ainda sem chamada aparece para conferência antes do envio. Os dados vêm do
+// próprio index.html (montado por scripts/poc-imagens-ia.mjs). Todo texto entra por
+// textContent: as mensagens de erro vêm do provedor e nunca viram HTML.
 ;(function () {
   const dados = JSON.parse(document.getElementById("dados").textContent)
   const el = (tag, cls, texto) => {
@@ -14,8 +16,21 @@
     if (texto != null) e.textContent = texto
     return e
   }
-  const usd = (v) => "US$ " + Number(v).toFixed(3)
-  const NOMES = { padrao: "Padrão (1024×1024, alta)", "complexidade-baixa": "Complexidade baixa", "1536x1536": "1536×1536, alta" }
+  const botao = (texto, cls, acao) => {
+    const b = el("button", cls, texto)
+    b.type = "button"
+    b.addEventListener("click", acao)
+    return b
+  }
+  const num = (v, casas) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas })
+  const usd = (v) => `US$ ${num(v, 4)}`
+  const kb = (b) => `${Math.round(b / 1024).toLocaleString("pt-BR")} KB`
+  const seg = (ms) => `${num(ms / 1000, 1)} s`
+  const MODOS = dados.presets?.modos ?? {}
+  const PALETAS = dados.presets?.paletas ?? {}
+  const ORDEM = ["aprimorar", "estudio", "decorativo"].flatMap((m) => (MODOS[m]?.paleta ? Object.keys(PALETAS).map((p) => `${m}:${p}`) : [`${m}:`]))
+  const chave = (c) => `${c.modo}:${c.paleta ?? ""}`
+  const nomeDoEstilo = (c) => `${MODOS[c.modo]?.nome ?? c.modo}${c.paleta ? ` · ${PALETAS[c.paleta]?.nome ?? c.paleta}` : ""}`
   const ESTADOS = {
     concluida: "concluída",
     concluida_sem_uso: "concluída, sem o uso",
@@ -34,13 +49,24 @@
     texto: "textos do PNG",
     data: "data do PNG",
   }
-  const lista = (itens) => {
-    const ul = el("ul")
+  const lista = (itens, cls) => {
+    const ul = el("ul", cls)
     for (const i of itens) ul.append(el("li", null, i))
     return ul
   }
   const juntar = (itens) => (itens.length > 1 ? `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}` : itens[0] || "")
+  const produtoDe = (f) => f.rotulo.replace(/,\s*foto\s*\d+$/i, "")
+  const bolinha = (paleta) => {
+    const b = el("span", "bolinha")
+    b.style.background = PALETAS[paleta]?.cor ?? "transparent"
+    b.setAttribute("aria-hidden", "true")
+    return b
+  }
   const aConferir = dados.fotos.filter((f) => f.chamadas.length === 0)
+  const comResultado = dados.fotos.filter((f) => f.chamadas.some((c) => c.resultado))
+  const todas = dados.fotos.flatMap((f) => f.chamadas.map((c) => ({ f, c })))
+
+  // ---------------------------------------------------------------- topo
 
   const topo = document.getElementById("topo")
   topo.append(el("h1", null, aConferir.length === dados.fotos.length ? "Edição generativa: conferência das fotos antes do envio" : "Edição generativa: galeria da prova de conceito"))
@@ -49,48 +75,39 @@
     topo.append(el("p", "aviso", "Provedor SIMULADO: nenhuma chamada real. Cada \"resultado\" é a própria foto enviada, só para conferir a galeria."))
   }
   topo.append(el("p", "resumo",
-    `Modelo ${dados.modelo}. ${s.chamadas} de ${dados.limites.chamadas} chamadas; custo real ${usd(s.custoReal)}; ` +
-    `pior caso pendente ${usd(s.piorCasoPendente)}; teto de US$ ${dados.limites.dolares}.`))
-  const textos = el("details")
-  textos.append(el("summary", null, "Textos do pedido"))
-  for (const [nome, texto] of Object.entries(dados.textos)) {
-    const p = el("p")
-    p.append(el("strong", null, nome === "original" ? "Original (o do teste no ChatGPT): " : "Genérico (sem citar acessórios): "), texto)
-    textos.append(p)
-  }
-  topo.append(textos)
+    `${dados.modelo} · ${s.chamadas} de ${dados.limites.chamadas} chamadas · custo real ${usd(s.custoReal)}` +
+    `${s.piorCasoPendente > 0 ? ` · pior caso pendente ${usd(s.piorCasoPendente)}` : ""} · teto de US$ ${dados.limites.dolares}`))
 
-  const comResultado = dados.fotos.filter((f) => f.chamadas.some((c) => c.resultado))
   if (comResultado.length) {
-    // As duas avaliações são diferentes: a estética se julga no tamanho da loja; a
-    // fidelidade, item a item, a 100%, e é eliminatória.
-    const leitura = el("section", "leitura")
-    leitura.append(el("h2", null, "Como avaliar"))
-    const estetica = el("p")
-    estetica.append(el("strong", null, "Estética (preliminar): "),
-      "qualidade fotográfica, aparência profissional e consistência entre os produtos, no tamanho em que a loja mostra (a vitrine, no fim da página).")
-    const fidelidade = el("p")
-    fidelidade.append(el("strong", null, "Fidelidade (definitiva, eliminatória): "),
-      "item a item, com o botão 100%, comparando com a enviada. Uma imagem só serve à loja se passar em todos:")
-    leitura.append(estetica, fidelidade, lista([
-      "formato e proporções;",
-      "cores e materiais;",
-      "textos, nomes e desenhos personalizados;",
-      "glitter, transparências e reflexos;",
-      "correntes, pompons e demais acessórios;",
-      "a quantidade de elementos: nada inventado, nada removido.",
-    ]))
-    topo.append(leitura)
     const nav = el("nav", "atalhos")
     const link = (href, texto) => {
       const a = el("a", null, texto)
       a.href = href
       return a
     }
-    nav.append(link("#vitrine", "Vitrine simulada"), link("prototipo.html", "Protótipo da edição no painel (sem IA)"))
+    nav.append(link("#mapa", "Mapa das gerações"), link("#vitrine", "Vitrine simulada"), link("#chamadas", "Custos e tempos"), link("prototipo.html", "Protótipo da edição no painel"))
     topo.append(nav)
+    // Três critérios separados: a qualidade visual e a fidelidade se julgam aqui; o layout,
+    // no protótipo. A fidelidade é eliminatória.
+    const leitura = el("section", "leitura")
+    leitura.append(el("h2", null, "Como avaliar: três critérios separados"))
+    const grade = el("div", "criterios")
+    const criterio = (titulo, texto, itens) => {
+      const d = el("div", "criterio")
+      d.append(el("h3", null, titulo), el("p", null, texto))
+      if (itens) d.append(lista(itens))
+      return d
+    }
+    grade.append(
+      criterio("Estética (preliminar)", "Qualidade fotográfica, aparência profissional e consistência entre os produtos, no tamanho da loja (a vitrine)."),
+      criterio("Fidelidade (definitiva, eliminatória)", "Item a item, a 100%, comparando com a enviada. Uma imagem só serve se passar em todos:", [
+        "formato e proporções", "cores e materiais", "textos, nomes e desenhos", "glitter, transparências e reflexos", "correntes, pompons e acessórios", "nada inventado, nada removido",
+      ]),
+      criterio("Layout da ferramenta", "A experiência de configurar, gerar, comparar e aprovar, no protótipo (sem IA)."),
+    )
+    leitura.append(grade)
+    topo.append(leitura)
   }
-  topo.append(el("p", "dica", "A roda do mouse aproxima e afasta; arrastar move. Os quadros de cada foto andam juntos."))
 
   if (aConferir.length) {
     const caixa = el("section", "conferencia")
@@ -117,47 +134,222 @@
     }
     topo.append(caixa)
   }
+  topo.append(el("p", "dica", "A roda do mouse aproxima e afasta; arrastar move. Os quadros de cada comparação andam juntos."))
 
   const main = document.getElementById("galeria")
-  // Comparação grande: dois quadros dividem a largura (a enviada e o resultado); com a
-  // referência do ChatGPT, três; com mais resultados, os quadros seguem de dois em dois.
-  function bloco(titulo, subtitulo, cartoes) {
-    const secao = el("section", "foto comparacao")
-    const cab = el("div", "cabecalho")
-    cab.append(el("h2", null, titulo))
-    if (subtitulo) cab.append(el("span", "sub", subtitulo))
-    const grade = el("div", `lado-a-lado colunas-${cartoes.length === 3 ? 3 : 2}`)
-    const imagens = []
-    for (const c of cartoes) {
-      const fig = el("figure", "cartao")
-      fig.append(el("figcaption", "titulo", c.titulo))
-      const visor = el("div", c.imagem ? "visor" : "visor vazio")
-      if (c.imagem) {
-        const img = el("img")
-        img.src = c.imagem
-        img.alt = c.titulo
-        img.draggable = false
-        visor.append(img)
-        imagens.push(img)
-      } else {
-        visor.append(el("p", "erro", c.erro || "sem imagem"))
-      }
-      fig.append(visor)
-      if (c.legenda) fig.append(el("p", "legenda", c.legenda))
-      grade.append(fig)
-    }
-    const vista = window.criarVista(imagens)
+
+  // ---------------------------------------------------------------- peças comuns
+
+  /** Um quadro de imagem com zoom. Superfície neutra; o quadriculado só se houver transparência real. */
+  function quadro(src, alt, transparencia) {
+    const visor = el("div", transparencia ? "visor xadrez" : "visor")
+    const img = el("img")
+    img.src = src
+    img.alt = alt
+    img.draggable = false
+    visor.append(img)
+    return { visor, img }
+  }
+  function botoesDeZoom(vista) {
     const botoes = el("div", "botoes")
-    for (const [rotulo, acao] of [["Ajustar", vista.ajustar], ["100%", vista.pixelReal], ["200%", vista.dobro]]) {
-      const b = el("button", null, rotulo)
-      b.type = "button"
-      b.addEventListener("click", acao)
-      botoes.append(b)
+    for (const [rotulo, acao] of [["Ajustar", vista.ajustar], ["100%", vista.pixelReal], ["200%", vista.dobro]]) botoes.append(botao(rotulo, null, acao))
+    return botoes
+  }
+  function ficha(c) {
+    if (!c.resultado) return `${estado(c)}${c.erro ? `: ${c.erro.mensagem || c.erro.codigo || ""}` : ""}`
+    const partes = [c.custoReal != null ? usd(c.custoReal) : `${usd(c.custo)} (pior caso)`]
+    if (c.ms != null) partes.push(seg(c.ms))
+    if (c.arquivo) partes.push(`${c.arquivo.tipo === "image/webp" ? "WebP" : "PNG"} ${kb(c.arquivo.bytes)}`)
+    if (c.arquivo) partes.push(c.arquivo.c2pa ? "C2PA ✓" : "sem C2PA")
+    return partes.join(" · ")
+  }
+
+  // ---------------------------------------------------------------- mapa das gerações
+
+  const colunas = ORDEM.filter((k) => todas.some(({ c }) => c.resultado && chave(c) === k))
+  const irPara = []
+  if (colunas.length) {
+    const secao = el("section", "mapa")
+    secao.id = "mapa"
+    const cab = el("div", "cabecalho")
+    cab.append(el("h2", null, "Mapa das gerações"), el("span", "sub", "produto × modo e paleta; clique para abrir a comparação"))
+    secao.append(cab)
+    const rolagem = el("div", "rolagem")
+    const tabela = el("div", "tabela-mapa")
+    tabela.style.setProperty("--colunas", String(colunas.length))
+    tabela.append(el("div", "canto"))
+    for (const k of colunas) {
+      const [modo, paleta] = k.split(":")
+      const t = el("div", "titulo-coluna")
+      if (paleta) t.append(bolinha(paleta))
+      t.append(el("span", null, nomeDoEstilo({ modo, paleta: paleta || null })))
+      tabela.append(t)
     }
-    cab.append(botoes)
-    secao.append(cab, grade)
+    for (const f of comResultado) {
+      tabela.append(el("div", "titulo-linha", produtoDe(f)))
+      for (const k of colunas) {
+        const c = f.chamadas.find((x) => x.resultado && chave(x) === k)
+        const celula = el("div", c ? "celula" : "celula vazia")
+        if (c) {
+          const b = el("button", "miniatura-mapa")
+          b.type = "button"
+          b.setAttribute("aria-label", `${produtoDe(f)}: ${nomeDoEstilo(c)}`)
+          const img = el("img")
+          img.src = c.resultado
+          img.alt = ""
+          b.append(img)
+          b.addEventListener("click", () => irPara.find((x) => x.f === f)?.abrir(c.id))
+          celula.append(b, el("span", "rodada", c.rodada === "inicial" ? "rodada inicial" : "complementar"))
+        } else {
+          celula.append(el("span", null, "—"))
+        }
+        tabela.append(celula)
+      }
+    }
+    rolagem.append(tabela)
+    secao.append(rolagem)
     main.append(secao)
   }
+
+  // ---------------------------------------------------------------- comparação por produto
+
+  function comparacao(f) {
+    const secao = el("section", "foto comparacao")
+    secao.id = `produto-${f.n}`
+    const cab = el("div", "cabecalho")
+    cab.append(el("h2", null, produtoDe(f)), el("span", "sub", `foto ${f.n} · enviada ${f.enviada.largura}×${f.enviada.altura}, ${kb(f.enviada.bytes)}, sem metadados`))
+    const versoes = f.chamadas.map((c) => ({ id: c.id, titulo: c.resultado ? nomeDoEstilo(c) : `${nomeDoEstilo(c)} (falhou)`, c }))
+    if (f.referencia) versoes.push({ id: "referencia", titulo: "Referência (ChatGPT)", c: null })
+    const comImagem = versoes.filter((v) => !v.c || v.c.resultado)
+    const modos = el("div", "modo-de-ver")
+    modos.setAttribute("role", "group")
+    modos.setAttribute("aria-label", "Como ver")
+    const bPar = botao("Enviada × versão", "ativo", () => ver("par"))
+    const bTodas = botao(`Todas (${comImagem.length + 1})`, null, () => ver("todas"))
+    modos.append(bPar, bTodas)
+    cab.append(modos)
+    secao.append(cab)
+
+    // As abas das versões: modo, paleta e rodada.
+    const abas = el("div", "abas")
+    abas.setAttribute("role", "tablist")
+    abas.setAttribute("aria-label", `Versões de ${produtoDe(f)}`)
+    const corpo = el("div", "corpo-comparacao")
+    secao.append(abas, corpo)
+
+    // O par: a enviada fixa à esquerda; a versão escolhida à direita.
+    const par = el("div", "lado-a-lado colunas-2")
+    const esq = el("figure", "cartao")
+    esq.append(el("figcaption", "titulo", "Enviada (a original preparada)"))
+    const o = quadro(f.enviada.arquivo, `Enviada: ${produtoDe(f)}`, f.enviada.transparencia)
+    esq.append(o.visor, el("p", "legenda", `${f.enviada.largura}×${f.enviada.altura} · ${kb(f.enviada.bytes)} · a fonte de todas as gerações`))
+    const dir = el("figure", "cartao")
+    const tituloDir = el("figcaption", "titulo")
+    const visorDir = el("div", "visor")
+    const imgDir = el("img")
+    imgDir.alt = ""
+    imgDir.draggable = false
+    visorDir.append(imgDir)
+    const vazioDir = el("p", "erro")
+    const legendaDir = el("p", "legenda")
+    const instrucao = el("details", "instrucao")
+    const textoInstrucao = el("p")
+    instrucao.append(el("summary", null, "Instrução enviada"), textoInstrucao)
+    dir.append(tituloDir, visorDir, legendaDir, instrucao)
+    par.append(esq, dir)
+    const vistaPar = window.criarVista([o.img, imgDir])
+    const zoomPar = botoesDeZoom(vistaPar)
+
+    function escolher(id) {
+      const v = versoes.find((x) => String(x.id) === String(id)) ?? versoes[0]
+      for (const a of abas.children) {
+        const sel = a.dataset.id === String(v.id)
+        a.setAttribute("aria-selected", String(sel))
+        a.tabIndex = sel ? 0 : -1
+      }
+      tituloDir.textContent = v.titulo
+      const src = v.c ? v.c.resultado : f.referencia
+      visorDir.className = src ? (v.c?.arquivo?.transparencia ? "visor xadrez" : "visor") : "visor vazio"
+      if (src) {
+        imgDir.hidden = false
+        imgDir.src = src
+        imgDir.alt = `${produtoDe(f)}: ${v.titulo}`
+        vazioDir.remove()
+      } else {
+        imgDir.hidden = true
+        vazioDir.textContent = ficha(v.c)
+        visorDir.append(vazioDir)
+      }
+      legendaDir.textContent = v.c ? `${v.c.rodada === "inicial" ? "Rodada inicial" : "Avaliação complementar"} · ${ficha(v.c)}` : "o teste feito pela Ana no ChatGPT"
+      instrucao.hidden = !v.c?.instrucao
+      textoInstrucao.textContent = v.c?.instrucao ?? ""
+    }
+    versoes.forEach((v, i) => {
+      const a = el("button", v.c && !v.c.resultado ? "aba falhou" : "aba")
+      a.type = "button"
+      a.setAttribute("role", "tab")
+      a.dataset.id = String(v.id)
+      if (v.c?.paleta) a.append(bolinha(v.c.paleta))
+      a.append(el("span", null, v.titulo))
+      if (v.c) a.append(el("span", "rodada", v.c.rodada === "inicial" ? "inicial" : "nova"))
+      a.addEventListener("click", () => { ver("par"); escolher(v.id) })
+      a.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return
+        const alvo = abas.children[(i + (e.key === "ArrowRight" ? 1 : versoes.length - 1)) % versoes.length]
+        alvo.focus()
+        alvo.click()
+      })
+      abas.append(a)
+    })
+
+    // Todas: a enviada e cada versão com imagem, em grade, com zoom sincronizado.
+    const grade = el("div", "lado-a-lado todas")
+    const imagensTodas = []
+    const cartaoTodas = (titulo, src, transparencia, legenda) => {
+      const fig = el("figure", "cartao")
+      fig.append(el("figcaption", "titulo", titulo))
+      const q = quadro(src, titulo, transparencia)
+      fig.append(q.visor)
+      if (legenda) fig.append(el("p", "legenda", legenda))
+      imagensTodas.push(q.img)
+      grade.append(fig)
+    }
+    cartaoTodas("Enviada", f.enviada.arquivo, f.enviada.transparencia, "a fonte de todas as gerações")
+    for (const v of comImagem) cartaoTodas(v.titulo, v.c ? v.c.resultado : f.referencia, v.c?.arquivo?.transparencia, v.c ? ficha(v.c) : "ChatGPT")
+    const n = imagensTodas.length
+    grade.classList.add(`colunas-${n <= 2 || n === 4 ? 2 : 3}`)
+    let vistaTodas = null
+    let zoomTodas = null
+
+    function ver(modo) {
+      bPar.classList.toggle("ativo", modo === "par")
+      bTodas.classList.toggle("ativo", modo === "todas")
+      bPar.setAttribute("aria-pressed", String(modo === "par"))
+      bTodas.setAttribute("aria-pressed", String(modo === "todas"))
+      corpo.replaceChildren()
+      if (modo === "par") {
+        abas.hidden = false
+        corpo.append(zoomPar, par)
+        vistaPar.aplicar()
+      } else {
+        abas.hidden = true
+        if (!vistaTodas) {
+          vistaTodas = window.criarVista(imagensTodas)
+          zoomTodas = botoesDeZoom(vistaTodas)
+        }
+        corpo.append(zoomTodas, grade)
+        vistaTodas.aplicar()
+      }
+    }
+    ver("par")
+    // Abre na versão mais recente com imagem (a da avaliação complementar, se houver).
+    const inicial = [...versoes].reverse().find((v) => v.c?.resultado) ?? versoes[0]
+    escolher(inicial.id)
+    irPara.push({ f, abrir: (id) => { ver("par"); escolher(id); secao.scrollIntoView({ behavior: "smooth", block: "start" }) } })
+    main.append(secao)
+  }
+
+  // ---------------------------------------------------------------- conferência antes do envio
 
   function conferir(f) {
     const secao = el("section", "foto conferir")
@@ -167,102 +359,151 @@
     const par = el("div", "par")
     const fig = el("figure", "cartao")
     fig.append(el("figcaption", "titulo", "A imagem que iria, exatamente esta"))
-    const visor = el("div", "visor")
-    const img = el("img")
-    img.src = f.enviada.arquivo
-    img.alt = `Foto ${f.n}: ${f.rotulo}`
-    img.draggable = false
-    visor.append(img)
-    fig.append(visor)
-    const ficha = el("aside", "ficha")
+    const q = quadro(f.enviada.arquivo, `Foto ${f.n}: ${f.rotulo}`, f.enviada.transparencia)
+    fig.append(q.visor)
+    const caixa = el("aside", "ficha")
     const v = dados.variantes.padrao
-    ficha.append(el("h3", null, "Vai para a OpenAI"))
-    ficha.append(lista([
-      `esta imagem: ${f.enviada.largura}×${f.enviada.altura}, ${Math.round(f.enviada.bytes / 1024)} KB, WebP`,
+    caixa.append(el("h3", null, "Vai para a OpenAI"))
+    caixa.append(lista([
+      `esta imagem: ${f.enviada.largura}×${f.enviada.altura}, ${kb(f.enviada.bytes)}, WebP`,
       f.texto === "original" ? "o texto original (o do teste no ChatGPT)" : "o texto genérico (sem citar acessórios)",
       `o pedido de uma geração ${v.size.replace("x", "×")}, qualidade alta, sem guardar a edição (store: false)`,
     ]))
     const det = el("details")
     det.append(el("summary", null, "Ler o texto"), el("p", null, dados.textos[f.texto] || ""))
-    ficha.append(det)
-    ficha.append(el("h3", null, "Não vai"))
+    caixa.append(det)
+    caixa.append(el("h3", null, "Não vai"))
     const meta = (f.enviada.metadadosNoOriginal || []).map((m) => METADADOS[m] || m)
-    ficha.append(lista([
+    caixa.append(lista([
       "o nome do arquivo, o rótulo e o nome do produto;",
       meta.length ? `os metadados: o original tinha ${juntar(meta)}; esta versão não tem nenhum` : "metadados: o original não tinha, e esta versão também não",
     ]))
-    par.append(fig, ficha)
-    const vista = window.criarVista([img])
-    const botoes = el("div", "botoes")
-    for (const [rotulo, acao] of [["Ajustar", vista.ajustar], ["100%", vista.pixelReal], ["200%", vista.dobro]]) {
-      const b = el("button", null, rotulo)
-      b.type = "button"
-      b.addEventListener("click", acao)
-      botoes.append(b)
-    }
-    cab.append(botoes)
+    par.append(fig, caixa)
+    cab.append(botoesDeZoom(window.criarVista([q.img])))
     secao.append(cab, par)
     main.append(secao)
   }
 
   for (const f of dados.fotos) {
-    if (f.chamadas.length === 0) { conferir(f); continue }
-    const cartoes = [{ titulo: "Enviada", imagem: f.enviada.arquivo, legenda: `${f.enviada.largura}×${f.enviada.altura}, ${Math.round(f.enviada.bytes / 1024)} KB, sem metadados` }]
-    if (f.referencia) cartoes.push({ titulo: "Referência (ChatGPT)", imagem: f.referencia, legenda: "o teste feito pela Ana" })
-    const geracoes = {}
-    for (const c of f.chamadas) {
-      const k = (geracoes[c.variante] = (geracoes[c.variante] || 0) + 1)
-      const custo = c.custoReal != null ? usd(c.custoReal) : `${usd(c.custo)} (pior caso)`
-      const tempo = c.ms != null ? `${(c.ms / 1000).toFixed(1)} s` : "sem tempo"
-      cartoes.push({
-        titulo: `${NOMES[c.variante] || c.variante} · ${k}ª geração (#${c.id})`,
-        imagem: c.resultado,
-        erro: c.erro ? `${estado(c)}: ${c.erro.mensagem || c.erro.codigo || ""}` : estado(c),
-        legenda: `${estado(c)} · ${custo} · ${tempo}`,
-      })
-    }
-    bloco(`Foto ${f.n}: ${f.rotulo}`, f.texto === "original" ? "texto original (o do teste no ChatGPT)" : "texto genérico", cartoes)
+    if (f.chamadas.length === 0) conferir(f)
+    else comparacao(f)
   }
 
-  // A vitrine simulada: o cartão da busca e das coleções da loja (quadrado, recortado ao
-  // centro, cantos de 14 px, nome e os dois botões), com as fotos atuais e, abaixo, com a
-  // primeira geração padrão de cada foto. É também a linha de consistência entre produtos.
+  // ---------------------------------------------------------------- vitrine simulada
+
+  // O cartão da busca e das coleções da loja (quadrado, recortado ao centro, cantos de
+  // 14 px, nome e os dois botões). Duas linhas, cada uma com o seu estilo, para comparar
+  // a vitrine de hoje com a de um estilo, ou dois estilos entre si.
   if (comResultado.length) {
-    const produto = (f) => f.rotulo.replace(/,\s*foto\s*\d+$/i, "")
     const secao = el("section", "vitrine")
     secao.id = "vitrine"
     const cab = el("div", "cabecalho")
     cab.append(el("h2", null, "Vitrine simulada"), el("span", "sub", "o cartão da loja: quadrado e recortado ao centro, como na busca e nas coleções"))
     secao.append(cab)
-    const linha = (titulo, imagemDe) => {
+    const opcoes = [["hoje", "Fotos atuais"], ...colunas.map((k) => {
+      const [modo, paleta] = k.split(":")
+      return [k, nomeDoEstilo({ modo, paleta: paleta || null })]
+    })]
+    const imagemDe = (f, k) => (k === "hoje" ? f.enviada.arquivo : f.chamadas.find((c) => c.resultado && chave(c) === k)?.resultado ?? null)
+    const linha = (padrao, n) => {
       const caixa = el("div", "linha")
-      caixa.append(el("h3", null, titulo))
-      const grade = el("div", "grade-loja")
-      for (const f of dados.fotos) {
-        const cartao = el("div", "produto")
-        const quadro = el("div", "quadro")
-        const src = imagemDe(f)
-        if (src) {
-          const img = el("img")
-          img.src = src
-          img.alt = produto(f)
-          quadro.append(img)
-        } else {
-          quadro.classList.add("vazio")
-          quadro.append(el("span", null, "sem resultado"))
-        }
-        const botoes = el("div", "botoes-loja")
-        botoes.append(el("span", "ver", "Ver produto"), el("span", "personalizar", "Personalizar"))
-        cartao.append(quadro, el("p", "nome", produto(f)), botoes)
-        grade.append(cartao)
+      const rotulo = el("label", "escolha-linha")
+      const sel = el("select")
+      sel.name = `vitrine-${n}`
+      for (const [v, t] of opcoes) {
+        const o = el("option", null, t)
+        o.value = v
+        sel.append(o)
       }
-      caixa.append(grade)
+      sel.value = opcoes.some(([v]) => v === padrao) ? padrao : "hoje"
+      rotulo.append(el("span", null, `Linha ${n}:`), sel)
+      const grade = el("div", "grade-loja")
+      const desenhar = () => {
+        grade.replaceChildren()
+        for (const f of dados.fotos) {
+          const cartao = el("div", "produto")
+          const q = el("div", "quadro")
+          const src = imagemDe(f, sel.value)
+          if (src) {
+            const img = el("img")
+            img.src = src
+            img.alt = produtoDe(f)
+            q.append(img)
+          } else {
+            q.classList.add("vazio")
+            q.append(el("span", null, "sem geração neste estilo"))
+          }
+          const botoes = el("div", "botoes-loja")
+          botoes.append(el("span", "ver", "Ver produto"), el("span", "personalizar", "Personalizar"))
+          cartao.append(q, el("p", "nome", produtoDe(f)), botoes)
+          grade.append(cartao)
+        }
+      }
+      sel.addEventListener("change", desenhar)
+      desenhar()
+      caixa.append(rotulo, grade)
       return caixa
     }
-    secao.append(
-      linha("Hoje: as fotos atuais", (f) => f.enviada.arquivo),
-      linha("Com as fotos editadas (a 1ª geração padrão de cada uma)", (f) => f.chamadas.find((c) => c.variante === "padrao" && c.resultado)?.resultado ?? null),
-    )
+    secao.append(linha("hoje", 1), linha("estudio:offwhite", 2))
+    main.append(secao)
+  }
+
+  // ---------------------------------------------------------------- chamadas, custos e tempos
+
+  if (todas.length) {
+    const secao = el("section", "chamadas")
+    secao.id = "chamadas"
+    const cab = el("div", "cabecalho")
+    cab.append(el("h2", null, "Custos e tempos"), el("span", "sub", "o custo é calculado pelo uso que a OpenAI devolve; a cobrança oficial é a do painel dela"))
+    secao.append(cab)
+    const rolagem = el("div", "rolagem")
+    const t = el("table")
+    const cabeca = el("tr")
+    for (const h of ["#", "Rodada", "Produto", "Modo e paleta", "Estado", "Tempo", "Tokens (imagem · texto · saída)", "Custo", "Arquivo", "C2PA", "No preparo do formulário"]) cabeca.append(el("th", null, h))
+    const thead = el("thead")
+    thead.append(cabeca)
+    const tbody = el("tbody")
+    const somas = {}
+    for (const { f, c } of todas) {
+      const tr = el("tr")
+      const tk = c.tokens ? `${c.tokens.imagem ?? "?"} · ${c.tokens.texto ?? "?"} · ${c.tokens.saida ?? "?"}` : "—"
+      const custo = c.custoReal != null ? usd(c.custoReal) : `${usd(c.custo)} (pior caso)`
+      const arq = c.arquivo ? `${c.arquivo.tipo === "image/webp" ? "WebP" : "PNG"}, ${kb(c.arquivo.bytes)}` : "—"
+      const c2pa = c.arquivo ? (c.arquivo.c2pa ? `sim (${kb(c.arquivo.c2paBytes)}${c.arquivo.c2paOpenAI ? ", OpenAI" : ""})` : "não") : "—"
+      const depois = !c.arquivo?.c2pa ? "—" : c.arquivo.depoisDoPreparo ? (c.arquivo.depoisDoPreparo.c2pa ? "C2PA mantido" : "C2PA perdido") : "não conferido"
+      for (const v of [`#${c.id}`, c.rodada === "inicial" ? "inicial" : `complementar (item ${c.item})`, produtoDe(f), nomeDoEstilo(c), estado(c), c.ms != null ? seg(c.ms) : "—", tk, custo, arq, c2pa, depois]) tr.append(el("td", null, v))
+      tbody.append(tr)
+      const r = (somas[c.rodada] ??= { n: 0, custo: 0, ms: 0, comTempo: 0 })
+      r.n += 1
+      r.custo += c.custo
+      if (c.ms != null) { r.ms += c.ms; r.comTempo += 1 }
+    }
+    const tfoot = el("tfoot")
+    const total = { n: 0, custo: 0, ms: 0, comTempo: 0 }
+    const linhaDeSoma = (cls, rotulo, quantos, r, custo) => {
+      const tr = el("tr", cls)
+      tr.append(el("td"), el("td", null, rotulo), el("td", null, quantos), el("td"), el("td"),
+        el("td", null, r.comTempo ? `média ${seg(r.ms / r.comTempo)}` : "—"), el("td"), el("td", null, custo), el("td"), el("td"), el("td"))
+      tfoot.append(tr)
+    }
+    for (const [rodada, r] of Object.entries(somas)) {
+      linhaDeSoma(null, rodada === "inicial" ? "rodada inicial" : "complementar", `${r.n} chamada${r.n > 1 ? "s" : ""}`, r, usd(r.custo))
+      total.n += r.n
+      total.custo += r.custo
+      total.ms += r.ms
+      total.comTempo += r.comTempo
+    }
+    linhaDeSoma("total", "total", `${total.n} de ${dados.limites.chamadas}`, total, `${usd(total.custo)} de US$ ${dados.limites.dolares}`)
+    t.append(thead, tbody, tfoot)
+    rolagem.append(t)
+    secao.append(rolagem)
+    if (dados.presets) {
+      const det = el("details")
+      det.append(el("summary", null, `Os presets (versão ${dados.presets.versao}) e a decoração do modo decorativo`))
+      det.append(el("p", null, `Saída: ${dados.presets.saida.formato.toUpperCase()}, compressão ${dados.presets.saida.compressao}; 1024×1024, qualidade alta, uma imagem, store: false. Referências opcionais da decoração: ${dados.presets.decoracao}.`))
+      det.append(el("p", null, "O texto de cada geração está na comparação do produto, em \"Instrução enviada\"."))
+      secao.append(det)
+    }
     main.append(secao)
   }
 })()

@@ -2,15 +2,23 @@
 // Teste ponta a ponta da prova de conceito da edição generativa (scripts/poc-imagens-ia.mjs),
 // sem rede e sem chamadas reais: fotos fictícias geradas aqui (com EXIF, texto no PNG e
 // nomes de pessoa nos arquivos), um servidor falso da OpenAI em 127.0.0.1 e uma pasta
-// temporária no lugar de poc/imagens-ia/local. Confere o preparo (orientação, tamanho,
-// metadados), o pedido enviado (só as chaves previstas, store false, sem nome de arquivo
-// nem rótulo), o teto (pior caso das incertas, 13 chamadas, US$ 3, a primeira chamada de
-// cada variante sozinha, a parada quando o custo real passa do reservado), as recusas
-// (foto sem autorização, repetição, trava, endereço), a conferência da chave sem mostrá-la,
-// o provedor simulado, a galeria (a conferência antes do envio, os resultados lado a lado e
-// a vitrine simulada; abre do disco, sem pedidos para fora, sem HTML vindo do provedor) e o
-// protótipo da edição no painel (o fluxo inteiro, sem IA). O .env.local de verdade nunca é
-// lido: o script usa um arquivo de teste (POC_IA_ENV_ARQUIVO).
+// temporária no lugar de poc/imagens-ia/local. Confere:
+// - o preparo (orientação, tamanho, metadados) e o pedido enviado (só as chaves previstas,
+//   store false, sem nome de arquivo nem rótulo);
+// - o teto (pior caso das incertas, 13 chamadas, US$ 3, a primeira chamada de cada variante
+//   e formato sozinha, a parada quando o custo real passa do reservado) e as recusas (foto
+//   sem autorização, repetição, trava, endereço);
+// - o plano da avaliação complementar (só os itens dele, cada um uma vez, os presets, a
+//   saída em WebP 90, o manifesto C2PA) e a conferência da procedência (o manifesto some no
+//   preparo do formulário; a transparência real, pelos pixels);
+// - a conferência da chave sem mostrá-la e o provedor simulado;
+// - a galeria (a conferência antes do envio, o mapa das gerações, as versões em abas, todas
+//   juntas, a vitrine com estilos escolhidos, os custos; abre do disco, sem pedidos para
+//   fora, sem HTML vindo do provedor);
+// - o protótipo da edição no painel (os estilos e fundos, a tira de versões, descartar e
+//   desfazer, adicionar depois de conferir, a confirmação ao fechar, a falha, a cota e a
+//   ferramenta desligada), sem IA.
+// O .env.local de verdade nunca é lido: o script usa um arquivo de teste (POC_IA_ENV_ARQUIVO).
 import { spawn } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -19,7 +27,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { crc32 } from "node:zlib"
-import { CHAVES_DO_PEDIDO, TEXTO_GENERICO, TEXTO_ORIGINAL, custoContabilizado, custoDoUso, metadadosNaImagem, passouDaEstimativa } from "../../poc/imagens-ia/nucleo.mjs"
+import { CHAVES_DO_PEDIDO, TEXTO_GENERICO, TEXTO_ORIGINAL, custoContabilizado, custoDoUso, metadadosNaImagem, montarInstrucao, passouDaEstimativa, procedenciaNaImagem } from "../../poc/imagens-ia/nucleo.mjs"
 
 const RAIZ = fileURLToPath(new URL("../..", import.meta.url))
 const SCRIPT = join(RAIZ, "scripts", "poc-imagens-ia.mjs")
@@ -66,8 +74,31 @@ const geradas = await (await navegador.newPage()).evaluate(async () => {
   }
   const jpeg = await new Promise((r) => desenhar(1600, 800).toBlob(r, "image/jpeg", 0.9))
   const png = await new Promise((r) => desenhar(900, 1200).toBlob(r, "image/png"))
-  return { jpeg: await b64(jpeg), png: await b64(png) }
+  const webp = await new Promise((r) => desenhar(1024, 1024).toBlob(r, "image/webp", 0.9))
+  return { jpeg: await b64(jpeg), png: await b64(png), webp: await b64(webp) }
 })
+
+// O resultado falso em WebP leva um manifesto C2PA, como o da OpenAI: o formato estendido
+// (VP8X) e um bloco C2PA depois da imagem.
+function webpComC2PA(simples, lado) {
+  const bloco = (id, conteudo) => {
+    const cab = Buffer.alloc(8)
+    cab.write(id, 0, "latin1")
+    cab.writeUInt32LE(conteudo.length, 4)
+    return Buffer.concat([cab, conteudo, conteudo.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)])
+  }
+  const vp8x = Buffer.alloc(10)
+  vp8x.writeUIntLE(lado - 1, 4, 3)
+  vp8x.writeUIntLE(lado - 1, 7, 3)
+  // O canvas do Chrome já grava o formato estendido; senão, ele ganha o VP8X.
+  const estendido = simples.toString("latin1", 12, 16) === "VP8X"
+  const corpo = Buffer.concat([Buffer.from("WEBP", "latin1"), estendido ? Buffer.alloc(0) : bloco("VP8X", vp8x), simples.subarray(12), bloco("C2PA", Buffer.from("jumbc2pa manifesto de teste da OpenAI", "latin1"))])
+  const riff = Buffer.alloc(8)
+  riff.write("RIFF", 0, "latin1")
+  riff.writeUInt32LE(corpo.length, 4)
+  return Buffer.concat([riff, corpo])
+}
+const webpFalso = webpComC2PA(Buffer.from(geradas.webp, "base64"), 1024)
 
 // JPEG com EXIF: orientação 6 (girar 90° no sentido horário) e um campo de texto.
 const tiff = Buffer.from([
@@ -95,8 +126,8 @@ writeFileSync(foto2, pngComTexto)
 writeFileSync(referencia, pngOriginal)
 writeFileSync(join(dir, "fotos.json"), JSON.stringify({
   fotos: [
-    { n: 1, rotulo: "Peça fictícia com EXIF", arquivo: foto1, texto: "original", envioAutorizado: true, referencia },
-    { n: 2, rotulo: "Peça fictícia em PNG", arquivo: foto2, envioAutorizado: false },
+    { n: 1, rotulo: "Caneta Angel fictícia, com EXIF", arquivo: foto1, texto: "original", envioAutorizado: true, referencia },
+    { n: 2, rotulo: "Caneta Avião fictícia, em PNG", arquivo: foto2, envioAutorizado: false },
   ],
 }))
 
@@ -116,6 +147,7 @@ const servidor = createServer(async (req, res) => {
   pedidos.push({ metodo: req.method, url: req.url, auth: req.headers.authorization, tipo: req.headers["content-type"], corpo, bruto })
   const json = (status, dados) => { res.writeHead(status, { "content-type": "application/json", "x-request-id": "req_teste" }); res.end(JSON.stringify(dados)) }
   if (comportamento === "sucesso" || comportamento === "caro") json(200, { created: 1, data: [{ b64_json: geradas.png }], usage: comportamento === "caro" ? USO_CARO : USO, size: "1024x1024", quality: "high", output_format: "png" })
+  else if (comportamento === "webp") json(200, { created: 1, data: [{ b64_json: webpFalso.toString("base64") }], usage: USO, size: "1024x1024", quality: "high", output_format: "webp" })
   else if (comportamento === "401") json(401, { error: { message: `Incorrect API key provided: sk-test-****${CHAVE.slice(-4)}. You can find your API key...`, type: "invalid_request_error", code: "invalid_api_key" } })
   else if (comportamento === "400") json(400, { error: { message: "Recusado <img src=x onerror=\"window.__injetado=1\"> pelo filtro", type: "invalid_request_error", code: "moderation_blocked" } })
   // "demora": não responde; o script desiste pelo tempo limite.
@@ -176,7 +208,7 @@ try {
       fichas: [...document.querySelectorAll(".ficha")].map((e) => e.textContent),
     }))
     verificar(r.codigo === 0 && c.caixa && c.titulo.includes("conferência") && c.secoes === 2 && c.imagens.length === 2 && c.imagens.every((w) => w > 0), "conferência: as fotos preparadas, uma por seção, antes de qualquer chamada", JSON.stringify(c))
-    verificar(c.frase.includes("da foto 2 (Peça fictícia em PNG)") && !c.frase.includes("Peça fictícia com EXIF") && c.selos[0] === "envio autorizado" && c.selos[1].includes("aguardando"), "conferência: a frase de autorização traz só as fotos que faltam", JSON.stringify([c.frase, c.selos]))
+    verificar(c.frase.includes("da foto 2 (Caneta Avião fictícia, em PNG)") && !c.frase.includes("Caneta Angel fictícia") && c.selos[0] === "envio autorizado" && c.selos[1].includes("aguardando"), "conferência: a frase de autorização traz só as fotos que faltam", JSON.stringify([c.frase, c.selos]))
     verificar(c.fichas[0].includes("texto original") && c.fichas[0].includes("EXIF") && c.fichas[1].includes("texto genérico") && c.fichas[1].includes("textos do PNG") && c.fichas[0].includes("800×1600"), "conferência: o que vai (imagem, texto, pedido) e o que não vai (nome, metadados do original)", JSON.stringify(c.fichas))
     verificar(fora.length === 0 && bloqueios.length === 0 && !JSON.stringify(c).includes("Maria"), "conferência: nada sai do disco e o nome do arquivo original não aparece", JSON.stringify([fora, bloqueios]))
     await p.close()
@@ -195,7 +227,7 @@ try {
   verificar(p1?.corpo.prompt === TEXTO_ORIGINAL, "pedido: o texto original na foto marcada como original")
   const enviada = Buffer.from(String(p1?.corpo.images?.[0]?.image_url).replace(/^data:image\/webp;base64,/, ""), "base64")
   verificar(enviada.equals(entrada1) && metadadosNaImagem(enviada).length === 0, "pedido: a foto enviada é exatamente a preparada, sem metadados")
-  verificar(!/Maria|Peça fictícia|originais|fotos\.json/.test(p1?.bruto ?? "x"), "pedido: sem nome de arquivo, rótulo ou caminho")
+  verificar(!/Maria|fictícia|originais|fotos\.json/.test(p1?.bruto ?? "x"), "pedido: sem nome de arquivo, rótulo ou caminho")
   const c1 = ultima()
   verificar(c1.estado === "concluida" && Math.abs(c1.custoReal - custoDoUso(USO)) < 1e-12 && existsSync(join(dir, "resultados", c1.resultado)), "registro: custo real pelo uso e o resultado gravado", JSON.stringify(c1))
   verificar(!r.saida.includes(CHAVE) && !readFileSync(join(dir, "registro-openai.json"), "utf8").includes(CHAVE), "a chave não aparece na saída nem no registro")
@@ -250,16 +282,58 @@ try {
   r = await rodar(["gerar", "--provedor", "openai", "--fotos", "1", "--nova"], { ...comOpenAI, POC_IA_BASE_URL: "https://example.com/v1" })
   verificar(r.codigo === 1 && r.saida.includes("não permitido") && pedidos.length === 5, "endereço fora da OpenAI e do próprio computador: recusado", r.saida)
 
+  // ---------------------------------------------------------------- plano da avaliação complementar
+  const n0 = pedidos.length
+  r = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "1,4"], comOpenAI)
+  verificar(r.codigo === 1 && r.saida.includes("em WEBP vai sozinha") && pedidos.length === n0, "plano: a primeira chamada em WebP vai sozinha", r.saida)
+  r = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "2"], comOpenAI)
+  verificar(r.codigo === 1 && r.saida.includes("a foto 3 não está na lista") && pedidos.length === n0, "plano: item com foto fora da lista é recusado", r.saida)
+  r = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "3"], comOpenAI)
+  verificar(r.codigo === 1 && r.saida.includes("não foi autorizado") && pedidos.length === n0, "plano: a foto sem autorização continua recusada", r.saida)
+  r = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "8"], comOpenAI)
+  const r2 = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--fotos", "1"], comOpenAI)
+  verificar(r.codigo === 1 && r.saida.includes("fora do plano") && r2.codigo === 1 && r2.saida.includes("--itens") && pedidos.length === n0, "plano: só os itens do plano, e só por --itens", r.saida + r2.saida)
+  comportamento = "webp"
+  r = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "1"], comOpenAI)
+  const pw = pedidos.at(-1)
+  c = ultima()
+  verificar(r.codigo === 0 && pedidos.length === n0 + 1 && pw.corpo.output_format === "webp" && pw.corpo.output_compression === 90 && Object.keys(pw.corpo).every((k) => CHAVES_DO_PEDIDO.includes(k)),
+    "plano: o item 1 sai em WebP 90, com só as chaves previstas", JSON.stringify(Object.keys(pw?.corpo ?? {})))
+  verificar(pw.corpo.prompt === montarInstrucao("aprimorar", null) && Buffer.from(String(pw.corpo.images?.[0]?.image_url).replace(/^data:image\/webp;base64,/, ""), "base64").equals(entrada1),
+    "plano: o texto é o preset do modo, e a foto é a original preparada (nunca um resultado)")
+  verificar(c.plano === "complementar" && c.item === 1 && c.modo === "aprimorar" && c.paleta === null && c.formato === "webp" && c.resultado.endsWith("-aprimorar-" + c.id + ".webp") && c.arquivo?.procedencia?.c2pa === true && c.arquivo.procedencia.openai && r.saida.includes("C2PA presente"),
+    "plano: o registro guarda o modo, a paleta, o formato e o manifesto C2PA do resultado", JSON.stringify(c))
+  r = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "1"], comOpenAI)
+  const r3 = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "1", "--nova"], comOpenAI)
+  verificar(r.codigo === 1 && r.saida.includes("cada item do plano vai uma vez") && r3.codigo === 1 && r3.saida.includes("--nova não vale") && pedidos.length === n0 + 1, "plano: cada item vai uma vez, sem --nova", r.saida + r3.saida)
+  r = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "4,6"], comOpenAI)
+  verificar(r.codigo === 0 && pedidos.length === n0 + 3 && pedidos.at(-2).corpo.prompt === montarInstrucao("estudio", "rosa") && pedidos.at(-1).corpo.prompt === montarInstrucao("decorativo", "offwhite"),
+    "plano: depois da primeira medida, os itens seguintes vão em sequência, cada um com o seu preset", r.saida)
+  r = await rodar(["situacao", "--provedor", "openai"])
+  verificar(/item 1: foto 1 \(Caneta Angel\), Aprimorar original: #\d+ concluida/.test(r.saida) && r.saida.includes("item 2: foto 3 (Letra Nome), Aprimorar original: pendente"), "situação: o andamento do plano, item por item", r.saida)
+  r = await rodar(["procedencia", "--provedor", "openai"])
+  const arqProc = join(dir, "procedencia-openai.json")
+  const proc = existsSync(arqProc) ? JSON.parse(readFileSync(arqProc, "utf8")).resultados : {}
+  const doWebp = Object.values(proc).filter((x) => x.tipo === "image/webp")
+  verificar(r.codigo === 0 && doWebp.length === 3 && doWebp.every((x) => x.procedencia.c2pa && !x.depoisDoPreparo.procedencia.c2pa && x.depoisDoPreparo.tipo === "image/webp"),
+    "procedência: o manifesto C2PA está no resultado e some no preparo do formulário (que regrava a imagem)", r.saida)
+  const transp = JSON.parse(readFileSync(arqProc, "utf8")).transparencia ?? {}
+  verificar(Object.keys(transp).includes("enviada-foto-1.webp") && Object.values(transp).every((v) => v === false),
+    "procedência: a transparência real, pelos pixels (as fotos de teste são opacas, mesmo com o canal alfa do WebP)", JSON.stringify(transp))
+  verificar(procedenciaNaImagem(webpFalso).c2pa, "procedência: o resultado falso tem mesmo o manifesto")
+  comportamento = "sucesso"
+
   // ---------------------------------------------------------------- provedor simulado
+  const n1 = pedidos.length
   r = await rodar(["gerar", "--fotos", "1,2"])
   const sim = JSON.parse(readFileSync(join(dir, "registro-simulado.json"), "utf8")).chamadas
-  verificar(r.codigo === 0 && sim.length === 2 && sim.every((x) => x.estado === "concluida") && pedidos.length === 5, "simulado: sem chave, sem rede e sem pedir autorização das fotos", r.saida)
+  verificar(r.codigo === 0 && sim.length === 2 && sim.every((x) => x.estado === "concluida") && pedidos.length === n1, "simulado: sem chave, sem rede e sem pedir autorização das fotos", r.saida)
   verificar(sim[1].texto === "generico", "simulado: a foto sem texto definido usa o genérico")
   verificar(TEXTO_GENERICO !== TEXTO_ORIGINAL, "os dois textos existem e são diferentes")
 
   r = await rodar(["situacao", "--provedor", "openai"])
   verificar(r.codigo === 0 && r.saida.includes("de 13 chamadas") && r.saida.includes("pior caso"), "situação: chamadas, custo real e pior caso", r.saida)
-  verificar(r.saida.includes("chave da OpenAI: não encontrada") && r.saida.includes("foto 2 (Peça fictícia em PNG): preparada · envio não autorizado"), "situação: sem a chave, e foto por foto (preparada, autorizada)", r.saida)
+  verificar(r.saida.includes("chave da OpenAI: não encontrada") && r.saida.includes("foto 2 (Caneta Avião fictícia, em PNG): preparada · envio não autorizado"), "situação: sem a chave, e foto por foto (preparada, autorizada)", r.saida)
   const envTeste = join(dir, "env-de-teste")
   writeFileSync(envTeste, `OUTRA=1\nOPENAI_API_KEY=${CHAVE}\n`)
   chmodSync(envTeste, 0o644)
@@ -274,69 +348,148 @@ try {
   // ---------------------------------------------------------------- galeria
   r = await rodar(["galeria", "--provedor", "openai"])
   const pagina = join(dir, "galeria", "index.html")
-  verificar(r.codigo === 0 && existsSync(pagina), "galeria: montada", r.saida)
+  verificar(r.codigo === 0 && existsSync(pagina) && existsSync(join(dir, "galeria", "fontes.css")), "galeria: montada (com a folha das fontes, vazia se não houver o build)", r.saida)
   const { p, fora, bloqueios } = await abrirGaleria()
   const g = await p.evaluate(() => ({
-    secoes: document.querySelectorAll("section.foto").length,
+    comparacoes: document.querySelectorAll("section.foto.comparacao").length,
     conferir: document.querySelectorAll("section.foto.conferir").length,
-    imagens: [...document.images].map((i) => [i.getAttribute("src"), i.naturalWidth]),
-    vazios: [...document.querySelectorAll(".visor.vazio .erro")].map((e) => e.textContent),
-    injetado: window.__injetado ?? null,
-    aviso: !!document.querySelector(".aviso"),
+    quebradas: [...document.images].filter((i) => !i.hidden && !i.naturalWidth).map((i) => i.getAttribute("src")),
+    mapa: [...document.querySelectorAll("#mapa .titulo-coluna")].map((e) => e.textContent),
+    celulas: document.querySelectorAll("#mapa .celula:not(.vazia)").length,
+    abas: [...document.querySelectorAll("#produto-1 .aba")].map((a) => [a.textContent, a.classList.contains("falhou"), a.getAttribute("aria-selected")]),
+    direita: document.querySelector("#produto-1 .colunas-2 figure:nth-child(2) img")?.getAttribute("src") ?? "",
+    legenda: document.querySelector("#produto-1 .colunas-2 figure:nth-child(2) .legenda")?.textContent ?? "",
+    instrucao: document.querySelector("#produto-1 .instrucao p")?.textContent ?? "",
+    larguras: [...document.querySelectorAll("#produto-1 .colunas-2 .visor")].map((v) => v.getBoundingClientRect().width / innerWidth),
+    xadrez: document.querySelectorAll(".visor.xadrez").length,
     leitura: document.querySelector(".leitura")?.textContent ?? "",
     atalhos: [...document.querySelectorAll(".atalhos a")].map((a) => a.getAttribute("href")),
-    colunas: document.querySelector("section.comparacao .lado-a-lado")?.className ?? "",
-    larguras: [...document.querySelectorAll("section.comparacao .visor")].slice(0, 2).map((v) => v.getBoundingClientRect().width / innerWidth),
-    vitrine: [...document.querySelectorAll(".vitrine .linha")].map((l) => [...l.querySelectorAll(".quadro")].map((q) => {
-      const b = q.getBoundingClientRect(), img = q.querySelector("img")
-      return { quadrado: Math.abs(b.width - b.height) < 1, ajuste: img ? getComputedStyle(img).objectFit : null, vazio: q.classList.contains("vazio") }
-    })),
+    aviso: !!document.querySelector(".aviso"),
   }))
-  // 8 imagens: a enviada da foto 2 (conferência), a enviada, a referência e os 2 resultados
-  // da foto 1, e 3 na vitrine (as 2 enviadas e o resultado da foto 1).
-  verificar(g.secoes === 2 && g.conferir === 1 && g.imagens.length === 8 && g.imagens.every(([, w]) => w > 0), "galeria: enviada, referência e resultados carregam do disco; a foto sem chamada fica para conferência", JSON.stringify(g.imagens))
-  verificar(g.colunas.includes("colunas-2") && g.larguras.length === 2 && g.larguras.every((x) => x > 0.4), "galeria: a enviada e o resultado lado a lado, cada um com quase metade da largura", JSON.stringify([g.colunas, g.larguras]))
-  verificar(g.leitura.includes("Estética (preliminar)") && g.leitura.includes("Fidelidade (definitiva, eliminatória)") && g.atalhos.join() === "#vitrine,prototipo.html", "galeria: a avaliação estética separada da fidelidade, e os atalhos para a vitrine e o protótipo", JSON.stringify([g.leitura.slice(0, 80), g.atalhos]))
-  const [hoje, editadas] = g.vitrine
-  verificar(g.vitrine.length === 2 && [...hoje, ...editadas].every((q) => q.quadrado) && hoje.every((q) => q.ajuste === "cover") && editadas[0].ajuste === "cover" && editadas[1].vazio, "vitrine: o cartão da loja (quadrado, recortado ao centro), com as fotos atuais e as editadas", JSON.stringify(g.vitrine))
-  verificar(g.vazios.length === 3 && g.vazios.some((t) => t.includes("<img")) && g.injetado === null, "galeria: as falhas aparecem como texto, sem HTML do provedor", JSON.stringify(g.vazios))
+  verificar(g.comparacoes === 1 && g.conferir === 1 && g.quebradas.length === 0, "galeria: a foto com chamadas em comparação, a sem chamada em conferência, e todas as imagens carregam do disco", JSON.stringify(g.quebradas))
+  verificar(g.mapa.join() === "Aprimorar original,Fotografia de estúdio · Off-white quente,Fotografia de estúdio · Rosa suave,Cenário decorativo · Off-white quente" && g.celulas === 4,
+    "galeria: o mapa das gerações, produto × modo e paleta, só com as combinações geradas", JSON.stringify(g.mapa))
+  verificar(g.abas.length === 9 && g.abas.filter(([, falhou]) => falhou).length === 3 && g.abas.at(-1)[0] === "Referência (ChatGPT)" && g.abas[7][2] === "true" && g.direita.includes("-decorativo-offwhite-"),
+    "galeria: uma aba por versão (as falhas marcadas, a referência no fim), aberta na mais recente", JSON.stringify(g.abas))
+  verificar(g.legenda.includes("Avaliação complementar") && g.legenda.includes("WebP") && g.legenda.includes("C2PA ✓") && g.instrucao.includes("Componha um cenário"),
+    "galeria: a versão mostra a rodada, o custo, o formato, o manifesto e a instrução enviada", g.legenda)
+  verificar(g.larguras.length === 2 && g.larguras.every((x) => x > 0.4) && g.xadrez === 0, "galeria: a enviada e a versão lado a lado, grandes, sobre a superfície neutra (nenhuma tem transparência real)", JSON.stringify([g.larguras, g.xadrez]))
+  verificar(g.leitura.includes("Estética (preliminar)") && g.leitura.includes("Fidelidade (definitiva, eliminatória)") && g.leitura.includes("Layout da ferramenta") && g.atalhos.join() === "#mapa,#vitrine,#chamadas,prototipo.html",
+    "galeria: os três critérios separados e os atalhos", JSON.stringify(g.atalhos))
+  await p.click('#produto-1 .aba:has-text("(falhou)") >> nth=2')
+  const falhou = await p.evaluate(() => ({ erro: document.querySelector("#produto-1 .visor.vazio .erro")?.textContent ?? "", injetado: window.__injetado ?? null }))
+  verificar(falhou.erro.includes("<img") && falhou.injetado === null, "galeria: a falha aparece como texto, sem HTML do provedor", JSON.stringify(falhou))
+  await p.click('#produto-1 .aba:has-text("Aprimorar original")')
+  await p.click("#produto-1 >> text=100%")
+  const zoom = await p.evaluate(() => ({ src: document.querySelector("#produto-1 .colunas-2 figure:nth-child(2) img").getAttribute("src"), escalas: [...document.querySelectorAll("#produto-1 .colunas-2 img")].map((i) => i.style.transform) }))
+  verificar(zoom.src.includes("-aprimorar-") && zoom.escalas.every((t) => /scale\(1\)/.test(t)), "galeria: trocar de aba troca a versão, e o 100% vale para os dois quadros", JSON.stringify(zoom))
+  await p.click('#produto-1 .modo-de-ver button:has-text("Todas")')
+  const todasAs = await p.evaluate(() => ({ cartoes: document.querySelectorAll("#produto-1 .todas figure").length, classe: document.querySelector("#produto-1 .todas")?.className ?? "", abasOcultas: document.querySelector("#produto-1 .abas").hidden }))
+  verificar(todasAs.cartoes === 7 && todasAs.classe.includes("colunas-3") && todasAs.abasOcultas, "galeria: \"Todas\" mostra a enviada e cada versão com imagem, juntas", JSON.stringify(todasAs))
+  await p.selectOption('select[name="vitrine-2"]', "estudio:rosa")
+  const vit = await p.evaluate(() => [...document.querySelectorAll(".vitrine .linha")].map((l) => ({
+    opcoes: l.querySelectorAll("option").length,
+    quadros: [...l.querySelectorAll(".quadro")].map((q) => {
+      const b = q.getBoundingClientRect(), img = q.querySelector("img")
+      return { quadrado: Math.abs(b.width - b.height) < 1, ajuste: img ? getComputedStyle(img).objectFit : null, vazio: q.classList.contains("vazio"), src: img?.getAttribute("src") ?? null }
+    }),
+  })))
+  verificar(vit.length === 2 && vit.every((l) => l.opcoes === 5) && vit[0].quadros.every((q) => q.quadrado && q.ajuste === "cover" && q.src.startsWith("enviada-")) && vit[1].quadros[0].src.includes("-estudio-rosa-") && vit[1].quadros[1].vazio,
+    "vitrine: o cartão da loja (quadrado, recortado ao centro), com o estilo de cada linha escolhido na hora", JSON.stringify(vit))
+  const tab = await p.evaluate(() => ({
+    linhas: [...document.querySelectorAll("#chamadas tbody tr")].map((t) => [...t.children].map((c) => c.textContent)),
+    somas: [...document.querySelectorAll("#chamadas tfoot tr")].map((t) => t.textContent),
+  }))
+  const webps = tab.linhas.filter((l) => l[8].startsWith("WebP"))
+  verificar(tab.linhas.length === 8 && webps.length === 3 && webps.every((l) => l[9].startsWith("sim") && l[9].includes("OpenAI") && l[10] === "C2PA perdido") && tab.somas.at(-1).includes("8 de 13"),
+    "custos e tempos: uma linha por chamada, com o arquivo, o manifesto e o que acontece com ele no preparo do formulário", JSON.stringify(tab))
   verificar(fora.length === 0 && bloqueios.length === 0 && !g.aviso, "galeria: nenhum pedido para fora e nenhum bloqueio", JSON.stringify([fora, bloqueios]))
-  await p.click("section.foto >> nth=0 >> text=100%")
-  const escala = await p.evaluate(() => document.querySelector("section.foto img").style.transform)
-  verificar(/scale\(1\)/.test(escala), "galeria: o botão 100% mostra o pixel real", escala)
 
   // ---------------------------------------------------------------- protótipo
   const pr = await abrirGaleria("prototipo.html", "?rapido")
   const q = pr.p
+  const form = await q.evaluate(() => {
+    const m = document.querySelector(".miniatura").getBoundingClientRect()
+    return { miniaturas: document.querySelectorAll(".miniatura").length, quadrada: Math.abs(m.width - m.height) < 1, botoes: document.querySelectorAll(".miniatura .editar-ia").length }
+  })
+  verificar(form.miniaturas === 1 && form.quadrada && form.botoes === 1, "protótipo: a miniatura quadrada (o recorte da loja), com o botão da IA", JSON.stringify(form))
   await q.click("button.editar-ia")
-  const escolha = await q.evaluate(() => ({
-    modos: [...document.querySelectorAll('input[name="modo"]')].map((i) => i.value),
-    paletas: [...document.querySelectorAll('input[name="paleta"]')].map((i) => i.value),
-    marcados: [document.querySelector('input[name="modo"]:checked')?.value, document.querySelector('input[name="paleta"]:checked')?.value],
+  const ab = await q.evaluate(() => ({
     dialogo: !!document.querySelector('[role="dialog"][aria-modal="true"]'),
+    modos: [...document.querySelectorAll('[role="radio"][data-modo]')].map((b) => b.dataset.modo + (b.getAttribute("aria-checked") === "true" ? "*" : "")),
+    nomes: [...document.querySelectorAll(".nome-modo")].map((e) => e.textContent),
+    paletas: [...document.querySelectorAll('[role="radio"][data-paleta]')].map((b) => b.dataset.paleta + (b.getAttribute("aria-checked") === "true" ? "*" : "")),
+    exemplos: [...document.querySelectorAll(".exemplo-modo img")].map((i) => i.getAttribute("src")),
+    radioNativo: document.querySelectorAll('.editor input[type="radio"]').length,
+    foco: document.activeElement?.dataset?.modo ?? null,
+    cota: document.querySelector(".cota")?.textContent ?? "",
   }))
-  await q.click('label.cartao-modo:has(input[value="melhorar"])')
-  const semPaleta = await q.locator('input[name="paleta"]').count()
-  verificar(escolha.dialogo && escolha.modos.join() === "melhorar,estudio,decorativo" && escolha.paletas.join() === "offwhite,branco,rosa,lavanda" && escolha.marcados.join() === "estudio,offwhite" && semPaleta === 0,
-    "protótipo: três modos e quatro paletas, com Estúdio e off-white marcados; o Melhorar não pede fundo", JSON.stringify([escolha, semPaleta]))
-  await q.click('label.cartao-modo:has(input[value="estudio"])')
+  verificar(ab.dialogo && ab.modos.join() === "aprimorar,estudio*,decorativo" && ab.nomes.join() === "Aprimorar original,Fotografia de estúdio,Cenário decorativo" && ab.paletas.join() === "offwhite*,branco,rosa,lavanda" && ab.radioNativo === 0 && ab.foco === "estudio",
+    "protótipo: três estilos em cartões (sem o rádio nativo) e quatro fundos, com estúdio e off-white marcados e o foco no estilo", JSON.stringify(ab))
+  verificar(ab.exemplos.length === 3 && ab.exemplos.every((s) => s.startsWith("openai-")) && ab.cota.includes("36 de 40"), "protótipo: os exemplos dos estilos são resultados reais, e a cota aparece", JSON.stringify(ab))
+  await q.click('[data-modo="aprimorar"]')
+  const semFundo = await q.evaluate(() => document.querySelector(".bloco.paletas").hidden)
+  await q.keyboard.press("ArrowRight")
+  const pelaSeta = await q.evaluate(() => document.querySelector('[role="radio"][data-modo][aria-checked="true"]').dataset.modo)
+  verificar(semFundo && pelaSeta === "estudio", "protótipo: o fundo só aparece onde se aplica, e as setas trocam o estilo", JSON.stringify([semFundo, pelaSeta]))
   await q.click("button.gerar")
-  await q.waitForSelector(".comparar")
-  const antes = await q.locator("button.usar").isDisabled()
-  await q.check(".marca input")
-  await q.click("button.usar")
-  const depois = await q.evaluate(() => ({ miniaturas: document.querySelectorAll(".miniatura").length, selo: document.querySelector(".selo-ia")?.textContent ?? "", aviso: document.getElementById("aviso-rapido").textContent, aberto: !document.getElementById("dialogo").hidden }))
-  verificar(antes && depois.miniaturas === 2 && depois.selo.includes("ainda não salva") && depois.aviso.includes("quando você salvar") && !depois.aberto,
-    "protótipo: gerar, comparar e usar só depois de conferir; a imagem entra no formulário, marcada, sem salvar", JSON.stringify(depois))
+  await q.waitForSelector('.versao[data-versao="v1"]')
+  const v1 = await q.evaluate(() => ({ src: document.querySelector(".quadro-ed:nth-child(2) img").getAttribute("src"), adicionar: document.querySelector("button.adicionar-versao").disabled, cota: document.querySelector(".cota").textContent, gerar: document.querySelector("button.gerar").textContent }))
+  await q.check("input.conferi")
+  const liberado = !(await q.locator("button.adicionar-versao").isDisabled())
+  verificar(v1.src.includes("-padrao-") && v1.adicionar && liberado && v1.cota.includes("35 de 40") && v1.gerar.includes("Gerar outra versão"),
+    "protótipo: a versão gerada aparece ao lado da original e na tira; só se adiciona depois de conferir; a cota desce", JSON.stringify(v1))
+  await q.click('[data-paleta="rosa"]')
+  await q.click("button.gerar")
+  await q.waitForSelector('.versao[data-versao="v2"]')
+  const v2 = await q.evaluate(() => ({ sel: document.querySelector('.versao[aria-selected="true"]')?.dataset.versao, src: document.querySelector(".quadro-ed:nth-child(2) img").getAttribute("src") }))
+  await q.click('.versao[data-versao="v1"]')
+  const volta = await q.evaluate(() => document.querySelector(".quadro-ed:nth-child(2) img").getAttribute("src"))
+  verificar(v2.sel === "v2" && v2.src.includes("-estudio-rosa-") && volta.includes("-padrao-"), "protótipo: as versões da sessão ficam na tira, e escolher uma a compara com a original", JSON.stringify([v2, volta]))
+  await q.click('.versao[data-versao="v2"]')
+  await q.click("button.descartar")
+  const descartada = await q.evaluate(() => ({ n: document.querySelectorAll(".versao[data-versao]").length, aviso: document.getElementById("aviso-rapido").textContent }))
+  await q.click("#aviso-rapido button.desfazer")
+  const desfeita = await q.evaluate(() => document.querySelectorAll(".versao[data-versao]").length)
+  verificar(descartada.n === 1 && descartada.aviso.includes("descartada") && desfeita === 2, "protótipo: descartar tira a versão da tira, com \"Desfazer\"", JSON.stringify([descartada, desfeita]))
+  await q.click('.versao[data-versao="v1"]')
+  await q.click("button.adicionar-versao")
+  const add = await q.evaluate(() => ({
+    miniaturas: document.querySelectorAll(".miniatura").length, gerada: document.querySelectorAll(".miniatura.gerada .selo-ia").length,
+    botaoNaGerada: document.querySelectorAll(".miniatura.gerada .editar-ia").length, ok: document.querySelectorAll('.versao[data-versao="v1"] .mini-ok').length,
+    aviso: document.getElementById("aviso-rapido").textContent, nota: document.querySelector(".nota-form")?.textContent ?? "",
+  }))
+  verificar(add.miniaturas === 2 && add.gerada === 1 && add.botaoNaGerada === 0 && add.ok === 1 && add.aviso.includes("quando você salvar") && add.nota.includes("ainda não salva"),
+    "protótipo: adicionar põe a versão no formulário, marcada e sem o botão da IA (a edição parte sempre da original)", JSON.stringify(add))
+  await q.keyboard.press("Escape")
+  const conf = await q.evaluate(() => document.querySelector(".confirmacao h3")?.textContent ?? "")
+  await q.click("button.confirmar-nao")
+  const aindaAberto = await q.evaluate(() => !document.getElementById("dialogo").hidden)
+  await q.keyboard.press("Escape")
+  await q.click("button.confirmar-sim")
+  const fechado = await q.evaluate(() => ({ fechado: document.getElementById("dialogo").hidden, miniaturas: document.querySelectorAll(".miniatura").length }))
+  verificar(conf === "Descartar a versão não adicionada?" && aindaAberto && fechado.fechado && fechado.miniaturas === 2, "protótipo: fechar com versão não adicionada pede confirmação; a adicionada fica no formulário", JSON.stringify([conf, fechado]))
   await q.selectOption("#simular", "recusa")
-  await q.click("button.editar-ia")
+  await q.click(".miniatura:not(.gerada) button.editar-ia")
   await q.click("button.gerar")
-  await q.waitForSelector(".falha")
-  const falha = await q.evaluate(() => ({ texto: document.querySelector(".falha")?.textContent ?? "", cota: document.querySelector(".cota")?.textContent ?? "" }))
+  await q.waitForSelector(".falha:not([hidden])")
+  const rec = await q.evaluate(() => ({ falha: document.querySelector(".falha").textContent, gerar: document.querySelector("button.gerar").textContent, versoes: document.querySelectorAll(".versao[data-versao]").length, cota: document.querySelector(".cota").textContent }))
+  verificar(rec.falha.includes("recusou") && rec.falha.includes("conta na cota") && rec.gerar.includes("Tentar de novo") && rec.versoes === 0 && rec.cota.includes("33 de 40"), "protótipo: a recusa aparece, conta na cota e permite tentar de novo", JSON.stringify(rec))
+  await q.keyboard.press("Escape")
+  await q.selectOption("#simular", "cota")
+  await q.click(".miniatura:not(.gerada) button.editar-ia")
+  const esgotada = await q.evaluate(() => ({ gerar: document.querySelector("button.gerar").disabled, nota: document.querySelector(".nota-gerar").textContent, cota: document.querySelector(".cota").textContent }))
+  verificar(esgotada.gerar && esgotada.nota.includes("acabou") && esgotada.cota.includes("esgotada"), "protótipo: com a cota esgotada, gerar fica desabilitado e explicado", JSON.stringify(esgotada))
   await q.keyboard.press("Escape")
   await q.selectOption("#simular", "desligada")
-  const desligada = await q.locator("button.editar-ia").isDisabled()
-  verificar(falha.texto.includes("recusou") && falha.cota.includes("6 de 40") && desligada, "protótipo: a falha e o consumo da cota aparecem; desligada, a ferramenta não age", JSON.stringify([falha, desligada]))
+  const desligada = await q.locator("button.editar-ia").count()
+  await q.selectOption("#simular", "sucesso")
+  await q.selectOption("#produto", "2")
+  await q.click("button.editar-ia")
+  await q.click("button.gerar")
+  await q.waitForSelector('.versao[data-versao="v1"]')
+  const semExemplo = await q.evaluate(() => ({ vazio: document.querySelector(".estado-vazio")?.textContent ?? "", conferi: document.querySelector("input.conferi").disabled }))
+  verificar(desligada === 0 && semExemplo.vazio.includes("Sem exemplo real") && semExemplo.conferi, "protótipo: desligada, a IA não aparece; numa combinação sem resultado real, o quadro avisa", JSON.stringify([desligada, semExemplo]))
   verificar(pr.fora.length === 0 && pr.bloqueios.length === 0, "protótipo: abre do disco, sem pedidos para fora, bloqueios ou erros", JSON.stringify([pr.fora, pr.bloqueios]))
   await q.close()
 
@@ -345,10 +498,9 @@ try {
   const s = await p.evaluate(() => ({
     aviso: document.querySelector(".aviso")?.textContent ?? "",
     vitrine: document.querySelector("#vitrine h2")?.textContent ?? "",
-    colunas: [...document.querySelectorAll("section.comparacao .lado-a-lado")].map((e) => e.className.replace("lado-a-lado ", "")),
+    abas: document.querySelectorAll("#produto-1 .aba").length,
   }))
-  verificar(s.aviso.includes("SIMULADO") && s.vitrine === "Vitrine simulada", "galeria simulada: aviso e a vitrine", JSON.stringify(s))
-  verificar(s.colunas.join() === "colunas-3,colunas-2", "galeria: com a referência do ChatGPT, três quadros na mesma linha", JSON.stringify(s.colunas))
+  verificar(s.aviso.includes("SIMULADO") && s.vitrine === "Vitrine simulada" && s.abas === 2, "galeria simulada: aviso, as versões e a vitrine", JSON.stringify(s))
 } finally {
   await navegador.close()
   servidor.close()

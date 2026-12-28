@@ -168,6 +168,14 @@ export const VARIANTES = {
 export const LIMITES = { chamadas: 13, dolares: 3 }
 
 /**
+ * As gerações da prova de conceito foram encerradas pela Ana em 2026-12-28, com 11 das 13
+ * chamadas: nenhuma chamada paga nesta etapa, nem as duas que sobravam no teto. Com isto,
+ * o script recusa a OpenAI de verdade antes de ler a chave; o servidor falso dos testes
+ * (127.0.0.1) continua valendo. Reabrir exige uma autorização nova e específica.
+ */
+export const GERACOES_ENCERRADAS = { em: "2026-12-28", motivo: "decisão da Ana; novas chamadas pagas só com autorização específica" }
+
+/**
  * Premissas da estimativa conservadora da próxima chamada. A OpenAI não publica quantos
  * tokens custa a foto de entrada no 2.6 (só aparece no `usage` da resposta), nem a saída
  * acima de 1024×1024; e o efeito da `complexity` no custo não é documentado. Daí:

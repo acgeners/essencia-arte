@@ -3,7 +3,7 @@
 // testes e ao ensaio. Os dois devolvem o mesmo formato.
 import { SAIDA_1024, VARIANTES } from "./nucleo.mjs"
 
-const BASE_OPENAI = "https://api.openai.com/v1"
+export const BASE_OPENAI = "https://api.openai.com/v1"
 
 /**
  * O endereço do provedor: só a API da OpenAI ou, nos testes, um servidor no próprio

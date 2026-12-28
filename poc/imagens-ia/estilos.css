@@ -17,6 +17,7 @@ h3 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
 header { max-width: 1240px; }
 a { color: var(--primaria-forte); }
 .resumo { margin: 2px 0 10px; color: var(--fraco); font-size: 14px; }
+.encerradas { margin: 0 0 12px; padding: 8px 12px; max-width: 90ch; font-size: 14px; background: var(--suave); border: 1px solid var(--borda); border-radius: 10px; }
 .aviso { margin: 6px 0; padding: 8px 12px; border-radius: 10px; background: #fff4d6; border: 1px solid #e7c96b; font-weight: 600; }
 .dica { color: var(--fraco); font-size: 13px; margin: 10px 0 0; }
 details { margin: 8px 0; }
@@ -45,7 +46,10 @@ section.foto, section.mapa, section.chamadas { margin-top: 26px; padding: 16px 1
 /* O mapa: produto × modo e paleta. */
 .rolagem { overflow-x: auto; }
 .tabela-mapa { display: grid; grid-template-columns: 150px repeat(var(--colunas), minmax(110px, 1fr)); gap: 8px; min-width: calc(150px + var(--colunas) * 118px); }
-.titulo-coluna { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #5a443b; line-height: 1.25; align-self: end; }
+.titulo-coluna { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 12px; font-weight: 600; color: #5a443b; line-height: 1.25; align-self: end; }
+.titulo-coluna small { flex-basis: 100%; font-size: 11px; font-weight: 500; color: var(--fraco); }
+.titulo-coluna.nao-testada { color: var(--fraco); }
+.cobertura { margin: -4px 0 12px; max-width: 90ch; font-size: 13px; color: #5a443b; }
 .titulo-linha { font-size: 13px; font-weight: 600; align-self: center; }
 .celula { display: flex; flex-direction: column; gap: 4px; }
 .celula.vazia { align-items: center; justify-content: center; color: #c9b5ad; background: var(--fundo); border-radius: 10px; aspect-ratio: 1; }

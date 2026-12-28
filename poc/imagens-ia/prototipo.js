@@ -2,7 +2,7 @@
 // só a interface, sem IA, sem rede e sem gravar nada. A "geração" espera um pouco e mostra
 // o resultado real da prova de conceito quando ele existe para o produto, o modo e a
 // paleta escolhidos; nas outras combinações, um quadro "sem exemplo real". Na faixa do topo
-// escolhem-se o produto e uma situação a simular (falhas, cota esgotada, ferramenta
+// escolhem-se o produto e uma situação a simular (falhas, cota esgotada, limite de custo, ferramenta
 // desligada). A cota é ilustrativa. Os dados vêm do próprio prototipo.html (montado por
 // scripts/poc-imagens-ia.mjs, com a galeria). Todo texto entra por textContent.
 //
@@ -104,7 +104,9 @@
     return Object.fromEntries(Object.keys(MODOS).map((m) => [m, de(m)]))
   })()
 
-  const cota = { usadas: 4, limite: 40 }
+  // A cota acaba pelo número de gerações ou, antes dele, pelo limite de custo do mês
+  // (por exemplo, com chamadas incertas contadas pela reserva): a tela mostra o mesmo número.
+  const cota = { usadas: 4, limite: 40, semCusto: false }
   const estado = { produto: produtos[0] ?? null, imagens: [], editor: null }
   let proximoId = 1
   const imagensDoProduto = (p) => (p ? [{ id: proximoId++, src: p.f.enviada.arquivo, ia: false }] : [])
@@ -135,9 +137,12 @@
     desenharFormulario()
   })
   selProduto.id = "produto"
-  const simular = campo("Simular", [["sucesso", "geração concluída"], ["recusa", "recusa do provedor"], ["incerta", "sem resposta"], ["cota", "cota esgotada"], ["desligada", "ferramenta desligada"]], () => {
+  const simular = campo("Simular", [["sucesso", "geração concluída"], ["recusa", "recusa do provedor"], ["incerta", "sem resposta"], ["cota", "cota esgotada"], ["custo", "limite de custo atingido"], ["desligada", "ferramenta desligada"]], () => {
+    const vinhaDoCusto = cota.semCusto
+    cota.semCusto = simular.value === "custo"
     if (simular.value === "cota") cota.usadas = cota.limite
-    else if (cota.usadas >= cota.limite) cota.usadas = 4
+    else if (cota.semCusto) cota.usadas = 31
+    else if (cota.usadas >= cota.limite || vinhaDoCusto) cota.usadas = 4
     desenharFormulario()
   })
   simular.id = "simular"
@@ -445,7 +450,7 @@
     atualizarVersoes()
   }
 
-  function restantes() { return Math.max(0, cota.limite - cota.usadas) }
+  function restantes() { return cota.semCusto ? 0 : Math.max(0, cota.limite - cota.usadas) }
   function atualizarCota() {
     if (!ui) return
     ui.chipCota.replaceChildren()
@@ -456,7 +461,9 @@
     cheio.style.width = `${Math.round((r / cota.limite) * 100)}%`
     medidor.append(cheio)
     ui.chipCota.append(medidor, el("span", "longo", r ? `${r} de ${cota.limite} gerações neste mês` : "Cota do mês esgotada"), el("span", "curto", `${r}/${cota.limite}`))
-    ui.chipCota.title = `Cota do mês: ${r} de ${cota.limite} gerações restantes`
+    ui.chipCota.title = cota.semCusto
+      ? `Limite de custo do mês atingido, com ${cota.usadas} de ${cota.limite} gerações usadas`
+      : `Cota do mês: ${r} de ${cota.limite} gerações restantes`
   }
 
   function atualizarConfig() {
@@ -485,7 +492,8 @@
     else ui.bGerar.append(icone("sparkles"), ed.falha ? "Tentar de novo" : ed.versoes.length ? "Gerar outra versão" : "Gerar versão")
     ui.bGerar.disabled = !!ed.gerando || semCota || cheia
     ui.notaGerar.replaceChildren()
-    if (semCota) ui.notaGerar.append(el("strong", null, "A cota do mês acabou."), " Renova no dia 1º. As versões já geradas continuam aqui.")
+    if (semCota && cota.semCusto) ui.notaGerar.append(el("strong", null, "A cota do mês acabou."), ` O limite de custo foi atingido antes das ${cota.limite} gerações. Renova no dia 1º. As versões já geradas continuam aqui.`)
+    else if (semCota) ui.notaGerar.append(el("strong", null, "A cota do mês acabou."), " Renova no dia 1º. As versões já geradas continuam aqui.")
     else if (cheia) ui.notaGerar.append(`Limite de ${MAXIMO_DE_VERSOES} versões por sessão: descarte uma para gerar outra.`)
     else ui.notaGerar.append(el("strong", null, "Usa 1 da cota."), " Sempre a partir da original · cerca de 30 s.")
     ui.falha.replaceChildren()

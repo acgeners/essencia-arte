@@ -9,6 +9,10 @@
 //       orientação aplicada, lado maior de até 2.000 px, WebP, sem metadados.
 //       É exatamente o que seria enviado. Nada sai do computador.
 //
+// Gerações encerradas em 2026-12-28 (GERACOES_ENCERRADAS em nucleo.mjs): com 11 das 13
+// chamadas, a Ana encerrou as chamadas pagas desta etapa. "gerar" com a OpenAI de verdade
+// é recusado antes de ler a chave; o simulado e o servidor falso dos testes continuam.
+//
 //   pnpm poc:imagens-ia gerar --fotos 1,2,3,4 [--variante padrao] [--provedor simulado|openai] [--nova]
 //       Uma geração por foto, uma chamada de cada vez. O padrão é o provedor
 //       simulado, que não usa a rede. Com --provedor openai, cada foto precisa de
@@ -51,12 +55,12 @@ import { extname, join, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { parseArgs, parseEnv } from "node:util"
 import {
-  DECORACAO, LIMITES, MODELO, MODOS, PALETAS, PLANO_COMPLEMENTAR, PRESETS_VERSAO, SAIDA_WEBP, TEXTOS, VARIANTES,
+  DECORACAO, GERACOES_ENCERRADAS, LIMITES, MODELO, MODOS, PALETAS, PLANO_COMPLEMENTAR, PRESETS_VERSAO, SAIDA_WEBP, TEXTOS, VARIANTES,
   classificarFalha, corpoDoPedido, custoContabilizado, custoDoUso, estiloDaChamada, estimativaConservadora, formatoDeChave,
   jaGerada, lerResposta, metadadosNaImagem, montarInstrucao, passouDaEstimativa, podeChamar, podeTerTransparencia,
   procedenciaNaImagem, situacao, temMedida, tipoDaImagem,
 } from "../poc/imagens-ia/nucleo.mjs"
-import { enderecoPermitido, provedorOpenAI, provedorSimulado } from "../poc/imagens-ia/provedores.mjs"
+import { BASE_OPENAI, enderecoPermitido, provedorOpenAI, provedorSimulado } from "../poc/imagens-ia/provedores.mjs"
 
 const RAIZ = fileURLToPath(new URL("..", import.meta.url))
 const PASTA_POC = join(RAIZ, "poc", "imagens-ia")
@@ -236,10 +240,13 @@ function estadoDaChave() {
 function criarProvedor(nome) {
   if (nome === "simulado") return provedorSimulado()
   if (nome !== "openai") throw new Recusa(`provedor desconhecido: ${nome} (use simulado ou openai)`)
+  const base = enderecoPermitido(process.env.POC_IA_BASE_URL)
+  // Encerradas: a OpenAI de verdade é recusada antes de ler a chave (o servidor falso dos testes segue).
+  if (GERACOES_ENCERRADAS && base === BASE_OPENAI) throw new Recusa(`as gerações da prova de conceito foram encerradas em ${GERACOES_ENCERRADAS.em} (${GERACOES_ENCERRADAS.motivo}): nada foi enviado`)
   const chave = lerChave()
   if (!chave) throw new Recusa("falta a chave: OPENAI_API_KEY no .env.local")
   const tempo = Number(process.env.POC_IA_TEMPO_LIMITE_MS) || 300_000
-  return provedorOpenAI({ chave, base: enderecoPermitido(process.env.POC_IA_BASE_URL), tempoLimiteMs: tempo })
+  return provedorOpenAI({ chave, base, tempoLimiteMs: tempo })
 }
 
 const vivo = (pid) => {
@@ -381,6 +388,7 @@ function mostrarSituacao() {
     }
   }
   console.log(`provedor ${op.provedor}: ${s.chamadas} de ${LIMITES.chamadas} chamadas`)
+  if (op.provedor === "openai" && GERACOES_ENCERRADAS) console.log(`gerações encerradas em ${GERACOES_ENCERRADAS.em} (${GERACOES_ENCERRADAS.motivo})`)
   console.log(`custo real ${usd(s.custoReal)} · pior caso pendente ${usd(s.piorCasoPendente)} · comprometido ${usd(s.comprometido)} · restante ${usd(s.restante)} de US$ ${LIMITES.dolares}`)
   for (const v of Object.keys(VARIANTES)) console.log(`próxima chamada ${v}: estimativa conservadora ${usd(estimativaConservadora(v, reg.chamadas).dolares)}${temMedida(reg.chamadas, v) ? "" : " (só pelas premissas; a primeira vai sozinha)"}`)
   for (const c of reg.chamadas) {
@@ -491,6 +499,7 @@ function montarGaleria() {
     textos: TEXTOS,
     variantes: VARIANTES,
     limites: LIMITES,
+    encerradas: op.provedor === "openai" ? GERACOES_ENCERRADAS : null,
     situacao: situacao(reg.chamadas),
     fontes: fontes.length > 0,
     presets: {

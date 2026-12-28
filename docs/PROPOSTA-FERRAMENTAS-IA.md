@@ -1,6 +1,6 @@
 # Ferramentas de IA da administração: MVP
 
-> Proposta aprovada pela Ana em 2026-12-22, com os ajustes da seção 2. **Revista em 2026-12-27:** depois da avaliação da Ana, as imagens passam do tratamento local (A e B) para a **edição generativa**, com um só estilo e aprovação humana de cada resultado (seções 2 e 5). **Revista em 2026-12-28:** depois da rodada inicial, aprovada pela Ana, a ferramenta passa a ter três modos de edição e quatro paletas, numa só integração (seções 2 e 5). No mesmo dia, a avaliação complementar dos modos e das paletas foi executada, e o editor foi redesenhado (seções 5.5 e 5.6). Registra o escopo, as decisões, os pré-requisitos e o estado de cada um. Autor: Claude (Anthropic), a pedido da Ana; revisores: ChatGPT e Antigravity.
+> Proposta aprovada pela Ana em 2026-12-22, com os ajustes da seção 2. **Revista em 2026-12-27:** depois da avaliação da Ana, as imagens passam do tratamento local (A e B) para a **edição generativa**, com um só estilo e aprovação humana de cada resultado (seções 2 e 5). **Revista em 2026-12-28:** depois da rodada inicial, aprovada pela Ana, a ferramenta passa a ter três modos de edição e quatro paletas, numa só integração (seções 2 e 5). No mesmo dia, a avaliação complementar dos modos e das paletas foi executada, e o editor foi redesenhado (seções 5.5 e 5.6). Depois, a Ana encerrou as gerações com 11 chamadas e passou a validação para uma avaliação representativa; os pontos técnicos da implementação ficaram registrados (seção 5.7). Registra o escopo, as decisões, os pré-requisitos e o estado de cada um. Autor: Claude (Anthropic), a pedido da Ana; revisores: ChatGPT e Antigravity.
 >
 > **Transparência:** quem propôs e implementou é um modelo da Anthropic, e um dos provedores avaliados é a Anthropic. Por isso a avaliação de texto compara sempre com um modelo de outro provedor, e a escolha é da Ana.
 
@@ -162,7 +162,8 @@ O produto original fica preservado. Nenhuma imagem é salva sozinha, substitui a
 - **Rodada inicial (2026-12-27):** executada com a autorização da Ana, numa conta própria: organização verificada, compartilhamento de dados desligado, projeto exclusivo com limite rígido de US$ 3, só o modelo da prova liberado e a chave restrita a `/v1/images`. Foram quatro gerações, todas concluídas, por US$ 0,2567.
 - **Avaliação da Ana (2026-12-28):** satisfatória na qualidade fotográfica, na consistência estética, no tempo e no custo. Ela valida de forma preliminar o modo Estúdio com o off-white.
 - **Avaliação complementar (2026-12-28):** as sete chamadas autorizadas pela Ana, com os presets dos três modos e das quatro paletas e a saída em WebP: todas concluídas, por US$ 0,4573 (seção 5.5). A prova inteira: 11 de 13 chamadas, US$ 0,7140.
-- **Ainda não validados:** a fidelidade definitiva de cada imagem (abaixo), os modos A e C e as outras três paletas, que dependem da avaliação da Ana na galeria.
+- **Gerações encerradas (2026-12-28):** decisão da Ana. As duas chamadas que sobravam no teto não serão usadas; uma geração nova só com necessidade concreta e autorização específica (seção 5.7).
+- **Ainda não validados:** a fidelidade definitiva de cada imagem (abaixo), os modos A e C e as outras três paletas. A avaliação é representativa, pela Ana, com as imagens existentes (seção 5.7).
 
 Instruções em [`poc/imagens-ia/LEIAME.md`](../poc/imagens-ia/LEIAME.md).
 
@@ -367,19 +368,20 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
   - o estado: reservada, concluída, recusada, incerta ou sem cobrança;
   - o custo reservado e o real, o uso em tokens, o id do pedido, o código de erro e as datas.
 
-  Não guarda imagens, o texto do pedido (a versão dos presets basta para reconstruí-lo) nem dados pessoais. Só as duas funções escrevem nele.
-- **`ia_reservar`** (exige `is_admin()` e roda sob `pg_advisory_xact_lock`):
+  Não guarda imagens, o texto do pedido (a versão dos presets basta para reconstruí-lo) nem dados pessoais. Guarda a impressão digital (SHA-256) do resultado, para reconhecer a imagem ao salvar (seção 5.7, ponto 4). Só as duas funções escrevem nele, e só o servidor as executa (seção 5.7, ponto 2).
+- **`ia_reservar`** (só pelo servidor, depois do `requireAdmin`, e sob `pg_advisory_xact_lock`):
   - **uma geração por vez na loja:** recusa se houver outra reservada há menos de 10 min. Isso também cobre duas abas e o clique duplo;
   - **a chave de idempotência é única:** o mesmo pedido não sai duas vezes;
   - **expiração:** uma reserva com mais de 10 min (acima dos 300 s da função) vira incerta e passa a contar pelo pior caso;
   - **cota mensal:** recusa se o comprometido do mês, somado à reserva nova, passar da cota em dólares ou do número de gerações. O comprometido é o custo real das concluídas mais o reservado das demais, sem as que não tiveram cobrança.
 - **`ia_concluir`:**
   - só a conta que reservou, e só de "reservada" para um estado final;
-  - grava o uso e o custo real, pelos preços versionados no código. A cobrança oficial é a do painel da OpenAI.
+  - grava o uso, o custo real (pelos preços versionados no código) e a impressão digital do resultado. A cobrança oficial é a do painel da OpenAI;
+  - um custo real acima da reserva fica gravado, e a próxima reserva é recusada até a revisão (seção 5.7, ponto 1).
 - **Valores propostos** [R]:
-  - reserva fixa de US$ 0,10 por geração (o medido foi de US$ 0,061 a 0,065);
+  - reserva fixa de US$ 0,10 por geração (o medido foi de US$ 0,061 a 0,066). A justificativa e o que garante a premissa estão na seção 5.7, ponto 1;
   - cota mensal de **US$ 3 e 40 gerações**. A Ana confirma os números na implementação;
-  - o diálogo mostra a cota usada.
+  - o diálogo mostra as gerações disponíveis: um número só para os dois limites (seção 5.7, ponto 5).
 - **Sem nova tentativa automática:**
   - "Gerar outra" é um clique novo e conta na cota;
   - o botão fica desabilitado durante a geração.
@@ -416,7 +418,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 - **A original fica:**
   - a ferramenta nunca remove nem troca uma imagem;
   - a administração decide a ordem (a capa) e pode remover imagens pelo formulário, como hoje [I: a leitura da regra "o produto original deve permanecer preservado"];
-  - o arquivo gerado é gravado com o prefixo `ia-` no nome, para o painel reconhecê-lo e não oferecer uma edição sobre outra.
+  - o servidor grava o arquivo gerado com o prefixo `ia-` no nome quando a impressão digital confirma a geração (seção 5.7, ponto 4). O painel o reconhece por isso e não oferece uma edição sobre outra.
 - **Storage:** o plano Free tem 1 GB [F], e cada resultado aprovado ocupa centenas de KB [I].
 
 **A procedência, da OpenAI à loja** (o manifesto C2PA que identifica a imagem como gerada por IA):
@@ -429,7 +431,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 | O envio ao Storage (`enviarImagens`) | Preservado: o servidor confere o tipo e o tamanho e envia os bytes como estão | [F] `src/server/catalogo/imagens.ts` |
 | A loja | O arquivo do Storage mantém o manifesto, mas a loja mostra versões otimizadas pelo `next/image` (AVIF ou WebP). O otimizador do Next regrava sem os metadados; na Vercel, a otimização é da própria Vercel | [F] `node_modules/next/dist/server/image-optimizer/sharp.js`, sem `withMetadata`; [I] na Vercel |
 
-- [R] **Conferir no servidor, ao salvar**, que um arquivo `ia-` ainda tem o bloco do manifesto: uma leitura dos blocos do arquivo, sem dependência nova (a função `procedenciaNaImagem` da prova). Validar a assinatura pediria uma biblioteca própria (C2PA), sem necessidade concreta agora.
+- [R] **Reconhecer a imagem no servidor, ao salvar,** pela impressão digital gravada na geração, e não pelo nome que vem do navegador (seção 5.7, ponto 4). A leitura dos blocos do manifesto (a função `procedenciaNaImagem` da prova, sem dependência nova) confirma e cobre um arquivo gerado que volte por outro caminho. Validar a assinatura pediria uma biblioteca própria (C2PA), sem necessidade concreta agora.
 - [R] **O registro `ia_chamadas`** guarda que a geração aconteceu, com os parâmetros. É a procedência do lado do painel, mesmo que o manifesto se perca numa cópia.
 - [L] Um aviso visível ao cliente de que a foto foi editada com IA é outra decisão, de produto e jurídica. O Código de Defesa do Consumidor exige que a apresentação do produto seja correta e não enganosa; a exigência de fidelidade da ferramenta existe para isso. Não conheço uma norma em vigor que obrigue o aviso em fotos de produto; o assunto pede confirmação antes da publicação.
 
@@ -447,16 +449,18 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 - **Presets (unidade):**
   - toda combinação leva o bloco de fidelidade;
   - o A não aceita paleta;
-  - o B com off-white difere do texto validado na rodada inicial só na lista do que preservar.
+  - a cena do B com off-white é a mesma da rodada inicial (os blocos de proteção são os da avaliação complementar, seção 5.7).
 - **Registro e cota** (testes do banco, em `supabase/tests/`):
   - a reserva e uma geração por vez;
   - a cota em dólares e em número;
   - a idempotência e a expiração;
   - só a própria conta conclui;
-  - quem não é administração é recusado.
+  - a reserva cobre o pior caso calculado, e um custo acima dela trava a próxima;
+  - `anon` e `authenticated` não leem nem gravam o registro e não executam as funções; a administração é conferida na ação (seção 5.7, ponto 2).
 - **Ação:**
   - o provedor simulado;
-  - o cliente real contra o servidor falso da OpenAI da prova: o pedido, os erros, o tempo esgotado e a chave fora das mensagens.
+  - o cliente real contra o servidor falso da OpenAI da prova: o pedido, os erros, o tempo esgotado e a chave fora das mensagens;
+  - ao salvar, só o arquivo idêntico a uma geração concluída, ou com o manifesto da OpenAI, recebe o `ia-`.
 - **Tela:** o fluxo do protótipo, de ponta a ponta, com o simulado.
 - **A CI nunca tem a chave:** sem o interruptor e a chave, nada sai.
 
@@ -468,13 +472,9 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
   - o padrão de testes: o simulado e o servidor falso.
 - **Depois:** o cliente do provedor, os presets e a tela. Edição de imagem e geração de texto são APIs diferentes, e o provedor do texto ainda não foi escolhido. Uma interface comum de provedor só vale quando a segunda ferramenta existir e mostrar o que de fato se repete.
 
-**Ordem proposta** (cada passo com autorização própria):
-1. ✅ A avaliação complementar (seção 5.5), em 2026-12-28; falta a avaliação da Ana.
-2. A implementação local, com o simulado e um PR, com o editor da seção 5.6.
-3. A revisão, depois a migration em produção e o merge, com a chave só em Production e o interruptor desligado.
-4. Ligar o interruptor e conferir com uma foto autorizada.
+**Ordem:** a sequência da seção 5.7, decidida pela Ana em 2026-12-28.
 
-No começo, só o Estúdio com off-white aparece. Os outros modos e paletas entram conforme forem validados.
+No lançamento, aparecem os modos e as paletas aprovados na avaliação representativa da Ana (seção 5.7). Um modo ou uma paleta com problema relevante fica desativado (o estado "validado" dos presets) até a correção.
 
 ### 5.5 Avaliação complementar dos modos e paletas (executada em 2026-12-28)
 
@@ -528,7 +528,7 @@ No começo, só o Estúdio com off-white aparece. Os outros modos e paletas entr
 - **No A, o quadrado obriga a recortar ou estender o cenário.** [F] As fotos são verticais (até 924×2000). [I] Para manter a peça inteira no quadrado, o modelo precisa estender o cenário dos lados, o que é inventar cenário (não a peça). A instrução permite isso de forma explícita e proíbe na peça. Se a Ana achar o cenário estendido inaceitável, a alternativa é o A só com recorte, o que pode cortar peças compridas. [F] A loja já recorta as fotos verticais ao centro do quadrado (`object-cover`).
 - **"A paleta vale para o cenário, não para a peça" e "mostre o novo fundo nas partes transparentes" puxam em sentidos opostos.** [I] Numa resina transparente sobre o lavanda, um pouco de lilás através dela é físico. A instrução pede que a transparência mantenha a cor e a clareza da foto. É a Ana quem julga, a 100%, na Placa (B e C com lavanda).
 
-**Pendente, e da Ana:** a qualidade visual, a fidelidade de cada uma das sete imagens e quais modos e paletas aparecem no painel. A galeria mostra as sete no mapa das gerações, por produto (em abas e todas juntas) e na vitrine.
+**Pendente, e da Ana:** a qualidade visual e a fidelidade de cada uma das sete imagens, com os critérios de aceitação da seção 5.7, e quais modos e paletas aparecem no painel. A galeria mostra as sete no mapa das gerações (com as combinações não geradas marcadas), por produto (em abas e todas juntas) e na vitrine.
 
 ### 5.6 O editor no painel: experiência e layout (protótipo, segunda versão)
 
@@ -565,6 +565,7 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 | Gerando | A versão nova aparece na tira e no palco, com o indicador. O estilo e o fundo ficam travados; as versões anteriores continuam disponíveis para comparar |
 | Falha (recusa ou sem resposta) | Um alerta na lateral, com o que aconteceu e que conta na cota. O botão vira "Tentar de novo" |
 | Cota esgotada | Gerar fica desabilitado, com "A cota do mês acabou. Renova no dia 1º". As versões já geradas continuam |
+| Limite de custo atingido antes do número de gerações | O mesmo, com o motivo: "O limite de custo foi atingido antes das 40 gerações" (seção 5.7, ponto 5) |
 | Oito versões na sessão | Gerar fica desabilitado até descartar uma (o limite de memória, abaixo) |
 | Versão adicionada | O selo "No produto" na tira e no palco. A imagem entra no formulário logo depois da original, sem mudar a capa |
 | Fechar com versões não adicionadas | Confirmação: elas não ficam guardadas em lugar nenhum, e a cota usada não volta |
@@ -616,6 +617,126 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 - a confirmação ao fechar;
 - as fontes e os ícones do painel.
 
+### 5.7 Encerramento das gerações e pontos para a implementação (decisões da Ana, 2026-12-28)
+
+**As decisões:**
+- **Gerações encerradas** com as 11 feitas (US$ 0,7140). Nenhuma chamada paga nesta etapa, nem as duas que sobravam no teto. Uma geração nova só com necessidade concreta, benefício relevante e autorização específica.
+  - [F] O script da prova recusa a OpenAI de verdade antes de ler a chave (`GERACOES_ENCERRADAS` em `poc/imagens-ia/nucleo.mjs`). O simulado e o servidor falso dos testes continuam funcionando.
+  - A avaliação da qualidade e da fidelidade, a validação dos estilos, as melhorias da interface e os testes usam só as imagens existentes ou imagens fictícias.
+- **Avaliação representativa:** os três modos e as quatro paletas são avaliados pelas gerações existentes, sem testar todas as combinações. Uma combinação não gerada não conta como validada individualmente. Um modo ou uma paleta com problema relevante é corrigido ou desativado antes de qualquer proposta de teste pago.
+- **Aprovação humana de cada imagem gerada**, em qualquer estilo.
+- **Critérios de aceitação**, acrescentados à conferência de fidelidade (e à galeria):
+  - **no Aprimorar**, a extensão discreta do cenário é aceitável, se não mudar o ambiente de forma significativa nem reconstruir partes da peça;
+  - **numa resina transparente**, a cor do novo fundo pode aparecer através dela. A pigmentação e as características do material não podem mudar.
+- **Os presets já pedem isso** [F]:
+  - o A "pode recortar ou estender discretamente o cenário em volta dela, nunca a peça", "sem mudar o ambiente";
+  - o B e o C pedem "deixe ver o novo fundo, sem tingir a peça".
+  - [I] O fim do bloco da transparência ("a transparência mantém a cor e a clareza da foto") é mais restritivo que o critério e pode ser lido como "não mostrar o fundo".
+  - [R] Manter o texto que foi testado e só trocá-lo se a avaliação da Placa mostrar um problema. Mudar o texto agora tiraria a correspondência entre os presets e as imagens avaliadas.
+
+**O que foi gerado** [F, registro local; o mapa da galeria mostra o mesmo, com as não geradas marcadas]:
+
+| Modo | Paleta | Peças | Texto |
+|---|---|---|---|
+| Aprimorar original | — | Caneta Angel e Letra Nome | presets de 2026-12-28 |
+| Fotografia de estúdio | Off-white quente (o padrão) | as quatro | o da rodada inicial (abaixo) |
+| Fotografia de estúdio | Branco neutro | Caneta Avião | presets |
+| Fotografia de estúdio | Rosa suave | Caneta Angel | presets |
+| Fotografia de estúdio | Lavanda | Placa personalizada | presets |
+| Cenário decorativo | Off-white quente | Caneta Angel | presets |
+| Cenário decorativo | Lavanda | Placa personalizada | presets |
+| Cenário decorativo | Branco neutro | **não gerado** | — |
+| Cenário decorativo | Rosa suave | **não gerado** | — |
+
+- **7 das 9 combinações foram geradas.** Com o texto atual, só o Aprimorar foi gerado em duas peças; as outras, em uma. A paleta colorida numa peça transparente só foi gerada com o lavanda, na Placa.
+- **O estúdio com off-white, que é o padrão, não foi gerado com o texto atual.**
+  - [F] A rodada inicial usou o texto anterior aos presets. A cena é idêntica (o teste de unidade confere).
+  - [F] O texto atual acrescenta os blocos de proteção: a paleta só no cenário, os materiais e os reflexos, a transparência sem tingir e a prioridade da fidelidade.
+  - [I] Os mesmos blocos foram usados nas outras seis combinações. Fica coberto pela avaliação representativa, sem validação individual.
+
+**A chave da prova** [R]: revogá-la agora no painel da OpenAI e apagar a linha do `.env.local`. Com as gerações encerradas, ela não tem mais uso. A validação com a API real (etapa 8, abaixo) usa uma chave nova, num projeto de produção, só no ambiente Production da Vercel. Até a revogação, a trava do script impede uma chamada por engano.
+
+**Os pontos técnicos para a implementação** (soluções proporcionais ao MVP):
+
+1. **A reserva de US$ 0,10 por geração (a prova reservava US$ 0,19).**
+   - [F] Os US$ 0,19 eram a estimativa feita antes de qualquer medida: a saída em dobro, 10.000 tokens para a foto e 1.000 para o texto (seção 5.2).
+   - [F] Medido nas 11 chamadas:
+     - a saída teve sempre os 1.756 tokens publicados (US$ 0,0527);
+     - o texto dos presets tem no máximo 373 tokens (US$ 0,0019);
+     - a foto, no máximo 1.482 tokens (US$ 0,0119);
+     - o maior custo real foi de US$ 0,0664.
+   - [I] **A foto tem um limite:** as duas medidas coincidem exatamente com a regra de blocos de 32 px, com limite de 1.536 blocos, que a OpenAI documenta para alguns modelos de visão:
+     - 720×1280 dá 23×40 = 920 blocos;
+     - 924×2000, reduzida pela regra, dá 26×57 = 1.482 blocos.
+   - **O pior caso:**
+     - com o limite de blocos, cerca de US$ 0,067;
+     - sem ele, a maior entrada que o preparo permite (2.000×2.000 px) daria 63×63 = 3.969 blocos, e o total ficaria em cerca de US$ 0,087;
+     - nos dois casos, abaixo dos US$ 0,10.
+   - **As incertas:** uma chamada sem resposta conta pela reserva inteira, que é cerca de 1,5 vez o maior custo possível. A contagem erra para cima, nunca para baixo.
+   - **O que garante a premissa** [R]:
+     - a reserva fica no código, ao lado dos preços e dos parâmetros fixos (modelo, tamanho e qualidade);
+     - um teste de unidade falha se a reserva ficar abaixo do pior caso calculado sem o limite de blocos. Mudar o modelo, o tamanho ou um preço obriga a rever a reserva;
+     - se uma chamada concluída custar mais que a reserva, `ia_concluir` grava o custo real (a cota soma o real), e a próxima reserva é recusada até a revisão, como na prova.
+   - **A conferência:** a cobrança oficial continua sendo a do painel da OpenAI. [R] Enquanto o uso for pequeno, comparar o registro com o painel da OpenAI uma vez por mês, à mão. A API de custos exige uma chave de administração e fica para quando houver necessidade.
+
+2. **O registro de chamadas fora do alcance do navegador.**
+   - [F] O desenho da seção 5.4 dizia que `ia_reservar` "exige `is_admin()`". No padrão do projeto, as funções que conferem `is_admin()` são liberadas para `authenticated` (por exemplo, `salvar_produto`). Qualquer sessão de administração poderia chamá-las direto pela API do banco. Com `ia_concluir` assim, o navegador poderia informar um custo zero e furar a cota.
+   - [R] **Só o servidor**, como já é feito com `imagens_descartadas`:
+     - a tabela com RLS ligada, sem nenhuma política, e `REVOKE ALL` para `anon` e `authenticated`;
+     - as duas funções com `REVOKE ALL … FROM PUBLIC, anon, authenticated` e `GRANT EXECUTE … TO service_role`;
+     - a Server Action confere a administração (`requireAdmin`, aal2) e chama as funções pelo cliente de serviço, passando a conta;
+     - o uso e o custo vêm da resposta da OpenAI, lida no servidor. Nada disso vem do navegador;
+     - a cota que a tela mostra vem da própria ação, sem leitura direta da tabela.
+   - **Testes do banco:** `anon` e `authenticated` não leem, não gravam e não executam as funções (`has_table_privilege`, `has_function_privilege` e tentativas recusadas com 42501).
+
+3. **O WebP da OpenAI no Safari e na loja.**
+   - [F] No ImageIO do macOS 27.2.1, os 7 WebP da prova abriram inteiros, em 1024×1024. É o decodificador de imagens do Safari. A decodificação foi completa e conferida só por números.
+   - [F] O `sharp` 0.35.6, que o `next/image` usa fora da Vercel, lê os 7 arquivos e os regrava em WebP e AVIF. A cópia sai sem metadados.
+   - [I] O Safari, no macOS e no iOS, usa o ImageIO. A Ana pode confirmar abrindo a galeria no Safari: as imagens dela são os arquivos da OpenAI, sem regravação.
+   - [I] Na loja publicada, o cliente recebe a cópia regravada pela otimização da Vercel, não o arquivo da OpenAI. O que precisa funcionar é a leitura pelo otimizador, e isso não dá para testar sem publicar.
+   - [R] **Manter o arquivo como veio.** [I] Regravar o cabeçalho (acrescentar o VP8X) muda os bytes que o manifesto C2PA cobre e o invalidaria. Se algum ambiente recusar o arquivo, a alternativa é pedir PNG:
+     - o mesmo custo;
+     - o manifesto num bloco padrão;
+     - até 1,6 MB, dentro dos limites do envio (3 MB por arquivo e 3,5 MB por gravação).
+   - [R] Na validação mínima com a API real, conferir uma imagem gerada na loja, no Safari e no Chrome.
+
+4. **A procedência, sem depender do nome do arquivo.**
+   - [F] O nome no Storage já é dado pelo servidor (`caminhoDoArquivoNovo`, com um UUID), e o nome que vem do navegador não é usado. Um prefixo `ia-` pedido pelo navegador seria só uma declaração dele.
+   - [R] **A impressão digital (SHA-256) do resultado** (`node:crypto`, sem dependência nova):
+     - **ao concluir a geração,** o servidor grava no `ia_chamadas` o SHA-256 dos bytes que a OpenAI devolveu;
+     - **ao salvar o produto,** o servidor calcula o SHA-256 de cada arquivo novo. Se bater com uma geração concluída da mesma conta, o arquivo é gravado como `products/ia-<uuid>.webp`, e o caminho fica registrado na linha da geração;
+     - **o manifesto:** bytes iguais garantem que ele continua lá. A leitura dos blocos vira uma confirmação, não a prova;
+     - **outro caminho:** um arquivo com o manifesto C2PA da OpenAI e sem geração correspondente (por exemplo, baixado e reenviado) também recebe o `ia-`, pela leitura dos blocos (`procedenciaNaImagem`);
+     - **no painel:** a imagem gerada é reconhecida pelo caminho, que agora só o servidor decide. O `ia_chamadas` liga o caminho à geração: o modo, a paleta, os presets, o modelo, a data e a conta.
+   - [F] O formato `products/ia-<uuid>.webp` cabe na regra de caminho de `imagens_descartadas` (`^products/[^/?#]+$`). A tabela das imagens do produto não muda.
+   - **O limite** [I]: uma imagem gerada e regravada fora do painel perde o manifesto e muda de bytes. Sem uma comparação por semelhança, que não se justifica no MVP, ela fica indistinguível de uma foto comum. A ferramenta é só da administração, e o caminho normal preserva tudo: a versão entra no formulário sem passar pelo preparo.
+
+5. **A cota quando o limite em dólares chega antes do número de gerações.**
+   - [I] Com os custos medidos, 40 gerações custam cerca de US$ 2,65, e o número acaba antes dos US$ 3. O dólar só chega antes:
+     - com muitas chamadas incertas, contadas a US$ 0,10: umas 11 das 40;
+     - ou com uma mudança de preço.
+   - [R] **Um número só na tela:**
+     - o servidor calcula as gerações disponíveis como o menor de dois valores: o que sobra do número e o que sobra em dólares dividido pela reserva, arredondado para baixo;
+     - a tela mostra "N de 40 gerações neste mês";
+     - no zero, aparece a mesma mensagem de cota esgotada, com o motivo numa frase: "O limite de custo foi atingido antes das 40 gerações. Renova no dia 1º.";
+     - o protótipo simula esse estado ("limite de custo atingido").
+   - `ia_reservar` continua recusando pelos dois limites, sob a trava; a tela só mostra o resultado.
+   - **O limite do projeto na OpenAI** (a segunda camada), se for atingido antes: a OpenAI recusa o pedido, a tela mostra "indisponível", e a reserva vira "sem cobrança". [I] O código de erro precisa ser conferido na implementação, com o servidor falso.
+
+**A sequência das próximas etapas** (a da Ana, com dois detalhes explícitos [R]):
+1. A avaliação das imagens já geradas, pela Ana: a qualidade visual e a fidelidade, com os critérios acima.
+2. A aprovação e os eventuais ajustes da interface, no protótipo, sem chamadas.
+3. A consolidação dos requisitos e da arquitetura (esta seção e a 5.4, com os modos e as paletas aprovados).
+4. A implementação local, com o provedor simulado.
+5. Os testes funcionais, de integração e de segurança, sem chamadas pagas.
+6. A revisão do PR.
+7. A publicação, com autorização específica. **A ferramenta sai desligada**, sem a chave e sem o interruptor na Vercel, e a migration do registro vai à produção com a própria autorização. Sem isso, a primeira chamada real aconteceria antes da validação.
+8. A validação mínima com a API real, com autorização específica:
+   - a chave nova só no ambiente Production;
+   - o interruptor ligado;
+   - uma ou duas gerações com fotos autorizadas;
+   - a conferência da cota, do registro, da procedência e da exibição no Safari e no Chrome.
+
 ## 6. Pré-requisitos e estado
 
 | Pré-requisito | Estado (2026-12-22; em produção desde então, #92) |
@@ -625,7 +746,7 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 | SEC-12 | ✅ **Em produção desde 2026-12-22** (#92). `REVOKE EXECUTE` de `handle_new_user` (visitante, cliente, service role); o gatilho continua criando o cadastro do cliente |
 | P2. SEC-18 | ✅ **Em produção desde 2026-12-22** (#92). O autenticador foi ativado numa das duas contas de administração; a outra segue sem acesso de administração até ativar. MFA (TOTP) obrigatório em todo o painel, com ativação pela própria conta (sem bloqueio) e `is_admin()` aceitando só o token de uma sessão verificada (aal2) que ainda existe e está ligada a um fator verificado. A ativação encerra as outras sessões da conta; uma sessão encerrada não cadastra fator, e o token dela deixa de valer na hora [F]. Publicado na ordem do procedimento (`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md` §4) |
 | Catálogo local de exemplo | ✅ `pnpm catalogo:exemplo`: a estrutura do catálogo de demonstração depois da etapa 3a, sem dados pessoais e com imagens substitutas geradas pelo script |
-| P3. Controle de custos | ⬜ **Desenho detalhado em 2026-12-28 (seção 5.4), sem implementação.** Um registro `ia_chamadas` no banco, compartilhado pelas duas ferramentas, com reserva antes da chamada sob trava, uma geração por vez, chave de idempotência, expiração das reservas para o pior caso e cota mensal por ferramenta (proposta para as imagens: US$ 3 e 40 gerações). O interruptor fica desligado por padrão, e a chave fica só em Production. A cota é o controle principal; os créditos e os limites da OpenAI são uma segunda camada, porque o bloqueio deles não é instantâneo [F]. A prova de conceito já aplica a mesma regra num registro local |
+| P3. Controle de custos | ⬜ **Desenho detalhado em 2026-12-28 (seção 5.4), sem implementação.** Um registro `ia_chamadas` no banco, compartilhado pelas duas ferramentas, com reserva antes da chamada sob trava, uma geração por vez, chave de idempotência, expiração das reservas para o pior caso e cota mensal por ferramenta (proposta para as imagens: US$ 3 e 40 gerações). O interruptor fica desligado por padrão, e a chave fica só em Production. A cota é o controle principal; os créditos e os limites da OpenAI são uma segunda camada, porque o bloqueio deles não é instantâneo [F]. A prova de conceito já aplica a mesma regra num registro local. **Revisto em 2026-12-28 (seção 5.7):** o registro e as funções só pelo servidor, a reserva justificada pelo pior caso medido e a cota com um número só |
 | P4. Provedor simulado nos testes | ⬜ Na primeira integração, compartilhado pelas duas ferramentas: o provedor simulado nos testes, na CI e no desenvolvimento sem chave, e o cliente real testado contra o servidor falso da OpenAI da prova de conceito (seção 5.4) |
 
 ## 7. Provedores, custos e limites (pesquisa de 2026-12-22)
@@ -686,8 +807,9 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
   - quatro peças reais, depois da autorização de cada foto, revistas pela Ana na galeria, pelos critérios da seção 5.2;
   - de forma progressiva: uma geração por foto primeiro, e as demais só conforme os resultados. ✅ Rodada inicial em 2026-12-27, aprovada pela Ana em 2026-12-28 (estética, preliminar);
   - ✅ a avaliação complementar dos modos A e C e das paletas, com 7 chamadas, em 2026-12-28 (seção 5.5). A avaliação da Ana, em três critérios separados (a qualidade visual, a fidelidade e o layout), está pendente;
+  - ✅ gerações encerradas em 2026-12-28, com 11 chamadas. A avaliação é representativa: as combinações não geradas ficam marcadas, sem validação individual (seção 5.7);
   - imagens fictícias geradas por código servem para os testes automáticos.
-- **Reavaliação:** a cada troca de modelo ou de instrução, com os mesmos casos.
+- **Reavaliação:** a cada troca de modelo ou de instrução, com os mesmos casos e com autorização própria das chamadas.
 
 ## 9. Próximas etapas (cada uma com autorização própria)
 
@@ -699,16 +821,20 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
    - ✅ Avaliação da Ana em 2026-12-28: satisfatória, e o escopo foi revisto para três modos e quatro paletas (seção 5).
    - ✅ Galeria melhorada (comparação grande, vitrine simulada) e protótipo local da edição no painel, sem chamadas novas.
    - ✅ Avaliação complementar em 2026-12-28: as sete chamadas autorizadas, US$ 0,4573 (seção 5.5). A galeria ganhou o mapa das gerações, as versões em abas e juntas, a vitrine com estilos e os custos. O protótipo foi refeito (seção 5.6).
+   - ✅ Gerações encerradas em 2026-12-28, com 11 chamadas e US$ 0,7140 (decisão da Ana, seção 5.7). A validação passa a ser representativa, e os pontos técnicos da implementação ficaram registrados.
    - **Próximo:** a avaliação da Ana, em três critérios separados: a qualidade visual das imagens, a fidelidade de cada uma (eliminatória) e o layout do editor. Dela saem os modos e as paletas que entram no painel.
-5. Depois da avaliação da Ana:
-   - a integração da **Edição de fotografias com IA** ao formulário (seção 5.4), com P3 e P4 compartilhados pelas duas ferramentas. A implementação é local, com o provedor simulado, num PR;
-   - a publicação, com autorização própria. No começo, só os modos e as paletas validados.
+5. Depois da avaliação da Ana, a sequência da seção 5.7:
+   - a aprovação da interface e a consolidação dos requisitos;
+   - a integração da **Edição de fotografias com IA** ao formulário (seção 5.4), com P3 e P4 compartilhados pelas duas ferramentas. A implementação é local, com o provedor simulado, num PR, e os testes não fazem chamadas pagas;
+   - a publicação, com autorização própria, com a ferramenta desligada. No lançamento, só os modos e as paletas aprovados;
+   - a validação mínima com a API real, com autorização própria.
 6. Sugestão de descrição: continua planejada, com o escopo aprovado. Primeiro com o provedor simulado; depois, uma avaliação comparativa antes de escolher o modelo.
 
 **Continuam dependendo de autorização própria:**
 - chamadas pagas;
 - envio de fotos reais a provedores externos (cada foto da prova de conceito tem autorização específica);
 - implementação definitiva das ferramentas de IA;
+- migrations e alterações em produção;
 - merge e publicação.
 
 ## 10. Fontes

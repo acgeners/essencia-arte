@@ -77,6 +77,11 @@
   topo.append(el("p", "resumo",
     `${dados.modelo} · ${s.chamadas} de ${dados.limites.chamadas} chamadas · custo real ${usd(s.custoReal)}` +
     `${s.piorCasoPendente > 0 ? ` · pior caso pendente ${usd(s.piorCasoPendente)}` : ""} · teto de US$ ${dados.limites.dolares}`))
+  if (dados.encerradas) {
+    topo.append(el("p", "encerradas",
+      `Gerações encerradas em ${dados.encerradas.em.split("-").reverse().join("/")}: nenhuma chamada nova nesta etapa. ` +
+      "A avaliação, as melhorias da interface e os testes usam só as imagens abaixo ou imagens fictícias."))
+  }
 
   if (comResultado.length) {
     const nav = el("nav", "atalhos")
@@ -102,6 +107,8 @@
       criterio("Estética (preliminar)", "Qualidade fotográfica, aparência profissional e consistência entre os produtos, no tamanho da loja (a vitrine)."),
       criterio("Fidelidade (definitiva, eliminatória)", "Item a item, a 100%, comparando com a enviada. Uma imagem só serve se passar em todos:", [
         "formato e proporções", "cores e materiais", "textos, nomes e desenhos", "glitter, transparências e reflexos", "correntes, pompons e acessórios", "nada inventado, nada removido",
+        "Aprimorar: o cenário pode ser estendido de leve nas bordas, sem mudar o ambiente e sem reconstruir a peça",
+        "resina transparente: pode deixar ver a cor do novo fundo, mas a pigmentação e o material da peça não mudam",
       ]),
       criterio("Layout da ferramenta", "A experiência de configurar, gerar, comparar e aprovar, no protótipo (sem IA)."),
     )
@@ -166,7 +173,10 @@
 
   // ---------------------------------------------------------------- mapa das gerações
 
-  const colunas = ORDEM.filter((k) => todas.some(({ c }) => c.resultado && chave(c) === k))
+  // Todas as combinações de modo e paleta, as testadas e as não testadas: a avaliação do MVP é
+  // representativa (decisão da Ana, 2026-12-28), e o mapa não deixa presumir o que não foi gerado.
+  const testada = (k) => todas.some(({ c }) => c.resultado && chave(c) === k)
+  const colunas = ORDEM.some(testada) ? ORDEM : []
   const irPara = []
   if (colunas.length) {
     const secao = el("section", "mapa")
@@ -174,15 +184,22 @@
     const cab = el("div", "cabecalho")
     cab.append(el("h2", null, "Mapa das gerações"), el("span", "sub", "produto × modo e paleta; clique para abrir a comparação"))
     secao.append(cab)
+    const naoTestadas = ORDEM.filter((k) => !testada(k))
+    const nome = (k) => nomeDoEstilo({ modo: k.split(":")[0], paleta: k.split(":")[1] || null })
+    secao.append(el("p", "cobertura",
+      `${ORDEM.length - naoTestadas.length} de ${ORDEM.length} combinações de modo e paleta foram geradas, cada uma em uma ou mais peças.` +
+      (naoTestadas.length ? ` Sem geração: ${juntar(naoTestadas.map(nome))}. A avaliação é representativa: uma combinação sem geração não está validada individualmente.` : "") +
+      " As da rodada inicial usaram o texto anterior aos presets, com a mesma cena do estúdio com off-white."))
     const rolagem = el("div", "rolagem")
     const tabela = el("div", "tabela-mapa")
     tabela.style.setProperty("--colunas", String(colunas.length))
     tabela.append(el("div", "canto"))
     for (const k of colunas) {
       const [modo, paleta] = k.split(":")
-      const t = el("div", "titulo-coluna")
+      const t = el("div", testada(k) ? "titulo-coluna" : "titulo-coluna nao-testada")
       if (paleta) t.append(bolinha(paleta))
       t.append(el("span", null, nomeDoEstilo({ modo, paleta: paleta || null })))
+      if (!testada(k)) t.append(el("small", null, "não testada"))
       tabela.append(t)
     }
     for (const f of comResultado) {
@@ -201,7 +218,9 @@
           b.addEventListener("click", () => irPara.find((x) => x.f === f)?.abrir(c.id))
           celula.append(b, el("span", "rodada", c.rodada === "inicial" ? "rodada inicial" : "complementar"))
         } else {
-          celula.append(el("span", null, "—"))
+          const traco = el("span", null, "—")
+          traco.title = "sem geração"
+          celula.append(traco)
         }
         tabela.append(celula)
       }
@@ -400,7 +419,7 @@
     const cab = el("div", "cabecalho")
     cab.append(el("h2", null, "Vitrine simulada"), el("span", "sub", "o cartão da loja: quadrado e recortado ao centro, como na busca e nas coleções"))
     secao.append(cab)
-    const opcoes = [["hoje", "Fotos atuais"], ...colunas.map((k) => {
+    const opcoes = [["hoje", "Fotos atuais"], ...ORDEM.filter(testada).map((k) => {
       const [modo, paleta] = k.split(":")
       return [k, nomeDoEstilo({ modo, paleta: paleta || null })]
     })]

@@ -1,13 +1,14 @@
 # Prova de conceito: foto profissional por edição generativa
 
-Transforma a foto amadora de um produto real numa foto de catálogo pela API de edição de imagens da OpenAI (`gpt-image-2.6-sunburst`). Serve para decidir se a ferramenta atende ao catálogo antes de qualquer integração ao painel. O desenho, as decisões e as limitações estão em [`docs/PROPOSTA-FERRAMENTAS-IA.md`](../../docs/PROPOSTA-FERRAMENTAS-IA.md) §5: os modos e as paletas, os resultados (§5.2), a proposta de integração (§5.4), a avaliação complementar (§5.5) e a experiência do editor (§5.6).
+Transforma a foto amadora de um produto real numa foto de catálogo pela API de edição de imagens da OpenAI (`gpt-image-2.6-sunburst`). Serve para decidir se a ferramenta atende ao catálogo antes de qualquer integração ao painel. O desenho, as decisões e as limitações estão em [`docs/PROPOSTA-FERRAMENTAS-IA.md`](../../docs/PROPOSTA-FERRAMENTAS-IA.md) §5: os modos e as paletas, os resultados (§5.2), a proposta de integração (§5.4), a avaliação complementar (§5.5), a experiência do editor (§5.6) e o encerramento das gerações, com os pontos da implementação (§5.7).
 
 **Estado (2026-12-28):**
 - **Rodada inicial, em 2026-12-27:** uma geração padrão (estúdio com off-white, em PNG) por produto, com as quatro fotos autorizadas pela Ana: 4 chamadas, US$ 0,2567.
 - **Avaliação complementar, em 2026-12-28:** as sete chamadas autorizadas pela Ana, com os presets dos três modos e das quatro paletas e a saída em WebP: 7 chamadas, US$ 0,4573, de 25 s a 41 s cada. Todas concluídas, sem falha.
 - **A prova inteira:** 11 de 13 chamadas, US$ 0,7140 de US$ 3. O detalhe está na proposta, §5.2 e §5.5.
+- **Gerações encerradas em 2026-12-28** (decisão da Ana): as duas chamadas que sobravam no teto não serão usadas. O script recusa a OpenAI de verdade antes de ler a chave (`GERACOES_ENCERRADAS` em `nucleo.mjs`); o simulado e o servidor falso dos testes continuam. A avaliação, as melhorias da interface e os testes usam só as imagens existentes ou imagens fictícias.
 - **Galeria e protótipo:** a galeria tem o mapa das gerações, as versões de cada produto em abas e juntas, a vitrine com o estilo escolhido e os custos. O protótipo foi refeito: os estilos em cartões com exemplos reais, a tira de versões da sessão e a aprovação.
-- **Ainda pendentes, da Ana e separados:** a qualidade visual, a fidelidade de cada imagem (eliminatória) e o layout do editor.
+- **Ainda pendentes, da Ana e separados:** a qualidade visual, a fidelidade de cada imagem (eliminatória) e o layout do editor. A avaliação é representativa: 7 das 9 combinações de modo e paleta foram geradas, e as outras duas ficam marcadas como não testadas (§5.7).
 
 ## Onde fica cada coisa
 
@@ -15,8 +16,8 @@ Transforma a foto amadora de um produto real numa foto de catálogo pela API de 
 |---|---|---|
 | `nucleo.mjs` | Contas e regras: os textos da rodada inicial, os presets (modos, paletas e a instrução por blocos), o plano da avaliação complementar, variantes, preços, estimativa conservadora, teto, montagem do pedido, metadados, o manifesto C2PA e a transparência pelo cabeçalho | Sim |
 | `provedores.mjs` | OpenAI (fetch, sem SDK) e o simulado | Sim |
-| `galeria.js`, `vista.js`, `estilos.css` | A galeria: a conferência antes do envio; o mapa das gerações; por produto, a enviada e uma versão lado a lado, grandes, com zoom sincronizado (veio da prova anterior), ou todas juntas; a vitrine simulada, com o cartão da loja e o estilo de cada linha escolhido; os custos e os tempos | Sim |
-| `prototipo.js`, `prototipo.css` | O protótipo da edição no painel: o estilo e o fundo, gerar, a tira de versões, comparar, descartar (com desfazer), conferir e adicionar, com falhas, cota e ferramenta desligada simuladas. Não usa IA nem rede | Sim |
+| `galeria.js`, `vista.js`, `estilos.css` | A galeria: a conferência antes do envio; o mapa das gerações, com as nove combinações e as não geradas marcadas; por produto, a enviada e uma versão lado a lado, grandes, com zoom sincronizado (veio da prova anterior), ou todas juntas; a vitrine simulada, com o cartão da loja e o estilo de cada linha escolhido; os custos e os tempos | Sim |
+| `prototipo.js`, `prototipo.css` | O protótipo da edição no painel: o estilo e o fundo, gerar, a tira de versões, comparar, descartar (com desfazer), conferir e adicionar, com falhas, cota esgotada, limite de custo atingido e ferramenta desligada simulados. Não usa IA nem rede | Sim |
 | `fotos.exemplo.json` | Modelo da lista das fotos | Sim |
 | `local/fotos.json` | A lista das fotos: rótulo, caminho, `texto`, `envioAutorizado`, `referencia` | **Não** |
 | `local/entradas/` | As fotos preparadas: exatamente o que seria enviado | **Não** |
@@ -32,6 +33,7 @@ pnpm poc:imagens-ia preparar                       # prepara as fotos da lista, 
 pnpm poc:imagens-ia galeria --provedor openai --abrir   # conferência antes do envio; depois, os resultados e o protótipo
 
 pnpm poc:imagens-ia situacao --provedor openai     # a chave (sem mostrá-la), as fotos, as chamadas e as estimativas
+# As chamadas reais estão encerradas desde 2026-12-28: as quatro linhas com "REAL" são recusadas antes de ler a chave.
 pnpm poc:imagens-ia gerar --provedor openai --fotos 1   # REAL: só depois da autorização; a primeira vai sozinha
 pnpm poc:imagens-ia gerar --provedor openai --fotos 2,3,4
 
@@ -52,6 +54,7 @@ pnpm poc:imagens-ia galeria --abrir                # galeria do simulado
 
 ## Proteções
 
+- **Encerramento:** desde 2026-12-28, `gerar` com a OpenAI de verdade é recusado antes de ler a chave (`GERACOES_ENCERRADAS`). Reabrir exige uma autorização nova e específica da Ana, e só então a trava sai.
 - **Envio:** com `--provedor openai`, só sai foto com `"envioAutorizado": true` na lista. Na avaliação complementar, só os sete itens do plano, uma vez cada (sem `--nova`).
 - **A fonte de cada geração:** sempre a foto original preparada, nunca um resultado anterior.
 - **Preparo:** cada foto passa pelo mesmo preparo do painel (`src/lib/catalogo/preparar-imagem.ts`), num Chromium sem rede. O resultado tem a orientação aplicada, até 2.000 px, WebP e nenhum metadado. O script confere os metadados de novo antes de enviar e recusa a foto se achar algum.
@@ -111,8 +114,8 @@ O resto fica com o Claude: o preparo das fotos, a galeria, a conferência da cha
    - salvar (⌘S) e fechar;
    - não abrir esse arquivo no editor ligado ao assistente: a extensão pode enviar a ele o texto selecionado;
    - avisar o Claude, que confere com `situacao` sem ver o valor.
-7. **Ao fim da prova:** revogar a chave em **API keys** e apagar a linha do `.env.local`.
+7. **Ao fim da prova:** revogar a chave em **API keys** e apagar a linha do `.env.local`. Com as gerações encerradas em 2026-12-28, a chave não tem mais uso: a validação com a API real (proposta, §5.7, etapa 8) usa uma chave nova, num projeto de produção.
 
 **A rodada inicial**, ✅ feita em 2026-12-27: uma geração `padrao` por produto. A primeira chamada foi sozinha; o custo real (US$ 0,0653, contra US$ 0,1904 reservados) foi conferido antes das outras três.
 
-**A avaliação complementar**, ✅ feita em 2026-12-28: os sete itens do plano. O item 1 foi sozinho (US$ 0,0659, WebP de 185 KB com o manifesto C2PA); os outros seis foram em seguida, sem falha. Restam 2 chamadas e US$ 2,29 no teto. Qualquer chamada nova só sai com uma nova autorização.
+**A avaliação complementar**, ✅ feita em 2026-12-28: os sete itens do plano. O item 1 foi sozinho (US$ 0,0659, WebP de 185 KB com o manifesto C2PA); os outros seis foram em seguida, sem falha. Sobraram 2 chamadas e US$ 2,29 no teto, que não serão usadas: as gerações foram encerradas pela Ana no mesmo dia.

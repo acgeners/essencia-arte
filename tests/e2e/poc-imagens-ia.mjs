@@ -345,6 +345,16 @@ try {
   verificar(r.saida.includes("FORMATO INESPERADO") && r.saida.includes("arquivo só seu (600)") && !r.saida.includes(CHAVE.slice(-4)), "situação: uma chave mal colada é apontada, sem mostrar o valor", r.saida)
   rmSync(envTeste)
 
+  // As gerações encerradas (2026-12-28): a OpenAI de verdade é recusada antes de ler a chave.
+  // Sem chave e sem o endereço do servidor falso: mesmo com a trava quebrada, nada sairia.
+  const antesDoEncerramento = pedidos.length
+  const encerrada1 = await rodar(["gerar", "--provedor", "openai", "--fotos", "1", "--nova"])
+  const encerrada2 = await rodar(["gerar", "--provedor", "openai", "--plano", "complementar", "--itens", "1"])
+  r = await rodar(["situacao", "--provedor", "openai"])
+  verificar(encerrada1.codigo === 1 && encerrada1.saida.includes("encerradas em 2026-12-28") && encerrada2.codigo === 1 && encerrada2.saida.includes("encerradas em 2026-12-28") &&
+    !encerrada1.saida.includes("falta a chave") && pedidos.length === antesDoEncerramento && r.saida.includes("gerações encerradas em 2026-12-28"),
+    "gerações encerradas: a OpenAI de verdade é recusada antes da chave, com e sem o plano, e a situação avisa", encerrada1.saida + encerrada2.saida)
+
   // ---------------------------------------------------------------- galeria
   r = await rodar(["galeria", "--provedor", "openai"])
   const pagina = join(dir, "galeria", "index.html")
@@ -354,8 +364,10 @@ try {
     comparacoes: document.querySelectorAll("section.foto.comparacao").length,
     conferir: document.querySelectorAll("section.foto.conferir").length,
     quebradas: [...document.images].filter((i) => !i.hidden && !i.naturalWidth).map((i) => i.getAttribute("src")),
-    mapa: [...document.querySelectorAll("#mapa .titulo-coluna")].map((e) => e.textContent),
+    mapa: [...document.querySelectorAll("#mapa .titulo-coluna")].map((e) => [e.querySelector("span:not(.bolinha)").textContent, e.classList.contains("nao-testada")]),
     celulas: document.querySelectorAll("#mapa .celula:not(.vazia)").length,
+    cobertura: document.querySelector("#mapa .cobertura")?.textContent ?? "",
+    encerradas: document.querySelector(".encerradas")?.textContent ?? "",
     abas: [...document.querySelectorAll("#produto-1 .aba")].map((a) => [a.textContent, a.classList.contains("falhou"), a.getAttribute("aria-selected")]),
     direita: document.querySelector("#produto-1 .colunas-2 figure:nth-child(2) img")?.getAttribute("src") ?? "",
     legenda: document.querySelector("#produto-1 .colunas-2 figure:nth-child(2) .legenda")?.textContent ?? "",
@@ -367,8 +379,12 @@ try {
     aviso: !!document.querySelector(".aviso"),
   }))
   verificar(g.comparacoes === 1 && g.conferir === 1 && g.quebradas.length === 0, "galeria: a foto com chamadas em comparação, a sem chamada em conferência, e todas as imagens carregam do disco", JSON.stringify(g.quebradas))
-  verificar(g.mapa.join() === "Aprimorar original,Fotografia de estúdio · Off-white quente,Fotografia de estúdio · Rosa suave,Cenário decorativo · Off-white quente" && g.celulas === 4,
-    "galeria: o mapa das gerações, produto × modo e paleta, só com as combinações geradas", JSON.stringify(g.mapa))
+  const testadas = g.mapa.filter(([, nao]) => !nao).map(([nome]) => nome)
+  verificar(g.mapa.length === 9 && testadas.join() === "Aprimorar original,Fotografia de estúdio · Off-white quente,Fotografia de estúdio · Rosa suave,Cenário decorativo · Off-white quente" && g.celulas === 4 &&
+    g.cobertura.includes("4 de 9 combinações") && g.cobertura.includes("Cenário decorativo · Lavanda") && g.cobertura.includes("não está validada individualmente"),
+    "galeria: o mapa mostra as nove combinações e separa as geradas das não testadas", JSON.stringify([g.mapa, g.cobertura]))
+  verificar(g.encerradas.includes("Gerações encerradas em 28/12/2026") && g.leitura.includes("pigmentação") && g.leitura.includes("sem reconstruir a peça"),
+    "galeria: o encerramento das gerações e os critérios da Ana para o cenário estendido e a transparência", g.encerradas)
   verificar(g.abas.length === 9 && g.abas.filter(([, falhou]) => falhou).length === 3 && g.abas.at(-1)[0] === "Referência (ChatGPT)" && g.abas[7][2] === "true" && g.direita.includes("-decorativo-offwhite-"),
     "galeria: uma aba por versão (as falhas marcadas, a referência no fim), aberta na mais recente", JSON.stringify(g.abas))
   verificar(g.legenda.includes("Avaliação complementar") && g.legenda.includes("WebP") && g.legenda.includes("C2PA ✓") && g.instrucao.includes("Componha um cenário"),
@@ -480,6 +496,12 @@ try {
   await q.click(".miniatura:not(.gerada) button.editar-ia")
   const esgotada = await q.evaluate(() => ({ gerar: document.querySelector("button.gerar").disabled, nota: document.querySelector(".nota-gerar").textContent, cota: document.querySelector(".cota").textContent }))
   verificar(esgotada.gerar && esgotada.nota.includes("acabou") && esgotada.cota.includes("esgotada"), "protótipo: com a cota esgotada, gerar fica desabilitado e explicado", JSON.stringify(esgotada))
+  await q.keyboard.press("Escape")
+  await q.selectOption("#simular", "custo")
+  await q.click(".miniatura:not(.gerada) button.editar-ia")
+  const semCusto = await q.evaluate(() => ({ gerar: document.querySelector("button.gerar").disabled, nota: document.querySelector(".nota-gerar").textContent, cota: document.querySelector(".cota").textContent, titulo: document.querySelector(".cota").title }))
+  verificar(semCusto.gerar && semCusto.nota.includes("limite de custo foi atingido antes das 40 gerações") && semCusto.cota.includes("esgotada") && semCusto.titulo.includes("31 de 40"),
+    "protótipo: o limite de custo atingido antes do número de gerações esgota a cota e diz o motivo", JSON.stringify(semCusto))
   await q.keyboard.press("Escape")
   await q.selectOption("#simular", "desligada")
   const desligada = await q.locator("button.editar-ia").count()

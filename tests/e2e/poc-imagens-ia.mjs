@@ -7,9 +7,10 @@
 // nem rótulo), o teto (pior caso das incertas, 13 chamadas, US$ 3, a primeira chamada de
 // cada variante sozinha, a parada quando o custo real passa do reservado), as recusas
 // (foto sem autorização, repetição, trava, endereço), a conferência da chave sem mostrá-la,
-// o provedor simulado e a galeria (a conferência antes do envio e os resultados; abre do
-// disco, sem pedidos para fora, sem HTML vindo do provedor). O .env.local de verdade
-// nunca é lido: o script usa um arquivo de teste (POC_IA_ENV_ARQUIVO).
+// o provedor simulado, a galeria (a conferência antes do envio, os resultados lado a lado e
+// a vitrine simulada; abre do disco, sem pedidos para fora, sem HTML vindo do provedor) e o
+// protótipo da edição no painel (o fluxo inteiro, sem IA). O .env.local de verdade nunca é
+// lido: o script usa um arquivo de teste (POC_IA_ENV_ARQUIVO).
 import { spawn } from "node:child_process"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -137,12 +138,13 @@ function rodar(args, env = {}) {
 const comOpenAI = { OPENAI_API_KEY: CHAVE, POC_IA_BASE_URL: `http://127.0.0.1:${PORTA}/v1`, POC_IA_TEMPO_LIMITE_MS: "1500" }
 const registro = () => JSON.parse(readFileSync(join(dir, "registro-openai.json"), "utf8"))
 const ultima = () => registro().chamadas.at(-1)
-async function abrirGaleria() {
+async function abrirGaleria(pagina = "index.html", busca = "") {
   const p = await navegador.newPage()
   const fora = [], bloqueios = []
   p.on("request", (q) => { if (!q.url().startsWith("file://")) fora.push(q.url()) })
-  p.on("console", (m) => { if (/Content Security Policy/i.test(m.text())) bloqueios.push(m.text()) })
-  await p.goto(pathToFileURL(join(dir, "galeria", "index.html")).href)
+  p.on("console", (m) => { if (/Content Security Policy/i.test(m.text()) || m.type() === "error") bloqueios.push(m.text()) })
+  p.on("pageerror", (e) => bloqueios.push(String(e)))
+  await p.goto(pathToFileURL(join(dir, "galeria", pagina)).href + busca)
   await p.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 10000 })
   return { p, fora, bloqueios }
 }
@@ -281,18 +283,72 @@ try {
     vazios: [...document.querySelectorAll(".visor.vazio .erro")].map((e) => e.textContent),
     injetado: window.__injetado ?? null,
     aviso: !!document.querySelector(".aviso"),
+    leitura: document.querySelector(".leitura")?.textContent ?? "",
+    atalhos: [...document.querySelectorAll(".atalhos a")].map((a) => a.getAttribute("href")),
+    colunas: document.querySelector("section.comparacao .lado-a-lado")?.className ?? "",
+    larguras: [...document.querySelectorAll("section.comparacao .visor")].slice(0, 2).map((v) => v.getBoundingClientRect().width / innerWidth),
+    vitrine: [...document.querySelectorAll(".vitrine .linha")].map((l) => [...l.querySelectorAll(".quadro")].map((q) => {
+      const b = q.getBoundingClientRect(), img = q.querySelector("img")
+      return { quadrado: Math.abs(b.width - b.height) < 1, ajuste: img ? getComputedStyle(img).objectFit : null, vazio: q.classList.contains("vazio") }
+    })),
   }))
-  verificar(g.secoes === 2 && g.conferir === 1 && g.imagens.length === 5 && g.imagens.every(([, w]) => w > 0), "galeria: enviada, referência e resultados carregam do disco; a foto sem chamada fica para conferência", JSON.stringify(g))
+  // 8 imagens: a enviada da foto 2 (conferência), a enviada, a referência e os 2 resultados
+  // da foto 1, e 3 na vitrine (as 2 enviadas e o resultado da foto 1).
+  verificar(g.secoes === 2 && g.conferir === 1 && g.imagens.length === 8 && g.imagens.every(([, w]) => w > 0), "galeria: enviada, referência e resultados carregam do disco; a foto sem chamada fica para conferência", JSON.stringify(g.imagens))
+  verificar(g.colunas.includes("colunas-2") && g.larguras.length === 2 && g.larguras.every((x) => x > 0.4), "galeria: a enviada e o resultado lado a lado, cada um com quase metade da largura", JSON.stringify([g.colunas, g.larguras]))
+  verificar(g.leitura.includes("Estética (preliminar)") && g.leitura.includes("Fidelidade (definitiva, eliminatória)") && g.atalhos.join() === "#vitrine,prototipo.html", "galeria: a avaliação estética separada da fidelidade, e os atalhos para a vitrine e o protótipo", JSON.stringify([g.leitura.slice(0, 80), g.atalhos]))
+  const [hoje, editadas] = g.vitrine
+  verificar(g.vitrine.length === 2 && [...hoje, ...editadas].every((q) => q.quadrado) && hoje.every((q) => q.ajuste === "cover") && editadas[0].ajuste === "cover" && editadas[1].vazio, "vitrine: o cartão da loja (quadrado, recortado ao centro), com as fotos atuais e as editadas", JSON.stringify(g.vitrine))
   verificar(g.vazios.length === 3 && g.vazios.some((t) => t.includes("<img")) && g.injetado === null, "galeria: as falhas aparecem como texto, sem HTML do provedor", JSON.stringify(g.vazios))
   verificar(fora.length === 0 && bloqueios.length === 0 && !g.aviso, "galeria: nenhum pedido para fora e nenhum bloqueio", JSON.stringify([fora, bloqueios]))
   await p.click("section.foto >> nth=0 >> text=100%")
   const escala = await p.evaluate(() => document.querySelector("section.foto img").style.transform)
   verificar(/scale\(1\)/.test(escala), "galeria: o botão 100% mostra o pixel real", escala)
 
+  // ---------------------------------------------------------------- protótipo
+  const pr = await abrirGaleria("prototipo.html", "?rapido")
+  const q = pr.p
+  await q.click("button.editar-ia")
+  const escolha = await q.evaluate(() => ({
+    modos: [...document.querySelectorAll('input[name="modo"]')].map((i) => i.value),
+    paletas: [...document.querySelectorAll('input[name="paleta"]')].map((i) => i.value),
+    marcados: [document.querySelector('input[name="modo"]:checked')?.value, document.querySelector('input[name="paleta"]:checked')?.value],
+    dialogo: !!document.querySelector('[role="dialog"][aria-modal="true"]'),
+  }))
+  await q.click('label.cartao-modo:has(input[value="melhorar"])')
+  const semPaleta = await q.locator('input[name="paleta"]').count()
+  verificar(escolha.dialogo && escolha.modos.join() === "melhorar,estudio,decorativo" && escolha.paletas.join() === "offwhite,branco,rosa,lavanda" && escolha.marcados.join() === "estudio,offwhite" && semPaleta === 0,
+    "protótipo: três modos e quatro paletas, com Estúdio e off-white marcados; o Melhorar não pede fundo", JSON.stringify([escolha, semPaleta]))
+  await q.click('label.cartao-modo:has(input[value="estudio"])')
+  await q.click("button.gerar")
+  await q.waitForSelector(".comparar")
+  const antes = await q.locator("button.usar").isDisabled()
+  await q.check(".marca input")
+  await q.click("button.usar")
+  const depois = await q.evaluate(() => ({ miniaturas: document.querySelectorAll(".miniatura").length, selo: document.querySelector(".selo-ia")?.textContent ?? "", aviso: document.getElementById("aviso-rapido").textContent, aberto: !document.getElementById("dialogo").hidden }))
+  verificar(antes && depois.miniaturas === 2 && depois.selo.includes("ainda não salva") && depois.aviso.includes("quando você salvar") && !depois.aberto,
+    "protótipo: gerar, comparar e usar só depois de conferir; a imagem entra no formulário, marcada, sem salvar", JSON.stringify(depois))
+  await q.selectOption("#simular", "recusa")
+  await q.click("button.editar-ia")
+  await q.click("button.gerar")
+  await q.waitForSelector(".falha")
+  const falha = await q.evaluate(() => ({ texto: document.querySelector(".falha")?.textContent ?? "", cota: document.querySelector(".cota")?.textContent ?? "" }))
+  await q.keyboard.press("Escape")
+  await q.selectOption("#simular", "desligada")
+  const desligada = await q.locator("button.editar-ia").isDisabled()
+  verificar(falha.texto.includes("recusou") && falha.cota.includes("6 de 40") && desligada, "protótipo: a falha e o consumo da cota aparecem; desligada, a ferramenta não age", JSON.stringify([falha, desligada]))
+  verificar(pr.fora.length === 0 && pr.bloqueios.length === 0, "protótipo: abre do disco, sem pedidos para fora, bloqueios ou erros", JSON.stringify([pr.fora, pr.bloqueios]))
+  await q.close()
+
   r = await rodar(["galeria"])
   await p.goto(pathToFileURL(pagina).href)
-  const s = await p.evaluate(() => ({ aviso: document.querySelector(".aviso")?.textContent ?? "", secoes: [...document.querySelectorAll("section.foto h2")].map((h) => h.textContent) }))
-  verificar(s.aviso.includes("SIMULADO") && s.secoes.includes("Consistência entre produtos"), "galeria simulada: aviso e a linha de consistência", JSON.stringify(s))
+  const s = await p.evaluate(() => ({
+    aviso: document.querySelector(".aviso")?.textContent ?? "",
+    vitrine: document.querySelector("#vitrine h2")?.textContent ?? "",
+    colunas: [...document.querySelectorAll("section.comparacao .lado-a-lado")].map((e) => e.className.replace("lado-a-lado ", "")),
+  }))
+  verificar(s.aviso.includes("SIMULADO") && s.vitrine === "Vitrine simulada", "galeria simulada: aviso e a vitrine", JSON.stringify(s))
+  verificar(s.colunas.join() === "colunas-3,colunas-2", "galeria: com a referência do ChatGPT, três quadros na mesma linha", JSON.stringify(s.colunas))
 } finally {
   await navegador.close()
   servidor.close()

@@ -1,6 +1,6 @@
 :root { --borda: #d9d2cb; --texto: #2f2a26; --fundo: #f7f5f3; --destaque: #8a5a3c; }
 * { box-sizing: border-box; }
-body { margin: 0; padding: 20px 24px 60px; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--texto); background: var(--fundo); }
+body { margin: 0; padding: 18px 20px 60px; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--texto); background: var(--fundo); }
 h1 { font-size: 22px; margin: 0 0 8px; }
 h2 { font-size: 17px; margin: 0; }
 header { max-width: 1100px; }
@@ -16,6 +16,19 @@ section.foto { margin-top: 26px; }
 button { font: inherit; padding: 4px 12px; border: 1px solid #b7aea6; border-radius: 6px; background: #fff; cursor: pointer; }
 button:hover { border-color: var(--destaque); }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+/* Comparação grande: a enviada e o resultado dividem a largura; o quadro tem a altura de
+   um quadrado na sua coluna, até 86% da tela (o resultado, quadrado, ocupa o quadro todo). */
+.lado-a-lado { display: grid; gap: 10px; }
+.colunas-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.colunas-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.colunas-2 .visor { height: min(86vh, calc((100vw - 90px) / 2)); }
+.colunas-3 .visor { height: min(80vh, calc((100vw - 110px) / 3)); }
+.leitura { margin: 12px 0 6px; padding: 10px 16px; max-width: 1100px; background: #fff; border: 1px solid var(--borda); border-radius: 8px; }
+.leitura h2 { margin-bottom: 4px; }
+.leitura p { margin: 6px 0 2px; }
+.leitura ul { margin: 2px 0 4px; padding-left: 20px; columns: 2; column-gap: 28px; }
+.atalhos { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 0; }
+.atalhos a { color: var(--destaque); font-weight: 600; }
 figure.cartao { margin: 0; background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 8px; }
 .titulo { font-weight: 600; font-size: 14px; margin: 0 0 6px; }
 .legenda { margin: 6px 0 0; font-size: 13px; color: #6b625b; }
@@ -38,4 +51,25 @@ figure.cartao { margin: 0; background: #fff; border: 1px solid var(--borda); bor
 .ficha { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 4px 14px 10px; font-size: 14px; }
 .ficha h3 { font-size: 14px; margin: 10px 0 2px; }
 .ficha details { margin: 6px 0; }
-@media (max-width: 800px) { .par { grid-template-columns: 1fr; } .par .visor { height: 60vh; } }
+/* Vitrine simulada: as cores, os cantos e as proporções do cartão da busca da loja
+   (src/app/(public)/busca/page.tsx e src/app/globals.css). */
+.vitrine { margin-top: 34px; padding: 18px 20px 24px; background: #fbf6f3; border: 1px solid #e5d2ca; border-radius: 14px; }
+.vitrine .linha { max-width: 1120px; margin: 14px auto 0; }
+.vitrine h3 { font-size: 14px; font-weight: 600; color: #8a6860; margin: 0 0 10px; }
+.grade-loja { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.produto { display: flex; flex-direction: column; color: #2a1810; }
+.quadro { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 14px; background: rgba(186, 122, 114, 0.05); }
+.quadro img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.3s; }
+.produto:hover .quadro img { transform: scale(1.05); }
+.quadro.vazio { display: flex; align-items: center; justify-content: center; color: #8a6860; font-size: 13px; }
+.produto .nome { margin: 12px 2px 0; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.botoes-loja { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.botoes-loja span { display: flex; height: 36px; align-items: center; justify-content: center; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.botoes-loja .ver { border: 1px solid #2a1810; background: #fff; }
+.botoes-loja .personalizar { background: #ba7a72; color: #fff; }
+@media (max-width: 800px) {
+  .par, .colunas-2, .colunas-3 { grid-template-columns: 1fr; }
+  .par .visor, .colunas-2 .visor, .colunas-3 .visor { height: 60vh; }
+  .grade-loja { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .leitura ul { columns: 1; }
+}

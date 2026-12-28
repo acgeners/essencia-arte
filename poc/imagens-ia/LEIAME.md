@@ -1,8 +1,14 @@
 # Prova de conceito: foto profissional por edição generativa
 
-Transforma a foto amadora de um produto real numa foto de catálogo, num estilo só, pela API de edição de imagens da OpenAI (`gpt-image-2.6-sunburst`). Serve para decidir se a ferramenta atende ao catálogo antes de qualquer integração ao painel. O desenho, as decisões e as limitações estão em [`docs/PROPOSTA-FERRAMENTAS-IA.md`](../../docs/PROPOSTA-FERRAMENTAS-IA.md) §5.2.
+Transforma a foto amadora de um produto real numa foto de catálogo pela API de edição de imagens da OpenAI (`gpt-image-2.6-sunburst`). Serve para decidir se a ferramenta atende ao catálogo antes de qualquer integração ao painel. O desenho, as decisões e as limitações estão em [`docs/PROPOSTA-FERRAMENTAS-IA.md`](../../docs/PROPOSTA-FERRAMENTAS-IA.md) §5: os modos e as paletas, os resultados (§5.2), a proposta de integração (§5.4) e a avaliação complementar (§5.5).
 
-**Estado (2026-12-27):** testada só com fotos fictícias e o provedor simulado. A preparação da rodada real foi aprovada: as quatro fotos estão preparadas neste computador, sem rede, e numa galeria local de conferência. Nenhuma chamada real foi feita e nenhuma foto real foi enviada. A rodada inicial depende das providências da Ana (abaixo) e da autorização das fotos e dos custos.
+**Estado (2026-12-28):**
+- **Rodada inicial, em 2026-12-27:** uma geração padrão por produto, com as quatro fotos autorizadas pela Ana. As 4 foram concluídas, entre 29 s e 32 s cada, por US$ 0,2567 no total (o detalhe está na proposta, §5.2).
+- **Avaliação da Ana, em 2026-12-28:** satisfatória. Ela valida, de forma preliminar, o modo Estúdio com off-white.
+- **Galeria e protótipo:** a galeria foi melhorada e ganhou o protótipo da edição no painel, sem chamadas novas.
+- **Ainda pendentes:**
+  - a conferência de fidelidade das quatro imagens, que é da Ana;
+  - a avaliação complementar dos modos e das paletas, que precisa de autorização.
 
 ## Onde fica cada coisa
 
@@ -10,19 +16,20 @@ Transforma a foto amadora de um produto real numa foto de catálogo, num estilo 
 |---|---|---|
 | `nucleo.mjs` | Contas e regras: textos do pedido, variantes, preços, estimativa conservadora, teto, montagem do pedido, metadados | Sim |
 | `provedores.mjs` | OpenAI (fetch, sem SDK) e o simulado | Sim |
-| `galeria.js`, `vista.js`, `estilos.css` | A galeria: a conferência antes do envio e os resultados (o zoom sincronizado veio da prova anterior) | Sim |
+| `galeria.js`, `vista.js`, `estilos.css` | A galeria: a conferência antes do envio; os resultados lado a lado, grandes, com zoom sincronizado (veio da prova anterior); a vitrine simulada, com o cartão da loja | Sim |
+| `prototipo.js`, `prototipo.css` | O protótipo da edição no painel: o modo, a paleta, gerar, comparar, conferir e usar, com falhas simuladas. Não usa IA nem rede | Sim |
 | `fotos.exemplo.json` | Modelo da lista das fotos | Sim |
 | `local/fotos.json` | A lista das fotos: rótulo, caminho, `texto`, `envioAutorizado`, `referencia` | **Não** |
 | `local/entradas/` | As fotos preparadas: exatamente o que seria enviado | **Não** |
 | `local/resultados/` | O que o provedor devolveu | **Não** |
 | `local/registro-openai.json` | Cada chamada real: estado, custo reservado e real, tempo, erro | **Não** |
-| `local/galeria/index.html` | A galeria montada (abre direto do disco) | **Não** |
+| `local/galeria/index.html`, `prototipo.html` | A galeria e o protótipo montados (abrem direto do disco) | **Não** |
 
 ## Comandos
 
 ```sh
 pnpm poc:imagens-ia preparar                       # prepara as fotos da lista, sem rede
-pnpm poc:imagens-ia galeria --provedor openai --abrir   # conferência antes do envio; depois, os resultados
+pnpm poc:imagens-ia galeria --provedor openai --abrir   # conferência antes do envio; depois, os resultados e o protótipo
 
 pnpm poc:imagens-ia situacao --provedor openai     # a chave (sem mostrá-la), as fotos, as chamadas e as estimativas
 pnpm poc:imagens-ia gerar --provedor openai --fotos 1   # REAL: só depois da autorização; a primeira vai sozinha
@@ -64,9 +71,11 @@ pnpm poc:imagens-ia galeria --abrir                # galeria do simulado
   - a chave nunca é impressa nem gravada, e o pedaço dela que a OpenAI repete numa recusa sai da mensagem;
   - `situacao` diz só se a chave está lá, se o formato parece certo e as permissões do arquivo;
   - o endereço só pode ser a API da OpenAI (ou `127.0.0.1`, nos testes).
-- **A galeria:**
-  - local, com uma política de conteúdo que só aceita os arquivos da própria pasta;
-  - as mensagens do provedor entram como texto, nunca como HTML.
+- **A galeria e o protótipo:**
+  - locais, com uma política de conteúdo que só aceita os arquivos da própria pasta;
+  - as mensagens do provedor entram como texto, nunca como HTML;
+  - o protótipo não chama nada: a "geração" mostra o resultado real que já existe, ou um quadro de "sem exemplo real";
+  - a comparação com o ChatGPT aparece se a imagem for salva no computador e indicada na lista (`"referencia": "<caminho>"` na foto 1).
 
 ## Antes das chamadas reais: o que a Ana precisa fazer
 
@@ -85,7 +94,7 @@ O resto fica com o Claude: o preparo das fotos, a galeria, a conferência da cha
    - **Model usage:** deixar liberado só o `gpt-image-2.6-sunburst`, se a tela oferecer a lista.
 5. **Chave:** em **API keys**, *Create new secret key* no projeto da prova:
    - dona: você (*You*);
-   - permissões: o padrão (*All*). A OpenAI não documenta qual permissão restrita cobre a edição de imagens, e um escopo errado só daria erro. A contenção vem do projeto exclusivo, da lista de modelos e do limite;
+   - permissões: a Ana restringiu a chave a `/v1/images`, e a edição funcionou assim (2026-12-27). É melhor que o padrão (*All*), sugerido aqui antes porque a OpenAI não documenta os escopos;
    - copiar a chave: ela só aparece uma vez.
 6. **Gravar a chave no `.env.local`:**
    - no Terminal, na pasta do projeto: `open -e .env.local`. O arquivo abre no TextEdit;
@@ -95,4 +104,4 @@ O resto fica com o Claude: o preparo das fotos, a galeria, a conferência da cha
    - avisar o Claude, que confere com `situacao` sem ver o valor.
 7. **Ao fim da prova:** revogar a chave em **API keys** e apagar a linha do `.env.local`.
 
-**A rodada inicial**, depois da autorização: uma geração `padrao` por produto, dentro do teto de US$ 3. A primeira chamada vai sozinha; a estimativa é recalculada com o uso medido e conferida antes das outras três. Depois, a galeria mostra os resultados. As chamadas seguintes (variação, complexidade baixa, 1536) só saem com uma nova decisão, conforme os resultados.
+**A rodada inicial**, ✅ feita em 2026-12-27: uma geração `padrao` por produto. A primeira chamada foi sozinha; o custo real (US$ 0,0653, contra US$ 0,1904 reservados) foi conferido antes das outras três. Restam 9 chamadas e US$ 2,74 no teto. Qualquer chamada nova (os modos e as paletas da avaliação complementar, variação, complexidade baixa, 1536) só sai com uma nova autorização; os modos e as paletas exigem também a preparação do script (proposta, §5.5).

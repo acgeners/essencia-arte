@@ -1,10 +1,11 @@
-// Galeria da prova de conceito da edição generativa: a foto enviada e os resultados lado
-// a lado, foto por foto, com zoom sincronizado; no fim, a primeira geração padrão de cada
-// foto junta, para julgar a consistência. Uma foto ainda sem chamada aparece para
-// conferência antes do envio: a imagem exata que iria, o que vai e o que não vai, e a
-// frase de autorização das que faltam. Os dados vêm do próprio index.html (montado
-// por scripts/poc-imagens-ia.mjs). Todo texto entra por textContent: mensagens de erro
-// vêm do provedor e nunca viram HTML.
+// Galeria da prova de conceito da edição generativa. Para cada foto com chamadas, a
+// enviada e os resultados lado a lado, grandes, com zoom sincronizado; depois, a vitrine
+// simulada (o cartão da loja, com as fotos atuais e com as editadas) e o link para o
+// protótipo da edição no painel (prototipo.html, sem IA). Uma foto ainda sem chamada
+// aparece para conferência antes do envio: a imagem exata que iria, o que vai e o que não
+// vai, e a frase de autorização das que faltam. Os dados vêm do próprio index.html
+// (montado por scripts/poc-imagens-ia.mjs). Todo texto entra por textContent: mensagens
+// de erro vêm do provedor e nunca viram HTML.
 ;(function () {
   const dados = JSON.parse(document.getElementById("dados").textContent)
   const el = (tag, cls, texto) => {
@@ -58,6 +59,37 @@
     textos.append(p)
   }
   topo.append(textos)
+
+  const comResultado = dados.fotos.filter((f) => f.chamadas.some((c) => c.resultado))
+  if (comResultado.length) {
+    // As duas avaliações são diferentes: a estética se julga no tamanho da loja; a
+    // fidelidade, item a item, a 100%, e é eliminatória.
+    const leitura = el("section", "leitura")
+    leitura.append(el("h2", null, "Como avaliar"))
+    const estetica = el("p")
+    estetica.append(el("strong", null, "Estética (preliminar): "),
+      "qualidade fotográfica, aparência profissional e consistência entre os produtos, no tamanho em que a loja mostra (a vitrine, no fim da página).")
+    const fidelidade = el("p")
+    fidelidade.append(el("strong", null, "Fidelidade (definitiva, eliminatória): "),
+      "item a item, com o botão 100%, comparando com a enviada. Uma imagem só serve à loja se passar em todos:")
+    leitura.append(estetica, fidelidade, lista([
+      "formato e proporções;",
+      "cores e materiais;",
+      "textos, nomes e desenhos personalizados;",
+      "glitter, transparências e reflexos;",
+      "correntes, pompons e demais acessórios;",
+      "a quantidade de elementos: nada inventado, nada removido.",
+    ]))
+    topo.append(leitura)
+    const nav = el("nav", "atalhos")
+    const link = (href, texto) => {
+      const a = el("a", null, texto)
+      a.href = href
+      return a
+    }
+    nav.append(link("#vitrine", "Vitrine simulada"), link("prototipo.html", "Protótipo da edição no painel (sem IA)"))
+    topo.append(nav)
+  }
   topo.append(el("p", "dica", "A roda do mouse aproxima e afasta; arrastar move. Os quadros de cada foto andam juntos."))
 
   if (aConferir.length) {
@@ -87,12 +119,14 @@
   }
 
   const main = document.getElementById("galeria")
+  // Comparação grande: dois quadros dividem a largura (a enviada e o resultado); com a
+  // referência do ChatGPT, três; com mais resultados, os quadros seguem de dois em dois.
   function bloco(titulo, subtitulo, cartoes) {
-    const secao = el("section", "foto")
+    const secao = el("section", "foto comparacao")
     const cab = el("div", "cabecalho")
     cab.append(el("h2", null, titulo))
     if (subtitulo) cab.append(el("span", "sub", subtitulo))
-    const grade = el("div", "grade")
+    const grade = el("div", `lado-a-lado colunas-${cartoes.length === 3 ? 3 : 2}`)
     const imagens = []
     for (const c of cartoes) {
       const fig = el("figure", "cartao")
@@ -190,11 +224,45 @@
     bloco(`Foto ${f.n}: ${f.rotulo}`, f.texto === "original" ? "texto original (o do teste no ChatGPT)" : "texto genérico", cartoes)
   }
 
-  const primeiras = dados.fotos
-    .map((f) => {
-      const c = f.chamadas.find((x) => x.variante === "padrao" && x.resultado)
-      return c ? { titulo: `Foto ${f.n}: ${f.rotulo}`, imagem: c.resultado } : null
-    })
-    .filter(Boolean)
-  if (primeiras.length > 1) bloco("Consistência entre produtos", "a 1ª geração padrão de cada foto", primeiras)
+  // A vitrine simulada: o cartão da busca e das coleções da loja (quadrado, recortado ao
+  // centro, cantos de 14 px, nome e os dois botões), com as fotos atuais e, abaixo, com a
+  // primeira geração padrão de cada foto. É também a linha de consistência entre produtos.
+  if (comResultado.length) {
+    const produto = (f) => f.rotulo.replace(/,\s*foto\s*\d+$/i, "")
+    const secao = el("section", "vitrine")
+    secao.id = "vitrine"
+    const cab = el("div", "cabecalho")
+    cab.append(el("h2", null, "Vitrine simulada"), el("span", "sub", "o cartão da loja: quadrado e recortado ao centro, como na busca e nas coleções"))
+    secao.append(cab)
+    const linha = (titulo, imagemDe) => {
+      const caixa = el("div", "linha")
+      caixa.append(el("h3", null, titulo))
+      const grade = el("div", "grade-loja")
+      for (const f of dados.fotos) {
+        const cartao = el("div", "produto")
+        const quadro = el("div", "quadro")
+        const src = imagemDe(f)
+        if (src) {
+          const img = el("img")
+          img.src = src
+          img.alt = produto(f)
+          quadro.append(img)
+        } else {
+          quadro.classList.add("vazio")
+          quadro.append(el("span", null, "sem resultado"))
+        }
+        const botoes = el("div", "botoes-loja")
+        botoes.append(el("span", "ver", "Ver produto"), el("span", "personalizar", "Personalizar"))
+        cartao.append(quadro, el("p", "nome", produto(f)), botoes)
+        grade.append(cartao)
+      }
+      caixa.append(grade)
+      return caixa
+    }
+    secao.append(
+      linha("Hoje: as fotos atuais", (f) => f.enviada.arquivo),
+      linha("Com as fotos editadas (a 1ª geração padrão de cada uma)", (f) => f.chamadas.find((c) => c.variante === "padrao" && c.resultado)?.resultado ?? null),
+    )
+    main.append(secao)
+  }
 })()

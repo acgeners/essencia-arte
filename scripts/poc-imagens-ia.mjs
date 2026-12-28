@@ -25,8 +25,10 @@
 //       (sem mostrá-la) e, foto por foto, se está preparada e se o envio foi autorizado.
 //
 //   pnpm poc:imagens-ia galeria [--provedor simulado|openai] [--abrir]
-//       A galeria local. Uma foto ainda sem chamada aparece para conferência: a imagem
-//       exata que seria enviada, o que vai e o que não vai, e a frase de autorização.
+//       A galeria local: a enviada e os resultados lado a lado, grandes, com zoom
+//       sincronizado, e a vitrine simulada (o cartão da loja). Uma foto ainda sem chamada
+//       aparece para conferência: a imagem exata que seria enviada, o que vai e o que não
+//       vai, e a frase de autorização. Junto, prototipo.html: a edição no painel, sem IA.
 //
 // A chave da OpenAI vem de OPENAI_API_KEY ou do .env.local (só essa linha é lida) e
 // nunca é impressa nem gravada.
@@ -320,7 +322,7 @@ function montarGaleria() {
   const saida = join(DIR, "galeria")
   rmSync(saida, { recursive: true, force: true })
   mkdirSync(saida, { recursive: true, mode: 0o700 })
-  for (const a of ["galeria.js", "vista.js", "estilos.css"]) copyFileSync(join(PASTA_POC, a), join(saida, a))
+  for (const a of ["galeria.js", "vista.js", "estilos.css", "prototipo.js", "prototipo.css"]) copyFileSync(join(PASTA_POC, a), join(saida, a))
   const dados = {
     geradoEm: new Date().toISOString(),
     provedor: op.provedor,
@@ -360,26 +362,30 @@ function montarGaleria() {
   // O JSON vai num <script type="application/json">, que não executa; o "<" escapado
   // impede que um texto vindo de fora (uma mensagem de erro) feche a tag.
   const json = JSON.stringify(dados).replace(/</g, "\\u003c")
-  const html = `<!doctype html>
+  // As duas páginas abrem direto do disco e não carregam nada de fora (a política abaixo
+  // só aceita os arquivos da própria pasta).
+  const pagina = (titulo, css, corpo, scripts) => `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Edição generativa: galeria da prova de conceito</title>
-<link rel="stylesheet" href="estilos.css">
+<title>${titulo}</title>
+<link rel="stylesheet" href="${css}">
 </head>
 <body>
-<header id="topo"></header>
-<main id="galeria"></main>
+${corpo}
 <script type="application/json" id="dados">${json}</script>
-<script src="vista.js"></script>
-<script src="galeria.js"></script>
+${scripts.map((s) => `<script src="${s}"></script>`).join("\n")}
 </body>
 </html>
 `
-  writeFileSync(join(saida, "index.html"), html, { mode: 0o600 })
+  writeFileSync(join(saida, "index.html"), pagina("Edição generativa: galeria da prova de conceito", "estilos.css",
+    `<header id="topo"></header>\n<main id="galeria"></main>`, ["vista.js", "galeria.js"]), { mode: 0o600 })
+  writeFileSync(join(saida, "prototipo.html"), pagina("Edição com IA: protótipo local do painel", "prototipo.css",
+    `<div id="faixa" class="faixa"></div>\n<main id="painel" class="painel"></main>\n<div id="dialogo" hidden></div>\n<div id="aviso-rapido" role="status" hidden></div>`,
+    ["vista.js", "prototipo.js"]), { mode: 0o600 })
   const arq = join(saida, "index.html")
   console.log(`galeria: ${arq} (${dados.fotos.length} fotos, ${reg.chamadas.length} chamadas)`)
   if (op.abrir) spawn("open", [arq], { stdio: "ignore", detached: true }).unref()

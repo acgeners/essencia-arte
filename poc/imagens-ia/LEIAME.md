@@ -7,7 +7,7 @@ Transforma a foto amadora de um produto real numa foto de catálogo pela API de 
 - **Avaliação complementar, em 2026-12-28:** as sete chamadas autorizadas pela Ana, com os presets dos três modos e das quatro paletas e a saída em WebP: 7 chamadas, US$ 0,4573, de 25 s a 41 s cada. Todas concluídas, sem falha.
 - **A prova inteira:** 11 de 13 chamadas, US$ 0,7140 de US$ 3. O detalhe está na proposta, §5.2 e §5.5.
 - **Gerações encerradas em 2026-12-28** (decisão da Ana): as duas chamadas que sobravam no teto não serão usadas. O script recusa a OpenAI de verdade antes de ler a chave (`GERACOES_ENCERRADAS` em `nucleo.mjs`); o simulado e o servidor falso dos testes continuam. A avaliação, as melhorias da interface e os testes usam só as imagens existentes ou imagens fictícias.
-- **Galeria e protótipo:** a galeria tem o mapa das gerações, as versões de cada produto em abas e juntas, a vitrine com o estilo escolhido e os custos. O protótipo foi refeito: os estilos em cartões com exemplos reais, a tira de versões da sessão e a aprovação.
+- **Galeria e protótipo:** a galeria tem o mapa das gerações, as versões de cada produto em abas e juntas, a vitrine com o estilo escolhido e os custos. O protótipo foi refeito: os estilos em cartões com exemplos reais, a tira de versões da sessão e a aprovação. Em 2026-12-29, ganhou o campo de instruções adicionais, pedido pela Ana (proposta, seção 5.8), sem chamadas.
 - **Ainda pendentes, da Ana e separados:** a qualidade visual, a fidelidade de cada imagem (eliminatória) e o layout do editor. A avaliação é representativa: 7 das 9 combinações de modo e paleta foram geradas, e as outras duas ficam marcadas como não testadas (§5.7).
 
 ## Onde fica cada coisa
@@ -17,7 +17,7 @@ Transforma a foto amadora de um produto real numa foto de catálogo pela API de 
 | `nucleo.mjs` | Contas e regras: os textos da rodada inicial, os presets (modos, paletas e a instrução por blocos), o plano da avaliação complementar, variantes, preços, estimativa conservadora, teto, montagem do pedido, metadados, o manifesto C2PA e a transparência pelo cabeçalho | Sim |
 | `provedores.mjs` | OpenAI (fetch, sem SDK) e o simulado | Sim |
 | `galeria.js`, `vista.js`, `estilos.css` | A galeria: a conferência antes do envio; o mapa das gerações, com as nove combinações e as não geradas marcadas; por produto, a enviada e uma versão lado a lado, grandes, com zoom sincronizado (veio da prova anterior), ou todas juntas; a vitrine simulada, com o cartão da loja e o estilo de cada linha escolhido; os custos e os tempos | Sim |
-| `prototipo.js`, `prototipo.css` | O protótipo da edição no painel: o estilo e o fundo, gerar, a tira de versões, comparar, descartar (com desfazer), conferir e adicionar, com falhas, cota esgotada, limite de custo atingido e ferramenta desligada simulados. Não usa IA nem rede | Sim |
+| `prototipo.js`, `prototipo.css` | O protótipo da edição no painel: o estilo e o fundo, as instruções adicionais (recolhidas, com avisos e ligadas a cada versão), gerar, a tira de versões, comparar, descartar (com desfazer), conferir e adicionar, com falhas, cota esgotada, limite de custo atingido e ferramenta desligada simulados. Não usa IA nem rede | Sim |
 | `fotos.exemplo.json` | Modelo da lista das fotos | Sim |
 | `local/fotos.json` | A lista das fotos: rótulo, caminho, `texto`, `envioAutorizado`, `referencia` | **Não** |
 | `local/entradas/` | As fotos preparadas: exatamente o que seria enviado | **Não** |

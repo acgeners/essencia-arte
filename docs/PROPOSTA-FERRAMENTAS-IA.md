@@ -1,6 +1,6 @@
 # Ferramentas de IA da administração: MVP
 
-> Proposta aprovada pela Ana em 2026-12-22, com os ajustes da seção 2. **Revista em 2026-12-27:** depois da avaliação da Ana, as imagens passam do tratamento local (A e B) para a **edição generativa**, com um só estilo e aprovação humana de cada resultado (seções 2 e 5). **Revista em 2026-12-28:** depois da rodada inicial, aprovada pela Ana, a ferramenta passa a ter três modos de edição e quatro paletas, numa só integração (seções 2 e 5). No mesmo dia, a avaliação complementar dos modos e das paletas foi executada, e o editor foi redesenhado (seções 5.5 e 5.6). Depois, a Ana encerrou as gerações com 11 chamadas e passou a validação para uma avaliação representativa; os pontos técnicos da implementação ficaram registrados (seção 5.7). Registra o escopo, as decisões, os pré-requisitos e o estado de cada um. Autor: Claude (Anthropic), a pedido da Ana; revisores: ChatGPT e Antigravity.
+> Proposta aprovada pela Ana em 2026-12-22, com os ajustes da seção 2. **Revista em 2026-12-27:** depois da avaliação da Ana, as imagens passam do tratamento local (A e B) para a **edição generativa**, com um só estilo e aprovação humana de cada resultado (seções 2 e 5). **Revista em 2026-12-28:** depois da rodada inicial, aprovada pela Ana, a ferramenta passa a ter três modos de edição e quatro paletas, numa só integração (seções 2 e 5). No mesmo dia, a avaliação complementar dos modos e das paletas foi executada, e o editor foi redesenhado (seções 5.5 e 5.6). Depois, a Ana encerrou as gerações com 11 chamadas e passou a validação para uma avaliação representativa; os pontos técnicos da implementação ficaram registrados (seção 5.7). **Revista em 2026-12-29:** a Ana incluiu no MVP as instruções adicionais, opcionais, que complementam o estilo sem passar da fidelidade (seção 5.8). Registra o escopo, as decisões, os pré-requisitos e o estado de cada um. Autor: Claude (Anthropic), a pedido da Ana; revisores: ChatGPT e Antigravity.
 >
 > **Transparência:** quem propôs e implementou é um modelo da Anthropic, e um dos provedores avaliados é a Anthropic. Por isso a avaliação de texto compara sempre com um modelo de outro provedor, e a escolha é da Ana.
 
@@ -324,7 +324,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 ### 5.4 A integração ao painel (proposta técnica, sem implementação)
 
 **O caminho de uma geração:**
-1. **No navegador**, o formulário prepara a foto escolhida, se precisar, e a envia com o modo, a paleta e uma chave de idempotência.
+1. **No navegador**, o formulário prepara a foto escolhida, se precisar, e a envia com o modo, a paleta, as instruções adicionais, se houver (seção 5.8), e uma chave de idempotência.
 2. **No servidor**, a ação:
    - confere a administração (`requireAdmin`, aal2), o interruptor e a foto;
    - reserva a chamada na cota, no banco;
@@ -359,16 +359,16 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
   - fora das mensagens de erro.
 - **Na Vercel, a chave e o interruptor ficam só no ambiente Production.** [F] As prévias usam o banco de produção. Com a chave nelas, qualquer ramo publicado poderia gastar. Nas prévias, a ferramenta fica desligada.
 - **Na OpenAI, um projeto próprio de produção,** com a chave restrita a `/v1/images`, só o modelo liberado e um limite mensal rígido. Como na prova, esses controles são a segunda camada.
-- **O que vai para a OpenAI:** só a foto (preparada, sem metadados) e a instrução. Não vão o nome, o preço, o nome do arquivo nem dados de clientes.
+- **O que vai para a OpenAI:** só a foto (preparada, sem metadados) e a instrução, com as instruções adicionais escritas pela administração, se houver. Não vão o nome, o preço, o nome do arquivo nem dados de clientes. As instruções adicionais são validadas e normalizadas no servidor e entram só no texto do pedido (seção 5.8).
 
 **Custos, cota e chamadas duplicadas** (a regra da prova, no banco):
 - **O registro `ia_chamadas`:** uma linha por chamada, com:
   - a ferramenta, a conta e o produto;
-  - os parâmetros: o modo, a paleta, a versão dos presets e o modelo;
+  - os parâmetros: o modo, a paleta, a versão dos presets, o modelo e se houve instruções adicionais (`com_instrucoes`, sem o texto, seção 5.8);
   - o estado: reservada, concluída, recusada, incerta ou sem cobrança;
   - o custo reservado e o real, o uso em tokens, o id do pedido, o código de erro e as datas.
 
-  Não guarda imagens, o texto do pedido (a versão dos presets basta para reconstruí-lo) nem dados pessoais. Guarda a impressão digital (SHA-256) do resultado, para reconhecer a imagem ao salvar (seção 5.7, ponto 4). Só as duas funções escrevem nele, e só o servidor as executa (seção 5.7, ponto 2).
+  Não guarda imagens, o texto do pedido nem dados pessoais. Sem instruções adicionais, a versão dos presets basta para reconstruir o texto; com elas, só fica registrado que houve instruções. Guarda a impressão digital (SHA-256) do resultado, para reconhecer a imagem ao salvar (seção 5.7, ponto 4). Só as duas funções escrevem nele, e só o servidor as executa (seção 5.7, ponto 2).
 - **`ia_reservar`** (só pelo servidor, depois do `requireAdmin`, e sob `pg_advisory_xact_lock`):
   - **uma geração por vez na loja:** recusa se houver outra reservada há menos de 10 min. Isso também cobre duas abas e o clique duplo;
   - **a chave de idempotência é única:** o mesmo pedido não sai duas vezes;
@@ -395,7 +395,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 |---|---|---|
 | Cota esgotada, outra geração em andamento ou ferramenta desligada | A mensagem; nada é enviado | Não conta |
 | Credencial recusada (401/403) | "A edição com IA está indisponível; a configuração precisa de revisão" | Não conta [I] |
-| Recusa do provedor (filtro ou pedido inválido) | "A OpenAI recusou esta foto" | Conta pelo pior caso: a cobrança de erros não é documentada |
+| Recusa do provedor (filtro ou pedido inválido) | "A OpenAI recusou esta foto". Com instruções adicionais, "A OpenAI recusou o pedido", com a sugestão de reformular ou apagar o texto | Conta pelo pior caso: a cobrança de erros não é documentada |
 | Tempo esgotado ou conexão caída | "Sem resposta: a geração pode ter sido cobrada" | Conta pelo pior caso |
 | A aba fechada durante a geração | O diálogo avisa antes de fechar | [I] A função continua e conclui; o resultado se perde, e a geração conta |
 | A função cai antes de concluir | — | A reserva vira incerta depois de 10 min |
@@ -449,7 +449,8 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 - **Presets (unidade):**
   - toda combinação leva o bloco de fidelidade;
   - o A não aceita paleta;
-  - a cena do B com off-white é a mesma da rodada inicial (os blocos de proteção são os da avaliação complementar, seção 5.7).
+  - a cena do B com off-white é a mesma da rodada inicial (os blocos de proteção são os da avaliação complementar, seção 5.7);
+  - as instruções adicionais: o campo vazio não muda o texto, e o resto está na seção 5.8.
 - **Registro e cota** (testes do banco, em `supabase/tests/`):
   - a reserva e uma geração por vez;
   - a cota em dólares e em número;
@@ -553,7 +554,8 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 - **A lateral**, à direita:
   - **Estilo:** três cartões inteiramente clicáveis, com um exemplo real de cada modo e o nome ("Aprimorar original", "Fotografia de estúdio", "Cenário decorativo"). Embaixo, uma frase sobre o escolhido;
   - **Fundo:** quatro amostras de cor, só no estúdio e no decorativo;
-  - **Gerar versão**, com "Usa 1 da cota. Sempre a partir da original · cerca de 30 s".
+  - **Instruções adicionais** (seção 5.8): recolhidas por padrão, com o selo "opcional", "em uso" ou "revisar";
+  - **Gerar versão**, num rodapé fixo da lateral, com "Usa 1 da cota. Sempre a partir da original · cerca de 30 s".
 
 **O que consome a cota:** só **Gerar** e **Tentar de novo** (depois de uma falha). Comparar, descartar e adicionar não consomem.
 
@@ -567,6 +569,8 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 | Cota esgotada | Gerar fica desabilitado, com "A cota do mês acabou. Renova no dia 1º". As versões já geradas continuam |
 | Limite de custo atingido antes do número de gerações | O mesmo, com o motivo: "O limite de custo foi atingido antes das 40 gerações" (seção 5.7, ponto 5) |
 | Oito versões na sessão | Gerar fica desabilitado até descartar uma (o limite de memória, abaixo) |
+| Instruções em conflito com o estilo ou com a fidelidade | Um aviso embaixo do campo, que não bloqueia. Quando é o caso, um botão troca o estilo (seção 5.8) |
+| Instruções acima de 500 caracteres | O contador em vermelho e Gerar desabilitado, com o motivo |
 | Versão adicionada | O selo "No produto" na tira e no palco. A imagem entra no formulário logo depois da original, sem mudar a capa |
 | Fechar com versões não adicionadas | Confirmação: elas não ficam guardadas em lugar nenhum, e a cota usada não volta |
 | Fechar durante a geração | Confirmação: a geração continua e conta na cota, e o resultado se perde |
@@ -671,11 +675,12 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
    - **O pior caso:**
      - com o limite de blocos, cerca de US$ 0,067;
      - sem ele, a maior entrada que o preparo permite (2.000×2.000 px) daria 63×63 = 3.969 blocos, e o total ficaria em cerca de US$ 0,087;
-     - nos dois casos, abaixo dos US$ 0,10.
-   - **As incertas:** uma chamada sem resposta conta pela reserva inteira, que é cerca de 1,5 vez o maior custo possível. A contagem erra para cima, nunca para baixo.
+     - nos dois casos, abaixo dos US$ 0,10;
+     - com as instruções adicionais (seção 5.8), até 2.000 tokens de texto a mais (US$ 0,010): cerca de US$ 0,077 com o limite e US$ 0,097 sem ele, ainda abaixo da reserva.
+   - **As incertas:** uma chamada sem resposta conta pela reserva inteira, que fica entre 1,3 e 1,5 vez o maior custo possível. A contagem erra para cima, nunca para baixo.
    - **O que garante a premissa** [R]:
      - a reserva fica no código, ao lado dos preços e dos parâmetros fixos (modelo, tamanho e qualidade);
-     - um teste de unidade falha se a reserva ficar abaixo do pior caso calculado sem o limite de blocos. Mudar o modelo, o tamanho ou um preço obriga a rever a reserva;
+     - um teste de unidade falha se a reserva ficar abaixo do pior caso calculado sem o limite de blocos, com as instruções no tamanho máximo. Mudar o modelo, o tamanho, o limite das instruções ou um preço obriga a rever a reserva;
      - se uma chamada concluída custar mais que a reserva, `ia_concluir` grava o custo real (a cota soma o real), e a próxima reserva é recusada até a revisão, como na prova.
    - **A conferência:** a cobrança oficial continua sendo a do painel da OpenAI. [R] Enquanto o uso for pequeno, comparar o registro com o painel da OpenAI uma vez por mês, à mão. A API de custos exige uma chave de administração e fica para quando houver necessidade.
 
@@ -726,7 +731,7 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 **A sequência das próximas etapas** (a da Ana, com dois detalhes explícitos [R]):
 1. A avaliação das imagens já geradas, pela Ana: a qualidade visual e a fidelidade, com os critérios acima.
 2. A aprovação e os eventuais ajustes da interface, no protótipo, sem chamadas.
-3. A consolidação dos requisitos e da arquitetura (esta seção e a 5.4, com os modos e as paletas aprovados).
+3. A consolidação dos requisitos e da arquitetura (esta seção, a 5.4 e a 5.8, com os modos e as paletas aprovados).
 4. A implementação local, com o provedor simulado.
 5. Os testes funcionais, de integração e de segurança, sem chamadas pagas.
 6. A revisão do PR.
@@ -734,8 +739,144 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 8. A validação mínima com a API real, com autorização específica:
    - a chave nova só no ambiente Production;
    - o interruptor ligado;
-   - uma ou duas gerações com fotos autorizadas;
+   - uma ou duas gerações com fotos autorizadas, uma delas com instruções adicionais (seção 5.8, ponto 7);
    - a conferência da cota, do registro, da procedência e da exibição no Safari e no Chrome.
+
+### 5.8 Instruções adicionais (pedido da Ana em 2026-12-29; proposta, sem implementação)
+
+**O pedido:**
+- **O campo:** opcional, chamado "Instruções adicionais" e recolhido por padrão. Serve para personalizar:
+  - o cenário e a superfície;
+  - os elementos decorativos;
+  - a luz;
+  - a composição e o enquadramento;
+  - a atmosfera;
+  - os temas da estação.
+- **O que não muda:** o texto complementa o preset, sem substituir as regras de fidelidade.
+- **Os requisitos:**
+  - até 500 caracteres, conferidos no servidor;
+  - a fidelidade continua prioritária, e a aprovação humana de cada versão, obrigatória;
+  - o texto é tratado como entrada não confiável: não controla parâmetros, credenciais, ferramentas nem permissões;
+  - a tela orienta quando o texto conflita com o estilo;
+  - uma chamada por geração e a mesma cota, com os tokens a mais na reserva;
+  - as instruções ficam ligadas à versão durante a sessão;
+  - não há salvamento, gerenciamento nem compartilhamento de instruções.
+- **Quando:** entra junto com a integração definitiva. Com o campo vazio, tudo funciona como antes, e os testes usam só o simulado.
+
+**A avaliação:** a proposta é adequada e cabe no desenho sem peça nova. Há sete pontos, que ajustam ou detalham o pedido:
+
+1. **A prioridade da fidelidade é uma instrução, não uma garantia.**
+   - [F] O pedido à OpenAI é um JSON com uma lista fechada de chaves (`CHAVES_DO_PEDIDO`, na prova), e todo o texto vai num campo só, o `prompt`. Diferente de um chat, não há uma parte do sistema separada da parte do usuário.
+   - [I] A ordem dos blocos e a frase de prioridade ajudam, mas o modelo pode seguir o texto livre e mudar a peça.
+   - [R] A garantia continua sendo a conferência de cada versão, que já é obrigatória. As instruções aumentam o risco e não mudam o controle.
+2. **O texto não alcança parâmetros, credenciais, ferramentas ou permissões, pela própria arquitetura.**
+   - [F] O modelo de imagem não tem ferramentas nem acesso à chave. O modelo, o tamanho, a qualidade, o formato e o `store` são constantes no servidor.
+   - O risco está no código que recebe o texto. [R] Os controles proporcionais:
+     - a ação valida a entrada com um esquema fechado: o modo e a paleta da lista, as instruções como texto opcional e nenhuma chave a mais;
+     - **a normalização:** a forma NFC; sem caracteres de controle nem invisíveis (os de largura zero e os de direção do texto também); as quebras de linha viram espaço, e os espaços ficam simples. O vazio vira "sem instruções";
+     - **o limite:** 500 caracteres (pontos de código), contados depois da normalização. Acima disso, o servidor recusa com uma mensagem, sem cortar o texto em silêncio. O navegador usa a mesma função no contador;
+     - o texto entra no pedido só no bloco das instruções, entre aspas, com as aspas duplas trocadas por simples. Ele nunca passa pela troca do `{superficie}` dos presets;
+     - ele não vai para logs, nomes de arquivo nem mensagens de erro. Na tela, aparece só como texto (o React escapa).
+3. **Orientar sobre os conflitos sem uma segunda chamada.**
+   - Um classificador por IA custaria uma chamada a mais por geração, contra o requisito.
+   - [R] Duas camadas locais, sem custo:
+     - **a ajuda do campo** muda com o estilo e diz o que vale nele;
+     - **os avisos por palavras-chave**, que nunca bloqueiam:
+
+   | Aviso | Quando | Na tela |
+   |---|---|---|
+   | Cenário no Aprimorar | fundo, superfície, elementos ou temas | "O Aprimorar mantém o cenário da foto…", com o botão "Usar Cenário decorativo" |
+   | Elementos no estúdio | elementos decorativos ou temas | "A fotografia de estúdio tem fundo liso, sem objetos…", com o mesmo botão |
+   | Cor do cenário (estúdio e decorativo) | "fundo azul" e parecidos | "A cor do cenário vem do fundo escolhido (…)" |
+   | Mudar a peça | um verbo de mudança junto do nome da peça | "As instruções ajustam a foto, não a peça…" |
+   | Ângulo | girar, inclinar, de lado, perspectiva | "Mudar o ângulo ou a posição da peça obriga a IA a redesenhá-la…" |
+   | Textos no cenário | escrever, frase, palavra | "Textos no cenário podem parecer parte da peça ou da personalização…" |
+   | Luz colorida | luz quente ou colorida, fim de tarde, filtros | "Luz colorida ou filtros podem mudar as cores aparentes da peça…" |
+
+   - [I] Palavras-chave erram para os dois lados. Um "desfoque o fundo" no Aprimorar recebe o aviso do cenário, e um pedido escrito de outro jeito passa sem aviso. Por isso os avisos só orientam; a regra de verdade está no texto do pedido e na conferência.
+4. **O que vale quando o texto conflita com o estilo.** O pedido não diz. [R] Uma ordem só:
+   1. a fidelidade da peça e as restrições que a protegem (nada parecido com um produto, nada tocando a peça);
+   2. a identidade do estilo escolhido: o Aprimorar mantém o ambiente, o estúdio tem fundo liso e sem objetos, e a cor do cenário vem da paleta;
+   3. as instruções adicionais;
+   4. as escolhas estéticas do preset (por exemplo, "um ou dois elementos" e "centralizada").
+
+   As instruções ajustam o estilo sem trocá-lo, e a tela diz isso.
+5. **Três pedidos possíveis no campo exigem cuidado com a fidelidade** [I]:
+   - **o enquadramento:** aproximar, afastar ou deixar mais espaço em volta é seguro. Girar a peça ou mudar o ângulo e a perspectiva obriga o modelo a desenhar lados que a foto não mostra, ou seja, a reconstruir a peça;
+   - **a luz e a atmosfera:** luz colorida, "fim de tarde" e filtros mudam as cores aparentes da peça, o que a regra "as cores reais não podem mudar" proíbe;
+   - **os textos no cenário** (frases, nomes) podem parecer parte da personalização da peça, e a IA erra letras.
+
+   Os três têm aviso, e a conferência decide.
+6. **O registro deixa de reconstruir o texto enviado.**
+   - [F] A seção 5.4 diz que o `ia_chamadas` não guarda o texto do pedido, porque "a versão dos presets basta para reconstruí-lo". Com instruções, não basta.
+   - [R] Guardar só `com_instrucoes` (verdadeiro ou falso), sem o texto. Isso atende ao "sem salvamento", e a procedência no painel diz "gerada com instruções adicionais (texto não guardado)". O tamanho já aparece no uso medido (`text_tokens`).
+7. **A validação.**
+   - [F] A avaliação representativa cobriu os presets sem instruções.
+   - [I] Com o campo vazio, o texto enviado é idêntico ao avaliado, e um teste de unidade garante isso; a validação continua valendo. Com texto, cada pedido é uma combinação nova, sem validação com a API real.
+   - [R] Na validação mínima da etapa 8 (seção 5.7), uma das gerações leva instruções, por exemplo um tema da estação no Cenário decorativo. Custa cerca de US$ 0,07 e depende de autorização específica. Até lá, o simulado testa só a mecânica.
+
+**O desenho** [R]:
+
+*Na tela* (já no protótipo, sem chamadas):
+- **O bloco** "Instruções adicionais" fica entre o Fundo e o Gerar, recolhido, com um selo:
+  - "opcional", sem texto;
+  - "em uso", com texto. Recolhido, o texto continua indo para a geração, e o selo avisa;
+  - "revisar", com algum aviso.
+- **Aberto, ele mostra:**
+  - o campo, de 3 linhas, com um exemplo do estilo;
+  - o contador "N/500" e "Limpar";
+  - a ajuda do estilo e os avisos;
+  - a nota "Valem para esta sessão e ficam junto de cada versão gerada. Vão à OpenAI com a foto e não são guardadas".
+- **Acima de 500 caracteres,** o contador fica vermelho, e o Gerar fica desabilitado, com o motivo.
+- **Trocar de estilo** mantém o texto e refaz os avisos. Durante a geração, o campo trava, como o estilo e o fundo.
+- **Depois de gerar,** o texto continua no campo, para ajustar e gerar de novo. A nota do Gerar diz "Com as instruções adicionais".
+- **Cada versão guarda as próprias instruções:**
+  - o selo "com instruções", na legenda, abre um cartão sobre a imagem, com o texto e "Usar no campo";
+  - o cartão não muda a altura do quadro, e a comparação lado a lado continua alinhada;
+  - o leitor de tela ouve "com instruções" na tira.
+- **Uma recusa da OpenAI,** quando havia texto, sugere reformular ou apagar as instruções.
+- **Na lateral, a configuração rola, e o Gerar fica num rodapé fixo.** [F] No protótipo, a 1366×768, com o campo aberto e dois avisos, o Gerar fica à vista, e um aviso novo rola até aparecer (conferido pelo DOM e por capturas com imagens sintéticas).
+- **No painel:** o `Textarea` do painel. O bloco recolhido é um botão com `aria-expanded` ou o `Collapsible` do Base UI. [F] O `@base-ui/react` 1.4.1 já está no projeto e tem o `Collapsible`.
+
+*No servidor* (as peças da seção 5.4):
+- **`src/lib/ia/fotos/instrucoes.ts`**, um módulo puro, usado pelo navegador e pelo servidor: `normalizarInstrucoes`, `LIMITE_INSTRUCOES` e `avisosDasInstrucoes(texto, modo, paleta)`.
+- **`montarInstrucao(modo, paleta, instrucoes?)`**, em `presets.ts`:
+  - sem instruções, o texto de hoje, byte a byte;
+  - com elas, um bloco depois da cena e antes da fidelidade. As regras de fidelidade ficam depois do texto livre: [I] assim elas têm a última palavra no pedido;
+  - a frase final de prioridade passa a citar os ajustes.
+- **O rascunho do bloco** (o texto definitivo vai com a implementação):
+
+  > Ajustes pedidos para esta foto, que complementam o estilo: "‹texto›". Siga esses ajustes no cenário, na luz e no enquadramento, ‹limite do estilo›. O que eles pedirem sobre a peça não vale.
+
+  - o limite do estilo: no Aprimorar, "sem mudar o ambiente da foto nem acrescentar objetos"; no estúdio, "com o fundo liso, na cor escolhida, e sem objetos"; no decorativo, "com a cor do cenário escolhida e os elementos seguindo as regras abaixo";
+  - a prioridade: "Se a estética ou os ajustes pedidos entrarem em conflito com a fidelidade, fique com a fidelidade: esta imagem vai representar a peça à venda".
+- **A ação `editarFotoComIA`** recebe `instrucoes` opcional e normaliza e confere o texto antes de reservar a cota: um texto recusado não gasta nada.
+- **O `ia_chamadas`** ganha a coluna `com_instrucoes` (ponto 6).
+- **A idempotência não muda:** a chave é de cada clique.
+
+*O custo* [I, sobre os números medidos]:
+- **O típico:** o texto dos presets tem no máximo 1.517 caracteres e 373 tokens, cerca de 4 caracteres por token em português. Assim, 500 caracteres de instruções dariam uns 125 tokens, menos de US$ 0,001.
+- **O pior caso:** num tokenizador por bytes, cada token tem pelo menos um byte, e 500 caracteres têm no máximo 2.000 bytes. Com a frase do bloco, são uns 2.050 tokens, ou US$ 0,010.
+- **A geração inteira, no pior caso,** fica em cerca de US$ 0,077 com o limite de blocos da foto e US$ 0,097 sem ele. As duas estimativas ficam **abaixo da reserva de US$ 0,10**: a cota e a reserva não mudam.
+- **O teste da reserva** (seção 5.7, ponto 1) passa a incluir os 2.000 tokens de texto no pior caso. Com a margem menor, um aumento de preço de uns 3% já obriga a rever a reserva, que é o papel do teste.
+
+*As falhas:* o texto pode levar a OpenAI a recusar o pedido pela moderação. [I] O código do erro precisa ser conferido com o servidor falso. Na tela, aparece "A OpenAI recusou o pedido", com a sugestão de reformular. Na cota, conta pelo pior caso, como qualquer recusa (seção 5.4).
+
+*Os testes* (sem chamadas pagas):
+- **De unidade:**
+  - a normalização: os caracteres de controle e invisíveis, as quebras, os espaços e a forma NFC;
+  - o limite em pontos de código (um emoji conta 1);
+  - com o campo vazio, o texto é idêntico ao de hoje nas 9 combinações;
+  - o bloco na posição certa, as aspas trocadas e um `{superficie}` digitado que fica literal;
+  - cada aviso, com um exemplo que dispara e um que não dispara.
+- **Da ação, com o simulado:**
+  - 501 caracteres são recusados antes da reserva, e a cota não muda;
+  - chaves a mais são recusadas;
+  - no pedido ao servidor falso, o texto aparece só no `prompt`, e os parâmetros fixos não mudam.
+- **Do banco:** o `com_instrucoes` é gravado pela função, não pelo navegador.
+- **Da tela:** o fluxo do protótipo. O teste ponta a ponta da prova já confere o campo, em sete verificações novas (88 no total).
+
+*Fora do MVP* (pedido da Ana): salvar, gerenciar ou compartilhar instruções. Também ficam fora as sugestões prontas por tema e uma verificação por IA.
 
 ## 6. Pré-requisitos e estado
 
@@ -822,10 +963,11 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
    - ✅ Galeria melhorada (comparação grande, vitrine simulada) e protótipo local da edição no painel, sem chamadas novas.
    - ✅ Avaliação complementar em 2026-12-28: as sete chamadas autorizadas, US$ 0,4573 (seção 5.5). A galeria ganhou o mapa das gerações, as versões em abas e juntas, a vitrine com estilos e os custos. O protótipo foi refeito (seção 5.6).
    - ✅ Gerações encerradas em 2026-12-28, com 11 chamadas e US$ 0,7140 (decisão da Ana, seção 5.7). A validação passa a ser representativa, e os pontos técnicos da implementação ficaram registrados.
+   - ✅ Instruções adicionais incluídas no MVP pela Ana em 2026-12-29: desenho na seção 5.8 e campo no protótipo, sem chamadas. A implementação vai junto com a integração.
    - **Próximo:** a avaliação da Ana, em três critérios separados: a qualidade visual das imagens, a fidelidade de cada uma (eliminatória) e o layout do editor. Dela saem os modos e as paletas que entram no painel.
 5. Depois da avaliação da Ana, a sequência da seção 5.7:
    - a aprovação da interface e a consolidação dos requisitos;
-   - a integração da **Edição de fotografias com IA** ao formulário (seção 5.4), com P3 e P4 compartilhados pelas duas ferramentas. A implementação é local, com o provedor simulado, num PR, e os testes não fazem chamadas pagas;
+   - a integração da **Edição de fotografias com IA** ao formulário (seção 5.4), com as instruções adicionais (seção 5.8) e com P3 e P4 compartilhados pelas duas ferramentas. A implementação é local, com o provedor simulado, num PR, e os testes não fazem chamadas pagas;
    - a publicação, com autorização própria, com a ferramenta desligada. No lançamento, só os modos e as paletas aprovados;
    - a validação mínima com a API real, com autorização própria.
 6. Sugestão de descrição: continua planejada, com o escopo aprovado. Primeiro com o provedor simulado; depois, uma avaliação comparativa antes de escolher o modelo.

@@ -12,6 +12,8 @@
 // - o editor: a foto e a versão escolhida lado a lado, com zoom sincronizado; à direita, o
 //   estilo (três cartões com exemplos reais), o fundo (só no estúdio e no decorativo) e
 //   "Gerar versão", que diz quanto usa da cota;
+// - "Instruções adicionais", opcionais e recolhidas: completam o estilo, com avisos locais
+//   quando conflitam com ele ou com a fidelidade; ficam junto de cada versão (seção 5.8);
 // - as versões da sessão ficam numa tira, só na memória: escolher, comparar, descartar
 //   (com "Desfazer") e adicionar ao produto, depois de marcar a conferência;
 // - fechar com versões não adicionadas pede confirmação; elas não ficam em lugar nenhum.
@@ -28,6 +30,79 @@
   }
   const CURTOS = { aprimorar: "Aprimorar original", estudio: "Fotografia de estúdio", decorativo: "Cenário decorativo" }
   const MAXIMO_DE_VERSOES = 8
+
+  // ---------------------------------------------------------------- instruções adicionais
+  // O desenho proposto (docs/PROPOSTA-FERRAMENTAS-IA.md, seção 5.8). O limite e a
+  // normalização são os mesmos que o servidor aplicaria; os avisos são só orientação.
+  const LIMITE_INSTRUCOES = 500
+  const AJUDA_INSTRUCOES = {
+    aprimorar: {
+      ajuda: "Neste estilo, o cenário da foto fica. Use para a luz, a nitidez e o enquadramento.",
+      exemplo: "Ex.: luz mais suave, sem reflexos fortes; enquadramento um pouco mais aberto.",
+    },
+    estudio: {
+      ajuda: "Neste estilo, o fundo é liso, na cor escolhida. Use para a superfície, a luz, a sombra e o enquadramento.",
+      exemplo: "Ex.: superfície levemente brilhante, com reflexo suave; sombra mais curta.",
+    },
+    decorativo: {
+      ajuda: "Neste estilo, dá para ajustar o cenário, a superfície, os elementos decorativos, a luz, o enquadramento, a atmosfera e temas da estação.",
+      exemplo: "Ex.: tema de Natal, com ramos de pinheiro desfocados ao fundo.",
+    },
+  }
+  /** Sem caracteres de controle nem invisíveis, com espaços simples; vazio vira null. */
+  function normalizarInstrucoes(texto) {
+    const t = String(texto ?? "").normalize("NFC").replace(/[\r\n\t\u2028\u2029]+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim()
+    return t || null
+  }
+  /** O tamanho em caracteres (pontos de código), como o servidor conta. */
+  const tamanhoDe = (t) => (t ? [...t].length : 0)
+  // Avisos locais, sem IA: nunca bloqueiam e erram para os dois lados. A garantia continua
+  // sendo a conferência de cada versão.
+  const TEMAS = "natal|pascoa|dia das maes|namorados|halloween|junin\\w*|outono|primavera|verao|inverno|tema\\w*|sazona\\w*"
+  const ELEMENTOS = `flor\\w*|folha\\w*|ramo\\w*|vela\\w*|decora\\w*|enfeite\\w*|objeto\\w*|elemento\\w*|pinh\\w*|laco\\w*|fita\\w*|${TEMAS}`
+  const AVISOS = [
+    {
+      id: "cenario", modos: ["aprimorar"], trocarPara: "decorativo",
+      teste: (t) => new RegExp(`\\b(fundo|cenario|superficie|mesa|tecido\\w*|linho|madeira|marmore|${ELEMENTOS})\\b`).test(t),
+      texto: () => "O Aprimorar mantém o cenário da foto: pedidos para trocá-lo ou incluir elementos não valem aqui. Para isso, use o Cenário decorativo.",
+    },
+    {
+      id: "elementos", modos: ["estudio"], trocarPara: "decorativo",
+      teste: (t) => new RegExp(`\\b(${ELEMENTOS}|tecido\\w*|linho)\\b`).test(t),
+      texto: () => "A fotografia de estúdio tem fundo liso, sem objetos. Para elementos ou temas, use o Cenário decorativo.",
+    },
+    {
+      id: "cor", modos: ["estudio", "decorativo"],
+      teste: (t) => /\b(fundo|cenario|superficie|parede)\s+(\w+\s+){0,3}(azul|verde|amarel|vermelh|pret|cinza|roxo|laranja|marrom|dourad|prat|bege|rosa|lilas|lavanda|branc|colorid)\w*/.test(t),
+      texto: (paleta) => `A cor do cenário vem do fundo escolhido (${PALETAS[paleta]?.nome ?? paleta}). Para outra cor, escolha outra amostra.`,
+    },
+    {
+      id: "peca", modos: null,
+      teste: (t) => /\b(mud|troc|alter|remov|apag|pint|redesenh|recolor|aument|diminu)\w*/.test(t) && /\b(peca|caneta|chaveiro|placa|letra|pingente|topo|glitter|resina|produto)\w*/.test(t),
+      texto: () => "As instruções ajustam a foto, não a peça: formato, cores, textos e acessórios ficam como são. O que pedir para mudar a peça é ignorado.",
+    },
+    {
+      id: "angulo", modos: null,
+      teste: (t) => /\b(gire|girar|girad[ao]|rotacion\w*|inclin\w*|vire|virar|virad[ao]|de lado|de perfil|angulo|perspectiva|vista de cima|visto de cima)\b/.test(t),
+      texto: () => "Mudar o ângulo ou a posição da peça obriga a IA a redesenhá-la. Prefira o enquadramento: mais perto, mais aberto ou com mais espaço em volta.",
+    },
+    {
+      id: "texto", modos: null,
+      teste: (t) => /\b(escrev\w*|frase\w*|letreiro\w*|palavra\w*|legenda\w*|lettering)\b/.test(t),
+      texto: () => "Textos no cenário podem parecer parte da peça ou da personalização, e a IA costuma errar letras. Prefira um cenário sem textos.",
+    },
+    {
+      id: "luz", modos: null,
+      teste: (t) => /\b(luz (quente|dourada|colorida|azul|rosa|amarela|neon)|por do sol|fim de tarde|neon|filtro\w*|sepia|preto e branco|vintage)\b/.test(t),
+      texto: () => "Luz colorida ou filtros podem mudar as cores aparentes da peça, que não podem mudar. Confira com atenção antes de adicionar.",
+    },
+  ]
+  /** Os avisos de um texto (já normalizado) no estilo e no fundo escolhidos. */
+  function avisosDasInstrucoes(texto, modo, paleta) {
+    if (!texto) return []
+    const t = texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+    return AVISOS.filter((a) => (!a.modos || a.modos.includes(modo)) && a.teste(t)).map((a) => ({ id: a.id, texto: a.texto(paleta), trocarPara: a.trocarPara ?? null }))
+  }
 
   const el = (tag, cls, texto) => {
     const e = document.createElement(tag)
@@ -46,6 +121,7 @@
     mais: [["path", "M5 12h14"], ["path", "M12 5v14"]],
     feito: [["circle", "12 12 10"], ["path", "m9 12 2 2 4-4"]],
     girando: [["path", "M21 12a9 9 0 1 1-6.219-8.56"]],
+    chevron: [["path", "m6 9 6 6 6-6"]],
   }
   function icone(nome, cls) {
     const ns = "http://www.w3.org/2000/svg"
@@ -228,7 +304,7 @@
 
   function abrirEditor(img, gatilho) {
     estado.editor = {
-      origem: img, gatilho, modo: "estudio", paleta: "offwhite", versoes: [], selecionada: null,
+      origem: img, gatilho, modo: "estudio", paleta: "offwhite", instrucoes: "", instrucoesAbertas: false, versoes: [], selecionada: null,
       gerando: null, falha: null, visao: matchMedia("(max-width: 760px)").matches ? "alternar" : "lado", mostra: "versao", n: 0,
     }
     montarEditor()
@@ -340,9 +416,14 @@
     imgVersao.alt = ""
     imgVersao.draggable = false
     const sobreVersao = el("div", "sobre")
+    const cartaoInstrucoes = el("div", "cartao-instrucoes")
+    cartaoInstrucoes.id = "cartao-instrucoes"
+    cartaoInstrucoes.hidden = true
     visorVersao.append(imgVersao, sobreVersao)
     painelVersao.append(legVersao, visorVersao)
     quadros.append(painelOriginal, painelVersao)
+    visorVersao.append(cartaoInstrucoes)
+    for (const tipo of ["pointerdown", "wheel"]) cartaoInstrucoes.addEventListener(tipo, (e) => e.stopPropagation())
     const vista = window.criarVista([imgOriginal, imgVersao])
     for (const [t, f, r] of [["Ajustar", vista.ajustar, "Ajustar à tela"], ["100%", vista.pixelReal, "Ver a 100%"], ["200%", vista.dobro, "Ver a 200%"]]) zoom.append(botao(t, null, f, r))
 
@@ -374,13 +455,43 @@
     amostras.setAttribute("role", "radiogroup")
     amostras.setAttribute("aria-labelledby", "rotulo-fundo")
     blocoPaleta.append(tituloPaleta, amostras)
+    // Instruções adicionais: recolhidas por padrão; o selo diz quando há texto em uso.
+    const blocoInstrucoes = el("div", "bloco instrucoes")
+    const bInstrucoes = botao([], "abrir-instrucoes", () => {
+      ed.instrucoesAbertas = !ed.instrucoesAbertas
+      atualizarInstrucoes()
+      if (ed.instrucoesAbertas) ui.campoInstrucoes.focus()
+    })
+    bInstrucoes.setAttribute("aria-controls", "corpo-instrucoes")
+    const corpoInstrucoes = el("div", "corpo-instrucoes")
+    corpoInstrucoes.id = "corpo-instrucoes"
+    const campoInstrucoes = el("textarea", "campo-instrucoes")
+    campoInstrucoes.rows = 3
+    campoInstrucoes.setAttribute("aria-label", "Instruções adicionais")
+    campoInstrucoes.setAttribute("aria-describedby", "ajuda-instrucoes contador-instrucoes")
+    campoInstrucoes.addEventListener("input", () => { ed.instrucoes = campoInstrucoes.value; atualizarConfig() })
+    const linhaInstrucoes = el("div", "linha-instrucoes")
+    const contador = el("span", "contador-instrucoes")
+    contador.id = "contador-instrucoes"
+    const bLimpar = botao("Limpar", "fantasma limpar-instrucoes", () => { ed.instrucoes = ""; atualizarConfig(); ui.campoInstrucoes.focus() })
+    linhaInstrucoes.append(contador, bLimpar)
+    const ajudaInstrucoes = el("p", "ajuda-instrucoes")
+    ajudaInstrucoes.id = "ajuda-instrucoes"
+    const avisosInstrucoes = el("div", "avisos-instrucoes")
+    avisosInstrucoes.setAttribute("aria-live", "polite")
+    const notaInstrucoes = el("p", "nota-instrucoes", "Valem para esta sessão e ficam junto de cada versão gerada. Vão à OpenAI com a foto e não são guardadas.")
+    corpoInstrucoes.append(campoInstrucoes, linhaInstrucoes, ajudaInstrucoes, avisosInstrucoes, notaInstrucoes)
+    blocoInstrucoes.append(bInstrucoes, corpoInstrucoes)
     const blocoGerar = el("div", "bloco gerar-bloco")
     const falha = el("div", "falha")
     falha.setAttribute("role", "alert")
     const bGerar = botao([], "primario gerar", gerar)
     const notaGerar = el("p", "nota-gerar")
     blocoGerar.append(falha, bGerar, notaGerar)
-    lateral.append(blocoModo, blocoPaleta, blocoGerar)
+    // A configuração rola; o Gerar fica num rodapé próprio, sempre à vista.
+    const config = el("div", "config")
+    config.append(blocoModo, blocoPaleta, blocoInstrucoes)
+    lateral.append(config, blocoGerar)
 
     const corpo = el("div", "corpo-editor")
     corpo.append(palco, lateral)
@@ -390,6 +501,7 @@
     ui = {
       dialogo: d, chipCota, bLado, bAlternar, alternar, bMostraOriginal, bMostraVersao, quadros, painelOriginal, painelVersao,
       legVersao, visorVersao, imgVersao, sobreVersao, vista, tira, acoes, modos, descricao, blocoPaleta, amostras, falha, bGerar, notaGerar,
+      bInstrucoes, corpoInstrucoes, campoInstrucoes, contador, bLimpar, ajudaInstrucoes, avisosInstrucoes, cartaoInstrucoes, chaveDosAvisos: null,
       confirmacao: null,
     }
     montarRadios(modos, Object.keys(MODOS), () => ed.modo, (v) => { ed.modo = v; atualizarConfig() }, (m) => {
@@ -484,18 +596,21 @@
       b.tabIndex = sel ? 0 : -1
       b.disabled = !!ed.gerando
     }
+    const instrucoes = atualizarInstrucoes()
     // Gerar: o que custa, de onde parte e quanto demora.
     ui.bGerar.replaceChildren()
     const semCota = restantes() === 0
     const cheia = ed.versoes.length >= MAXIMO_DE_VERSOES
+    const longas = tamanhoDe(instrucoes) > LIMITE_INSTRUCOES
     if (ed.gerando) ui.bGerar.append(icone("girando", "gira"), "Gerando…")
     else ui.bGerar.append(icone("sparkles"), ed.falha ? "Tentar de novo" : ed.versoes.length ? "Gerar outra versão" : "Gerar versão")
-    ui.bGerar.disabled = !!ed.gerando || semCota || cheia
+    ui.bGerar.disabled = !!ed.gerando || semCota || cheia || longas
     ui.notaGerar.replaceChildren()
     if (semCota && cota.semCusto) ui.notaGerar.append(el("strong", null, "A cota do mês acabou."), ` O limite de custo foi atingido antes das ${cota.limite} gerações. Renova no dia 1º. As versões já geradas continuam aqui.`)
     else if (semCota) ui.notaGerar.append(el("strong", null, "A cota do mês acabou."), " Renova no dia 1º. As versões já geradas continuam aqui.")
     else if (cheia) ui.notaGerar.append(`Limite de ${MAXIMO_DE_VERSOES} versões por sessão: descarte uma para gerar outra.`)
-    else ui.notaGerar.append(el("strong", null, "Usa 1 da cota."), " Sempre a partir da original · cerca de 30 s.")
+    else if (longas) ui.notaGerar.append(el("strong", null, `As instruções passam de ${LIMITE_INSTRUCOES} caracteres.`), " Encurte o texto para gerar.")
+    else ui.notaGerar.append(el("strong", null, "Usa 1 da cota."), instrucoes ? " Com as instruções adicionais. Sempre a partir da original · cerca de 30 s." : " Sempre a partir da original · cerca de 30 s.")
     ui.falha.replaceChildren()
     ui.falha.hidden = !ed.falha
     if (ed.falha) {
@@ -504,6 +619,56 @@
       t.append(el("strong", null, ed.falha.titulo), el("p", null, ed.falha.texto))
       ui.falha.append(t)
     }
+    if (ui.rolarAteOAviso) {
+      ui.rolarAteOAviso = false
+      ui.avisosInstrucoes.lastElementChild?.scrollIntoView({ block: "nearest" })
+    }
+  }
+
+  /** O bloco das instruções; devolve o texto normalizado (o que iria ao servidor). */
+  function atualizarInstrucoes() {
+    const ed = estado.editor
+    const texto = normalizarInstrucoes(ed.instrucoes)
+    const n = tamanhoDe(texto)
+    const avisos = avisosDasInstrucoes(texto, ed.modo, MODOS[ed.modo]?.paleta ? ed.paleta : null)
+    const aberto = ed.instrucoesAbertas
+    ui.bInstrucoes.setAttribute("aria-expanded", String(aberto))
+    ui.bInstrucoes.replaceChildren(
+      icone("chevron", "seta"), el("span", "titulo-instrucoes", "Instruções adicionais"),
+      el("span", `selo-instrucoes${texto ? (avisos.length ? " revisar" : " em-uso") : ""}`, texto ? (avisos.length ? "revisar" : "em uso") : "opcional"),
+    )
+    ui.corpoInstrucoes.hidden = !aberto
+    if (ui.campoInstrucoes.value !== ed.instrucoes) ui.campoInstrucoes.value = ed.instrucoes
+    ui.campoInstrucoes.placeholder = AJUDA_INSTRUCOES[ed.modo]?.exemplo ?? ""
+    ui.campoInstrucoes.disabled = !!ed.gerando
+    ui.campoInstrucoes.setAttribute("aria-invalid", String(n > LIMITE_INSTRUCOES))
+    ui.contador.textContent = `${n}/${LIMITE_INSTRUCOES}`
+    ui.contador.classList.toggle("passou", n > LIMITE_INSTRUCOES)
+    ui.bLimpar.disabled = !!ed.gerando || !ed.instrucoes
+    ui.ajudaInstrucoes.textContent = AJUDA_INSTRUCOES[ed.modo]?.ajuda ?? ""
+    // Os avisos só são redesenhados quando mudam, para o leitor de tela não repetir a cada tecla.
+    const chave = `${ed.modo}:${avisos.map((a) => a.id).join(",")}:${!!ed.gerando}`
+    if (ui.chaveDosAvisos !== chave) {
+      const antes = ui.avisosInstrucoes.children.length
+      ui.chaveDosAvisos = chave
+      ui.avisosInstrucoes.replaceChildren()
+      for (const a of avisos) {
+        const item = el("div", "aviso-instrucoes")
+        item.dataset.aviso = a.id
+        const t = el("div")
+        t.append(el("p", null, a.texto))
+        if (a.trocarPara) {
+          const b = botao(`Usar ${CURTOS[a.trocarPara]}`, "trocar-estilo", () => { ed.modo = a.trocarPara; atualizarConfig(); ui.campoInstrucoes.focus() })
+          b.disabled = !!ed.gerando
+          t.append(b)
+        }
+        item.append(icone("alerta"), t)
+        ui.avisosInstrucoes.append(item)
+      }
+      // A rolagem fica para o fim de atualizarConfig: a nota do Gerar ainda pode mudar de altura.
+      ui.rolarAteOAviso = aberto && avisos.length > antes
+    }
+    return texto
   }
 
   const versaoSelecionada = () => estado.editor?.versoes.find((v) => v.id === estado.editor.selecionada) ?? null
@@ -530,8 +695,10 @@
     ui.sobreVersao.hidden = true
     ui.imgVersao.hidden = true
     ui.visorVersao.style.background = ""
+    ui.cartaoInstrucoes.hidden = true
     if (ed.gerando && (!v || ed.selecionada === "gerando")) {
       ui.legVersao.append(el("span", "etiqueta", `Versão ${ed.n + 1}`), el("span", "fraco", nomeDoEstilo(ed.gerando.modo, ed.gerando.paleta)))
+      if (ed.gerando.instrucoes) ui.legVersao.append(el("span", "fraco", "· com instruções"))
       const g = el("div", "estado-gerando")
       g.setAttribute("role", "status")
       g.append(icone("girando", "gira grande"), el("p", "forte", "Gerando a versão…"), el("p", "fraco", "Cerca de 30 segundos; pode chegar a 2 minutos."))
@@ -539,6 +706,32 @@
       ui.sobreVersao.hidden = false
     } else if (v) {
       ui.legVersao.append(el("span", "etiqueta", `Versão ${v.n}`), el("span", "fraco", nomeDoEstilo(v.modo, v.paleta)))
+      if (v.instrucoes) {
+        const aberto = ed.instrucoesDaVersao === v.id
+        const chip = botao([icone("chevron", "seta"), "com instruções"], "chip-instrucoes", () => {
+          ed.instrucoesDaVersao = aberto ? null : v.id
+          atualizarPalco()
+          if (!aberto) ui.cartaoInstrucoes.querySelector("button")?.focus()
+        })
+        chip.setAttribute("aria-expanded", String(aberto))
+        chip.setAttribute("aria-controls", "cartao-instrucoes")
+        ui.legVersao.append(chip)
+        if (aberto) {
+          const fechar = botao(icone("x"), "icone-botao fechar-cartao", () => { ed.instrucoesDaVersao = null; atualizarPalco() }, "Fechar as instruções")
+          const usar = botao("Usar no campo", "fantasma usar-instrucoes", () => {
+            ed.instrucoes = v.instrucoes
+            ed.instrucoesAbertas = true
+            atualizarConfig()
+            ui.campoInstrucoes.focus()
+          })
+          usar.disabled = !!ed.gerando
+          const topo = el("div", "topo-cartao")
+          topo.append(el("strong", null, "Instruções desta versão"), fechar)
+          ui.cartaoInstrucoes.replaceChildren(topo, el("p", "texto-instrucoes", `“${v.instrucoes}”`),
+            el("p", "fraco", "No protótipo, a imagem não reflete as instruções: os exemplos são da prova, gerados sem elas."), usar)
+          ui.cartaoInstrucoes.hidden = false
+        }
+      }
       if (v.adicionada) {
         const ok = el("span", "selo-ok")
         ok.append(icone("feito"), "No produto")
@@ -577,7 +770,7 @@
       b.setAttribute("role", "option")
       b.dataset.versao = String(v.id)
       b.setAttribute("aria-selected", String(v.id === ed.selecionada))
-      b.setAttribute("aria-label", `Versão ${v.n}: ${nomeDoEstilo(v.modo, v.paleta)}${v.adicionada ? ", no produto" : ""}`)
+      b.setAttribute("aria-label", `Versão ${v.n}: ${nomeDoEstilo(v.modo, v.paleta)}${v.instrucoes ? ", com instruções" : ""}${v.adicionada ? ", no produto" : ""}`)
       const q = el("span", "mini")
       if (v.src) {
         const im = el("img")
@@ -637,9 +830,11 @@
   function gerar() {
     const ed = estado.editor
     if (!ed || ed.gerando || restantes() === 0) return
+    const instrucoes = normalizarInstrucoes(ed.instrucoes)
+    if (tamanhoDe(instrucoes) > LIMITE_INSTRUCOES) return
     const s = simular.value
     ed.falha = null
-    ed.gerando = { modo: ed.modo, paleta: MODOS[ed.modo]?.paleta ? ed.paleta : null }
+    ed.gerando = { modo: ed.modo, paleta: MODOS[ed.modo]?.paleta ? ed.paleta : null, instrucoes }
     ed.selecionada = "gerando"
     ed.mostra = "versao"
     atualizarTudo()
@@ -650,13 +845,15 @@
       ed.gerando = null
       cota.usadas += 1
       if (s === "recusa") {
-        ed.falha = { titulo: "A OpenAI recusou esta foto", texto: "Nenhuma imagem foi gerada. A tentativa conta na cota, porque pode ter sido cobrada." }
+        ed.falha = g.instrucoes
+          ? { titulo: "A OpenAI recusou o pedido", texto: "Nenhuma imagem foi gerada. A tentativa conta na cota, porque pode ter sido cobrada. Se a recusa veio das instruções adicionais, reformule ou apague o texto antes de tentar de novo." }
+          : { titulo: "A OpenAI recusou esta foto", texto: "Nenhuma imagem foi gerada. A tentativa conta na cota, porque pode ter sido cobrada." }
       } else if (s === "incerta") {
         ed.falha = { titulo: "Sem resposta da OpenAI", texto: "A geração pode ter sido feita e cobrada, mas o resultado não chegou. Conta na cota; tente de novo em instantes." }
       } else {
         ed.n += 1
         const src = estado.produto?.reais[`${g.modo}:${g.paleta ?? ""}`] ?? null
-        const v = { id: `v${ed.n}`, n: ed.n, modo: g.modo, paleta: g.paleta, src, conferida: false, adicionada: false }
+        const v = { id: `v${ed.n}`, n: ed.n, modo: g.modo, paleta: g.paleta, instrucoes: g.instrucoes, src, conferida: false, adicionada: false }
         ed.versoes.push(v)
         ed.selecionada = v.id
       }

@@ -512,6 +512,87 @@ try {
   await q.waitForSelector('.versao[data-versao="v1"]')
   const semExemplo = await q.evaluate(() => ({ vazio: document.querySelector(".estado-vazio")?.textContent ?? "", conferi: document.querySelector("input.conferi").disabled }))
   verificar(desligada === 0 && semExemplo.vazio.includes("Sem exemplo real") && semExemplo.conferi, "protótipo: desligada, a IA não aparece; numa combinação sem resultado real, o quadro avisa", JSON.stringify([desligada, semExemplo]))
+
+  // As instruções adicionais (docs/PROPOSTA-FERRAMENTAS-IA.md, seção 5.8).
+  await q.keyboard.press("Escape") // a versão sem imagem real não pede confirmação: não há nada a perder
+  await q.selectOption("#produto", "1")
+  await q.click(".miniatura:not(.gerada) button.editar-ia")
+  const ins0 = await q.evaluate(() => ({
+    expandido: document.querySelector("button.abrir-instrucoes").getAttribute("aria-expanded"),
+    corpo: document.querySelector(".corpo-instrucoes").hidden,
+    selo: document.querySelector(".selo-instrucoes").textContent,
+  }))
+  await q.click("button.abrir-instrucoes")
+  const ins1 = await q.evaluate(() => ({
+    expandido: document.querySelector("button.abrir-instrucoes").getAttribute("aria-expanded"),
+    foco: document.activeElement?.classList.contains("campo-instrucoes"),
+    ajuda: document.querySelector(".ajuda-instrucoes").textContent,
+    exemplo: document.querySelector("textarea.campo-instrucoes").placeholder,
+    contador: document.querySelector(".contador-instrucoes").textContent,
+  }))
+  verificar(ins0.expandido === "false" && ins0.corpo && ins0.selo === "opcional" && ins1.expandido === "true" && ins1.foco && ins1.ajuda.includes("fundo é liso") && ins1.exemplo.startsWith("Ex.:") && ins1.contador === "0/500",
+    "protótipo: as instruções adicionais começam recolhidas e, abertas, dizem o que vale no estilo escolhido", JSON.stringify([ins0, ins1]))
+  await q.fill("textarea.campo-instrucoes", "Coloque flores secas ao fundo e mude a cor da caneta para azul.")
+  const noEstudio = await q.evaluate(() => {
+    const g = document.querySelector("button.gerar").getBoundingClientRect(), l = document.querySelector(".lateral").getBoundingClientRect()
+    return { avisos: [...document.querySelectorAll(".aviso-instrucoes")].map((a) => a.dataset.aviso), gerarVisivel: g.top >= l.top && g.bottom <= l.bottom + 1 }
+  })
+  await q.click("button.trocar-estilo")
+  const depoisDaTroca = await q.evaluate(() => ({
+    modo: document.querySelector('[role="radio"][data-modo][aria-checked="true"]').dataset.modo,
+    avisos: [...document.querySelectorAll(".aviso-instrucoes")].map((a) => a.dataset.aviso),
+    texto: document.querySelector("textarea.campo-instrucoes").value,
+    selo: document.querySelector(".selo-instrucoes").textContent,
+  }))
+  verificar(noEstudio.avisos.join() === "elementos,peca" && depoisDaTroca.modo === "decorativo" && depoisDaTroca.avisos.join() === "peca" && depoisDaTroca.texto.includes("flores secas") && depoisDaTroca.selo === "revisar",
+    "protótipo: os avisos mostram o conflito com o estilo (com a troca em um clique) e o pedido de mudar a peça, sem apagar o texto", JSON.stringify([noEstudio, depoisDaTroca]))
+  verificar(noEstudio.gerarVisivel, "protótipo: com o campo aberto e dois avisos, o botão Gerar continua visível na lateral", JSON.stringify(noEstudio))
+  await q.fill("textarea.campo-instrucoes", "  Tema de Natal,\n\ncom ramos de pinheiro\u200b desfocados ao fundo.  ")
+  const normalizado = "Tema de Natal, com ramos de pinheiro desfocados ao fundo."
+  const antes = await q.evaluate(() => ({
+    contador: document.querySelector(".contador-instrucoes").textContent, avisos: document.querySelectorAll(".aviso-instrucoes").length,
+    selo: document.querySelector(".selo-instrucoes").textContent, nota: document.querySelector(".nota-gerar").textContent,
+  }))
+  await q.click("button.gerar")
+  await q.waitForSelector('.versao[data-versao="v1"]')
+  const comTexto = await q.evaluate(() => ({
+    chip: !!document.querySelector(".chip-instrucoes"), rotulo: document.querySelector('.versao[data-versao="v1"]').getAttribute("aria-label"),
+    campo: document.querySelector("textarea.campo-instrucoes").value, cartao: document.querySelector(".cartao-instrucoes").hidden,
+  }))
+  verificar(antes.contador === `${[...normalizado].length}/500` && antes.avisos === 0 && antes.selo === "em uso" && antes.nota.includes("Com as instruções adicionais") &&
+    comTexto.chip && comTexto.rotulo.includes("com instruções") && comTexto.campo.includes("Tema de Natal") && comTexto.cartao,
+    "protótipo: o texto é normalizado (espaços, quebras e invisíveis), vai com a geração e fica no campo para a próxima", JSON.stringify([antes, comTexto]))
+  await q.click("button.chip-instrucoes")
+  const cartao = await q.evaluate(() => ({ visivel: !document.querySelector(".cartao-instrucoes").hidden, texto: document.querySelector(".texto-instrucoes")?.textContent ?? "", aviso: document.querySelector(".cartao-instrucoes").textContent }))
+  await q.click("button.limpar-instrucoes")
+  const limpo = await q.evaluate(() => ({ campo: document.querySelector("textarea.campo-instrucoes").value, selo: document.querySelector(".selo-instrucoes").textContent }))
+  await q.click("button.usar-instrucoes")
+  const reusado = await q.evaluate(() => document.querySelector("textarea.campo-instrucoes").value)
+  verificar(cartao.visivel && cartao.texto === `“${normalizado}”` && cartao.aviso.includes("não reflete as instruções") && limpo.campo === "" && limpo.selo === "opcional" && reusado === normalizado,
+    "protótipo: a versão guarda as próprias instruções, que podem voltar ao campo", JSON.stringify([cartao, limpo, reusado]))
+  await q.fill("textarea.campo-instrucoes", "a".repeat(501))
+  const longo = await q.evaluate(() => ({
+    contador: document.querySelector(".contador-instrucoes").textContent, passou: document.querySelector(".contador-instrucoes").classList.contains("passou"),
+    invalido: document.querySelector("textarea.campo-instrucoes").getAttribute("aria-invalid"), gerar: document.querySelector("button.gerar").disabled, nota: document.querySelector(".nota-gerar").textContent,
+  }))
+  await q.fill("textarea.campo-instrucoes", "")
+  const vazio = await q.evaluate(() => !document.querySelector("button.gerar").disabled)
+  await q.click("button.gerar")
+  await q.waitForSelector('.versao[data-versao="v2"]')
+  const semTexto = await q.evaluate(() => ({ chip: !!document.querySelector(".chip-instrucoes"), rotulo: document.querySelector('.versao[data-versao="v2"]').getAttribute("aria-label") }))
+  verificar(longo.contador === "501/500" && longo.passou && longo.invalido === "true" && longo.gerar && longo.nota.includes("passam de 500") && vazio && !semTexto.chip && !semTexto.rotulo.includes("instruções"),
+    "protótipo: acima de 500 caracteres, Gerar fica desabilitado; com o campo vazio, a geração é a de antes", JSON.stringify([longo, vazio, semTexto]))
+  await q.selectOption("#simular", "recusa")
+  await q.fill("textarea.campo-instrucoes", "Luz quente de fim de tarde.")
+  const avisoDaLuz = await q.evaluate(() => [...document.querySelectorAll(".aviso-instrucoes")].map((a) => a.dataset.aviso).join())
+  await q.click("button.gerar")
+  await q.waitForSelector(".falha:not([hidden])")
+  const recusaComTexto = await q.evaluate(() => document.querySelector(".falha").textContent)
+  await q.click("button.abrir-instrucoes")
+  const recolhido = await q.evaluate(() => ({ corpo: document.querySelector(".corpo-instrucoes").hidden, selo: document.querySelector(".selo-instrucoes").textContent }))
+  verificar(avisoDaLuz === "luz" && recusaComTexto.includes("recusou o pedido") && recusaComTexto.includes("reformule ou apague") && recolhido.corpo && recolhido.selo === "revisar",
+    "protótipo: luz colorida avisa sobre a cor da peça; a recusa orienta a rever o texto; recolhido, o selo diz que há texto a revisar", JSON.stringify([avisoDaLuz, recusaComTexto, recolhido]))
+  await q.selectOption("#simular", "sucesso")
   verificar(pr.fora.length === 0 && pr.bloqueios.length === 0, "protótipo: abre do disco, sem pedidos para fora, bloqueios ou erros", JSON.stringify([pr.fora, pr.bloqueios]))
   await q.close()
 

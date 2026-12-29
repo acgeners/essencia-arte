@@ -4,16 +4,17 @@ import { lerPreco, PADRAO_PRECO } from "@/lib/catalogo/preco"
 import { CAMPOS_DO_PRODUTO, DESCRICAO_MAXIMA, normalizarDescricao, tamanhoDaDescricao, validarProduto, type CampoDoProduto } from "@/lib/catalogo/produto"
 import { PUBLICADO_SEM_IMAGEM } from "@/lib/catalogo/mensagens"
 import { ROTULO_DA_SITUACAO, type Situacao } from "@/lib/catalogo/situacao"
-import { conferirEnvio } from "@/lib/catalogo/imagens"
+import { conferirEnvio, ehImagemGerada } from "@/lib/catalogo/imagens"
 import { prepararImagem } from "@/lib/catalogo/preparar-imagem"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createProduct, updateProduct, createCategory } from "./actions"
 import { toast } from "sonner"
-import { X, Plus, ChevronRight, ChevronLeft, Star, SlidersHorizontal, Truck } from "lucide-react"
+import { X, Plus, ChevronRight, ChevronLeft, Star, SlidersHorizontal, Truck, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Janela } from "@/components/ui/dialog"
+import { EditorDeFotoIA } from "./editor-ia/editor-de-foto"
 
 type Product = {
   id: string
@@ -49,9 +50,18 @@ const NOTA_DA_SITUACAO: Record<Situacao, string> = {
 
 type Category = { id: string; name: string; padrao?: { versao: number; campos: number } | null }
 
-type Preview =
+/**
+ * Uma imagem do formulário. `gerada`: versão da edição com IA ainda não salva (o
+ * servidor confirma a origem ao salvar, pela impressão digital); `origem`: o id da
+ * foto de onde ela saiu (as versões entram logo depois dela).
+ */
+type Preview = { id: string } & (
   | { src: string; isExisting: true }
-  | { src: string; isExisting: false; file: File }
+  | { src: string; isExisting: false; file: File; gerada?: boolean; origem?: string }
+)
+
+let contadorDeImagens = 0
+const novoId = () => `imagem-${++contadorDeImagens}`
 
 type Erros = Partial<Record<CampoDoProduto, string>>
 
@@ -95,18 +105,23 @@ export function ProductForm({
   product,
   categories,
   onClose,
+  iaFotos = false,
 }: {
   product: Product | null
   categories: Category[]
   onClose: () => void
+  /** A edição de fotografias com IA está ligada (o servidor decide; sem ela, o botão "IA" não aparece). */
+  iaFotos?: boolean
 }) {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
   /** Imagens novas sendo preparadas no navegador (redução, sem metadados). */
   const [preparando, setPreparando] = useState(0)
   const [previews, setPreviews] = useState<Preview[]>(
-    (product?.images ?? []).filter(Boolean).map((src) => ({ src, isExisting: true }))
+    (product?.images ?? []).filter(Boolean).map((src) => ({ id: novoId(), src, isExisting: true }))
   )
+  /** A foto aberta no editor com IA (o id da imagem do formulário). */
+  const [editorIA, setEditorIA] = useState<string | null>(null)
   const [localCategories, setLocalCategories] = useState<Category[]>(categories)
   // Uma categoria por produto (COE-6), a mesma que a loja usa. Antes eram
   // várias caixinhas gravadas noutra tabela, que a loja não lia.
@@ -161,8 +176,21 @@ export function ProductForm({
         toast.error(r.erro)
         continue
       }
-      setPreviews((prev) => [...prev, { src: URL.createObjectURL(r.file), isExisting: false, file: r.file }])
+      setPreviews((prev) => [...prev, { id: novoId(), src: URL.createObjectURL(r.file), isExisting: false, file: r.file }])
     }
+  }
+
+  /**
+   * A versão gerada entra logo depois da foto de origem (e das versões dela já
+   * adicionadas); a capa não muda. Ela só vai para o Storage quando o produto é salvo.
+   */
+  function adicionarVersao(origem: string, versao: { file: File; url: string }) {
+    setAlterado(true)
+    setPreviews((prev) => {
+      const ultima = prev.findLastIndex((p) => p.id === origem || (!p.isExisting && p.origem === origem))
+      const nova: Preview = { id: novoId(), src: versao.url, isExisting: false, file: versao.file, gerada: true, origem }
+      return ultima < 0 ? [...prev, nova] : [...prev.slice(0, ultima + 1), nova, ...prev.slice(ultima + 1)]
+    })
   }
 
   function removePreview(index: number) {
@@ -243,13 +271,15 @@ export function ProductForm({
     setErros({})
     setIsLoading(true)
 
-    // Imagens na ordem atual: existentes → URLs, novas → Files
+    // Imagens na ordem atual: existentes → URLs, novas → Files, e a ordem da tela
+    // (o servidor junta as duas listas nela: src/lib/catalogo/imagens.ts, ordenarImagens).
     previews.forEach((p) => {
       if (p.isExisting) {
         formData.append("existingImageUrls", p.src)
       } else {
         formData.append("imageFiles", p.file)
       }
+      formData.append("ordemImagens", p.isExisting ? "existente" : "nova")
     })
     if (product) formData.append("versaoPersonalizacao", String(product.personalizacao?.versao ?? ""))
     // Onda 4: na criação, numa categoria com padrão, como a personalização começa.
@@ -408,18 +438,34 @@ export function ProductForm({
                 {previews.length > 0 && (
                   <div className="grid grid-cols-3 gap-2 mb-2">
                     {previews.map((p, i) => (
-                      <div key={i} className="relative group">
+                      <div key={p.id} className="relative group" data-testid="imagem-do-formulario">
                         {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) e do Storage, no painel */}
                         <img
                           src={p.src}
                           alt={`Imagem ${i + 1}`}
-                          className="h-24 w-full object-cover rounded-lg border border-input"
+                          className="aspect-square w-full object-cover rounded-lg border border-input"
                         />
                         {/* Indicador de capa */}
                         {i === 0 && (
                           <span className="absolute bottom-1 left-1 flex items-center gap-0.5 bg-primary/90 text-primary-foreground text-[9px] font-bold px-1.5 py-0.5 rounded">
                             <Star className="h-2.5 w-2.5" /> Capa
                           </span>
+                        )}
+                        {/* Edição com IA: o selo das geradas; o botão só nas fotos reais (a edição parte sempre da original). */}
+                        {(p.isExisting ? ehImagemGerada(p.src) : p.gerada) ? (
+                          <span className="absolute top-1 left-1 flex items-center gap-0.5 rounded bg-foreground/80 px-1.5 py-0.5 text-[9px] font-bold text-white" data-testid="selo-ia">
+                            <Sparkles className="h-2.5 w-2.5" /> {p.isExisting ? "IA" : "IA · nova"}
+                          </span>
+                        ) : iaFotos && (
+                          <button
+                            type="button"
+                            onClick={() => setEditorIA(p.id)}
+                            aria-label={`Editar a imagem ${i + 1} com IA`}
+                            data-testid="editar-com-ia"
+                            className="absolute right-1 bottom-1 z-[1] flex items-center gap-0.5 rounded-full border border-primary/35 bg-white/95 py-0.5 pr-2 pl-1.5 text-[11px] font-bold text-primary-hover shadow-sm hover:border-primary hover:bg-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                          >
+                            <Sparkles className="h-3 w-3" /> IA
+                          </button>
                         )}
                         {/* Controles: aparecem ao passar o mouse e com o foco do teclado */}
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
@@ -453,6 +499,12 @@ export function ProductForm({
                       </div>
                     ))}
                   </div>
+                )}
+
+                {previews.some((p) => !p.isExisting && p.gerada) && (
+                  <p className="mb-2 text-xs text-muted-foreground" data-testid="nota-versoes-ia">
+                    As versões geradas com IA ainda não foram salvas: elas vão para a loja quando você salvar o produto.
+                  </p>
                 )}
 
                 <button
@@ -643,6 +695,19 @@ export function ProductForm({
             </button>
           </div>
         </form>
+        {editorIA && (() => {
+          const p = previews.find((x) => x.id === editorIA)
+          if (!p) return null
+          return (
+            <EditorDeFotoIA
+              origem={{ src: p.src, file: p.isExisting ? null : p.file }}
+              produtoId={product?.id ?? null}
+              nomeDoProduto={product?.name ?? ""}
+              aoAdicionar={(v) => adicionarVersao(p.id, v)}
+              aoFechar={() => setEditorIA(null)}
+            />
+          )
+        })()}
     </Janela>
   )
 }

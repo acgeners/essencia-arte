@@ -37,9 +37,9 @@ export type ImagemEnviada = { url: string; caminho: string }
  * bytes, sem sobrescrever. Na falha, o caminho volta junto: sem resposta do
  * Storage, o arquivo pode ter sido gravado mesmo assim.
  */
-async function enviarImagem(file: File, tipo: TipoDeImagem): Promise<{ ok: true; imagem: ImagemEnviada } | { ok: false; caminho: string }> {
+async function enviarImagem(file: File, tipo: TipoDeImagem, gerada: boolean): Promise<{ ok: true; imagem: ImagemEnviada } | { ok: false; caminho: string }> {
   const admin = createAdminClient()
-  const caminho = caminhoDoArquivoNovo(tipo, randomUUID())
+  const caminho = caminhoDoArquivoNovo(tipo, randomUUID(), gerada)
   try {
     const { error } = await admin.storage.from(BUCKET).upload(caminho, file, { upsert: false, contentType: tipo })
     if (error) {
@@ -67,9 +67,10 @@ export type EnvioDasImagens =
  * antes de enviar a primeira (tipo pelos bytes e tamanho); depois, uma a uma.
  * Uma recusa interrompe: a gravação não segue sem o arquivo, e quem chamou
  * registra os órfãos para a limpeza (que só remove o que nenhum produto usa e,
- * se o arquivo não existir, só deixa a lápide).
+ * se o arquivo não existir, só deixa a lápide). As geradas pela edição com IA
+ * (reconhecidas pelo servidor, src/server/ia/procedencia.ts) recebem o prefixo ia-.
  */
-export async function enviarImagens(files: File[]): Promise<EnvioDasImagens> {
+export async function enviarImagens(files: File[], { geradas = [] }: { geradas?: readonly boolean[] } = {}): Promise<EnvioDasImagens> {
   const conferidas: { file: File; tipo: TipoDeImagem }[] = []
   for (const file of files) {
     const inicio = new Uint8Array(await file.slice(0, 16).arrayBuffer())
@@ -78,8 +79,8 @@ export async function enviarImagens(files: File[]): Promise<EnvioDasImagens> {
     conferidas.push({ file, tipo: c.tipo })
   }
   const enviadas: ImagemEnviada[] = []
-  for (const { file, tipo } of conferidas) {
-    const r = await enviarImagem(file, tipo)
+  for (const [i, { file, tipo }] of conferidas.entries()) {
+    const r = await enviarImagem(file, tipo, geradas[i] === true)
     if (!r.ok) {
       return {
         ok: false,

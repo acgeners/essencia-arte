@@ -249,6 +249,86 @@ export type Database = {
         }
         Relationships: []
       }
+      ia_chamadas: {
+        Row: {
+          caminho: string | null
+          chave: string
+          com_instrucoes: boolean
+          concluida_em: string | null
+          conta: string
+          criada_em: string
+          custo_real: number | null
+          custo_reservado: number
+          erro: string | null
+          estado: string
+          ferramenta: string
+          id: number
+          modelo: string
+          modo: string
+          paleta: string | null
+          pedido: string | null
+          presets_versao: string
+          produto: string | null
+          resultado_sha256: string | null
+          revisada_em: string | null
+          uso: Json | null
+        }
+        Insert: {
+          caminho?: string | null
+          chave: string
+          com_instrucoes?: boolean
+          concluida_em?: string | null
+          conta: string
+          criada_em?: string
+          custo_real?: number | null
+          custo_reservado: number
+          erro?: string | null
+          estado?: string
+          ferramenta: string
+          id?: never
+          modelo: string
+          modo: string
+          paleta?: string | null
+          pedido?: string | null
+          presets_versao: string
+          produto?: string | null
+          resultado_sha256?: string | null
+          revisada_em?: string | null
+          uso?: Json | null
+        }
+        Update: {
+          caminho?: string | null
+          chave?: string
+          com_instrucoes?: boolean
+          concluida_em?: string | null
+          conta?: string
+          criada_em?: string
+          custo_real?: number | null
+          custo_reservado?: number
+          erro?: string | null
+          estado?: string
+          ferramenta?: string
+          id?: never
+          modelo?: string
+          modo?: string
+          paleta?: string | null
+          pedido?: string | null
+          presets_versao?: string
+          produto?: string | null
+          resultado_sha256?: string | null
+          revisada_em?: string | null
+          uso?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ia_chamadas_produto_fkey"
+            columns: ["produto"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       imagens_descartadas: {
         Row: {
           caminho: string
@@ -1215,6 +1295,46 @@ export type Database = {
         Args: { p_produto: string; p_versao_esperada: number }
         Returns: undefined
       }
+      ia_concluir: {
+        Args: {
+          p_conta: string
+          p_custo_real: number
+          p_erro: string
+          p_estado: string
+          p_id: number
+          p_pedido: string
+          p_sha256: string
+          p_uso: Json
+        }
+        Returns: boolean
+      }
+      ia_impressoes_conhecidas: {
+        Args: { p_conta: string; p_sha256: string[] }
+        Returns: string[]
+      }
+      ia_inicio_do_mes: { Args: never; Returns: string }
+      ia_registrar_caminho: {
+        Args: { p_caminho: string; p_conta: string; p_sha256: string }
+        Returns: boolean
+      }
+      ia_reservar: {
+        Args: {
+          p_chave: string
+          p_com_instrucoes: boolean
+          p_conta: string
+          p_ferramenta: string
+          p_limite_dolares: number
+          p_limite_geracoes: number
+          p_modelo: string
+          p_modo: string
+          p_paleta: string
+          p_presets_versao: string
+          p_produto: string
+          p_reserva: number
+        }
+        Returns: Json
+      }
+      ia_resumo_do_mes: { Args: { p_ferramenta: string }; Returns: Json }
       instantaneo_valido: { Args: { p: Json }; Returns: boolean }
       is_admin: { Args: never; Returns: boolean }
       limpar_dados_de_origem: { Args: never; Returns: Json }

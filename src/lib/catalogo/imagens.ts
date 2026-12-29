@@ -64,9 +64,47 @@ export function conferirImagem(nome: string, tamanho: number, inicio: Uint8Array
  * do tipo conferido pelos bytes. O nome aleatório evita sobrescrever um envio
  * simultâneo e adivinhar endereços; não é controle de acesso (o bucket é
  * público pelo endereço).
+ *
+ * Uma imagem gerada pela edição com IA leva o prefixo ia- (gerada = true). Quem
+ * decide é o servidor, pela impressão digital registrada na geração ou pelo
+ * manifesto da OpenAI (src/server/ia/procedencia.ts); o nome que vem do navegador
+ * nunca conta.
  */
-export function caminhoDoArquivoNovo(tipo: TipoDeImagem, id: string): string {
-  return `${PASTA_DO_APP}${id}.${EXTENSAO_DO_TIPO[tipo]}`
+export function caminhoDoArquivoNovo(tipo: TipoDeImagem, id: string, gerada = false): string {
+  return `${PASTA_DO_APP}${gerada ? PREFIXO_DAS_GERADAS : ""}${id}.${EXTENSAO_DO_TIPO[tipo]}`
+}
+
+export const PREFIXO_DAS_GERADAS = "ia-"
+
+/** Se a imagem salva foi gerada pela edição com IA (o caminho que só o servidor decide). */
+export const ehImagemGerada = (url: string) => {
+  try {
+    return new URL(url).pathname.includes(`/${PASTA_DO_APP}${PREFIXO_DAS_GERADAS}`)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A ordem das imagens na gravação, como a tela mostra (capa primeiro). O formulário
+ * manda uma marca por imagem ("existente" ou "nova"), na ordem da tela; as
+ * existentes e as novas chegam em listas separadas. Antes (até 2026-12-29), as novas
+ * iam sempre para o fim, mesmo que a tela as tivesse posto antes; a versão gerada
+ * pela IA entra logo depois da original. Sem a ordem, ou com uma ordem que não bate
+ * com as listas (app anterior), vale a de antes.
+ */
+export function ordenarImagens(ordem: readonly unknown[], existentes: readonly string[], novas: readonly string[]): string[] {
+  const antes = [...existentes, ...novas]
+  if (ordem.length !== antes.length) return antes
+  const e = [...existentes]
+  const n = [...novas]
+  const lista: string[] = []
+  for (const marca of ordem) {
+    const proxima = marca === "existente" ? e.shift() : marca === "nova" ? n.shift() : undefined
+    if (proxima === undefined) return antes
+    lista.push(proxima)
+  }
+  return lista
 }
 
 /** As dimensões depois da redução (sem ampliar), com o lado maior até `ladoMaximo`. */

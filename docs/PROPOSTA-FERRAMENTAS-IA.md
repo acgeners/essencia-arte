@@ -98,9 +98,9 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
   - SDK oficial de cada provedor, saída estruturada, sem ferramentas e com tempo limite;
   - nos testes e na CI, um provedor simulado.
 
-### 4.1 Sugestão de descrição por IA: proposta (2026-12-30, sem implementação)
+### 4.1 Sugestão de descrição por IA: proposta aprovada pela Ana e implementação local (2026-12-30)
 
-Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. Nenhuma chamada paga foi feita.
+Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. **A Ana aprovou a proposta em 2026-12-30, com as decisões e os ajustes registrados abaixo, e autorizou a implementação local** (o simulado, a migration só no banco local, os testes e o PR). Nenhuma chamada paga foi feita, e nada foi publicado.
 
 **O estado atual** [F, conferido em 2026-12-30]:
 - **O cadastro** (`products`):
@@ -256,8 +256,8 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   - a rota `/api/admin/ia/descricao` (GET para a disponibilidade e a cota; POST para a sugestão);
   - o painel no formulário;
   - o `pnpm dev:local` com o simulado.
-- **A privacidade:**
-  - vão só os dados do catálogo, que já são públicos na loja, mais as instruções da administração;
+- **A privacidade** (corrigida pela Ana: os dados de produtos novos, de rascunhos e as instruções não são necessariamente públicos):
+  - a minimização: vai só o necessário para descrever a peça, sem preço, prazos, estoque, situação, fotos, ids nem dados de cliente;
   - o pedido vai com `store: false`. [F] Na API de respostas, o padrão é guardar.
   - [F] Os registros de abuso da OpenAI ficam até 30 dias.
   - o registro guarda o custo, o uso, o estado e se houve instruções, mas nem o texto nem as instruções.
@@ -295,26 +295,87 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   A Ana avalia a fidelidade e o texto. Não há prova de conceito separada.
 
 **A sequência**, cada passo com autorização própria:
-1. a aprovação desta proposta e das decisões abaixo;
-2. a implementação local com o simulado, a migration só no banco local, os testes e um PR;
+1. ✅ a aprovação desta proposta e das decisões abaixo (2026-12-30);
+2. ✅ a implementação local com o simulado, a migration só no banco local, os testes e um PR (2026-12-30, abaixo);
 3. a publicação com a ferramenta desligada (a migration em produção e o merge);
 4. a Ana cria o projeto e a chave na OpenAI e as variáveis na Vercel;
 5. a liberação da trava e as 3 chamadas de validação.
 
-**As decisões da Ana** (de produto; as técnicas estão acima):
-1. **Fontes de fatos:** além do cadastro, as instruções podem trazer fatos da peça, como o material ou o tamanho, que a IA usa sem acrescentar outros? [R] Sim.
-2. **A foto como fonte:** [R] não, no MVP. Ela enriqueceria o texto, mas levaria a afirmações visuais sem fundamento no cadastro (o material, a cor exata) e ao envio de mais uma foto.
-3. **Os fatos da loja e as opções:**
-   - quais afirmações valem para todas as peças (por exemplo, "feitas à mão" e "personalizadas sob encomenda")? O texto é da Ana;
-   - as opções: [R] descrever o que se personaliza, com no máximo uns poucos exemplos, sem contagens, preços nem estoque.
-4. **Um modelo só, sem avaliação comparativa:** o `gpt-6-luna`, com as 3 chamadas de validação, no lugar da avaliação com dois modelos de 2026-12-22. É uma mudança numa decisão anterior.
-5. **Sem a lista de afirmações com origem,** do desenho de 2026-12-22: no lugar, os avisos e "Dados usados".
-6. **O estilo padrão:**
-   - o tom (por exemplo, acolhedor e cuidadoso);
-   - a pessoa ("você");
-   - a extensão: [R] de 2 a 3 parágrafos curtos, de 400 a 800 caracteres;
-   - sem listas.
-7. **O limite mensal:** [R] 100 sugestões.
+**As decisões da Ana** (2026-12-30):
+1. **Fontes de fatos:** as instruções adicionais podem trazer fatos da peça, além do tom, do estilo e da extensão.
+2. **A foto:** não é fonte de informação no MVP.
+3. **O modelo:** o `gpt-6-luna`, sem avaliação comparativa.
+4. **"Dados usados" e os avisos ficam;** a lista de afirmações com as fontes sai.
+5. **Os limites:**
+   - 100 sugestões e US$ 0,50 por mês no app;
+   - um projeto e credenciais próprios na OpenAI, com limite rígido de US$ 1;
+   - a configuração e a cota da edição de fotografias preservadas integralmente.
+6. **Os fatos gerais da loja**, como contexto, sem obrigação de aparecerem em todas as descrições e sem textos repetitivos entre produtos:
+   - os produtos são confeccionados artesanalmente;
+   - são personalizados sob encomenda;
+   - as personalizações são escolhidas conforme as opções disponíveis para cada produto;
+   - pequenas variações entre peças podem ocorrer, pelo processo artesanal.
+7. **A escrita:**
+   - português do Brasil, comercial, acolhedora, profissional e natural;
+   - o que ajuda o cliente a conhecer e escolher o produto;
+   - normalmente de um a três parágrafos curtos, proporcionais aos dados, **sem mínimo de caracteres**;
+   - sem clichês, superlativos, exageros, redundâncias nem frases genéricas;
+   - a primeira frase informativa, boa para a meta descrição;
+   - dentro do limite do campo.
+8. **A fidelidade:**
+   - distinguir o produto base, as opções de personalização, os adicionais opcionais e o que depende de outra escolha;
+   - nunca apresentar uma opção como incluída;
+   - com dados insuficientes, um texto curto e verdadeiro, com as sugestões do que enriqueceria o texto à parte.
+9. **A interface:**
+   - o painel integrado ao campo, sem janela complexa;
+   - a descrição existente intacta até a aprovação explícita;
+   - **uma resposta atrasada nunca é aplicada a outro produto ou formulário**;
+   - nada é salvo ou publicado automaticamente.
+
+**A implementação local** (2026-12-30, ramo `proposta-descricao-ia`; nada publicado) [F]:
+- **A migration** `20261230000000_sugestao_de_descricao_ia.sql`, aplicada **só no banco local** (`supabase migration up --local`, sem reset; os dados da avaliação ficaram intactos):
+  - a ferramenta `'descricao'`;
+  - o modo obrigatório só nas fotos;
+  - a paleta e o caminho só nas fotos.
+
+  As funções não mudam.
+- **A configuração** (`src/server/ia/configuracao.ts`):
+  - `lerConfiguracaoDasDescricoes`, com `IA_DESCRICOES`, `OPENAI_API_KEY_TEXTO` e a trava `CHAMADAS_REAIS_DESCRICOES`, **fechada**;
+  - a regra das fotos passou para uma função comum, com o mesmo comportamento (os testes das fotos não mudaram).
+- **Os clientes:**
+  - o envio (`postarNaOpenAI`) e a regra do endereço (`enderecoDaOpenAI`) saíram do cliente das fotos, e os dois clientes os usam;
+  - o de texto (`src/server/ia/texto.ts`): POST em `/v1/responses`, com 45 s, e o simulado.
+- **O registro:** `registroDaFerramenta(ferramenta)`. O das fotos é o mesmo de antes.
+- **O resto:**
+  - os módulos puros em `src/lib/ia/descricao/`: os dados, o pedido (as instruções do modelo, o esquema e a leitura tolerante), os custos, os avisos e as mensagens;
+  - no servidor: `descricao.ts` (a prévia, a cota e a sugestão) e `fonte-da-descricao.ts` (a leitura pela sessão, com a RLS);
+  - a rota `/api/admin/ia/descricao`;
+  - o painel `sugestao-descricao.tsx` no formulário;
+  - o `pnpm dev:local` com o simulado.
+- **As respostas atrasadas:**
+  - cada pedido tem um número, e só o último vale;
+  - fechar o formulário, trocar de produto ou "Cancelar" cancela o pedido;
+  - o e2e confere os dois casos.
+- **Os testes:**
+  - unidade: 786 de 786 (36 novos), com tsc e lint limpos;
+  - banco: `ia_descricao.sql` 17 de 17 e `ia_fotos.sql` 41 de 41;
+  - e2e com o simulado: `test:ia-descricao` 14 de 14 e `test:ia-fotos` 23 de 23, sem regressão;
+  - a conferência visual do painel, no computador e no celular, com um produto fictício.
+- **As limitações:**
+  - [I] O formato da API de respostas (a saída estruturada, o uso, a recusa, a resposta incompleta) segue a documentação e foi testado só contra o servidor falso. As 3 chamadas de validação o confirmam.
+  - O simulado escreve um texto de exemplo pelos dados e não segue as instruções: serve para avaliar a tela, não a qualidade do texto.
+  - Os avisos são expressões simples e erram para os dois lados. Um número que aparece nos dados por outro motivo, como o limite de caracteres de um campo, não gera aviso.
+  - O produto novo só usa o padrão da categoria quando o segue ou copia. Sem padrão, a sugestão sai mais curta, e o painel indica "Pode melhorar com".
+  - Uma sugestão cancelada depois de sair conta na cota.
+- **A publicação recomendada**, cada passo com autorização própria, no desenho das etapas 7 e 8 das fotos:
+  1. a revisão do PR, com a CI verde e a `segredos`;
+  2. a migration em produção, pelo procedimento da seção 5.9: a linha de base e o backup, o ensaio local numa transação desfeita, um único POST com a trava e a conferência;
+  3. o merge, com a trava da descrição fechada e sem as variáveis. Nada muda para quem usa a loja nem para a edição de fotos;
+  4. a Ana cria o projeto na OpenAI e as variáveis na Vercel:
+     - o projeto com limite rígido de US$ 1, só o `gpt-6-luna`, a chave restrita a `/v1/responses` e a recarga automática desligada;
+     - `OPENAI_API_KEY_TEXTO`, sensível, e `IA_DESCRICOES=openai`, as duas só no Production;
+  5. o PR da liberação da trava da descrição (o merge liga a ferramenta) e as 3 chamadas de validação, com o registro conferido;
+  6. a desativação: revogar a chave, que é imediato, e reverter a liberação.
 
 ## 5. Edição de fotografias com IA (edição generativa e direção fotográfica)
 
@@ -1692,7 +1753,7 @@ Com ~30 gerações de uso, o custo fica em centavos. **Conferido em 2026-12-30:*
    - a integração da **Edição de fotografias com IA** ao formulário (seção 5.4), com as instruções adicionais (seção 5.8) e com P3 e P4 compartilhados pelas duas ferramentas. A implementação é local, com o provedor simulado, num PR, e os testes não fazem chamadas pagas;
    - a publicação, com autorização própria, com a ferramenta desligada. No lançamento, só os modos e as paletas aprovados;
    - a validação mínima com a API real, com autorização própria.
-6. Sugestão de descrição: **proposta na seção 4.1 (2026-12-30)**, aguardando a aprovação da Ana. Recomenda um modelo só (`gpt-6-luna`), com o simulado nos testes e 3 chamadas de validação, no lugar da avaliação comparativa.
+6. Sugestão de descrição: **proposta aprovada e implementação local em 2026-12-30** (seção 4.1), com o `gpt-6-luna`, o simulado nos testes e 3 chamadas de validação, no lugar da avaliação comparativa. A publicação segue a sequência da seção 4.1, com autorização própria.
 
 **Continuam dependendo de autorização própria:**
 - chamadas pagas;

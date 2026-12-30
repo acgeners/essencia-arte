@@ -16,7 +16,8 @@ export type PedidoDeReserva = {
   produto: string | null
   chave: string
   modelo: string
-  modo: Modo
+  /** Só nas fotos; a descrição não tem modo nem paleta. */
+  modo: Modo | null
   paleta: Paleta | null
   presetsVersao: string
   comInstrucoes: boolean
@@ -43,18 +44,20 @@ export type Registro = {
   resumo(): Promise<ResumoDoMes>
 }
 
-const FERRAMENTA = "fotos"
+/** As ferramentas do registro (a migration 20261230000000 acrescentou a descrição). */
+export type Ferramenta = "fotos" | "descricao"
 const MOTIVOS = new Set(["repetida", "em_andamento", "cota_geracoes", "cota_dolares", "revisao"])
 
-export const registroDoBanco: Registro = {
+/** O registro de uma ferramenta: a cota, o andamento e a revisão de cada uma ficam separados no banco. */
+export const registroDaFerramenta = (ferramenta: Ferramenta): Registro => ({
   async reservar(p) {
     const { data, error } = await createAdminClient().rpc("ia_reservar", {
-      p_ferramenta: FERRAMENTA,
+      p_ferramenta: ferramenta,
       p_conta: p.conta,
       p_produto: p.produto as string,
       p_chave: p.chave,
       p_modelo: p.modelo,
-      p_modo: p.modo,
+      p_modo: p.modo as string,
       p_paleta: p.paleta as string,
       p_presets_versao: p.presetsVersao,
       p_com_instrucoes: p.comInstrucoes,
@@ -83,12 +86,15 @@ export const registroDoBanco: Registro = {
     return data === true
   },
   async resumo() {
-    const { data, error } = await createAdminClient().rpc("ia_resumo_do_mes", { p_ferramenta: FERRAMENTA })
+    const { data, error } = await createAdminClient().rpc("ia_resumo_do_mes", { p_ferramenta: ferramenta })
     if (error) throw new Error(`ia_resumo_do_mes: ${error.code ?? error.message}`)
     const r = (data ?? {}) as Partial<ResumoDoMes>
     return { geracoes: Number(r.geracoes) || 0, comprometido: Number(r.comprometido) || 0, em_andamento: r.em_andamento === true, revisao_pendente: r.revisao_pendente === true }
   },
-}
+})
+
+/** O registro da edição de fotografias (o mesmo de antes da descrição). */
+export const registroDoBanco: Registro = registroDaFerramenta("fotos")
 
 /** Das impressões digitais dadas, as de gerações concluídas da conta. Falha: lança (quem chama decide). */
 export async function impressoesConhecidas(conta: string, sha256: string[]): Promise<Set<string>> {

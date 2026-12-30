@@ -56,26 +56,65 @@ const FORMATO_DA_CHAVE = /^sk-[A-Za-z0-9_-]{20,}$/
  * VERCEL_ENV=production (por exemplo, um `vercel env pull` do Production) continua
  * fora, e um build de produção sem VERCEL_ENV (um `next start` local) também.
  */
-export const noProductionDaVercel = (env: Record<string, string | undefined> = process.env) =>
+export const noProductionDaVercel = (env: Record<string, string | undefined> = process.env): boolean =>
   env.NODE_ENV === "production" && env.VERCEL_ENV === "production"
 
-export function lerConfiguracaoDasFotos(env: Record<string, string | undefined> = process.env, travas: { liberadas: boolean } = CHAMADAS_REAIS): ConfiguracaoDasFotos {
-  const valor = env.IA_FOTOS?.trim()
+type Env = Record<string, string | undefined>
+type EstadoDaFerramenta = { estado: "desligada"; motivo: string } | { estado: "simulado" } | { estado: "openai"; chave: string }
+
+/**
+ * A regra comum às ferramentas (as mesmas condições, na mesma ordem): as prévias
+ * sempre desligadas; o simulado só fora de qualquer build de produção e do Production
+ * da Vercel; o provedor real só com a trava da ferramenta liberada, no Production da
+ * Vercel e com a chave da ferramenta no formato. Cada ferramenta tem o próprio
+ * interruptor, a própria chave e a própria trava.
+ */
+function estadoDaFerramenta(env: Env, nomes: { interruptor: string; chave: string }, travas: { liberadas: boolean }): EstadoDaFerramenta {
+  const valor = env[nomes.interruptor]?.trim()
   const buildDeProducao = env.NODE_ENV === "production"
   if (env.VERCEL_ENV === "preview") return { estado: "desligada", motivo: "as prévias da Vercel não usam a ferramenta (usam o banco de produção)" }
   if (valor === "simulado") {
     if (buildDeProducao || env.VERCEL_ENV === "production") return { estado: "desligada", motivo: "o simulado só roda em desenvolvimento e testes" }
-    return { estado: "simulado", exemplos: env.IA_FOTOS_EXEMPLOS?.trim() || null }
+    return { estado: "simulado" }
   }
   if (valor === "openai") {
     if (!travas.liberadas) return { estado: "desligada", motivo: "chamadas reais bloqueadas no código" }
     if (!noProductionDaVercel(env)) return { estado: "desligada", motivo: "o provedor real só roda no ambiente Production da Vercel" }
-    const chave = env.OPENAI_API_KEY?.trim() ?? ""
+    const chave = env[nomes.chave]?.trim() ?? ""
     if (!FORMATO_DA_CHAVE.test(chave)) return { estado: "desligada", motivo: "a chave da OpenAI está ausente ou fora do formato" }
     return { estado: "openai", chave }
   }
-  return { estado: "desligada", motivo: "IA_FOTOS não está ligada" }
+  return { estado: "desligada", motivo: `${nomes.interruptor} não está ligada` }
+}
+
+export function lerConfiguracaoDasFotos(env: Env = process.env, travas: { liberadas: boolean } = CHAMADAS_REAIS): ConfiguracaoDasFotos {
+  const r = estadoDaFerramenta(env, { interruptor: "IA_FOTOS", chave: "OPENAI_API_KEY" }, travas)
+  return r.estado === "simulado" ? { estado: "simulado", exemplos: env.IA_FOTOS_EXEMPLOS?.trim() || null } : r
 }
 
 /** Se o botão "IA" aparece no formulário do produto. */
 export const ferramentaDasFotosLigada = () => lerConfiguracaoDasFotos().estado !== "desligada"
+
+/**
+ * A sugestão de descrição por IA (docs/PROPOSTA-FERRAMENTAS-IA.md, §4.1), com o
+ * interruptor, a chave e a trava próprios, separados dos das fotos:
+ *   - IA_DESCRICOES=openai: o provedor real (gpt-6-luna), com OPENAI_API_KEY_TEXTO, a
+ *     chave de um projeto próprio da OpenAI. Só com CHAMADAS_REAIS_DESCRICOES liberada
+ *     e só no Production da Vercel (a mesma regra das fotos);
+ *   - IA_DESCRICOES=simulado: o simulado, sem rede, só em desenvolvimento e testes;
+ *   - ausente ou outro valor: desligada (o botão "Sugerir com IA" nem aparece).
+ * A chave das fotos nunca serve para o texto, e vice-versa.
+ */
+export const CHAMADAS_REAIS_DESCRICOES = {
+  liberadas: false,
+  motivo: "as chamadas reais da sugestão de descrição aguardam a validação final, com autorização própria (docs/PROPOSTA-FERRAMENTAS-IA.md, §4.1)",
+} as const
+
+export type ConfiguracaoDasDescricoes = EstadoDaFerramenta
+
+export function lerConfiguracaoDasDescricoes(env: Env = process.env, travas: { liberadas: boolean } = CHAMADAS_REAIS_DESCRICOES): ConfiguracaoDasDescricoes {
+  return estadoDaFerramenta(env, { interruptor: "IA_DESCRICOES", chave: "OPENAI_API_KEY_TEXTO" }, travas)
+}
+
+/** Se o botão "Sugerir com IA" aparece abaixo do campo Descrição. */
+export const ferramentaDasDescricoesLigada = () => lerConfiguracaoDasDescricoes().estado !== "desligada"

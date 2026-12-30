@@ -1,0 +1,200 @@
+#!/usr/bin/env node
+// Sugestão de descrição por IA no painel (docs/PROPOSTA-FERRAMENTAS-IA.md, §4.1), no
+// navegador, contra o app e o banco LOCAIS, com o provedor SIMULADO (o `pnpm dev:local`
+// fixa IA_DESCRICOES=simulado e a chave de texto vazia: nada sai para a OpenAI).
+//
+// O fluxo: o botão abaixo do campo Descrição, o painel (a cota em sugestões, o selo do
+// simulado), "Dados usados" com os valores do formulário, gerar com instruções (o
+// registro da ferramenta, sem o texto nem as instruções), os avisos ao editar, usar e
+// desfazer, gerar outra e descartar, salvar só pelo "Salvar", a resposta atrasada que
+// não vai para outro produto (nem depois de cancelar), o produto novo antes do primeiro
+// salvamento, a mensagem de falha e a segurança da rota.
+// Cria dados fictícios (uma categoria e dois rascunhos) e apaga tudo no fim.
+//
+// Uso: pnpm db:local; pnpm dev:local (outro terminal); pnpm test:ia-descricao
+import { randomBytes } from "node:crypto"
+import * as c from "../helpers/painel-local.mjs"
+const { sql, um, APP, confere } = c
+const B = "descrição com IA"
+const SUF = randomBytes(2).toString("hex")
+const NOME = `TESTE DESCRICAO ${SUF}`
+const NOME_B = `TESTE DESCRICAO B ${SUF}`
+const NOVO = `NOVO ${NOME}`
+const ORIGINAL = "Descrição original do teste, escrita à mão."
+const ORIGINAL_B = "Descrição do produto B."
+const ROTA = "**/api/admin/ia/descricao"
+
+const CATEGORIA = um(`INSERT INTO categories (name, slug) VALUES ('${NOME}', 'teste-descricao-${randomBytes(3).toString("hex")}') RETURNING id`)
+const novoProduto = (nome, descricao) =>
+  um(`INSERT INTO products (category_id, name, base_price, personalizacao, situacao, descricao) VALUES ('${CATEGORIA}', '${nome}', 10, public.personalizacao_padrao(), 'rascunho', '${descricao}') RETURNING id`)
+const PRODUTO = novoProduto(NOME, ORIGINAL)
+const PRODUTO_B = novoProduto(NOME_B, ORIGINAL_B)
+// Duas cores da biblioteca vinculadas: aparecem como exemplos em "Dados usados".
+sql(`INSERT INTO product_options (product_id, option_id) SELECT '${PRODUTO}', id FROM options WHERE type = 'color' AND is_active ORDER BY name LIMIT 2`)
+
+const chamadasAntes = Number(um("SELECT coalesce(max(id), 0) FROM ia_chamadas"))
+const doMes = () => Number(um("SELECT count(*) FROM ia_chamadas WHERE ferramenta = 'descricao' AND estado <> 'sem_cobranca' AND criada_em >= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'"))
+const fotosDoMes = () => Number(um("SELECT count(*) FROM ia_chamadas WHERE ferramenta = 'fotos'"))
+const usadasAntes = doMes()
+const fotosAntes = fotosDoMes()
+const junto = (t) => String(t ?? "").replace(/\s+/g, " ").trim()
+const descricaoNoBanco = (id) => junto(sql(`SELECT coalesce(descricao, '') FROM products WHERE id = '${id}'`))
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms))
+const ehSugestao = (r) => r.method() === "POST" && !String(r.postData() ?? "").includes('"previa":true')
+
+const { pa, sair } = await c.admin({ viewport: { width: 1366, height: 900 } })
+const painel = pa.getByTestId("painel-sugestao")
+const campo = pa.locator("#descricao")
+const cancelarFormulario = () => pa.locator('button:not([data-testid="cancelar-sugestao"])', { hasText: /^Cancelar$/ }).click()
+const abrirLista = () => pa.goto(APP + "/admin/produtos?situacao=rascunho")
+const editar = async (nome) => {
+  await pa.getByRole("button", { name: `Editar ${nome}` }).click()
+  await campo.waitFor()
+}
+const abrirPainel = async () => {
+  await pa.getByTestId("sugerir-descricao").click()
+  await painel.getByTestId("cota-sugestao").filter({ hasText: "de 100 sugestões utilizadas" }).waitFor()
+}
+const gerarEEsperar = async () => {
+  const antes = await painel.getByTestId("texto-sugestao").count() ? await painel.getByTestId("texto-sugestao").inputValue() : null
+  await painel.getByTestId("gerar-sugestao").click()
+  await pa.waitForFunction((a) => { const t = document.querySelector('[data-testid="texto-sugestao"]'); return !!t && t.value !== a && !document.querySelector('[data-testid="cancelar-sugestao"]') }, antes)
+  return painel.getByTestId("texto-sugestao").inputValue()
+}
+
+try {
+  // 1. O botão e o painel.
+  await abrirLista()
+  await editar(NOME)
+  await abrirPainel()
+  const aberto = { simulado: await painel.getByTestId("selo-simulado-descricao").count(), cota: await painel.getByTestId("cota-sugestao").innerText(), campo: await campo.inputValue(), sugestao: await painel.getByTestId("texto-sugestao").count() }
+  confere(B, "o botão abre o painel abaixo do campo, com a cota em sugestões (de 100), o selo do simulado, nenhuma sugestão ainda e a descrição atual intacta",
+    aberto.simulado === 1 && aberto.cota.includes(`${usadasAntes} de 100 sugestões utilizadas`) && aberto.campo === ORIGINAL && aberto.sugestao === 0, JSON.stringify(aberto))
+
+  // 2. "Dados usados", com os valores atuais do formulário (o nome mudado, ainda não salvo).
+  await pa.locator("#name").fill(`${NOME} alterado`)
+  await painel.getByTestId("dados-usados").locator("summary").click()
+  await painel.getByTestId("texto-dados-usados").waitFor()
+  const dados = await painel.getByTestId("texto-dados-usados").innerText()
+  confere(B, "\"Dados usados\": o nome do formulário (não salvo), a categoria, a descrição atual, os fatos da loja, a personalização com exemplos e os adicionais à parte, sem preço",
+    dados.includes(`- Nome: ${NOME} alterado`) && dados.includes(`- Categoria: ${NOME}`) && dados.includes(ORIGINAL) && dados.includes("confeccionados artesanalmente") &&
+      dados.includes("PERSONALIZAÇÃO (o cliente escolhe; nada disto vem incluído por padrão)") && dados.includes("exemplos de opções, não todas:") && dados.includes("ADICIONAIS OPCIONAIS") && !/R\$/.test(dados),
+    dados.slice(0, 500))
+  await pa.locator("#name").fill(NOME)
+  await painel.getByTestId("dados-usados").locator("summary").click()
+
+  // 3. Gerar, com instruções.
+  await painel.getByTestId("instrucoes-sugestao").fill("Tom delicado e texto curto.")
+  const sug1 = await gerarEEsperar()
+  await painel.getByTestId("cota-sugestao").filter({ hasText: `${usadasAntes + 1} de 100` }).waitFor()
+  const linha = um(`SELECT ferramenta || '|' || coalesce(modo, '-') || '|' || coalesce(paleta, '-') || '|' || estado || '|' || com_instrucoes || '|' || (custo_real IS NOT NULL) || '|' || (resultado_sha256 IS NOT NULL) FROM ia_chamadas WHERE id > ${chamadasAntes} AND produto = '${PRODUTO}' ORDER BY id DESC LIMIT 1`)
+  confere(B, "gerar: a sugestão aparece editável, a cota avança, o registro tem a descrição concluída (sem modo nem paleta, com instruções, custo e impressão digital), e o campo continua com o texto original",
+    sug1.includes(NOME) && linha === "descricao|-|-|concluida|true|true|true" && (await campo.inputValue()) === ORIGINAL && doMes() === usadasAntes + 1 && fotosDoMes() === fotosAntes,
+    `${linha} | ${sug1.slice(0, 80)}`)
+  const vazou = um(`SELECT count(*) FROM ia_chamadas WHERE id > ${chamadasAntes} AND (coalesce(uso::text, '') ILIKE '%delicado%' OR coalesce(erro, '') ILIKE '%delicado%' OR coalesce(pedido, '') ILIKE '%delicado%')`)
+  confere(B, "o registro não guarda as instruções nem o texto; as fotos não ganharam nenhuma linha", vazou === "0" && fotosDoMes() === fotosAntes, `${vazou} ${fotosAntes}→${fotosDoMes()}`)
+
+  // 4. Os avisos acompanham a edição.
+  await painel.getByTestId("texto-sugestao").fill(`${sug1} Mede 15 cm e custa R$ 30.`)
+  const avisos = await painel.getByTestId("avisos-sugestao").locator("li").evaluateAll((ls) => ls.map((l) => l.dataset.aviso))
+  await painel.getByTestId("texto-sugestao").fill(sug1)
+  const semAvisos = await painel.getByTestId("avisos-sugestao").count()
+  confere(B, "os avisos acompanham a edição: o número fora dos dados e o preço aparecem; voltando o texto, somem", avisos.join() === "numero,preco" && semAvisos === 0, `${avisos} | ${semAvisos}`)
+
+  // 5. Usar e desfazer.
+  await painel.getByTestId("usar-sugestao").click()
+  const usado = { campo: await campo.inputValue(), contador: await pa.getByTestId("tamanho-descricao").innerText(), banco: descricaoNoBanco(PRODUTO), desfazer: await pa.getByTestId("desfazer-descricao").count(), aviso: await painel.getByTestId("informacao-sugestao").innerText() }
+  confere(B, "usar: o campo recebe a sugestão (o contador acompanha), aparece \"Desfazer\", o aviso pede para salvar, e nada foi gravado no banco",
+    usado.campo === sug1 && usado.contador.startsWith(`${[...sug1].length.toLocaleString("pt-BR")}/`) && usado.banco === ORIGINAL && usado.desfazer === 1 && usado.aviso.includes("Salve o produto"), JSON.stringify(usado))
+  await pa.getByTestId("desfazer-descricao").click()
+  confere(B, "desfazer: o texto original volta ao campo", (await campo.inputValue()) === ORIGINAL && (await pa.getByTestId("desfazer-descricao").count()) === 0, await campo.inputValue())
+
+  // 6. Gerar outra e descartar.
+  const sug2 = await gerarEEsperar()
+  await painel.getByTestId("descartar-sugestao").click()
+  confere(B, "gerar outra substitui a sugestão; descartar fecha o painel sem tocar no campo", sug2 !== sug1 && (await painel.count()) === 0 && (await campo.inputValue()) === ORIGINAL, `${sug2.slice(0, 60)} | ${await campo.inputValue()}`)
+
+  // 7. O texto só vai ao banco pelo "Salvar" do produto.
+  await abrirPainel()
+  const sug3 = await gerarEEsperar()
+  await painel.getByTestId("usar-sugestao").click()
+  await pa.getByRole("button", { name: "Salvar", exact: true }).click()
+  await pa.getByText("Produto atualizado!").waitFor()
+  confere(B, "salvar: o texto usado vai ao banco pelo fluxo normal do produto", descricaoNoBanco(PRODUTO) === junto(sug3), `${descricaoNoBanco(PRODUTO).slice(0, 60)}`)
+
+  // 8. A resposta atrasada não é aplicada: nem depois de fechar o formulário e abrir outro produto, nem depois de cancelar.
+  await pa.route(ROTA, async (route) => {
+    if (!ehSugestao(route.request())) return route.continue()
+    await esperar(2500)
+    try { await route.continue() } catch { /* o navegador cancelou o pedido */ }
+  })
+  await editar(NOME)
+  await abrirPainel()
+  await painel.getByTestId("gerar-sugestao").click()
+  await painel.getByTestId("cancelar-sugestao").waitFor()
+  await cancelarFormulario()
+  await editar(NOME_B)
+  await esperar(3500)
+  const outro = { campo: await campo.inputValue(), painel: await painel.count(), sugestao: await pa.getByTestId("texto-sugestao").count() }
+  confere(B, "a resposta atrasada não vai para outro produto: fechado o formulário durante a geração, o produto aberto em seguida continua com a própria descrição",
+    outro.campo === ORIGINAL_B && outro.painel === 0 && outro.sugestao === 0, JSON.stringify(outro))
+  await abrirPainel()
+  await painel.getByTestId("gerar-sugestao").click()
+  await painel.getByTestId("cancelar-sugestao").click()
+  await esperar(3500)
+  const cancelado = { sugestao: await painel.getByTestId("texto-sugestao").count(), aviso: await painel.getByTestId("informacao-sugestao").innerText(), campo: await campo.inputValue() }
+  confere(B, "cancelar durante a geração: nenhuma sugestão aparece depois, o aviso diz que pode contar na cota, e o campo fica intacto",
+    cancelado.sugestao === 0 && cancelado.aviso.includes("conta na cota") && cancelado.campo === ORIGINAL_B, JSON.stringify(cancelado))
+  await cancelarFormulario()
+  await pa.unroute(ROTA)
+
+  // 9. O produto novo, antes do primeiro salvamento.
+  await abrirLista()
+  await pa.getByRole("button", { name: /Novo Produto/ }).click()
+  await pa.locator("#name").fill(NOVO)
+  await pa.locator("#product-category").selectOption(CATEGORIA)
+  await abrirPainel()
+  await painel.getByTestId("dados-usados").locator("summary").click()
+  await painel.getByTestId("texto-dados-usados").waitFor()
+  const dadosNovo = await painel.getByTestId("texto-dados-usados").innerText()
+  const sugNovo = await gerarEEsperar()
+  await painel.getByTestId("usar-sugestao").click()
+  const novo = { dados: dadosNovo.includes(`- Nome: ${NOVO}`) && dadosNovo.includes("- Descrição atual: nenhuma") && dadosNovo.includes("PERSONALIZAÇÃO: nenhuma configurada"), campo: (await campo.inputValue()) === sugNovo && sugNovo.includes(NOVO) }
+  await cancelarFormulario()
+  const criado = um(`SELECT count(*) FROM products WHERE name = '${NOVO}'`)
+  confere(B, "produto novo, antes do primeiro salvamento: os dados vêm do formulário (a categoria de teste não tem padrão), a sugestão entra no campo, e nada é criado sem salvar",
+    novo.dados && novo.campo && criado === "0", `${JSON.stringify(novo)} ${criado}`)
+
+  // 10. Uma falha aparece em frase curta, sem tocar no campo.
+  await pa.route(ROTA, (route) => ehSugestao(route.request())
+    ? route.fulfill({ json: { ok: false, motivo: "indisponivel", titulo: "A sugestão com IA está indisponível", mensagem: "A configuração precisa de revisão. Nada foi cobrado.", contaNaCota: false, cota: null } })
+    : route.continue())
+  await editar(NOME_B)
+  await abrirPainel()
+  await painel.getByTestId("gerar-sugestao").click()
+  await painel.getByTestId("falha-sugestao").waitFor()
+  const falha = { texto: await painel.getByTestId("falha-sugestao").innerText(), campo: await campo.inputValue() }
+  confere(B, "falha: o título e a mensagem curta aparecem, e o campo fica intacto", falha.texto.includes("indisponível") && falha.texto.includes("Nada foi cobrado") && falha.campo === ORIGINAL_B, JSON.stringify(falha))
+  await cancelarFormulario()
+  await pa.unroute(ROTA)
+
+  // 11. Segurança da rota.
+  const antes = doMes()
+  const corpo = JSON.stringify({ chave: crypto.randomUUID(), nome: "x" })
+  const semSessao = await fetch(`${APP}/api/admin/ia/descricao`, { method: "POST", body: corpo, headers: { origin: APP, "content-type": "application/json" } })
+  const outraOrigem = await pa.context().request.post(`${APP}/api/admin/ia/descricao`, { headers: { origin: "https://outro.site", "content-type": "application/json" }, data: corpo })
+  const cotaComSessao = await pa.context().request.get(`${APP}/api/admin/ia/descricao`)
+  confere(B, "segurança: a rota recusa sem sessão (401) e de outra origem mesmo com a sessão (403); com a sessão, a cota responde; nenhuma tentativa gerou chamada",
+    semSessao.status === 401 && outraOrigem.status() === 403 && cotaComSessao.status() === 200 && doMes() === antes, `${semSessao.status} ${outraOrigem.status()} ${cotaComSessao.status()} ${antes}→${doMes()}`)
+} catch (e) {
+  confere(B, "o roteiro chegou ao fim sem erro", false, String(e?.message ?? e).slice(0, 400))
+} finally {
+  await sair()
+  // Só as linhas deste teste: o registro local pode ter as da avaliação.
+  sql(`DELETE FROM ia_chamadas WHERE id > ${chamadasAntes} AND ferramenta = 'descricao' AND (produto IN ('${PRODUTO}', '${PRODUTO_B}') OR produto IS NULL)`)
+  sql(`DELETE FROM product_options WHERE product_id IN ('${PRODUTO}', '${PRODUTO_B}')`)
+  sql(`DELETE FROM products WHERE id IN ('${PRODUTO}', '${PRODUTO_B}') OR name = '${NOVO}'`)
+  sql(`DELETE FROM categories WHERE id = '${CATEGORIA}'`)
+  await c.browser.close()
+}
+process.exit(c.resumo())

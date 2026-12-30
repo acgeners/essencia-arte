@@ -29,7 +29,7 @@
    - A trava foi liberada no #99 (`d416f48`).
    - A geração de validação, na Caneta Avião, custou US$ 0,06242, e a procedência, o salvamento e a loja foram conferidos.
 
-   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). **A sugestão de descrição tem proposta desde 2026-12-30** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1), aguardando a aprovação da Ana.
+   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). **A sugestão de descrição foi aprovada pela Ana e implementada localmente em 2026-12-30** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1), com o provedor simulado e a migration só no banco local. A publicação depende de autorização própria.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -1330,3 +1330,19 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - testes simulados e 3 chamadas de validação.
 - **Sete decisões de produto** com a Ana: as fontes de fatos, a foto, os fatos da loja e as opções, o modelo único, a lista de afirmações, o estilo e o limite.
 - **Também corrigido o topo do §0:** a data, as 40 migrations e a ferramenta ativa. |
+| 2026-12-30 | **Sugestão de descrição por IA: proposta aprovada e implementação local** (autorizados pela Ana: atualizar a proposta, implementar com o simulado, a migration só no banco local, os testes, os commits e o PR; não autorizados: chamadas reais, credenciais, migrations em produção, merges e deploys).
+- **As decisões da Ana:**
+  - os fatos da peça podem vir nas instruções;
+  - sem foto;
+  - o `gpt-6-luna`, sem comparação;
+  - "Dados usados" e os avisos, sem a lista de afirmações;
+  - 100 sugestões e US$ 0,50 no app, e US$ 1 rígido num projeto próprio da OpenAI;
+  - os fatos gerais da loja e as diretrizes de escrita e de fidelidade;
+  - a privacidade corrigida: rascunhos, produtos novos e instruções não são necessariamente públicos;
+  - as respostas atrasadas nunca aplicadas a outro formulário.
+- **A implementação:**
+  - a migration `20261230000000` (a ferramenta `descricao` no registro, sem mudar as funções), aplicada só no banco local;
+  - a configuração, a trava e a chave próprias;
+  - o cliente de texto, que compartilha o envio com o das fotos;
+  - a rota, o painel no formulário e o simulado.
+- **Os testes:** unidade 786 de 786; banco 58 de 58 (17 novos, mais os 41 das fotos); e2e da descrição 14 de 14 e das fotos 23 de 23. Os dados locais da avaliação ficaram intactos. |

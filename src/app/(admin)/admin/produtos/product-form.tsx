@@ -6,7 +6,7 @@ import { PUBLICADO_SEM_IMAGEM } from "@/lib/catalogo/mensagens"
 import { ROTULO_DA_SITUACAO, type Situacao } from "@/lib/catalogo/situacao"
 import { conferirEnvio, ehImagemGerada } from "@/lib/catalogo/imagens"
 import { prepararImagem } from "@/lib/catalogo/preparar-imagem"
-import { useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createProduct, updateProduct, createCategory } from "./actions"
@@ -15,6 +15,7 @@ import { X, Plus, ChevronRight, ChevronLeft, Star, SlidersHorizontal, Truck, Spa
 import { cn } from "@/lib/utils"
 import { Janela } from "@/components/ui/dialog"
 import { EditorDeFotoIA } from "./editor-ia/editor-de-foto"
+import { SugestaoDeDescricao } from "./sugestao-descricao"
 import { mensagemDoSalvamento } from "@/lib/ia/fotos/mensagens"
 
 type Product = {
@@ -107,12 +108,15 @@ export function ProductForm({
   categories,
   onClose,
   iaFotos = false,
+  iaDescricoes = false,
 }: {
   product: Product | null
   categories: Category[]
   onClose: () => void
   /** A edição de fotografias com IA está ligada (o servidor decide; sem ela, o botão "IA" não aparece). */
   iaFotos?: boolean
+  /** A sugestão de descrição com IA está ligada (o servidor decide; sem ela, o botão "Sugerir com IA" não aparece). */
+  iaDescricoes?: boolean
 }) {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(false)
@@ -139,6 +143,22 @@ export function ProductForm({
   /** Caracteres da descrição como o banco conta (depois da normalização). */
   const [tamanhoDescricao, setTamanhoDescricao] = useState(() => tamanhoDaDescricao(normalizarDescricao(product?.descricao ?? "")))
   const padraoDaCategoria = localCategories.find((c) => c.id === selectedCategoryId)?.padrao ?? null
+  /** Os campos não controlados que a sugestão de descrição lê e troca. */
+  const nomeRef = useRef<HTMLInputElement>(null)
+  const descricaoRef = useRef<HTMLTextAreaElement>(null)
+  const valoresParaSugestao = useCallback(() => ({
+    nome: nomeRef.current?.value ?? "",
+    categoria: selectedCategoryId,
+    descricao: descricaoRef.current?.value ?? "",
+    modo: !product && padraoDaCategoria ? modo : null,
+  }), [selectedCategoryId, product, padraoDaCategoria, modo])
+  /** "Usar esta descrição" e "Desfazer": troca o texto do campo, como se a administração digitasse (sem salvar). */
+  const aplicarDescricao = useCallback((texto: string) => {
+    if (!descricaoRef.current) return
+    descricaoRef.current.value = texto
+    setTamanhoDescricao(tamanhoDaDescricao(normalizarDescricao(texto)))
+    setAlterado(true)
+  }, [])
   const saiDoPadrao = product?.heranca === "padrao" && !!selectedCategoryId && selectedCategoryId !== product.category_id
 
   function mostrarErros(novos: Erros) {
@@ -347,6 +367,7 @@ export function ProductForm({
                   Nome do Produto<Obrigatorio />
                 </label>
                 <input
+                  ref={nomeRef}
                   type="text"
                   id="name"
                   name="name"
@@ -663,6 +684,7 @@ export function ProductForm({
               </span>
             </label>
             <textarea
+              ref={descricaoRef}
               id="descricao"
               name="descricao"
               rows={5}
@@ -676,6 +698,9 @@ export function ProductForm({
               Aparece na página do produto. Texto simples: descreva a peça, os materiais e o que o cliente personaliza. Preço,
               prazo e entrega já aparecem na loja.
             </p>
+            {iaDescricoes && (
+              <SugestaoDeDescricao key={product?.id ?? "novo"} produtoId={product?.id ?? null} lerFormulario={valoresParaSugestao} aplicar={aplicarDescricao} />
+            )}
             <MensagemDoCampo campo="descricao" erros={erros} />
           </div>
 

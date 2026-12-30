@@ -6,7 +6,7 @@
  */
 import type { ConfiguracaoDasDescricoes } from "./configuracao"
 import { enderecoDaOpenAI, postarNaOpenAI, type RespostaDoProvedor } from "./provedores"
-import type { EntradaDosDados } from "@/lib/ia/descricao/dados"
+import { camposAplicaveis, type EntradaDosDados } from "@/lib/ia/descricao/dados"
 
 /** Abaixo dos 60 s da função (maxDuration da rota): sobra tempo para concluir no registro. */
 export const TEMPO_LIMITE_TEXTO_MS = 45_000
@@ -35,10 +35,11 @@ const minusculaInicial = (t: string) => t.charAt(0).toLocaleLowerCase("pt-BR") +
  * pedido, para "Gerar outra" mostrar um texto diferente.
  */
 export function textoSimulado(d: EntradaDosDados, variacao = 0): { descricao: string; faltou: string[] } {
-  const campos = (d.personalizacao?.campos ?? []).filter((c) => c.ativo)
-  const ehAdicional = (c: (typeof campos)[number]) => c.tipo === "escolha" && "biblioteca" in c.origem && c.origem.biblioteca === "extra"
-  const escolhas = campos.filter((c) => !ehAdicional(c)).map((c) => minusculaInicial(c.rotulo.trim())).filter(Boolean)
-  const adicionais = campos.filter(ehAdicional).map((c) => minusculaInicial(c.rotulo.trim())).filter(Boolean)
+  // Os mesmos campos que vão nos dados (os que a loja aplica), para o exemplo não citar o que o produto não oferece.
+  const aplicaveis = camposAplicaveis(d)
+  const campos = [...aplicaveis.personalizacao, ...aplicaveis.adicionais]
+  const escolhas = aplicaveis.personalizacao.map((c) => minusculaInicial(c.rotulo.trim())).filter(Boolean)
+  const adicionais = aplicaveis.adicionais.map((c) => minusculaInicial(c.rotulo.trim())).filter(Boolean)
   const nome = d.nome.trim()
   const aberturas = [
     `${nome} é uma peça artesanal, feita sob encomenda e personalizada do seu jeito.`,

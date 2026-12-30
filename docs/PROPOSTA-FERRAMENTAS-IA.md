@@ -377,6 +377,29 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   5. o PR da liberação da trava da descrição (o merge liga a ferramenta) e as 3 chamadas de validação, com o registro conferido;
   6. a desativação: revogar a chave, que é imediato, e reverter a liberação.
 
+**A revisão técnica e visual do PR** (2026-12-30, pedida pela Ana, sem testes manuais dela):
+- **Os dois pontos da revisão do ChatGPT procedem e foram corrigidos** [F]:
+  - **"Dados usados" desatualizado:** a prévia só era montada ao expandir a seção. Agora, com a seção aberta, qualquer mudança refaz a prévia, com uma espera de 0,4 s e o texto anterior à vista ("Atualizando…"). Valem as mudanças no formulário (o nome, a categoria, o modo do produto novo e a própria descrição, inclusive por "Usar" e "Desfazer") e nas instruções;
+  - **"Usar" acima do limite:** o botão ficava habilitado com mais de 1.000 caracteres e levava ao campo um texto que o salvamento recusa. Agora fica desabilitado, com uma explicação ligada a ele (`aria-describedby`).
+- **Dois pontos novos, encontrados na conferência com o código** [F]:
+  - **A personalização aplicável:** os dados listavam campos que a loja não mostra: o campo de escolha sem nenhuma opção oferecida e o item de lista com o material inativo. Agora valem as mesmas regras do motor da loja (`src/lib/montagem/motor.ts`): da biblioteca, as opções ativas vinculadas; da lista, os itens ativos cujo material está ativo. O campo sem nenhuma fica fora. O simulado segue a mesma regra;
+  - **O "alterado" do formulário:** o painel fica dentro do `<form>`, e digitar nas instruções marcava o produto como alterado. Fechar passava a pedir confirmação sem nada ter mudado. Agora as mudanças no painel não chegam ao `onChange` do formulário.
+- **A categoria trocada antes de salvar está correta** [F]:
+  - no produto salvo, a personalização continua a salva. O formulário avisa que o produto "fica independente, com a personalização que tem agora", e os dados mostram essa personalização com o nome da categoria nova;
+  - no produto novo, vale o padrão da categoria escolhida quando ele o segue ou copia.
+- **A avaliação visual e de UX** (capturas em `docs/capturas/descricao-ia/`, com um produto fictício e o simulado):
+  - **a hierarquia:** depois da geração, o destaque estava em "Gerar outra", que gasta cota, e não em "Usar esta descrição". Agora "Usar" é o botão principal, e "Gerar outra" vira secundário;
+  - **depois de "Usar":** o texto aparecia duas vezes (no campo e no painel), e a confirmação ficava longe do campo. Agora o painel fecha, e a confirmação e "Desfazer" aparecem ao lado do campo. Ao reabrir o painel, as instruções e a última sugestão continuam;
+  - **acima do limite:** a mesma mensagem aparecia duas vezes. Fica só a explicação junto do botão;
+  - **a acessibilidade:** o foco vai ao título do painel ao abrir e volta ao botão ao fechar, já que o botão some enquanto o painel está aberto. O leitor de tela anuncia o início e o fim da geração;
+  - **sem mudança:**
+    - nada transborda, no computador nem no celular;
+    - o menor alvo de toque tem 28 px, acima dos 24 px da WCAG 2.2;
+    - o título em duas linhas no celular e os textos de ajuda ficam como estão, por não haver benefício concreto.
+- **Os testes:**
+  - unidade: 790 de 790, com 4 novos sobre a personalização aplicável e o simulado;
+  - e2e da descrição: 19 de 19. Os novos conferem a atualização de "Dados usados" com o nome, as instruções e a categoria, "Usar" desabilitado acima do limite, o painel fechado depois de "Usar", a reabertura com as instruções, o destaque de "Usar", o foco e o "alterado".
+
 ## 5. Edição de fotografias com IA (edição generativa e direção fotográfica)
 
 **Objetivo (revisto em 2026-12-28):** uma ferramenta simples de edição generativa e direção fotográfica. Ela parte da foto real do produto e produz uma foto profissional em poucos tratamentos predefinidos, com a identidade visual da marca e fidelidade ao produto. Não é um editor fotográfico: não troca só o fundo, e também não expõe parâmetros técnicos.

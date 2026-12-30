@@ -29,8 +29,9 @@ const novoProduto = (nome, descricao) =>
   um(`INSERT INTO products (category_id, name, base_price, personalizacao, situacao, descricao) VALUES ('${CATEGORIA}', '${nome}', 10, public.personalizacao_padrao(), 'rascunho', '${descricao}') RETURNING id`)
 const PRODUTO = novoProduto(NOME, ORIGINAL)
 const PRODUTO_B = novoProduto(NOME_B, ORIGINAL_B)
-// Duas cores da biblioteca vinculadas: aparecem como exemplos em "Dados usados".
-sql(`INSERT INTO product_options (product_id, option_id) SELECT '${PRODUTO}', id FROM options WHERE type = 'color' AND is_active ORDER BY name LIMIT 2`)
+// As opções ativas de cada tipo da biblioteca, vinculadas: os campos da personalização padrão
+// (cores, glitter, tassel e adicionais) se aplicam e aparecem com exemplos em "Dados usados".
+sql(`INSERT INTO product_options (product_id, option_id) SELECT '${PRODUTO}', id FROM options WHERE type IN ('color', 'glitter', 'tassel_color', 'extra') AND is_active`)
 
 const chamadasAntes = Number(um("SELECT coalesce(max(id), 0) FROM ia_chamadas"))
 const doMes = () => Number(um("SELECT count(*) FROM ia_chamadas WHERE ferramenta = 'descricao' AND estado <> 'sem_cobranca' AND criada_em >= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'"))
@@ -41,6 +42,7 @@ const junto = (t) => String(t ?? "").replace(/\s+/g, " ").trim()
 const descricaoNoBanco = (id) => junto(sql(`SELECT coalesce(descricao, '') FROM products WHERE id = '${id}'`))
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms))
 const ehSugestao = (r) => r.method() === "POST" && !String(r.postData() ?? "").includes('"previa":true')
+const focado = () => pa.evaluate(() => document.activeElement?.id || document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName)
 
 const { pa, sair } = await c.admin({ viewport: { width: 1366, height: 900 } })
 const painel = pa.getByTestId("painel-sugestao")
@@ -67,9 +69,9 @@ try {
   await abrirLista()
   await editar(NOME)
   await abrirPainel()
-  const aberto = { simulado: await painel.getByTestId("selo-simulado-descricao").count(), cota: await painel.getByTestId("cota-sugestao").innerText(), campo: await campo.inputValue(), sugestao: await painel.getByTestId("texto-sugestao").count() }
-  confere(B, "o botão abre o painel abaixo do campo, com a cota em sugestões (de 100), o selo do simulado, nenhuma sugestão ainda e a descrição atual intacta",
-    aberto.simulado === 1 && aberto.cota.includes(`${usadasAntes} de 100 sugestões utilizadas`) && aberto.campo === ORIGINAL && aberto.sugestao === 0, JSON.stringify(aberto))
+  const aberto = { simulado: await painel.getByTestId("selo-simulado-descricao").count(), cota: await painel.getByTestId("cota-sugestao").innerText(), campo: await campo.inputValue(), sugestao: await painel.getByTestId("texto-sugestao").count(), foco: await focado() }
+  confere(B, "o botão abre o painel abaixo do campo, com a cota em sugestões (de 100), o selo do simulado, nenhuma sugestão ainda, a descrição atual intacta e o foco no título do painel",
+    aberto.simulado === 1 && aberto.cota.includes(`${usadasAntes} de 100 sugestões utilizadas`) && aberto.campo === ORIGINAL && aberto.sugestao === 0 && aberto.foco === "titulo-sugestao", JSON.stringify(aberto))
 
   // 2. "Dados usados", com os valores atuais do formulário (o nome mudado, ainda não salvo).
   await pa.locator("#name").fill(`${NOME} alterado`)
@@ -79,8 +81,23 @@ try {
   confere(B, "\"Dados usados\": o nome do formulário (não salvo), a categoria, a descrição atual, os fatos da loja, a personalização com exemplos e os adicionais à parte, sem preço",
     dados.includes(`- Nome: ${NOME} alterado`) && dados.includes(`- Categoria: ${NOME}`) && dados.includes(ORIGINAL) && dados.includes("confeccionados artesanalmente") &&
       dados.includes("PERSONALIZAÇÃO (o cliente escolhe; nada disto vem incluído por padrão)") && dados.includes("exemplos de opções, não todas:") && dados.includes("ADICIONAIS OPCIONAIS") && !/R\$/.test(dados),
-    dados.slice(0, 500))
+    dados.slice(0, 1500))
+
+  // 2b. Expandido, "Dados usados" acompanha as mudanças: o nome, as instruções e a categoria trocada antes de salvar.
+  const dadosAtuais = () => painel.getByTestId("texto-dados-usados").innerText()
+  const ate = async (condicao) => { for (let i = 0; i < 40; i++) { const t = await dadosAtuais(); if (condicao(t)) return t; await esperar(150) } return dadosAtuais() }
   await pa.locator("#name").fill(NOME)
+  const comNome = await ate((t) => t.includes(`- Nome: ${NOME}\n`))
+  await painel.getByTestId("instrucoes-sugestao").fill("Tom delicado e texto curto.")
+  const comInstrucoes = await ate((t) => t.includes("<<<\nTom delicado e texto curto.\n>>>"))
+  const [outraId, outraNome] = um(`SELECT id || '|' || name FROM categories WHERE id <> '${CATEGORIA}' ORDER BY name LIMIT 1`).split("|")
+  await pa.locator("#product-category").selectOption(outraId)
+  const comOutra = await ate((t) => t.includes(`- Categoria: ${outraNome}`))
+  await pa.locator("#product-category").selectOption(CATEGORIA)
+  const deVolta = await ate((t) => t.includes(`- Categoria: ${NOME}`))
+  confere(B, "\"Dados usados\" expandido acompanha as mudanças do formulário e das instruções, inclusive a categoria trocada antes de salvar (com a personalização salva do produto)",
+    comNome.includes(`- Nome: ${NOME}\n`) && comInstrucoes.includes("Tom delicado e texto curto.") && comOutra.includes(`- Categoria: ${outraNome}`) && comOutra.includes("PERSONALIZAÇÃO (o cliente escolhe") && deVolta.includes(`- Categoria: ${NOME}`),
+    `${comNome.slice(0, 60)} | ${comOutra.split("\n").find((l) => l.startsWith("- Categoria")) ?? ""}`)
   await painel.getByTestId("dados-usados").locator("summary").click()
 
   // 3. Gerar, com instruções.
@@ -91,6 +108,11 @@ try {
   confere(B, "gerar: a sugestão aparece editável, a cota avança, o registro tem a descrição concluída (sem modo nem paleta, com instruções, custo e impressão digital), e o campo continua com o texto original",
     sug1.includes(NOME) && linha === "descricao|-|-|concluida|true|true|true" && (await campo.inputValue()) === ORIGINAL && doMes() === usadasAntes + 1 && fotosDoMes() === fotosAntes,
     `${linha} | ${sug1.slice(0, 80)}`)
+  const destaque = await painel.evaluate((e) => ({
+    usar: e.querySelector('[data-testid="usar-sugestao"]')?.classList.contains("bg-primary"),
+    gerar: e.querySelector('[data-testid="gerar-sugestao"]')?.classList.contains("bg-primary"),
+  }))
+  confere(B, "com a sugestão pronta, o destaque passa para \"Usar esta descrição\" (\"Gerar outra\" vira secundário)", destaque.usar === true && destaque.gerar === false, JSON.stringify(destaque))
   const vazou = um(`SELECT count(*) FROM ia_chamadas WHERE id > ${chamadasAntes} AND (coalesce(uso::text, '') ILIKE '%delicado%' OR coalesce(erro, '') ILIKE '%delicado%' OR coalesce(pedido, '') ILIKE '%delicado%')`)
   confere(B, "o registro não guarda as instruções nem o texto; as fotos não ganharam nenhuma linha", vazou === "0" && fotosDoMes() === fotosAntes, `${vazou} ${fotosAntes}→${fotosDoMes()}`)
 
@@ -100,19 +122,28 @@ try {
   await painel.getByTestId("texto-sugestao").fill(sug1)
   const semAvisos = await painel.getByTestId("avisos-sugestao").count()
   confere(B, "os avisos acompanham a edição: o número fora dos dados e o preço aparecem; voltando o texto, somem", avisos.join() === "numero,preco" && semAvisos === 0, `${avisos} | ${semAvisos}`)
+  await painel.getByTestId("texto-sugestao").fill("Texto longo. ".repeat(80))
+  const longo = { usar: await painel.getByTestId("usar-sugestao").isDisabled(), limite: await painel.getByTestId("limite-sugestao").count(), aviso: await painel.locator('[data-aviso="tamanho"]').count() }
+  await painel.getByTestId("texto-sugestao").fill(sug1)
+  const curto = { usar: await painel.getByTestId("usar-sugestao").isDisabled(), limite: await painel.getByTestId("limite-sugestao").count() }
+  confere(B, "acima de 1.000 caracteres, \"Usar\" fica desabilitado, com uma única explicação (sem repetir nos avisos); dentro do limite, habilita de novo", longo.usar && longo.limite === 1 && longo.aviso === 0 && !curto.usar && curto.limite === 0, JSON.stringify({ longo, curto }))
 
   // 5. Usar e desfazer.
   await painel.getByTestId("usar-sugestao").click()
-  const usado = { campo: await campo.inputValue(), contador: await pa.getByTestId("tamanho-descricao").innerText(), banco: descricaoNoBanco(PRODUTO), desfazer: await pa.getByTestId("desfazer-descricao").count(), aviso: await painel.getByTestId("informacao-sugestao").innerText() }
-  confere(B, "usar: o campo recebe a sugestão (o contador acompanha), aparece \"Desfazer\", o aviso pede para salvar, e nada foi gravado no banco",
-    usado.campo === sug1 && usado.contador.startsWith(`${[...sug1].length.toLocaleString("pt-BR")}/`) && usado.banco === ORIGINAL && usado.desfazer === 1 && usado.aviso.includes("Salve o produto"), JSON.stringify(usado))
+  const usado = { campo: await campo.inputValue(), contador: await pa.getByTestId("tamanho-descricao").innerText(), banco: descricaoNoBanco(PRODUTO), desfazer: await pa.getByTestId("desfazer-descricao").count(), painel: await painel.count(), aviso: await pa.getByTestId("estado-da-descricao").innerText(), foco: await focado() }
+  confere(B, "usar: o campo recebe a sugestão (o contador acompanha), o painel fecha (o texto não fica repetido), \"Desfazer\" e a confirmação aparecem ao lado do campo, e nada foi gravado no banco",
+    usado.campo === sug1 && usado.contador.startsWith(`${[...sug1].length.toLocaleString("pt-BR")}/`) && usado.banco === ORIGINAL && usado.desfazer === 1 && usado.painel === 0 && usado.aviso.includes("Salve o produto") && usado.foco === "sugerir-descricao", JSON.stringify(usado))
   await pa.getByTestId("desfazer-descricao").click()
-  confere(B, "desfazer: o texto original volta ao campo", (await campo.inputValue()) === ORIGINAL && (await pa.getByTestId("desfazer-descricao").count()) === 0, await campo.inputValue())
+  confere(B, "desfazer: o texto original volta ao campo, com a confirmação", (await campo.inputValue()) === ORIGINAL && (await pa.getByTestId("desfazer-descricao").count()) === 0 && (await pa.getByTestId("estado-da-descricao").innerText()).includes("voltou"), await campo.inputValue())
 
-  // 6. Gerar outra e descartar.
+  // 6. Reabrir (as instruções e a última sugestão continuam), gerar outra e descartar.
+  await abrirPainel()
+  const reaberto = { instrucoes: await painel.getByTestId("instrucoes-sugestao").inputValue(), sugestao: await painel.getByTestId("texto-sugestao").inputValue() }
+  confere(B, "reabrir o painel: as instruções e a última sugestão continuam", reaberto.instrucoes === "Tom delicado e texto curto." && reaberto.sugestao === sug1, JSON.stringify(reaberto).slice(0, 200))
   const sug2 = await gerarEEsperar()
   await painel.getByTestId("descartar-sugestao").click()
-  confere(B, "gerar outra substitui a sugestão; descartar fecha o painel sem tocar no campo", sug2 !== sug1 && (await painel.count()) === 0 && (await campo.inputValue()) === ORIGINAL, `${sug2.slice(0, 60)} | ${await campo.inputValue()}`)
+  const focoAoFechar = await focado()
+  confere(B, "gerar outra substitui a sugestão; descartar fecha o painel sem tocar no campo e devolve o foco ao botão", sug2 !== sug1 && (await painel.count()) === 0 && (await campo.inputValue()) === ORIGINAL && focoAoFechar === "sugerir-descricao", `${sug2.slice(0, 60)} | ${await campo.inputValue()} | ${focoAoFechar}`)
 
   // 7. O texto só vai ao banco pelo "Salvar" do produto.
   await abrirPainel()
@@ -147,6 +178,16 @@ try {
     cancelado.sugestao === 0 && cancelado.aviso.includes("conta na cota") && cancelado.campo === ORIGINAL_B, JSON.stringify(cancelado))
   await cancelarFormulario()
   await pa.unroute(ROTA)
+
+  // 8b. Digitar no painel não marca o produto como alterado: Esc fecha o formulário sem pedir confirmação.
+  await editar(NOME_B)
+  await abrirPainel()
+  await painel.getByTestId("instrucoes-sugestao").fill("Só as instruções mudaram.")
+  await pa.keyboard.press("Escape")
+  await esperar(500)
+  const fechou = (await campo.count()) === 0
+  if (!fechou) await cancelarFormulario()
+  confere(B, "as instruções não são campos do produto: com só elas mudadas, Esc fecha o formulário sem confirmação", fechou, String(fechou))
 
   // 9. O produto novo, antes do primeiro salvamento.
   await abrirLista()

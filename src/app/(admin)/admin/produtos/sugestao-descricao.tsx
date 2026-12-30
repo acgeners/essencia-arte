@@ -31,7 +31,7 @@ export type ValoresDoFormulario = { nome: string; categoria: string; descricao: 
 
 type Falha = { titulo: string; mensagem: string }
 type Sugestao = { texto: string; faltou: string[]; dados: string }
-type Previa = { estado: "lendo" } | { estado: "pronta"; texto: string } | { estado: "erro"; mensagem: string }
+type Previa = { estado: "lendo" } | { estado: "pronta"; texto: string; atualizando?: boolean } | { estado: "erro"; mensagem: string }
 
 const SESSAO_EXPIRADA: Falha = { titulo: "Sessão expirada", mensagem: "A sessão de administração expirou ou não foi verificada. Entre de novo para continuar. Nada foi enviado." }
 const SEM_COMUNICACAO: Falha = { titulo: "Sem comunicação com o servidor", mensagem: "Confira a conexão e tente de novo." }
@@ -60,7 +60,21 @@ export function SugestaoDeDescricao({
   const [informacao, setInformacao] = React.useState<string | null>(null)
   /** O texto do campo antes de "Usar", para "Desfazer" (até a próxima troca). */
   const [anterior, setAnterior] = React.useState<string | null>(null)
+  /** Mudanças no formulário com o painel aberto: refazem "Dados usados", se estiver expandido. */
+  const [mudancas, setMudancas] = React.useState(0)
+  /** O que o leitor de tela anuncia (início e fim da geração). */
+  const [anuncio, setAnuncio] = React.useState("")
+  /** O resultado de "Usar" ou "Desfazer", ao lado do campo (com o painel fechado). */
+  const [estadoDoCampo, setEstadoDoCampo] = React.useState<string | null>(null)
 
+  const raiz = React.useRef<HTMLDivElement>(null)
+  const botao = React.useRef<HTMLButtonElement>(null)
+  const titulo = React.useRef<HTMLHeadingElement>(null)
+  const dadosAbertos = React.useRef(false)
+  const jaAbriu = React.useRef(false)
+  /** Os valores mais recentes, para os pedidos feitos depois de uma espera (a prévia). */
+  const atuais = React.useRef({ lerFormulario, produtoId, instrucoes })
+  React.useLayoutEffect(() => { atuais.current = { lerFormulario, produtoId, instrucoes } })
   const montado = React.useRef(true)
   const pedidoAtual = React.useRef(0)
   const previaAtual = React.useRef(0)
@@ -74,9 +88,10 @@ export function SugestaoDeDescricao({
   }, [])
 
   const corpoDoFormulario = React.useCallback(() => {
-    const v = lerFormulario()
-    return { produto: produtoId, nome: v.nome, categoria: v.categoria || null, descricao: v.descricao, modo: v.modo, instrucoes }
-  }, [lerFormulario, produtoId, instrucoes])
+    const { lerFormulario: ler, produtoId: produto, instrucoes: texto } = atuais.current
+    const v = ler()
+    return { produto, nome: v.nome, categoria: v.categoria || null, descricao: v.descricao, modo: v.modo, instrucoes: texto }
+  }, [])
 
   const carregarCota = React.useCallback(async () => {
     try {
@@ -90,7 +105,8 @@ export function SugestaoDeDescricao({
 
   const carregarPrevia = React.useCallback(async () => {
     const meu = ++previaAtual.current
-    setPrevia({ estado: "lendo" })
+    // Ao refazer, o texto anterior continua à vista, com "atualizando".
+    setPrevia((p) => (p?.estado === "pronta" ? { ...p, atualizando: true } : { estado: "lendo" }))
     try {
       const { status, json } = await postar({ ...corpoDoFormulario(), previa: true })
       if (!montado.current || meu !== previaAtual.current) return
@@ -103,10 +119,44 @@ export function SugestaoDeDescricao({
     }
   }, [corpoDoFormulario])
 
+  // O foco vai ao título do painel ao abrir e volta ao botão ao fechar (o botão some
+  // enquanto o painel está aberto; sem isso, o foco do teclado se perderia).
+  React.useEffect(() => {
+    if (aberto) {
+      jaAbriu.current = true
+      titulo.current?.focus()
+    } else if (jaAbriu.current) {
+      botao.current?.focus()
+    }
+  }, [aberto])
+
+  // Com o painel aberto, uma mudança em qualquer campo do formulário (fora do painel)
+  // pode mudar os dados: o nome, a categoria, a personalização do produto novo, a descrição.
+  React.useEffect(() => {
+    if (!aberto) return
+    const form = raiz.current?.closest("form")
+    if (!form) return
+    const aoMudar = (e: Event) => { if (!raiz.current?.contains(e.target as Node)) setMudancas((n) => n + 1) }
+    form.addEventListener("input", aoMudar)
+    form.addEventListener("change", aoMudar)
+    return () => {
+      form.removeEventListener("input", aoMudar)
+      form.removeEventListener("change", aoMudar)
+    }
+  }, [aberto])
+
+  // "Dados usados" expandido acompanha as mudanças (do formulário e das instruções), com uma espera curta.
+  React.useEffect(() => {
+    if (!dadosAbertos.current) return
+    const t = setTimeout(() => void carregarPrevia(), 400)
+    return () => clearTimeout(t)
+  }, [mudancas, instrucoes, carregarPrevia])
+
   function abrir() {
     setAberto(true)
     setFalha(null)
     setInformacao(null)
+    setEstadoDoCampo(null)
     void carregarCota()
   }
 
@@ -119,13 +169,17 @@ export function SugestaoDeDescricao({
     setGerando(true)
     setFalha(null)
     setInformacao(null)
+    setAnuncio("Gerando a sugestão.")
     try {
       const { status, json } = await postar({ ...corpoDoFormulario(), chave: crypto.randomUUID() }, c.signal)
       if (!montado.current || meu !== pedidoAtual.current) return
       const j = json as RespostaDaSugestao | null
       if (status === 401) setFalha(SESSAO_EXPIRADA)
       else if (!j || !("ok" in j)) setFalha({ titulo: "Pedido recusado", mensagem: `${(json as { error?: string } | null)?.error ?? "O servidor recusou o pedido."} Nada foi enviado.` })
-      else if (j.ok) setSugestao({ texto: j.descricao, faltou: j.faltou, dados: j.dados })
+      else if (j.ok) {
+        setSugestao({ texto: j.descricao, faltou: j.faltou, dados: j.dados })
+        setAnuncio("Sugestão pronta. Revise e edite o texto antes de usar.")
+      }
       else setFalha({ titulo: j.titulo, mensagem: j.mensagem })
       if (j && "cota" in j && j.cota) setCota((atual) => (atual && atual.ok && atual.disponivel ? { ...atual, cota: j.cota! } : atual))
     } catch {
@@ -150,14 +204,23 @@ export function SugestaoDeDescricao({
     const atual = lerFormulario().descricao
     setAnterior((a) => a ?? atual)
     aplicar(sugestao.texto)
-    setInformacao(AVISO_DEPOIS_DE_USAR)
+    setMudancas((n) => n + 1)
+    // A tarefa terminou: o painel fecha (o texto não fica repetido), e a confirmação
+    // aparece ao lado do campo, com "Desfazer". As instruções e a sugestão continuam
+    // guardadas para quando o painel for reaberto.
+    setInformacao(null)
+    setEstadoDoCampo(AVISO_DEPOIS_DE_USAR)
+    setAberto(false)
+    dadosAbertos.current = false
   }
 
   function desfazer() {
     if (anterior === null) return
     aplicar(anterior)
     setAnterior(null)
-    setInformacao("A descrição anterior voltou ao campo.")
+    setMudancas((n) => n + 1)
+    if (aberto) setInformacao("A descrição anterior voltou ao campo.")
+    else setEstadoDoCampo("A descrição anterior voltou ao campo.")
   }
 
   function descartar() {
@@ -167,19 +230,25 @@ export function SugestaoDeDescricao({
     setSugestao(null)
     setFalha(null)
     setAberto(false)
+    dadosAbertos.current = false
   }
 
-  const avisos = React.useMemo(() => (sugestao ? avisosDaSugestao(sugestao.texto, sugestao.dados) : []), [sugestao])
+  // O tamanho tem a própria explicação, junto do botão desabilitado: fora da lista de avisos.
+  const avisos = React.useMemo(() => (sugestao ? avisosDaSugestao(sugestao.texto, sugestao.dados).filter((a) => a.id !== "tamanho") : []), [sugestao])
   const cotaLida = cota && cota.ok && cota.disponivel ? cota.cota : null
   const semCota = !!cotaLida?.motivo
   const tamanhoDaSugestao = sugestao ? tamanhoDaDescricao(sugestao.texto) : 0
   const tamanhoInstrucoes = tamanhoDasInstrucoes(instrucoes.trim() || null)
 
   return (
-    <div className="mt-2" data-testid="sugestao-descricao">
-      <div className="flex flex-wrap items-center gap-2">
+    // As instruções e a sugestão não são campos do produto: as mudanças nelas não marcam o
+    // formulário como alterado (o onChange do <form> não as recebe).
+    <div ref={raiz} className="mt-2" data-testid="sugestao-descricao" onChange={(e) => e.stopPropagation()}>
+      <span className="sr-only" aria-live="polite">{anuncio}</span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {!aberto && (
           <button
+            ref={botao}
             type="button"
             onClick={abrir}
             data-testid="sugerir-descricao"
@@ -198,6 +267,9 @@ export function SugestaoDeDescricao({
             <Undo2 className="size-4" aria-hidden /> Desfazer a troca
           </button>
         )}
+        <span aria-live="polite" data-testid="estado-da-descricao" className="text-xs text-muted-foreground">
+          {!aberto && estadoDoCampo}
+        </span>
       </div>
 
       {aberto && (
@@ -205,7 +277,7 @@ export function SugestaoDeDescricao({
           {/* O Fechar fica sempre no canto; no celular, a cota desce para a linha de baixo do título. */}
           <div className="flex items-start gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 pt-1">
-              <h3 id="titulo-sugestao" className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <h3 ref={titulo} tabIndex={-1} id="titulo-sugestao" className="flex items-center gap-1.5 text-sm font-semibold text-foreground focus:outline-none">
                 <Sparkles className="size-4 text-primary" aria-hidden /> Sugestão de descrição
                 {cota?.ok && cota.disponivel && cota.simulado && (
                   <span data-testid="selo-simulado-descricao" className="rounded-full bg-warning/15 px-2 py-px text-[11px] font-semibold text-[#8a5a2b]">simulado</span>
@@ -224,7 +296,10 @@ export function SugestaoDeDescricao({
           <details
             className="group mt-2 rounded-md border border-border bg-background"
             data-testid="dados-usados"
-            onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) void carregarPrevia() }}
+            onToggle={(e) => {
+              dadosAbertos.current = (e.currentTarget as HTMLDetailsElement).open
+              if (dadosAbertos.current) void carregarPrevia()
+            }}
           >
             <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-1 px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
               <span className="inline-flex items-center gap-1 whitespace-nowrap">
@@ -234,7 +309,10 @@ export function SugestaoDeDescricao({
             </summary>
             <div className="border-t border-border px-2.5 py-2">
               {previa?.estado === "pronta" ? (
-                <pre data-testid="texto-dados-usados" className="max-h-56 overflow-auto font-sans text-xs whitespace-pre-wrap text-foreground/90">{previa.texto}</pre>
+                <>
+                  <pre data-testid="texto-dados-usados" aria-busy={previa.atualizando ? true : undefined} className={cn("max-h-56 overflow-auto font-sans text-xs whitespace-pre-wrap text-foreground/90", previa.atualizando && "opacity-60")}>{previa.texto}</pre>
+                  {previa.atualizando && <p className="mt-1 text-[11px] text-muted-foreground">Atualizando com as mudanças do formulário…</p>}
+                </>
               ) : previa?.estado === "erro" ? (
                 <p className="text-xs text-destructive">{previa.mensagem}</p>
               ) : (
@@ -268,7 +346,11 @@ export function SugestaoDeDescricao({
               onClick={() => void gerar()}
               disabled={gerando || semCota || !cotaLida || tamanhoInstrucoes > LIMITE_INSTRUCOES}
               data-testid="gerar-sugestao"
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none",
+                // Antes da primeira sugestão, gerar é a ação principal; depois, é "Usar esta descrição".
+                sugestao ? "border border-border bg-background text-foreground hover:bg-muted" : "bg-primary text-primary-foreground hover:bg-primary/90",
+              )}
             >
               {gerando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : sugestao ? <RefreshCw className="size-4" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
               {gerando ? "Gerando…" : sugestao ? "Gerar outra" : "Gerar sugestão"}
@@ -318,13 +400,19 @@ export function SugestaoDeDescricao({
                   <span className="font-medium text-foreground/80">Pode melhorar com:</span> {sugestao.faltou.join("; ")}.
                 </div>
               )}
+              {tamanhoDaSugestao > DESCRICAO_MAXIMA && (
+                <p id="limite-sugestao" data-testid="limite-sugestao" className="mt-1.5 text-xs text-destructive">
+                  Encurte o texto para até {DESCRICAO_MAXIMA.toLocaleString("pt-BR")} caracteres para poder usá-lo.
+                </p>
+              )}
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={usar}
-                  disabled={!sugestao.texto.trim()}
+                  disabled={!sugestao.texto.trim() || tamanhoDaSugestao > DESCRICAO_MAXIMA}
+                  aria-describedby={tamanhoDaSugestao > DESCRICAO_MAXIMA ? "limite-sugestao" : undefined}
                   data-testid="usar-sugestao"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
                 >
                   <Check className="size-4" aria-hidden /> Usar esta descrição
                 </button>

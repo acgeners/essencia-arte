@@ -1346,3 +1346,16 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - o cliente de texto, que compartilha o envio com o das fotos;
   - a rota, o painel no formulário e o simulado.
 - **Os testes:** unidade 786 de 786; banco 58 de 58 (17 novos, mais os 41 das fotos); e2e da descrição 14 de 14 e das fotos 23 de 23. Os dados locais da avaliação ficaram intactos. |
+| 2026-12-30 | **Sugestão de descrição por IA: revisão técnica e visual do PR #101** (autorizados: ajustes locais, testes, capturas, documentação e push; sem chamadas pagas, credenciais, migration em produção, merge nem deploy).
+- **Os dois pontos do ChatGPT procedem e foram corrigidos:** "Dados usados" desatualizado e "Usar" habilitado acima de 1.000 caracteres.
+- **Dois pontos novos, corrigidos:**
+  - os dados listavam campos que a loja não mostra (o campo sem opções e o item com o material inativo). Agora seguem a regra do motor da loja;
+  - digitar no painel marcava o produto como alterado.
+- **A categoria trocada antes de salvar já estava correta.**
+- **As melhorias de UX:**
+  - "Usar" passou a ser o botão principal;
+  - o painel fecha depois de "Usar", com a confirmação e "Desfazer" ao lado do campo;
+  - a mensagem de limite não se repete mais;
+  - o foco e o anúncio para o leitor de tela.
+- **As capturas** ficam em `docs/capturas/descricao-ia/`.
+- **Os testes:** unidade 790 de 790; e2e da descrição 19 de 19. |

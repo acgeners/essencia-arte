@@ -93,6 +93,38 @@ describe("os dados enviados: o produto base, a personalização, os adicionais e
   })
 })
 
+describe("os dados enviados: só a personalização que a loja aplica (a regra do motor da loja)", () => {
+  const config = (campos: unknown[]) => ({ formato: 1, versao: 1, campos }) as unknown as Configuracao
+  it("um campo de escolha sem nenhuma opção oferecida (nada vinculado, ou só inativas) fica fora, obrigatório ou não", () => {
+    const d = montarDados(entradaDosDados({ personalizacao: config([
+      { id: "a", tipo: "escolha", rotulo: "Glitter", ativo: true, origem: { biblioteca: "glitter" }, min: 0, max: 1 },
+      { id: "b", tipo: "escolha", rotulo: "Material", ativo: true, origem: { biblioteca: "material" }, min: 1, max: 1 },
+      { id: "c", tipo: "texto", rotulo: "Nome", ativo: true, obrigatorio: true, limite: 10, preco: 0 },
+    ]), vinculos: new Set(["o1"]) }))
+    expect(d.texto).not.toMatch(/Glitter|Material/)
+    expect(d.texto).toContain("“Nome”")
+    expect(d.resumo.campos).toBe(1)
+  })
+  it("na lista própria: o item com material inativo some, o sem rótulo usa o nome do material, e os condicionados ficam por último nos exemplos", () => {
+    const d = montarDados(entradaDosDados({ personalizacao: config([
+      { id: "l", tipo: "escolha", rotulo: "Formato", ativo: true, min: 1, max: 1, origem: { lista: [
+        { id: "i1", rotulo: "Coração", ativo: true, condicao: { campo: "x", operador: "preenchido" } },
+        { id: "i2", rotulo: "Estrela", ativo: true, material: "o5" },
+        { id: "i3", ativo: true, material: "o7" },
+        { id: "i4", rotulo: "Lua", ativo: true },
+      ] } },
+    ]) }))
+    expect(d.texto).toContain("exemplos de opções, não todas: Dourado, Lua, Coração")
+    expect(d.texto).not.toContain("Estrela")
+  })
+  it("uma lista sem nenhum item oferecido fica fora", () => {
+    const d = montarDados(entradaDosDados({ personalizacao: config([
+      { id: "l", tipo: "escolha", rotulo: "Formato", ativo: true, min: 0, max: 1, origem: { lista: [{ id: "i1", rotulo: "Velho", ativo: false }, { id: "i2", rotulo: "Inativo", ativo: true, material: "o5" }] } },
+    ]) }))
+    expect(d.texto).toContain("PERSONALIZAÇÃO: nenhuma configurada")
+  })
+})
+
 describe("o pedido ao provedor", () => {
   const corpo = corpoDoPedido("DADOS")
   it("só as chaves previstas, com store: false, o raciocínio baixo, o teto de saída e a saída estruturada", () => {
@@ -388,6 +420,11 @@ describe("o provedor simulado: sem rede, no formato da API de respostas", () => 
       expect(lida.descricao).toContain("Caneta Avião")
       expect(avisosDaSugestao(lida.descricao, montarDados(d).texto)).toEqual([])
     }
+  })
+  it("só cita os campos que o produto oferece (a mesma regra dos dados)", () => {
+    const semGlitter = textoSimulado(entradaDosDados({ vinculos: new Set(["o1", "o2", "o8", "o9"]) }), 0).descricao
+    expect(semGlitter).not.toMatch(/glitter/i)
+    expect(semGlitter).toMatch(/cor da caneta/i)
   })
   it("varia o texto de um pedido para o outro (\"Gerar outra\")", () => {
     expect(textoSimulado(entradaDosDados(), 0).descricao).not.toBe(textoSimulado(entradaDosDados(), 1).descricao)

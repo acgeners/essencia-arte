@@ -90,17 +90,32 @@ function quantidade(min: number, max: number | null): string {
   return max ? `obrigatória, de ${min} a ${max}` : `obrigatória, ao menos ${min}`
 }
 
-/** Os exemplos de um campo de escolha: as opções ativas (com estoque primeiro), sem preço nem contagem. */
-function exemplos(campo: Extract<Campo, { tipo: "escolha" }>, e: EntradaDosDados, opcoes: ReadonlyMap<string, OpcaoDaBiblioteca>): string[] {
+/**
+ * As escolhas que a loja de fato oferece num campo, pela regra do motor da loja
+ * (src/lib/montagem/motor.ts, escolhasDoCampo): da biblioteca, as opções ativas
+ * vinculadas ao produto; da lista, os itens ativos cujo material, se houver, está
+ * ativo. Sem nenhuma, o campo não se aplica na loja e fica fora dos dados.
+ */
+function escolhasAplicaveis(campo: Extract<Campo, { tipo: "escolha" }>, e: EntradaDosDados, opcoes: ReadonlyMap<string, OpcaoDaBiblioteca>) {
   if ("lista" in campo.origem) {
-    return campo.origem.lista.filter((i) => i.ativo).map((i) => nomeDoItem(i, opcoes)).filter(Boolean).slice(0, EXEMPLOS_POR_CAMPO)
+    return campo.origem.lista
+      .filter((i) => i.ativo && (!i.material || opcoes.get(i.material)?.ativa === true))
+      .map((i) => ({ nome: nomeDoItem(i, opcoes), disponivel: i.material ? opcoes.get(i.material)?.disponivel !== false : true, condicionada: !!i.condicao }))
+      .filter((x) => x.nome)
   }
   const tipo = campo.origem.biblioteca
   return e.opcoes
     .filter((o) => o.tipo === tipo && o.ativa && e.vinculos.has(o.id))
-    .sort((a, b) => Number(b.disponivel) - Number(a.disponivel))
-    .map((o) => limpar(o.nome, 60))
-    .filter(Boolean)
+    .map((o) => ({ nome: limpar(o.nome, 60), disponivel: o.disponivel, condicionada: false }))
+    .filter((x) => x.nome)
+}
+
+/** Os exemplos: as com estoque e sem condição primeiro, no máximo EXEMPLOS_POR_CAMPO, sem preço nem contagem. */
+function exemplos(campo: Extract<Campo, { tipo: "escolha" }>, e: EntradaDosDados, opcoes: ReadonlyMap<string, OpcaoDaBiblioteca>): string[] {
+  return escolhasAplicaveis(campo, e, opcoes)
+    .map((x, i) => ({ ...x, i }))
+    .sort((a, b) => Number(b.disponivel) - Number(a.disponivel) || Number(a.condicionada) - Number(b.condicionada) || a.i - b.i)
+    .map((x) => x.nome)
     .slice(0, EXEMPLOS_POR_CAMPO)
 }
 
@@ -121,6 +136,20 @@ function linhaDoCampo(campo: Campo, e: EntradaDosDados, opcoes: ReadonlyMap<stri
   return `- ${aspas(limpar(campo.rotulo, 60))}: ${partes.join("; ")}.`
 }
 
+/**
+ * Os campos que a loja aplica (ativos e, nos de escolha, com ao menos uma opção
+ * oferecida), separados entre a personalização e os adicionais. Usado pelos dados e
+ * pelo texto do simulado.
+ */
+export function camposAplicaveis(e: EntradaDosDados): { personalizacao: Campo[]; adicionais: Campo[] } {
+  const opcoes = new Map(e.opcoes.map((o) => [o.id, o]))
+  const campos = (e.personalizacao?.campos ?? [])
+    .filter((c) => c.ativo && (c.tipo === "texto" || escolhasAplicaveis(c, e, opcoes).length > 0))
+    .slice(0, 30)
+  const ehAdicional = (c: Campo) => c.tipo === "escolha" && "biblioteca" in c.origem && c.origem.biblioteca === "extra"
+  return { personalizacao: campos.filter((c) => !ehAdicional(c)), adicionais: campos.filter(ehAdicional) }
+}
+
 export type Dados = {
   /** O bloco enviado ao modelo (e mostrado em "Dados usados"). */
   texto: string
@@ -130,10 +159,9 @@ export type Dados = {
 
 export function montarDados(e: EntradaDosDados): Dados {
   const opcoes = new Map(e.opcoes.map((o) => [o.id, o]))
-  const campos = (e.personalizacao?.campos ?? []).filter((c) => c.ativo).slice(0, 30)
-  const ehAdicional = (c: Campo) => c.tipo === "escolha" && "biblioteca" in c.origem && c.origem.biblioteca === "extra"
-  const daPersonalizacao = campos.filter((c) => !ehAdicional(c))
-  const adicionais = campos.filter(ehAdicional)
+  // Só os campos que a loja aplica: ativos e, nos de escolha, com ao menos uma opção oferecida.
+  const { personalizacao: daPersonalizacao, adicionais } = camposAplicaveis(e)
+  const campos = [...daPersonalizacao, ...adicionais]
   const descricaoAtual = (e.descricaoAtual ?? "").trim()
 
   const linhas: string[] = []

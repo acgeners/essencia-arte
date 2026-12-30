@@ -35,6 +35,6 @@ export function avisosDaSugestao(texto: string, fontes: string): AvisoDaSugestao
   const fora = numerosForaDosDados(texto, fontes)
   if (fora.length) avisos.push({ id: "numero", texto: `${fora.length === 1 ? "O número" : "Os números"} ${fora.map((n) => `“${n}”`).join(", ")} não ${fora.length === 1 ? "está" : "estão"} nos dados enviados: confira.` })
   for (const t of TERMOS) if (t.re.test(texto)) avisos.push({ id: t.id, texto: t.texto })
-  if (tamanhoDaDescricao(texto) > DESCRICAO_MAXIMA) avisos.push({ id: "tamanho", texto: `Passa de ${DESCRICAO_MAXIMA.toLocaleString("pt-BR")} caracteres: encurte antes de salvar.` })
+  if (tamanhoDaDescricao(texto) > DESCRICAO_MAXIMA) avisos.push({ id: "tamanho", texto: `Passa de ${DESCRICAO_MAXIMA.toLocaleString("pt-BR")} caracteres, o limite do campo.` })
   return avisos
 }

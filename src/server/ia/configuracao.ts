@@ -98,16 +98,22 @@ export const ferramentaDasFotosLigada = () => lerConfiguracaoDasFotos().estado !
 /**
  * A sugestão de descrição por IA (docs/PROPOSTA-FERRAMENTAS-IA.md, §4.1), com o
  * interruptor, a chave e a trava próprios, separados dos das fotos:
- *   - IA_DESCRICOES=openai: o provedor real (gpt-6-luna), com OPENAI_API_KEY_TEXTO, a
- *     chave de um projeto próprio da OpenAI. Só com CHAMADAS_REAIS_DESCRICOES liberada
- *     e só no Production da Vercel (a mesma regra das fotos);
+ *   - IA_DESCRICOES=openai: o provedor real (gpt-6-luna), com OPENAI_API_KEY_TEXTO, uma
+ *     chave própria, restrita à API de respostas, no mesmo projeto da OpenAI das fotos
+ *     (decisão da Ana em 2026-12-30). Só com CHAMADAS_REAIS_DESCRICOES liberada e só no
+ *     Production da Vercel (a mesma regra das fotos);
  *   - IA_DESCRICOES=simulado: o simulado, sem rede, só em desenvolvimento e testes;
  *   - ausente ou outro valor: desligada (o botão "Sugerir com IA" nem aparece).
  * A chave das fotos nunca serve para o texto, e vice-versa.
  */
+/**
+ * Liberada em 2026-12-30, com a autorização da Ana para a validação final (§4.1).
+ * O desligamento de emergência é o revert deste commit, que fecha a trava de novo; o
+ * imediato é revogar a chave de texto na OpenAI (a das fotos continua).
+ */
 export const CHAMADAS_REAIS_DESCRICOES = {
-  liberadas: false,
-  motivo: "as chamadas reais da sugestão de descrição aguardam a validação final, com autorização própria (docs/PROPOSTA-FERRAMENTAS-IA.md, §4.1)",
+  liberadas: true,
+  motivo: "liberadas na validação final da sugestão de descrição, só no ambiente Production da Vercel (docs/PROPOSTA-FERRAMENTAS-IA.md, §4.1)",
 } as const
 
 export type ConfiguracaoDasDescricoes = EstadoDaFerramenta

@@ -239,7 +239,7 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   - **o interruptor:** `IA_DESCRICOES` = `openai` ou `simulado`;
   - **a trava:** a própria, fechada até a validação;
   - **a chave:** `OPENAI_API_KEY_TEXTO`, só no Production;
-  - **o projeto na OpenAI:** um próprio, só com o `gpt-6-luna` permitido, a chave restrita às respostas (`/v1/responses`) e o limite de US$ 1.
+  - **o projeto na OpenAI:** um próprio, só com o `gpt-6-luna` permitido, a chave restrita às respostas (`/v1/responses`) e o limite de US$ 1. **Substituído pela decisão da Ana em 2026-12-30:** um projeto só para as duas ferramentas, com duas chaves (abaixo).
 
   A chave e o projeto das imagens não mudam: [F] hoje eles não permitem o modelo de texto, e alargá-los misturaria os limites e as permissões das duas ferramentas.
 - **A migration** (pequena e necessária). [F] A tabela aceita hoje só `ferramenta = 'fotos'` e exige o `modo`, das fotos. A migration:
@@ -308,7 +308,7 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
 4. **"Dados usados" e os avisos ficam;** a lista de afirmações com as fontes sai.
 5. **Os limites:**
    - 100 sugestões e US$ 0,50 por mês no app;
-   - um projeto e credenciais próprios na OpenAI, com limite rígido de US$ 1;
+   - um projeto e credenciais próprios na OpenAI, com limite rígido de US$ 1. **Revisto pela Ana em 2026-12-30:** um projeto só, com duas chaves e o limite compartilhado (abaixo);
    - a configuração e a cota da edição de fotografias preservadas integralmente.
 6. **Os fatos gerais da loja**, como contexto, sem obrigação de aparecerem em todas as descrições e sem textos repetitivos entre produtos:
    - os produtos são confeccionados artesanalmente;
@@ -372,10 +372,56 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   2. a migration em produção, pelo procedimento da seção 5.9: a linha de base e o backup, o ensaio local numa transação desfeita, um único POST com a trava e a conferência;
   3. o merge, com a trava da descrição fechada e sem as variáveis. Nada muda para quem usa a loja nem para a edição de fotos;
   4. a Ana cria o projeto na OpenAI e as variáveis na Vercel:
-     - o projeto com limite rígido de US$ 1, só o `gpt-6-luna`, a chave restrita a `/v1/responses` e a recarga automática desligada;
+     - o projeto com limite rígido de US$ 1, só o `gpt-6-luna`, a chave restrita a `/v1/responses` e a recarga automática desligada. **Revisto em 2026-12-30:** no projeto das fotos (abaixo);
      - `OPENAI_API_KEY_TEXTO`, sensível, e `IA_DESCRICOES=openai`, as duas só no Production;
   5. o PR da liberação da trava da descrição (o merge liga a ferramenta) e as 3 chamadas de validação, com o registro conferido;
   6. a desativação: revogar a chave, que é imediato, e reverter a liberação.
+
+**O projeto único na OpenAI** (decisão da Ana em 2026-12-30, para simplificar a administração):
+- **A configuração:**
+  - as duas ferramentas no projeto "EssenciaArte - Produção";
+  - os dois modelos permitidos, `gpt-image-2.6-sunburst` e `gpt-6-luna`;
+  - duas chaves independentes: a das fotos sem mudança, restrita às imagens (`OPENAI_API_KEY`), e a de texto, restrita à API de respostas (`OPENAI_API_KEY_TEXTO`);
+  - um limite rígido compartilhado.
+
+  No app, continuam separados os interruptores, as travas, os registros de uso e as cotas.
+- [F] **O código não muda:** cada ferramenta lê a própria variável, e o projeto da chave não faz diferença para o app.
+- **As permissões continuam mínimas por chave:** a das fotos não chama a API de respostas, a de texto não chama a edição de imagens, e cada uma se revoga sozinha.
+- **O limite rígido recomendado:** US$ 3,50 por mês, a soma das cotas do app (US$ 3 das fotos e US$ 0,50 da descrição), com alertas em US$ 1 e US$ 3. Se o painel só aceitar inteiros, US$ 4.
+  - No uso normal, ele não atua: o app conta cada geração pelo pior caso e para cada ferramenta antes do próprio limite.
+  - Se atuar, a conta do app subestimou o custo, por exemplo depois de um aumento de preço.
+- **As duas consequências, aceitas:**
+  - **o limite compartilhado liga as ferramentas:** um bloqueio da OpenAI para as duas;
+  - [I] **a chave de texto, se vazar, alcança um pouco mais:** com o modelo de imagem permitido no mesmo projeto, ela poderia gerar imagens pela ferramenta de imagem da API de respostas.
+    - O app nunca usa essa ferramenta: [F] o pedido aceita só uma lista fechada de campos, sem ferramentas.
+    - A chave fica só no servidor, como variável sensível.
+    - O estrago máximo fica preso ao limite do projeto.
+- **A conferência mensal:** o painel da OpenAI separa o uso por modelo, e [I] também por chave. O total do projeto é comparado com a soma dos dois registros do app.
+- **A configuração foi feita pela Ana em 2026-12-30,** segundo o aviso dela: um projeto e duas chaves independentes.
+
+**O registro da publicação** (2026-12-30, horários em UTC):
+- **A reversão da migration** foi acrescentada ao PR, como nas outras migrations, e ensaiada no banco local numa transação desfeita, junto com a aplicação:
+  - o estado de partida igual ao da produção;
+  - a descrição grava sem modo;
+  - as fotos gravam como antes;
+  - a segunda aplicação é recusada pela trava.
+
+  O banco local saiu idêntico.
+- **22:15:** a linha de base e o backup completo (`completo-producao-2026-12-30-22-15-37-91f3`), com a integridade conferida, sem a restauração local, para preservar os dados da avaliação.
+- **22:18:47:** a migration `20261230000000`, num único comando com a trava, com HTTP 201 em 365 ms (md5 `a41a060b`):
+  - 41 migrations;
+  - a linha das fotos e as funções idênticas;
+  - a RLS e as permissões sem mudança;
+  - a linha de base mudou só no esperado: o histórico, o modo opcional e as regras novas.
+- **22:19:22:** o #101 por squash (`0db8cb1`), com o deploy às 22:20:04. Com a trava da descrição fechada, nada mudou para a loja nem para as fotos.
+- **As conferências:**
+  - as páginas públicas e as 6 de produto respondem;
+  - as duas rotas da IA recusam quem não tem sessão e pedidos de outra origem;
+  - a linha de base não mudou com o deploy;
+  - a imagem da validação das fotos continua salva e servida;
+  - a CI verde na `main`.
+
+**A liberação** (autorizada pela Ana em 2026-12-30): o PR com `CHAMADAS_REAIS_DESCRICOES.liberadas = true`, e em seguida as 3 gerações de validação. O roteiro e os critérios estão na sequência acima.
 
 **A revisão técnica e visual do PR** (2026-12-30, pedida pela Ana, sem testes manuais dela):
 - **Os dois pontos da revisão do ChatGPT procedem e foram corrigidos** [F]:

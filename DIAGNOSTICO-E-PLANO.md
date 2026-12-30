@@ -8,7 +8,7 @@
 
 ---
 
-## 0. Situação em 2026-12-22 (comece por aqui)
+## 0. Situação em 2026-12-27 (comece por aqui)
 
 > **Objetivo desde 2026-12-15: portfólio, sem operação comercial** ([`docs/PLANO-PORTFOLIO.md`](docs/PLANO-PORTFOLIO.md)). As funcionalidades comerciais ficam preservadas e reativáveis. O retrato anterior deste §0 (2026-12-10) fica no histórico do Git; as etapas, no log (§12).
 
@@ -23,7 +23,7 @@
 **Sequência vigente** (aprovada pela Ana e pelos revisores em 2026-12-21):
 1. **Pendências técnicas:** ✅ **concluídas em 2026-12-21**. O item 1 (HIG-8, HIG-16, COE-40, SEC-20 e a CI de qualidade) e o HIG-20 estão em produção. O SEC-18 entrou em produção em 2026-12-22 (#92). Seguem com a Ana as decisões sobre o clone antigo e os backups.
 2. **Estrutura mínima do catálogo demonstrativo (3a):** ✅ **concluída em 2026-12-21**. Padrão de Canetas (Caneta Angel e Caneta Avião seguem), Caneta Nome independente e o Chaveiro Profissões com lista própria e campo condicional. Executada por mim, a pedido da Ana, pelas funções do painel (log de 2026-12-21). A validação manual do painel publicado continua com a Ana e não impede o avanço.
-3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **MVP aprovado em 2026-12-22** com ajustes da Ana ([`docs/PROPOSTA-FERRAMENTAS-IA.md`](docs/PROPOSTA-FERRAMENTAS-IA.md)): padronização de imagens (tratamento local primeiro, se passar na prova de conceito com as peças de resina) e descrição (manual, com sugestão por IA aprovada pela administração). **Preparação técnica ✅ concluída e em produção desde 2026-12-22** (#92, `0f00649`): envio de imagens confiável, descrição manual, SEC-12, catálogo de exemplo versionado e o MFA do SEC-18. A loja segue em modo demonstração. Um dos dois autenticadores das contas de administração foi ativado; o outro segue pendente, e a conta sem ele não age como administração. **Próximo:** as provas de conceito de imagem e de texto. Sem chamadas pagas nem fotos reais a provedores sem autorização.
+3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **MVP aprovado em 2026-12-22** com ajustes da Ana ([`docs/PROPOSTA-FERRAMENTAS-IA.md`](docs/PROPOSTA-FERRAMENTAS-IA.md)): imagens e descrição (manual, com sugestão por IA aprovada pela administração). **Imagens revistas em 2026-12-27:** o tratamento local (A e B) não chegou a uma foto profissional na avaliação da Ana (PR #94 fechado sem merge), e o caminho passa a ser a **edição generativa**, com um só estilo de catálogo, fidelidade eliminatória e aprovação humana de cada resultado. **Preparação técnica ✅ concluída e em produção desde 2026-12-22** (#92, `0f00649`): envio de imagens confiável, descrição manual, SEC-12, catálogo de exemplo versionado e o MFA do SEC-18. A loja segue em modo demonstração. Um dos dois autenticadores das contas de administração foi ativado; o outro segue pendente, e a conta sem ele não age como administração. **Prova de conceito da edição generativa preparada em 2026-12-27** (PR #95, só para revisão; `poc/imagens-ia`, OpenAI `gpt-image-2.6-sunburst`; testada só com fotos fictícias e provedor simulado). **Rodada inicial em 2026-12-27:** uma geração por produto, com as quatro fotos autorizadas, por US$ 0,2567. **Avaliação da Ana em 2026-12-28:** satisfatória, e o escopo foi revisto para uma ferramenta de edição e direção fotográfica, com três modos (melhorar a original, estúdio, cenário decorativo) e quatro paletas, numa só integração. O modo Estúdio está validado de forma preliminar. A galeria foi melhorada e ganhou um protótipo local da edição no painel, e a proposta de integração está detalhada (`docs/PROPOSTA-FERRAMENTAS-IA.md` §5.4). **Avaliação complementar em 2026-12-28:** as sete chamadas autorizadas pela Ana (os modos aprimorar e decorativo e as paletas branco, rosa e lavanda), em WebP, por US$ 0,4573; a prova inteira usou 11 de 13 chamadas e US$ 0,7140 de US$ 3. O editor foi redesenhado no protótipo (versões da sessão, estilos em cartões com exemplos reais), e a proposta registra a procedência C2PA até a loja (§5.4 a §5.6). **Gerações encerradas em 2026-12-28** (decisão da Ana): nenhuma chamada paga nesta etapa; a validação é representativa (7 das 9 combinações geradas, as outras marcadas), com aprovação humana de cada imagem, e os pontos técnicos da implementação estão registrados (§5.7). **Instruções adicionais incluídas no MVP em 2026-12-29** (pedido da Ana): um campo opcional e recolhido, que complementa o estilo sem passar da fidelidade, com avisos locais e as instruções ligadas a cada versão da sessão. O desenho está na §5.8 e o campo, no protótipo, sem chamadas; a implementação vai junto com a integração. **Próximo:** a avaliação da Ana, em três critérios separados (a qualidade visual, a fidelidade e o layout); depois, a sequência de oito etapas da §5.7, até a validação mínima com a API real. A sugestão de descrição continua planejada, sem escolha antecipada do modelo.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -35,7 +35,7 @@
 | Técnicas, item 1 | ✅ **Em produção desde 2026-12-21** (#87, `5c7f179`): HIG-8 (lint), HIG-16 (armazenamento no navegador e divergência na hidratação do início do painel), COE-40 (busca), SEC-20 (dependências) e a CI de qualidade | Etapa 1 |
 | Técnica, à parte | ✅ **Em produção desde 2026-12-21** (#89, `ec5b65c`): HIG-20, o modo demonstração seguro por padrão (opção B). Num build de produção, sem configuração válida, a demonstração fica ativa, e só `MODO_DEMONSTRACAO=0` habilita a loja; os testes locais do fluxo comercial continuam possíveis (`docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md` §7) | Etapa 1 |
 | Operacionais e de segurança | SEC-18 (sessões de administração): resolver **antes de habilitar chamadas reais de IA**. ✅ **Em produção desde 2026-12-22 (#92):** MFA (TOTP) em todo o painel e `is_admin()` aceitando só o token de uma sessão verificada (aal2) que ainda existe e está ligada a um fator verificado, de modo que o token de uma sessão encerrada ou rebaixada deixa de valer na hora; ativar o fator encerra as outras sessões da conta, e as sessões das duas contas são encerradas antes da publicação ([`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md`](docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md)). Autenticador ativado numa das duas contas; a outra fica pendente e, até ativar, não age como administração. Clone antigo com credenciais e backups de antes da anonimização: decisões da Ana, e nada é excluído nesta etapa | Antes da etapa 3 |
-| Requisitos do bloco de IA | ✅ **Em produção desde 2026-12-22 (#92):** descrição do produto (campo manual, loja e meta descrição); envio de imagens confiável (redução no navegador sem metadados, tipo pelos bytes e tamanho no servidor, limites no bucket, recusa do Storage na tela sem gravar o produto); o `REVOKE` de `handle_new_user` (SEC-12) na primeira migration; o catálogo de exemplo por script versionado (`pnpm catalogo:exemplo`, sem dados pessoais nem fotografias reais). Limites dos planos gratuitos avaliados na proposta. **Fotos reais não vão para provedores de IA**: só a alternativa generativa (fora do MVP) dependeria disso | Etapa 3 |
+| Requisitos do bloco de IA | ✅ **Em produção desde 2026-12-22 (#92):** descrição do produto (campo manual, loja e meta descrição); envio de imagens confiável (redução no navegador sem metadados, tipo pelos bytes e tamanho no servidor, limites no bucket, recusa do Storage na tela sem gravar o produto); o `REVOKE` de `handle_new_user` (SEC-12) na primeira migration; o catálogo de exemplo por script versionado (`pnpm catalogo:exemplo`, sem dados pessoais nem fotografias reais). Limites dos planos gratuitos avaliados na proposta. **Fotos reais só vão a provedores com autorização específica de cada foto** (desde 2026-12-27 a edição generativa é o caminho das imagens; o teste da Ana no ChatGPT não autoriza enviar o catálogo) | Etapa 3 |
 | Conteúdo | COE-30 (promessas da vitrine). Como gerar e guardar os conteúdos promocionais se decide no desenho funcional, sem presumir uma vitrine toda editável pelo painel | Etapa 4 (3b) |
 | Acabamento | UI-13, LAY-4, LAY-5, LAY-7, LAY-8, as dicas do UI-7, o preço "30.00" no formulário de edição (onda 3, §8.7 das melhorias) e a medição do VF-16 | Etapa 5 |
 | Documentação | README para recrutadores, arquitetura, índice de `docs/` (`docs/PLANO-PORTFOLIO.md` §8) | Etapa 6 |
@@ -1029,3 +1029,151 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - Pelo procedimento, isso não deixa nada aberto, porque sem o fator ela não age como administração. A ativação dela fica pendente, com a Ana.
 - **Backup antes:** `completo-producao-2026-12-22-21-35-07-2464`.
 - **Conclusão:** a preparação técnica do bloco de IA está concluída. Seguem as provas de conceito de imagem e de texto, cada uma com autorização própria. |
+| 2026-12-22 a 27 | **Tratamento local das imagens (A e B): prova de conceito avaliada e encerrada** (autorizados pela Ana: a prova local, sem custo e sem envio de fotos; depois, o push e o PR, sem merge).
+- **O que foi feito:** a prova rodou neste computador. A e B, já processados, entraram numa galeria com as 14 fotos dos 6 produtos publicados, tiradas do backup local. Ficou no PR #94.
+- **Achados [F]:**
+  - as fotos atuais do catálogo não são de estúdio: fundo escuro ou com textura, e cinco fotos em resolução de WhatsApp;
+  - B (BiRefNet-lite) não roda no navegador, por memória e pelos limites do WebGPU, e rodou num servidor local.
+- **Avaliação da Ana (2026-12-27):** A melhora a foto, mas ela continua amadora; B isola a peça, mas não chega a uma foto profissional.
+- **Destino:** o #94 foi fechado sem merge, e o ramo `poc-imagens` fica como registro. Os arquivos locais da prova (`poc/imagens/local/`, fora do Git) ficam no disco por enquanto. |
+| 2026-12-27 | **Edição generativa: reavaliação do MVP de imagens e prova de conceito preparada.** Autorizados pela Ana: fechar o #94, o ramo novo, o script, o provedor simulado, a galeria, os testes sem chamadas reais, a documentação, os commits, o push e o PR. Não autorizados: chamadas pagas, envio de fotos reais, exclusão dos arquivos da prova anterior, integração definitiva, merge e alterações em produção.
+- **Decisão da Ana:** edição generativa com um só estilo de catálogo, fidelidade eliminatória e aprovação humana de cada resultado; primeiro a OpenAI, pela qualidade do teste dela no ChatGPT (`docs/PROPOSTA-FERRAMENTAS-IA.md` §2 e §5).
+- **Pesquisa na documentação oficial [F]:**
+  - modelo `gpt-image-2.6-sunburst`, indicado para edições precisas; o `gpt-image-1` foi desligado em 2026-10-23;
+  - saída de 1024×1024 em alta qualidade a US$ 0,053;
+  - o custo da foto de entrada e a cobrança de pedidos com erro não são publicados;
+  - num pedido em JSON, a edição é guardada por padrão, por isso `store: false`, que mesmo assim não elimina os 30 dias de monitoramento de abuso;
+  - sem nível gratuito para imagens e compra mínima de US$ 5.
+- **Prova de conceito (PR #95, só para revisão; `poc/imagens-ia`, `scripts/poc-imagens-ia.mjs`):**
+  - **preparar:** a foto passa pelo mesmo preparo do painel, num Chromium sem rede;
+  - **gerar:** uma chamada por vez, só para foto com envio autorizado;
+  - **teto de 13 chamadas e US$ 3:** reserva antes do envio, estimativa conservadora da próxima e pior caso para as incertas, as recusas e as interrompidas. O script para na primeira falha, e uma trava impede execuções simultâneas;
+  - **galeria:** local, aberta do disco;
+  - o texto original do ChatGPT vai só na Caneta Angel; nas outras peças, um genérico, para o modelo não inventar corrente e pompom;
+  - a lista local das quatro fotos propostas foi gravada com o envio desautorizado.
+- **Testes:** unidade 649/649 (24 novos); `pnpm test:poc-imagens-ia` 34/34, com fotos fictícias e um servidor falso da OpenAI; lint e typecheck limpos. Nenhuma chamada real.
+- **Próximo:** as providências da Ana (`poc/imagens-ia/LEIAME.md`) e a autorização das chamadas e de cada foto. |
+| 2026-12-27 | **Edição generativa: preparação da rodada real (PR #95, sem chamadas).** A Ana aprovou o avanço para a preparação da rodada real, com o texto original só na Caneta Angel e o genérico nas outras peças. Pediu ainda a galeria das quatro fotos para conferência, as orientações da conta, do projeto e da chave, e a confirmação do `.gitignore`; os demais preparativos ficaram comigo. Não autorizados: chamadas reais antes da autorização das fotos e dos custos, merge do #95 e alterações em produção.
+- **Ressalva da Ana, confirmada na documentação oficial [F]:** os créditos pré-pagos e o limite de gasto da OpenAI não bloqueiam na hora:
+  - "Do not rely on the prepaid balance as an instantaneous spending cutoff"; o uso no intervalo vira saldo negativo;
+  - "Enforcement is not instantaneous, so recorded spend can slightly exceed the configured amount";
+  - por isso os dois passam a ser descritos como segunda camada, sem garantia absoluta, e o controle que vale é o do script, antes de cada envio.
+- **Script:**
+  - a primeira chamada real de cada variante vai sozinha; depois dela, a estimativa usa o uso medido;
+  - se o custo real passar do valor reservado, o script guarda o resultado e para para conferir;
+  - `situacao` mostra se a chave está no `.env.local` (formato e permissões, nunca o valor) e, foto por foto, se está preparada e autorizada.
+- **Galeria de conferência:** cada foto sem chamada aparece com a imagem exata que iria, o que vai e o que não vai, a lista do que procurar e a frase de autorização das que faltam.
+- **Fotos reais preparadas localmente:** quatro, sem metadados (três tinham EXIF e XMP no original), com nomes neutros, na pasta local fora do Git. A galeria foi conferida só pela estrutura, sem captura de tela, e aberta para a Ana. Nada foi enviado.
+- **Chave [F]:**
+  - o `.env.local` está no `.gitignore` (regra `.env*`), nunca foi commitado e tem permissão 600;
+  - o Gitleaks detecta uma chave fictícia no formato da OpenAI;
+  - a orientação é gravá-la pelo TextEdit, não pelo editor ligado ao assistente, e revogá-la ao fim da prova.
+- **Orientação da conta** conferida nas páginas oficiais: a verificação da organização pode ser exigida para os modelos GPT Image e deve vir antes da compra; a recarga automática vem ligada na compra; o projeto exclusivo leva limite rígido de US$ 3 e lista de modelos.
+- **Testes:** unidade 652/652 (3 novos); `pnpm test:poc-imagens-ia` 44/44; lint e typecheck limpos. Nenhuma chamada real.
+- **Próximo:** as providências da Ana (`poc/imagens-ia/LEIAME.md`) e a autorização das fotos e dos custos. |
+| 2026-12-27 | **Edição generativa: rodada inicial (PR #95).** A Ana autorizou o envio das quatro fotos à OpenAI, com os textos indicados, uma geração por foto e o teto de US$ 3. Depois, configurou a conta: organização verificada, compartilhamento de dados desligado, projeto exclusivo com limite rígido de US$ 3, só o modelo da prova e a chave restrita a `/v1/images`.
+- **Execução:**
+  - a chave foi conferida sem ver o valor;
+  - a Caneta Angel foi sozinha: US$ 0,0653, contra US$ 0,1904 reservados;
+  - depois, as outras três, uma de cada vez.
+- **Resultado [F]:**
+  - as 4 foram concluídas, entre 29 s e 32 s, por US$ 0,2567 no total;
+  - a saída teve 1.756 tokens, como publicado, e a entrada, de 920 a 1.482 tokens de imagem;
+  - PNG de 1024×1024, de 1,15 MB a 1,6 MB, com o manifesto C2PA da OpenAI.
+- **Sem repetições nem variações. Nenhum commit:** os resultados ficam na pasta local, fora do Git. |
+| 2026-12-28 | **Edição generativa: avaliação da rodada inicial, escopo revisto, galeria, protótipo e proposta de integração (PR #95, sem chamadas).** A Ana avaliou os resultados como satisfatórios e reviu o escopo: uma ferramenta de edição e direção fotográfica, com três modos (melhorar a original, estúdio, cenário decorativo) e quatro paletas, numa só integração. Autorizados: melhorar a galeria com as imagens já geradas, a documentação, a proposta técnica e funcional, um protótipo local, a proposta da avaliação complementar, os commits e o push no #95. Não autorizados: chamadas pagas, outras fotos, a integração definitiva, merge, publicação, produção e a ferramenta de texto.
+- **Galeria:** a enviada e o resultado lado a lado, cada quadro com quase metade da largura, e zoom sincronizado. Também mostra:
+  - a separação entre a avaliação estética (preliminar) e a validação de fidelidade (definitiva, item a item);
+  - a vitrine simulada, com o cartão da busca da loja, com as fotos atuais e as editadas;
+  - a referência do ChatGPT em três colunas, quando indicada. O arquivo não está salvo neste computador; foi procurado só pelo nome.
+- **Protótipo local da edição no painel** (`prototipo.html`):
+  - o fluxo inteiro, sem IA e sem rede: o modo, a paleta (Estúdio e off-white marcados), gerar, comparar com zoom, conferir a fidelidade e usar;
+  - a imagem entra no formulário marcada como ainda não salva;
+  - as falhas e a ferramenta desligada podem ser simuladas.
+- **Proposta (`docs/PROPOSTA-FERRAMENTAS-IA.md`):**
+  - **§5:** o escopo revisto;
+  - **§5.2:** os resultados e as limitações;
+  - **§5.3:** a avaliação crítica:
+    - mais modos não encarecem a geração, mas a validação, a exploração e a manutenção (9 combinações);
+    - as paletas coloridas tingem as peças transparentes;
+    - o modo A também redesenha a peça e, com saída quadrada, corta ou estende a cena;
+    - no modo C, os enfeites podem parecer parte do produto;
+    - a edição sobre edição deve ser evitada;
+  - **§5.4:** a integração:
+    - Server Action com `requireAdmin` e presets por blocos;
+    - registro `ia_chamadas` no banco, com reserva sob trava, uma geração por vez, idempotência, expiração e cota mensal, compartilhado com a descrição;
+    - saída em WebP;
+    - o resultado volta ao formulário e só vai ao Storage pelo salvamento atual (nenhuma limpeza nova);
+    - a chave e o interruptor só em Production, porque as prévias usam o banco de produção;
+    - o cliente `fetch` da prova, no lugar do SDK, por causa das novas tentativas automáticas;
+  - **§5.5:** a avaliação complementar: 7 chamadas (mínimo de 5), cerca de US$ 0,46, dentro do teto da prova.
+- **Fatos conferidos [F]:**
+  - a edição aceita saída em WebP ou JPEG, com compressão de 0 a 100;
+  - o `input_fidelity` é legado;
+  - a `complexity` não tem custo à parte;
+  - a Vercel Hobby tem 300 s de padrão e de máximo, e 4,5 MB de pedido e de resposta.
+- **Testes:** unidade 652/652; `pnpm test:poc-imagens-ia` 52/52 (8 novos: comparação, avaliação, vitrine, três colunas e o fluxo do protótipo); lint e typecheck limpos. Nenhuma chamada real.
+- **Próximo:** a autorização da avaliação complementar e a escolha dos elementos decorativos do modo C. A conferência de fidelidade das quatro imagens fica com a Ana. |
+| 2026-12-28 | **Edição generativa: avaliação complementar executada e editor redesenhado (PR #95, 7 chamadas autorizadas).** A Ana autorizou as sete chamadas, com as quatro fotos já autorizadas, o teto acumulado de US$ 3 e 13 chamadas, saída em WebP e a distribuição dela; confirmou tecido de linho, papel texturizado e pequenas flores secas como referências opcionais do modo decorativo; e pediu a melhoria da experiência do editor. Não autorizados: a implementação definitiva, chamadas além das sete, migrations, mudanças na produção, a chave na Vercel e o merge.
+- **Avaliação crítica:**
+  - a distribuição é adequada: cada paleta nova é comparada com o estúdio off-white da mesma peça, e a peça transparente recebe o lavanda duas vezes;
+  - o texto do modo aprimorar deixou de pedir a retirada de "reflexos indesejados", que contradizia o bloco de fidelidade;
+  - no quadrado, o aprimorar precisa estender o cenário das fotos verticais. A instrução permite isso só no cenário, e a decisão fica com a Ana;
+  - "a paleta só no cenário" e "a transparência mostra o fundo" puxam em sentidos opostos: a Placa com lavanda é o teste;
+  - no painel, os estilos e as paletas são grupos de rádio: o `ColorSwatch` usa `aria-pressed`, que serve para alternar, não para uma escolha única.
+- **Script:** presets por blocos (três modos e quatro paletas, o mesmo bloco de fidelidade e a prioridade da fidelidade) e o plano fechado (`--plano complementar --itens`, cada item uma vez, sem `--nova`). A saída é WebP 90, e a primeira chamada em WebP vai sozinha. O comando `procedencia` confere o manifesto C2PA e a transparência real, sem rede.
+- **Chamadas (sequenciais, a primeira sozinha):** 7 de 7 concluídas, de 25 s a 41 s cada, de US$ 0,0612 a 0,0664, total de **US$ 0,4573**. A prova inteira: **11 de 13 chamadas, US$ 0,7140**. Nenhuma falha.
+- **Fatos [F]:**
+  - o WebP tem de 53 KB a 231 KB, contra 1,15 MB a 1,6 MB do PNG, com o mesmo custo;
+  - o manifesto C2PA da OpenAI está nos 11 resultados e some nos 11 no preparo do formulário;
+  - o servidor envia os bytes ao Storage como estão;
+  - o otimizador de imagens do Next regrava sem os metadados;
+  - o WebP da OpenAI vem no formato simples, com o bloco C2PA anexado;
+  - nenhuma das 15 imagens tem transparência real.
+- **Galeria:** o mapa das gerações; por produto, as versões em abas (a enviada e uma versão lado a lado, com zoom sincronizado) ou todas juntas; a vitrine com o estilo de cada linha escolhido; os custos e os tempos; as fontes do painel.
+- **Protótipo, refeito:**
+  - as miniaturas quadradas, com o botão "IA";
+  - os estilos em cartões clicáveis com exemplos reais, o fundo só onde se aplica e a cota com medidor;
+  - a tira de versões da sessão: só na memória, até 8, descartar com "Desfazer", adicionar depois de conferir;
+  - a confirmação ao fechar e os estados de geração, falha, cota esgotada e ferramenta desligada;
+  - o layout conferido em 1440×900, 1366×768 e 390×844, por capturas com imagens sintéticas (nenhuma foto real aberta) e pelo DOM com os dados reais.
+- **Proposta:**
+  - §5.4: a procedência da OpenAI à loja, os ambientes, as versões e as chamadas concorrentes;
+  - §5.5: a execução, os presets e os ajustes;
+  - §5.6: o editor e o mapeamento para os componentes do painel;
+  - [L] um aviso visível de IA na loja é uma decisão à parte, que pede confirmação.
+- **Testes:** unidade 666/666 (14 novos: presets, plano, procedência e transparência); `pnpm test:poc-imagens-ia` 78/78 (o plano com o servidor falso em WebP, a procedência, a galeria nova e o protótipo novo); lint e typecheck limpos.
+- **Próximo:** a avaliação da Ana na galeria e no protótipo, em três critérios separados. Restam 2 chamadas e US$ 2,29 no teto da prova; a chave da OpenAI continua ativa. |
+| 2026-12-28 | **Edição generativa: gerações encerradas e validação representativa (PR #95, sem chamadas).** A Ana considerou suficientes as 11 gerações (US$ 0,7140) e não autorizou chamadas novas, nem as duas que sobravam no teto. A validação do MVP passa a ser representativa: os três modos e as quatro paletas, pelas imagens existentes, distinguindo o que foi gerado, com aprovação humana de cada imagem e correção ou desativação de um estilo com problema antes de qualquer teste pago. Ela aceitou a extensão discreta do cenário no Aprimorar (sem mudar o ambiente nem reconstruir a peça) e a cor do fundo através da resina transparente (sem mudar a pigmentação nem o material). Pediu mais atenção à experiência do editor e o registro de cinco pontos técnicos. Autorizados: a documentação, a manutenção da galeria e do protótipo, o commit e o push. Não autorizados: chamadas pagas, a implementação definitiva antes da aprovação visual, migrations, produção, merge e publicação.
+- **Avaliação crítica:**
+  - as decisões são adequadas, e os presets já pedem os dois critérios. O fim do bloco da transparência é mais restritivo que o critério; o texto testado fica, e só muda se a Placa mostrar um problema;
+  - o estúdio com off-white, que é o padrão, não foi gerado com o texto atual: a cena é a da rodada inicial, e os blocos de proteção são os das outras seis combinações. Fica coberto pela avaliação representativa;
+  - o desenho anterior deixava `ia_reservar` e `ia_concluir` ao alcance de qualquer sessão de administração pela API do banco, o que permitiria informar um custo zero. Agora são só do servidor, como `imagens_descartadas`;
+  - o prefixo `ia-` vindo do navegador não prova nada: a identificação passa a ser pelo SHA-256 do resultado, gravado na geração;
+  - na sequência, a publicação sai com a ferramenta desligada, e a migration tem autorização própria; a chave da prova deve ser revogada agora.
+- **Fatos [F]:** os 7 WebP abrem inteiros no ImageIO do macOS 27.2.1 (o decodificador do Safari) e no `sharp` 0.35.6 do Next; as medidas da foto (920 e 1.482 tokens) coincidem com a regra de blocos de 32 px com limite de 1.536 [I: a regra é documentada para outros modelos]; o pior caso por geração fica entre US$ 0,067 e 0,087, abaixo da reserva de US$ 0,10.
+- **Script:** `GERACOES_ENCERRADAS` recusa a OpenAI de verdade antes de ler a chave; o simulado e o servidor falso continuam.
+- **Galeria:** o aviso do encerramento, os dois critérios da Ana na fidelidade e o mapa com as nove combinações, as não geradas marcadas. **Protótipo:** o estado "limite de custo atingido".
+- **Proposta:** §5.7 nova (as decisões, o que foi gerado, os cinco pontos técnicos e a sequência), com ajustes pontuais nas §5.2, 5.4, 5.5, 5.6, 6, 8 e 9.
+- **Testes:** `pnpm test:poc-imagens-ia` 81/81 (o encerramento, o mapa, os critérios e o limite de custo).
+- **Próximo:** a avaliação da Ana na galeria e no protótipo, em três critérios separados. A chave da OpenAI continua ativa até a Ana revogá-la. |
+| 2026-12-29 | **Edição generativa: instruções adicionais no MVP (PR #95, sem chamadas).** A Ana pediu um campo opcional, "Instruções adicionais", recolhido por padrão, para personalizar o cenário, a superfície, os elementos decorativos, a luz, o enquadramento, a atmosfera e os temas da estação, complementando o preset sem passar das regras de fidelidade. Os requisitos: 500 caracteres conferidos no servidor; o texto como entrada não confiável; a orientação sobre conflitos com o estilo; uma chamada por geração e a mesma cota; os tokens a mais na reserva; as instruções ligadas à versão durante a sessão; nada de salvar ou compartilhar instruções. A implementação vai junto com a integração definitiva, e os testes usam só o simulado.
+- **Avaliação crítica:**
+  - a proposta é adequada e cabe no desenho sem peça nova;
+  - a prioridade da fidelidade é uma instrução, não uma garantia: o pedido à OpenAI tem um campo de texto só, sem separação entre sistema e usuário. A garantia continua sendo a conferência de cada versão;
+  - o texto não alcança parâmetros nem a chave, pela própria arquitetura. Os controles ficam no código: um esquema fechado, a normalização, o limite sem corte silencioso, o texto só no bloco das instruções e nunca em logs;
+  - a orientação sobre conflitos é local, sem uma segunda chamada: a ajuda muda com o estilo, e há sete avisos por palavras-chave, que nunca bloqueiam;
+  - falta no pedido uma regra para os conflitos com o estilo. A proposta é a fidelidade, depois a identidade do estilo, depois as instruções e por fim as escolhas estéticas do preset;
+  - girar a peça, a luz colorida e textos no cenário pedem cuidado com a fidelidade, e o campo avisa;
+  - o registro deixa de reconstruir o texto do pedido: guarda só `com_instrucoes`, sem o texto;
+  - com o campo vazio, o texto enviado é idêntico ao avaliado. Com texto, não há validação com a API real, e a proposta põe uma geração com instruções na validação mínima, com autorização.
+- **Custo [I]:** até 2.000 tokens de texto a mais (US$ 0,010) no pior caso; a geração fica entre US$ 0,077 e 0,097, abaixo da reserva de US$ 0,10.
+- **Protótipo:**
+  - o campo, recolhido, com o selo "opcional", "em uso" ou "revisar";
+  - o contador, "Limpar", a ajuda por estilo, os avisos (com a troca de estilo em um clique), o limite e a nota de privacidade;
+  - cada versão com as próprias instruções, num cartão sobre a imagem;
+  - a recusa que orienta a rever o texto;
+  - na lateral, a configuração rola e o Gerar fica num rodapé fixo.
+- **Proposta:** a §5.8 nova, com ajustes pontuais nas §5.4, 5.6, 5.7 e 9.
+- **Testes:** `pnpm test:poc-imagens-ia` 88/88 (sete verificações novas).
+- **Próximo:** o mesmo da etapa anterior, a avaliação da Ana, agora também do campo no layout. |

@@ -16,16 +16,16 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group"
 import { Radio as RadioPrimitive } from "@base-ui/react/radio"
 import { toast } from "sonner"
-import { AlertTriangle, Check, ChevronDown, CircleCheck, Loader2, Sparkles, Trash2, X } from "lucide-react"
+import { AlertTriangle, Aperture, Check, ChevronDown, CircleCheck, Flower2, Loader2, Sparkles, SunMedium, Trash2, X, type LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useConfirmacao } from "@/components/ui/confirmacao"
 import { prepararImagem } from "@/lib/catalogo/preparar-imagem"
 import type { Cota } from "@/lib/ia/fotos/custos"
 import { AJUDA_DAS_INSTRUCOES, LIMITE_INSTRUCOES, NOTA_DE_PRIVACIDADE, avisosDasInstrucoes, normalizarInstrucoes, tamanhoDasInstrucoes } from "@/lib/ia/fotos/instrucoes"
-import type { RespostaDaCota, RespostaDaGeracao } from "@/lib/ia/fotos/mensagens"
+import { TEXTO_DA_CONFERENCIA, mensagemDoSalvamento, textoDaCota, type RespostaDaCota, type RespostaDaGeracao } from "@/lib/ia/fotos/mensagens"
+import type { Situacao } from "@/lib/catalogo/situacao"
 import { MODOS, ORDEM_DAS_PALETAS, ORDEM_DOS_MODOS, PALETAS, PALETA_PADRAO, nomeDoEstilo, type Modo, type Paleta } from "@/lib/ia/fotos/presets"
-import { IlustracaoDoEstilo } from "./ilustracoes"
 import { criarVista } from "./vista"
 
 const ROTA = "/api/admin/ia/fotos"
@@ -93,7 +93,13 @@ async function lerCotaDoServidor(): Promise<CotaLida> {
   }
 }
 
-const textoDaCota = (c: Cota) => (c.disponiveis > 0 ? `${c.disponiveis} de ${c.limite} gerações neste mês` : "Cota do mês esgotada")
+/**
+ * Os cartões de estilo são tipográficos, com um ícone discreto e o que muda e o que
+ * fica em cada um (revisão visual da Ana, 2026-12-29: as ilustrações não comunicavam a
+ * diferença). Fotos de referência dependeriam de imagens com permissão de uso; as da
+ * prova de conceito são derivadas do catálogo e não vão ao repositório sem autorização.
+ */
+const ICONE_DO_ESTILO: Record<Modo, LucideIcon> = { aprimorar: SunMedium, estudio: Aperture, decorativo: Flower2 }
 
 function notaDaCotaEsgotada(c: Cota): React.ReactNode {
   if (c.motivo === "revisao") return <><strong className="font-semibold text-foreground">A edição com IA está pausada.</strong> Uma geração custou mais que o previsto e precisa ser conferida antes de outra.</>
@@ -105,12 +111,15 @@ export function EditorDeFotoIA({
   origem,
   produtoId,
   nomeDoProduto,
+  situacao,
   aoAdicionar,
   aoFechar,
 }: {
   origem: OrigemDaEdicao
   produtoId: string | null
   nomeDoProduto: string
+  /** A situação do produto (null: produto novo), para dizer o que salvar faz. */
+  situacao: Situacao | null
   aoAdicionar: (versao: { file: File; url: string }) => void
   aoFechar: () => void
 }) {
@@ -297,7 +306,7 @@ export function EditorDeFotoIA({
   function adicionar(v: Versao) {
     aoAdicionar({ file: v.file, url: v.url })
     setVersoes((vs) => vs.map((x) => (x.id === v.id ? { ...x, adicionada: true } : x)))
-    toast.success("Versão adicionada ao formulário, ao lado da original. Ela só vai para a loja quando você salvar o produto.")
+    toast.success(`Imagem adicionada ao formulário, ao lado da original. ${mensagemDoSalvamento(situacao)}`)
   }
 
   function marcarConferida(v: Versao, conferida: boolean) {
@@ -335,17 +344,24 @@ export function EditorDeFotoIA({
                 {simulado && <span className="ml-2 rounded-full bg-warning/15 px-2 py-px text-[11px] font-semibold text-[#8a5a2b]" data-testid="selo-simulado">Simulado: sem IA</span>}
               </DialogPrimitive.Description>
             </div>
-            <div className="ml-auto flex items-center gap-2 text-[12.5px] whitespace-nowrap text-muted-foreground" aria-live="polite" data-testid="cota-ia"
-              title={cota ? (cota.motivo === "dolares" ? `Limite de custo do mês atingido, com ${cota.usadas} de ${cota.limite} gerações usadas` : `Cota do mês: ${cota.disponiveis} de ${cota.limite} gerações restantes`) : undefined}>
-              {cota ? (
-                <>
-                  <span className="h-1.5 w-14 overflow-hidden rounded-full bg-muted" aria-hidden>
-                    <span className={cn("block h-full rounded-full", cota.disponiveis <= 3 ? "bg-warning" : "bg-primary")} style={{ width: `${Math.round((cota.disponiveis / cota.limite) * 100)}%` }} />
-                  </span>
-                  <span className="hidden md:inline">{textoDaCota(cota)}</span>
-                  <span className="md:hidden">{cota.disponiveis}/{cota.limite}</span>
-                </>
-              ) : erroDaCota ? <span className="text-destructive">Cota indisponível</span> : <span>Lendo a cota…</span>}
+            {/* A cota: as gerações usadas no mês (a barra começa vazia e avança) e, se não
+                dá para gerar, o porquê. Nunca "restantes": o custo pode encerrar antes das 40. */}
+            <div className="ml-auto flex min-w-0 items-center gap-2 text-[12.5px] text-muted-foreground" aria-live="polite" data-testid="cota-ia"
+              title={cota ? `Limite mensal de ${cota.limite} gerações. O limite de custo pode encerrar a cota antes disso.` : undefined}>
+              {cota ? (() => {
+                const t = textoDaCota(cota)
+                const usado = Math.min(100, Math.round((cota.usadas / cota.limite) * 100))
+                return (
+                  <>
+                    <span className="h-1.5 w-14 flex-none overflow-hidden rounded-full bg-muted" role="meter" aria-label="Gerações utilizadas no mês" aria-valuemin={0} aria-valuemax={cota.limite} aria-valuenow={Math.min(cota.usadas, cota.limite)}>
+                      <span data-testid="barra-cota" className={cn("block h-full rounded-full", t.motivo ? "bg-warning" : usado >= 80 ? "bg-warning" : "bg-primary")} style={{ width: `${usado}%` }} />
+                    </span>
+                    <span className="hidden whitespace-nowrap md:inline">{t.usadas}{t.motivo && <strong className="font-semibold text-[#8a5a2b]"> — {t.motivo}</strong>}</span>
+                    <span className="whitespace-nowrap md:hidden">{cota.usadas}/{cota.limite} usadas</span>
+                    {t.motivo && <span className="rounded-full bg-warning/15 px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-[#8a5a2b] md:hidden">indisponível</span>}
+                  </>
+                )
+              })() : erroDaCota ? <span className="text-destructive">Edição com IA indisponível</span> : <span>Lendo a cota…</span>}
             </div>
             <button type="button" onClick={() => void pedirParaFechar()} aria-label="Fechar o editor" className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">
               <X className="size-5" />
@@ -415,7 +431,7 @@ export function EditorDeFotoIA({
                           </button>
                         )}
                         {versao.adicionada && (
-                          <span className="ml-auto inline-flex flex-none items-center gap-1 text-[12.5px] font-semibold whitespace-nowrap text-success"><CircleCheck className="size-4" aria-hidden /> No produto</span>
+                          <span className="ml-auto inline-flex flex-none items-center gap-1 text-[12.5px] font-semibold whitespace-nowrap text-success"><CircleCheck className="size-4" aria-hidden /> No formulário</span>
                         )}
                       </>
                     ) : (
@@ -473,7 +489,7 @@ export function EditorDeFotoIA({
                 <div className="flex min-w-0 items-center gap-2 overflow-x-auto" role="listbox" aria-label="Versões desta sessão" data-testid="tira-versoes">
                   {versoes.map((v) => (
                     <button key={v.id} type="button" role="option" aria-selected={v.id === selecionada} data-versao={v.id}
-                      aria-label={`Versão ${v.n}: ${nomeDoEstilo(v.modo, v.paleta)}${v.instrucoes ? ", com instruções" : ""}${v.adicionada ? ", no produto" : ""}`}
+                      aria-label={`Versão ${v.n}: ${nomeDoEstilo(v.modo, v.paleta)}${v.instrucoes ? ", com instruções" : ""}${v.adicionada ? ", adicionada ao formulário" : ""}`}
                       onClick={() => { setSelecionada(v.id); setMostra("versao") }}
                       className="group flex flex-none flex-col items-center gap-1 rounded-lg">
                       <span className={cn("relative grid size-14 place-items-center overflow-hidden rounded-xl border-2 border-transparent bg-[#f3f2f0] shadow-[0_0_0_1px_var(--color-border)]", v.id === selecionada && "border-card shadow-[0_0_0_2px_var(--color-primary)]")}>
@@ -494,12 +510,12 @@ export function EditorDeFotoIA({
                 </div>
                 {versao && (
                   versao.adicionada ? (
-                    <p className="flex items-center gap-1.5 text-[13px] font-medium text-success md:ml-auto"><CircleCheck className="size-[18px]" aria-hidden /> Adicionada ao formulário. Vai para a loja quando você salvar o produto.</p>
+                    <p className="flex items-center gap-1.5 text-[13px] font-medium text-success md:ml-auto"><CircleCheck className="size-[18px] flex-none" aria-hidden /> <span data-testid="versao-adicionada">Adicionada ao formulário. {mensagemDoSalvamento(situacao)}</span></p>
                   ) : (
                     <div className="flex flex-col gap-3 md:ml-auto md:flex-row md:flex-wrap md:items-center md:justify-end xl:flex-nowrap">
                       <label className="flex max-w-none cursor-pointer items-start gap-2 text-[12.5px] leading-snug text-[#5a443b] xl:max-w-[330px]">
                         <Checkbox checked={versao.conferida} onCheckedChange={(c) => marcarConferida(versao, c === true)} className="mt-0.5" data-testid="conferi" />
-                        <span>Conferi a 100%: formato, cores, textos, transparências e acessórios estão fiéis à peça.</span>
+                        <span>{TEXTO_DA_CONFERENCIA}</span>
                       </label>
                       <div className="flex gap-2">
                         <button type="button" onClick={() => descartar(versao)} className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-[#5a443b] hover:bg-muted md:flex-none">
@@ -521,17 +537,26 @@ export function EditorDeFotoIA({
               <div className="flex flex-col gap-5 px-4 pt-4 pb-1 md:min-h-0 md:flex-1 md:overflow-y-auto md:px-5 md:pt-[18px] md:pb-4">
                 <div>
                   <h3 id="rotulo-estilo" className="mb-2.5 text-sm font-semibold">Estilo</h3>
-                  <RadioGroupPrimitive value={modo} onValueChange={(v) => setModo(v as Modo)} disabled={!!gerando} aria-labelledby="rotulo-estilo" className="grid grid-cols-3 gap-2">
-                    {ORDEM_DOS_MODOS.map((m) => (
-                      <RadioPrimitive.Root key={m} value={m} data-modo={m}
-                        className="group relative block rounded-[14px] border border-border bg-card p-[5px] pb-2 text-left outline-none hover:border-primary/55 focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60 data-checked:border-primary data-checked:bg-[#fdf6f4] data-checked:shadow-[0_0_0_1px_var(--color-primary)]">
-                        <span className="block aspect-square overflow-hidden rounded-[10px]"><IlustracaoDoEstilo modo={m} cor={PALETAS[paleta].cor} /></span>
-                        <span className="mx-[3px] mt-[7px] block text-[12.5px] leading-tight font-semibold">{MODOS[m].nome}</span>
-                        <span className="absolute top-2.5 right-2.5 hidden size-5 place-items-center rounded-full bg-primary text-white shadow-[0_0_0_2px_#fff] group-data-checked:grid"><Check className="size-3" strokeWidth={3} aria-hidden /></span>
-                      </RadioPrimitive.Root>
-                    ))}
+                  <RadioGroupPrimitive value={modo} onValueChange={(v) => setModo(v as Modo)} disabled={!!gerando} aria-labelledby="rotulo-estilo" className="flex flex-col gap-2">
+                    {ORDEM_DOS_MODOS.map((m) => {
+                      const Icone = ICONE_DO_ESTILO[m]
+                      return (
+                        <RadioPrimitive.Root key={m} value={m} data-modo={m} aria-describedby={`descricao-${m}`}
+                          className="group flex items-start gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left outline-none hover:border-primary/55 focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60 data-checked:border-primary data-checked:bg-[#fdf6f4] data-checked:shadow-[0_0_0_1px_var(--color-primary)]">
+                          <span className="mt-0.5 grid size-8 flex-none place-items-center rounded-lg bg-muted text-muted-foreground group-data-checked:bg-primary/12 group-data-checked:text-primary-hover">
+                            <Icone className="size-[18px]" strokeWidth={1.75} aria-hidden />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[13.5px] leading-tight font-semibold">{MODOS[m].nome}</span>
+                            <span id={`descricao-${m}`} className="mt-1 block text-[12.5px] leading-snug text-muted-foreground">{MODOS[m].descricao}</span>
+                          </span>
+                          <span className="mt-0.5 grid size-[18px] flex-none place-items-center rounded-full border border-input group-data-checked:border-primary group-data-checked:bg-primary" aria-hidden>
+                            <Check className="hidden size-3 text-white group-data-checked:block" strokeWidth={3} />
+                          </span>
+                        </RadioPrimitive.Root>
+                      )
+                    })}
                   </RadioGroupPrimitive>
-                  <p className="mt-2 text-[13px] text-muted-foreground" data-testid="descricao-estilo">{MODOS[modo].descricao}</p>
                 </div>
 
                 {comPaleta && (

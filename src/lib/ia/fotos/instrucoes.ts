@@ -41,29 +41,32 @@ export function conferirInstrucoes(texto: unknown): { ok: true; texto: string | 
   return { ok: true, texto: t }
 }
 
-/** A ajuda do campo e um exemplo, por estilo: o que as instruções podem ajustar nele. */
+/**
+ * A ajuda do campo (uma linha) e um exemplo, por estilo. Textos curtos, da revisão
+ * visual da Ana (2026-12-29); no Aprimorar, o cenário da foto não muda.
+ */
 export const AJUDA_DAS_INSTRUCOES: Record<Modo, { ajuda: string; exemplo: string }> = {
   aprimorar: {
-    ajuda: "Neste estilo, o cenário da foto fica. Use para a luz, a nitidez e o enquadramento.",
+    ajuda: "Personalize a iluminação e o enquadramento sem alterar o produto nem o cenário da foto.",
     exemplo: "Ex.: luz mais suave, sem reflexos fortes; enquadramento um pouco mais aberto.",
   },
   estudio: {
-    ajuda: "Neste estilo, o fundo é liso, na cor escolhida. Use para a superfície, a luz, a sombra e o enquadramento.",
+    ajuda: "Personalize o cenário, a iluminação e a composição sem alterar o produto.",
     exemplo: "Ex.: superfície levemente brilhante, com reflexo suave; sombra mais curta.",
   },
   decorativo: {
-    ajuda: "Neste estilo, dá para ajustar o cenário, a superfície, os elementos decorativos, a luz, o enquadramento, a atmosfera e temas da estação.",
+    ajuda: "Personalize o cenário, a iluminação e a composição sem alterar o produto.",
     exemplo: "Ex.: tema de Natal, com ramos de pinheiro desfocados ao fundo.",
   },
 }
 
 /**
- * A nota de privacidade (ressalva 3 da Ana, 2026-12-29): o que a loja guarda, sem
- * prometer o que o provedor faz, e o pedido de não escrever dados pessoais.
+ * A nota de privacidade (ressalva 3 da Ana e o texto da revisão visual, 2026-12-29):
+ * o que a loja guarda, sem prometer o que o provedor faz, e o pedido de não escrever
+ * dados pessoais ou sensíveis.
  */
 export const NOTA_DE_PRIVACIDADE =
-  "O Essência & Arte não guarda estas instruções: elas valem só nesta sessão, junto de cada versão. " +
-  "Elas vão à OpenAI com a foto e seguem a política de dados dela. Não escreva dados pessoais nem informações sensíveis."
+  "As instruções são enviadas à OpenAI e mantidas pelo Essência & Arte apenas nesta sessão. Não inclua dados pessoais ou sensíveis."
 
 export type AvisoDasInstrucoes = { id: string; texto: string; trocarPara: Modo | null }
 

@@ -3,6 +3,32 @@
  * servidor e no navegador). Puras.
  */
 import type { Cota } from "./custos"
+import type { Situacao } from "@/lib/catalogo/situacao"
+
+/**
+ * O que acontece ao salvar, pela situação real do produto (revisão visual da Ana,
+ * 2026-12-29): adicionar põe a imagem no formulário; salvar a guarda; só um produto
+ * publicado passa a mostrá-la na loja. O produto novo (null) nasce rascunho.
+ */
+export function mensagemDoSalvamento(situacao: Situacao | null): string {
+  if (situacao === "publicado") return "Salve o produto para guardar as alterações. Como ele está publicado, a loja passa a mostrar a imagem."
+  if (situacao === "arquivado") return "Salve o produto para guardar as alterações. Ele continua arquivado, fora da loja."
+  if (situacao === "rascunho") return "Salve o produto para guardar as alterações. Ele continua em rascunho, fora da loja."
+  return "Salve o produto para guardar as alterações. O produto novo começa em rascunho, fora da loja."
+}
+
+/** O texto da conferência obrigatória de cada versão (a aprovação humana). */
+export const TEXTO_DA_CONFERENCIA = "Conferi que a foto representa fielmente o produto original, sem elementos inventados, removidos ou reconstruídos."
+
+/**
+ * O indicador da cota (revisão visual da Ana): as gerações usadas no mês, de um limite
+ * em número, e, quando a ferramenta não pode gerar, o porquê. Nunca "restantes": o
+ * limite de custo pode encerrar a cota antes das 40.
+ */
+export function textoDaCota(c: Cota): { usadas: string; motivo: string | null } {
+  const motivo = c.motivo === "dolares" ? "limite de custo atingido" : c.motivo === "geracoes" ? "cota do mês esgotada" : c.motivo === "revisao" ? "pausada para revisão" : null
+  return { usadas: `${c.usadas} de ${c.limite} gerações utilizadas`, motivo }
+}
 
 export type MotivoDaRecusa =
   | "desligada"

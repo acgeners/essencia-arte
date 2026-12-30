@@ -922,7 +922,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
 - **A cota na tela: o número de gerações; zera quando os dólares não cobrem mais uma reserva.**
   - Correção do desenho da seção 5.7, ponto 5. Dividir o que sobra em dólares pela reserva supunha que cada geração futura custaria a reserva inteira: a tela mostraria 22 de 40 depois de só 4 gerações.
   - A regra nova é a mesma com que `ia_reservar` recusa.
-- **Os cartões de estilo usam ilustrações, não fotos.** No protótipo, os exemplos eram resultados reais. No painel, seriam fotos derivadas do catálogo num repositório público (a decisão pendente da seção 5.6). As ilustrações seguem a cor da paleta escolhida.
+- **Os cartões de estilo:** primeiro, ilustrações. Elas foram reprovadas na revisão visual da Ana e substituídas por cartões tipográficos (abaixo).
 - **A ordem das imagens ao salvar foi corrigida.**
   - [F] O formulário mandava as existentes e as novas em listas separadas, e o servidor punha as novas sempre no fim, mesmo que a tela as tivesse posto antes. É um defeito antigo, que também afetava mover uma foto nova para a capa.
   - Agora o formulário manda a ordem, e a versão gerada entra logo depois da original. Sem a ordem (app anterior), vale a de antes.
@@ -948,12 +948,49 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - a geração com o registro em memória: nada é reservado antes de conferir a entrada, e os estados das falhas;
   - o salvamento: o `ia-` pela impressão digital e pelo manifesto, nunca pelo nome; a ordem; a falha do registro não impede salvar;
   - a rota recusa sem a sessão e de outra origem, antes da service role.
-- **Navegador:** `pnpm test:ia-fotos`, com 14 de 14 verificações. É o fluxo inteiro no painel local, com o simulado, do botão "IA" ao arquivo `products/ia-<uuid>.webp` ligado à geração, incluindo o celular e a segurança.
+- **Navegador:** `pnpm test:ia-fotos`, com 21 de 21 verificações depois dos ajustes da revisão visual. É o fluxo inteiro no painel local, com o simulado, do botão "IA" ao arquivo `products/ia-<uuid>.webp` ligado à geração. Inclui:
+  - os cartões tipográficos e a cota com as gerações utilizadas;
+  - os estados de limite de custo, cota esgotada e revisão;
+  - as mensagens em rascunho, publicado e arquivado;
+  - os controles no celular e a versão movida para a capa sem perder a original;
+  - a segurança.
+- **O banco local da avaliação:** com os produtos da avaliação da Ana no banco local (rascunhos, mantidos a pedido dela), três arquivos antigos de `pnpm test:db` falham.
+  - `checkout.sql` e `devolucao.sql` escolhem "o primeiro produto por nome", que passa a ser um rascunho.
+  - `personalizacao.sql` conta os produtos fora da loja no piso de reversão.
+  - [F] Em cópias que só renomeiam e publicam esses produtos dentro da transação de teste (sempre desfeita), as 682 verificações passam. Sem os dados da avaliação, a bateria volta ao normal.
 - **Layout:** conferido pelo DOM e em capturas só com imagens sintéticas, a 1440×900, 1366×768 e 390×844.
   - os quadros da comparação ficam com a mesma altura;
   - o Gerar fica à vista com o campo aberto;
   - no celular, uma imagem por vez, sem rolagem lateral.
 - **A procedência:** a leitura do manifesto e dos metadados dá o mesmo resultado da prova nos 15 arquivos dela (11 resultados com o manifesto da OpenAI e 4 entradas sem metadados), conferido só por números.
+
+**Ajustes da revisão visual e funcional da Ana** (2026-12-29, no painel integrado; aprovados a estrutura, a comparação, as paletas, as versões e a inclusão no formulário):
+
+1. **Cartões de estilo: tipográficos, com um ícone discreto e o que muda e o que fica em cada estilo.**
+   - As ilustrações saíram.
+   - Fotos de referência com permissão de uso, mostrando o mesmo objeto nos três estilos, não foram encontradas sem nova geração paga. Bancos de imagens livres trariam objetos diferentes em cada cartão, e as gerações da prova são derivadas do catálogo.
+   - Por isso ficou a alternativa indicada pela Ana: um cartão por linha, com o nome, uma frase e o rádio. A descrição fica ligada ao rádio para o leitor de tela.
+   - [R] **O melhor conjunto de referências já existe:** a Caneta Angel nos três estilos, gerada na prova (Aprimorar, Estúdio e Decorativo, ambos com off-white). Usá-lo exige a autorização da Ana para publicar três miniaturas derivadas do catálogo no repositório.
+2. **A cota: as gerações utilizadas no mês.**
+   - O texto é "N de 40 gerações utilizadas", e a barra começa vazia e avança com o uso.
+   - Quando não dá para gerar, o motivo vai junto: "limite de custo atingido", "cota do mês esgotada" ou "pausada para revisão".
+   - No celular, aparece "N/40 usadas" e, quando for o caso, o selo "indisponível".
+   - Nunca aparecem "restantes": o limite de custo pode encerrar a cota antes das 40 (uma dica diz isso).
+3. **Instruções adicionais: textos mais curtos.**
+   - A ajuda virou uma frase só: "Personalize o cenário, a iluminação e a composição sem alterar o produto"; no Aprimorar, sem mudar o cenário da foto.
+   - A nota diz: "As instruções são enviadas à OpenAI e mantidas pelo Essência & Arte apenas nesta sessão. Não inclua dados pessoais ou sensíveis."
+   - Os avisos continuam. [F] Rolando a lateral até o fim, todo o conteúdo fica acima do rodapé do Gerar.
+4. **A conferência de cada versão:** "Conferi que a foto representa fielmente o produto original, sem elementos inventados, removidos ou reconstruídos."
+   - [F] A regra das partes cortadas ("se ela estiver cortada na foto, mantenha o corte encostado na borda da imagem, sem inventar a parte que falta") está nos dois textos usados nas 11 gerações: o da rodada inicial e os presets de 2026-12-28.
+   - **O que foi testado e o que não foi:**
+     - [F] os presets do código são os de 2026-12-28, sem mudança (um teste compara byte a byte com a prova), e foram testados em 7 das 9 combinações (seção 5.7);
+     - nada nos presets mudou depois disso;
+     - o bloco das instruções adicionais é a única parte nova do texto enviado e **não foi testado com a API real**.
+5. **Inclusão, salvamento e publicação:**
+   - a versão adicionada aparece como "No formulário", e não mais "No produto";
+   - as mensagens dizem o que salvar faz na situação real do produto: publicado, "a loja passa a mostrar a imagem"; rascunho, arquivado ou novo, "continua fora da loja";
+   - [F] as imagens geradas têm os mesmos controles das outras (mover, remover e, movendo para a primeira posição, virar capa). Nada muda a capa sozinho;
+   - **os controles das miniaturas aparecem sempre no celular e nas telas de toque.** Antes só apareciam ao passar o mouse, um defeito antigo que valia para todas as imagens.
 
 **O que falta e as limitações:**
 - **Nada foi validado com a API real.**

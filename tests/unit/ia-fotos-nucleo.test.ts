@@ -4,9 +4,10 @@
 import { describe, expect, it } from "vitest"
 import { montarInstrucao as montarDaProva } from "../../poc/imagens-ia/nucleo.mjs"
 import { MODOS, ORDEM_DAS_PALETAS, ORDEM_DOS_MODOS, conferirEstilo, montarInstrucao, type Modo, type Paleta } from "@/lib/ia/fotos/presets"
-import { LIMITE_INSTRUCOES, NOTA_DE_PRIVACIDADE, avisosDasInstrucoes, conferirInstrucoes, normalizarInstrucoes, tamanhoDasInstrucoes } from "@/lib/ia/fotos/instrucoes"
+import { AJUDA_DAS_INSTRUCOES, LIMITE_INSTRUCOES, NOTA_DE_PRIVACIDADE, avisosDasInstrucoes, conferirInstrucoes, normalizarInstrucoes, tamanhoDasInstrucoes } from "@/lib/ia/fotos/instrucoes"
 import { COTA_MENSAL, RESERVA_POR_GERACAO, cotaDoMes, custoDoUso, piorCasoDaGeracao, tokensDaFoto } from "@/lib/ia/fotos/custos"
 import { CHAVES_DO_PEDIDO, corpoDoPedido, estadoDaFalha, lerResposta } from "@/lib/ia/fotos/pedido"
+import { TEXTO_DA_CONFERENCIA, mensagemDoSalvamento, textoDaCota } from "@/lib/ia/fotos/mensagens"
 import { metadadosNaImagem, procedenciaNaImagem } from "@/lib/ia/fotos/procedencia"
 import { LADO_MAXIMO, caminhoDoArquivoNovo, ehImagemGerada, ordenarImagens } from "@/lib/catalogo/imagens"
 import { CHAMADAS_REAIS, lerConfiguracaoDasFotos } from "@/server/ia/configuracao"
@@ -77,11 +78,14 @@ describe("instruções adicionais: normalização, limite e privacidade", () => 
     expect(conferirInstrucoes({ texto: "x" })).toMatchObject({ ok: false })
   })
 
-  it("a nota de privacidade: a loja não guarda, sem prometer a retenção do provedor, e pede para não escrever dados pessoais", () => {
-    expect(NOTA_DE_PRIVACIDADE).toMatch(/não guarda estas instruções/)
-    expect(NOTA_DE_PRIVACIDADE).toMatch(/seguem a política de dados dela/)
-    expect(NOTA_DE_PRIVACIDADE).toMatch(/Não escreva dados pessoais nem informações sensíveis/)
+  it("a nota de privacidade: vão à OpenAI, a loja as mantém só na sessão, sem prometer a retenção do provedor, e sem dados pessoais ou sensíveis", () => {
+    expect(NOTA_DE_PRIVACIDADE).toBe("As instruções são enviadas à OpenAI e mantidas pelo Essência & Arte apenas nesta sessão. Não inclua dados pessoais ou sensíveis.")
     expect(NOTA_DE_PRIVACIDADE).not.toMatch(/OpenAI não (guarda|armazena)|não são guardadas pela OpenAI|sem retenção/)
+  })
+  it("a ajuda é curta: uma frase por estilo; no Aprimorar, o cenário da foto não muda", () => {
+    for (const m of ORDEM_DOS_MODOS) expect(AJUDA_DAS_INSTRUCOES[m].ajuda.split(". ").length).toBe(1)
+    expect(AJUDA_DAS_INSTRUCOES.estudio.ajuda).toBe("Personalize o cenário, a iluminação e a composição sem alterar o produto.")
+    expect(AJUDA_DAS_INSTRUCOES.aprimorar.ajuda).toContain("nem o cenário da foto")
   })
 })
 
@@ -143,6 +147,33 @@ describe("custos: a reserva cobre o pior caso estrito", () => {
     expect(cotaDoMes(resumo(31, 2.9))).toMatchObject({ disponiveis: 0, motivo: "dolares" })
     expect(cotaDoMes(resumo(30, 2.88))).toMatchObject({ disponiveis: 10, motivo: null })
     expect(cotaDoMes(resumo(3, 0.2, true))).toMatchObject({ disponiveis: 0, motivo: "revisao" })
+  })
+})
+
+describe("as mensagens da tela (revisão visual da Ana)", () => {
+  const cota = (usadas: number, motivo: "geracoes" | "dolares" | "revisao" | null) => ({ usadas, limite: 40, disponiveis: motivo ? 0 : 40 - usadas, motivo, emAndamento: false })
+  it("a cota mostra as gerações utilizadas no mês e, quando não dá para gerar, o porquê; nunca promete as restantes", () => {
+    expect(textoDaCota(cota(0, null))).toEqual({ usadas: "0 de 40 gerações utilizadas", motivo: null })
+    expect(textoDaCota(cota(15, null))).toEqual({ usadas: "15 de 40 gerações utilizadas", motivo: null })
+    expect(textoDaCota(cota(32, "dolares"))).toEqual({ usadas: "32 de 40 gerações utilizadas", motivo: "limite de custo atingido" })
+    expect(textoDaCota(cota(40, "geracoes")).motivo).toBe("cota do mês esgotada")
+    expect(textoDaCota(cota(3, "revisao")).motivo).toBe("pausada para revisão")
+    expect(JSON.stringify(textoDaCota(cota(15, null)))).not.toMatch(/restantes|disponíveis/)
+  })
+  it("salvar: guarda as alterações; só o publicado passa a mostrar a imagem na loja", () => {
+    expect(mensagemDoSalvamento("publicado")).toMatch(/a loja passa a mostrar a imagem/)
+    for (const s of ["rascunho", "arquivado", null] as const) {
+      expect(mensagemDoSalvamento(s)).toMatch(/^Salve o produto para guardar as alterações\./)
+      expect(mensagemDoSalvamento(s)).toMatch(/fora da loja/)
+      expect(mensagemDoSalvamento(s)).not.toMatch(/loja passa a mostrar/)
+    }
+  })
+  it("a conferência de cada versão cita a fidelidade e a ausência de elementos inventados, removidos ou reconstruídos", () => {
+    expect(TEXTO_DA_CONFERENCIA).toMatch(/representa fielmente o produto original/)
+    expect(TEXTO_DA_CONFERENCIA).toMatch(/sem elementos inventados, removidos ou reconstruídos/)
+  })
+  it("os presets testados continuam com a regra das partes cortadas (nas 11 gerações da prova e no texto de hoje)", () => {
+    for (const [m, p] of COMBINACOES) expect(montarInstrucao(m, p)).toContain("Se ela estiver cortada na foto, mantenha o corte encostado na borda da imagem, sem inventar a parte que falta.")
   })
 })
 

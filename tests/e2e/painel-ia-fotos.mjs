@@ -36,8 +36,8 @@ const usadasAntes = doMes()
 const { pa, sair } = await c.admin({ viewport: { width: 1366, height: 900 } })
 const editor = pa.getByTestId("editor-ia")
 const cota = () => editor.getByTestId("cota-ia").innerText()
-const abrirProduto = async () => {
-  await pa.goto(APP + "/admin/produtos?situacao=rascunho")
+const abrirProduto = async (situacao = "rascunho") => {
+  await pa.goto(APP + `/admin/produtos?situacao=${situacao}`)
   await pa.getByRole("button", { name: `Editar ${NOME}` }).click()
   await pa.getByTestId("imagem-do-formulario").first().waitFor()
 }
@@ -55,13 +55,18 @@ try {
     simulado: !!e.querySelector('[data-testid="selo-simulado"]'),
     instrucoes: e.querySelector('[data-testid="abrir-instrucoes"]')?.getAttribute("aria-expanded"),
     selo: e.querySelector('[data-testid="selo-instrucoes"]')?.textContent,
-    imgs: e.querySelectorAll("img").length,
+    cartoes: [...e.querySelectorAll("[data-modo]")].map((b) => ({ imagens: b.querySelectorAll("img, svg image").length, descricao: document.getElementById(b.getAttribute("aria-describedby") ?? "")?.textContent ?? "" })),
   }))
   confere(B, "a foto real tem o botão IA; o editor abre com os três estilos (estúdio marcado), os quatro fundos (off-white), o selo do simulado e as instruções recolhidas",
     botoes === 1 && aberto.modos.join() === "aprimorar,estudio*,decorativo" && aberto.paletas.join() === "offwhite*,branco,rosa,lavanda" && aberto.simulado && aberto.instrucoes === "false" && aberto.selo === "opcional",
     JSON.stringify(aberto))
+  confere(B, "os cartões de estilo são tipográficos: sem imagem, cada um com o que muda e o que fica (ligado ao rádio pela descrição)",
+    aberto.cartoes.length === 3 && aberto.cartoes.every((c) => c.imagens === 0) && aberto.cartoes[0].descricao.includes("Mantém o cenário da foto") &&
+      aberto.cartoes[1].descricao.includes("superfície lisa na cor escolhida") && aberto.cartoes[2].descricao.includes("elementos discretos"), JSON.stringify(aberto.cartoes))
   const cota0 = await cota()
-  confere(B, "a cota do mês vem do registro (as gerações do mês já usadas)", cota0.includes(`${40 - usadasAntes} de 40`), cota0)
+  const barra0 = await editor.getByTestId("barra-cota").evaluate((b) => b.style.width)
+  confere(B, "a cota mostra as gerações UTILIZADAS no mês, do registro, e a barra avança com o consumo (vazia sem uso)",
+    cota0.includes(`${usadasAntes} de 40 gerações utilizadas`) && !/restantes|disponíveis/.test(cota0) && barra0 === `${Math.round((usadasAntes / 40) * 100)}%`, `${cota0} | ${barra0}`)
 
   // 2. Gerar, conferir e adicionar.
   await editor.getByTestId("gerar-versao").click()
@@ -74,7 +79,10 @@ try {
   const linha1 = sql(`SELECT estado || '|' || modelo || '|' || modo || '|' || coalesce(paleta, '-') || '|' || com_instrucoes || '|' || (resultado_sha256 IS NOT NULL) || '|' || coalesce(produto::text, '-') FROM ia_chamadas WHERE id > ${chamadasAntes} ORDER BY id`)
   const cota1 = await cota()
   confere(B, "gerar: a versão aparece ao lado da original e na tira; o registro tem a chamada concluída (simulado, estúdio, off-white, sem instruções, com a impressão digital, ligada ao produto); a cota desce",
-    v1.src.startsWith("blob:") && v1.decodificada && v1.adicionar === true && linha1 === `concluida|simulado|estudio|offwhite|false|true|${PRODUTO}` && cota1.includes(`${39 - usadasAntes} de 40`), JSON.stringify([v1, linha1, cota1]))
+    v1.src.startsWith("blob:") && v1.decodificada && v1.adicionar === true && linha1 === `concluida|simulado|estudio|offwhite|false|true|${PRODUTO}` && cota1.includes(`${usadasAntes + 1} de 40 gerações utilizadas`), JSON.stringify([v1, linha1, cota1]))
+  const conferencia = await editor.locator("label", { has: pa.getByTestId("conferi") }).innerText()
+  confere(B, "a conferência de cada versão cita a fidelidade e a ausência de elementos inventados, removidos ou reconstruídos",
+    conferencia.includes("representa fielmente o produto original") && conferencia.includes("sem elementos inventados, removidos ou reconstruídos"), conferencia)
   await editor.getByTestId("conferi").click()
   await editor.getByTestId("adicionar-versao").click()
   await pa.getByTestId("imagem-do-formulario").nth(1).waitFor()
@@ -83,8 +91,13 @@ try {
     selos: [...document.querySelectorAll('[data-testid="imagem-do-formulario"]')].map((d) => d.querySelector('[data-testid="selo-ia"]')?.textContent?.trim() ?? "-"),
     nota: document.querySelector('[data-testid="nota-versoes-ia"]')?.textContent ?? "",
   }))
-  confere(B, "adicionar: a versão entra no formulário logo depois da original, com o selo \"IA · nova\" e o aviso de que ainda não foi salva",
-    noFormulario.imagens === 2 && noFormulario.selos.join() === "-,IA · nova" && noFormulario.nota.includes("ainda não foram salvas"), JSON.stringify(noFormulario))
+  const noEditor = await editor.evaluate((e) => ({ legenda: e.querySelector("figure:nth-of-type(2) figcaption")?.textContent ?? "", status: e.querySelector('[data-testid="versao-adicionada"]')?.textContent ?? "" }))
+  const avisoDaInclusao = await pa.locator("[data-sonner-toast]", { hasText: "Imagem adicionada ao formulário" }).first().innerText()
+  confere(B, "adicionar (rascunho): a versão entra no formulário logo depois da original, com \"IA · nova\"; as mensagens dizem \"no formulário\", pedem para salvar e não prometem a loja",
+    noFormulario.imagens === 2 && noFormulario.selos.join() === "-,IA · nova" && noFormulario.nota.includes("ainda não salvas") && noFormulario.nota.includes("em rascunho, fora da loja") &&
+      noEditor.legenda.includes("No formulário") && !noEditor.legenda.includes("No produto") && noEditor.status.includes("Salve o produto para guardar as alterações") &&
+      avisoDaInclusao.includes("em rascunho, fora da loja") && !/vai para a loja|passa a mostrar/.test(noFormulario.nota + noEditor.status + avisoDaInclusao),
+    JSON.stringify([noFormulario, noEditor, avisoDaInclusao]))
 
   // 3. As instruções adicionais.
   await editor.getByTestId("abrir-instrucoes").click()
@@ -112,7 +125,7 @@ try {
   const textoNoBanco = um(`SELECT count(*) FROM ia_chamadas c WHERE row_to_json(c)::text ILIKE '%pinheiro%'`)
   confere(B, "instruções: a versão guarda as próprias (no cartão), o registro marca só que houve instruções, sem o texto em lugar nenhum; a nota de privacidade é a pedida",
     pronto.selo === "em uso" && pronto.nota.includes("Com as instruções adicionais") && cartao === `“${TEXTO}”` && linha2 === "true|decorativo|offwhite" && textoNoBanco === "0" &&
-      pronto.privacidade.includes("não guarda estas instruções") && pronto.privacidade.includes("Não escreva dados pessoais"),
+      pronto.privacidade === "As instruções são enviadas à OpenAI e mantidas pelo Essência & Arte apenas nesta sessão. Não inclua dados pessoais ou sensíveis.",
     JSON.stringify([pronto, cartao, linha2, textoNoBanco]))
 
   // 4. Descartar e desfazer; fechar pede confirmação (a versão 2 não foi adicionada).
@@ -154,9 +167,69 @@ try {
   confere(B, "celular: o editor ocupa a tela, Gerar fica à vista e nada rola para o lado", celular.gerar && celular.tela && celular.lateral, JSON.stringify(celular))
   await pa.keyboard.press("Escape")
   await editor.waitFor({ state: "hidden" })
+  await pa.waitForTimeout(300)
+  const controles = await pa.evaluate(() => [...document.querySelectorAll('[data-testid="imagem-do-formulario"]')].map((d) =>
+    [getComputedStyle(d.querySelector('[data-testid="controles-da-imagem"]')).opacity, getComputedStyle(d.querySelector('button[aria-label^="Remover"]')).opacity].join("/")))
+  confere(B, "celular: todas as imagens, a gerada também, mostram mover e remover sem precisar passar o mouse", controles.length === 2 && controles.every((x) => x === "1/1"), JSON.stringify(controles))
   await pa.setViewportSize({ width: 1366, height: 900 })
 
+  // 7b. A gerada tem os mesmos controles: movida para a capa e salva, fica em primeiro; a original continua.
+  await pa.getByRole("button", { name: "Mover a imagem 2 para a esquerda" }).click()
+  await pa.getByRole("button", { name: "Salvar", exact: true }).click()
+  await pa.getByTestId("imagem-do-formulario").first().waitFor({ state: "detached", timeout: 30000 })
+  const reordenadas = um(`SELECT array_to_string(images, ' ') FROM products WHERE id = '${PRODUTO}'`).split(" ")
+  confere(B, "a versão gerada vira capa só se a administração a mover (e a ordem da tela é salva); a original continua no produto",
+    reordenadas.length === 2 && reordenadas[0].endsWith(iaSalva) && reordenadas[1] === publica(ORIGINAL), JSON.stringify(reordenadas))
+
+  // 7c. As mensagens seguem a situação real do produto: publicado e arquivado.
+  for (const [situacao, esperado] of [["publicado", "Como ele está publicado, a loja passa a mostrar a imagem."], ["arquivado", "Ele continua arquivado, fora da loja."]]) {
+    sql(`UPDATE products SET situacao = '${situacao}' WHERE id = '${PRODUTO}'`)
+    await abrirProduto(situacao)
+    await pa.getByTestId("editar-com-ia").first().click()
+    await editor.getByTestId("cota-ia").filter({ hasText: "de 40" }).waitFor()
+    await editor.getByTestId("gerar-versao").click()
+    await editor.locator('[data-versao="v1"]').waitFor({ timeout: 30000 })
+    await editor.getByTestId("conferi").click()
+    await editor.getByTestId("adicionar-versao").click()
+    const status = await editor.getByTestId("versao-adicionada").innerText()
+    const aviso = await pa.locator("[data-sonner-toast]", { hasText: esperado }).first().innerText().catch(() => "")
+    await pa.keyboard.press("Escape")
+    await editor.waitFor({ state: "hidden" })
+    const nota = await pa.getByTestId("nota-versoes-ia").innerText()
+    confere(B, `mensagens no produto ${situacao}: o editor, o aviso e o formulário dizem o que salvar faz nessa situação`,
+      status.includes(esperado) && aviso.includes(esperado) && nota.includes(esperado) && (situacao === "publicado" || !/passa a mostrar/.test(status + nota)), JSON.stringify([status, aviso, nota]))
+    await pa.getByRole("button", { name: "Cancelar", exact: true }).click()
+  }
+  sql(`UPDATE products SET situacao = 'rascunho' WHERE id = '${PRODUTO}'`)
+
+  // 7d. Os estados da cota, montados no registro local (linhas de teste, apagadas em seguida).
+  const linhasDeTeste = (n, reservado, real) => sql(`INSERT INTO ia_chamadas (ferramenta, conta, chave, modelo, modo, paleta, presets_versao, estado, custo_reservado, custo_real, resultado_sha256)
+    SELECT 'fotos', gen_random_uuid(), gen_random_uuid(), 'teste-e2e', 'estudio', 'offwhite', 'v', 'concluida', ${reservado}, ${real}, encode(sha256(random()::text::bytea), 'hex') FROM generate_series(1, ${n})`)
+  const estadoDaCota = async () => {
+    await abrirProduto()
+    await pa.getByTestId("editar-com-ia").first().click()
+    await editor.getByTestId("cota-ia").filter({ hasText: "de 40" }).waitFor()
+    const r = await editor.evaluate((e) => ({ cota: e.querySelector('[data-testid="cota-ia"]')?.textContent ?? "", gerar: e.querySelector('[data-testid="gerar-versao"]')?.disabled, nota: e.querySelector('[data-testid="nota-gerar"]')?.textContent ?? "" }))
+    await pa.keyboard.press("Escape")
+    await editor.waitFor({ state: "hidden" })
+    await pa.getByRole("button", { name: "Cancelar", exact: true }).click()
+    sql("DELETE FROM ia_chamadas WHERE modelo = 'teste-e2e'")
+    return r
+  }
+  linhasDeTeste(3, 1, 1)
+  const financeiro = await estadoDaCota()
+  linhasDeTeste(Math.max(0, 40 - doMes()), 0.12, 0.01)
+  const esgotada = await estadoDaCota()
+  linhasDeTeste(1, 0.12, 0.2)
+  const revisao = await estadoDaCota()
+  confere(B, "cota: limite de custo antes das 40 (o número de usadas e o motivo, sem prometer as 40), cota esgotada e pausa para revisão; Gerar desabilitado e explicado nos três",
+    financeiro.cota.includes("gerações utilizadas — limite de custo atingido") && financeiro.gerar && financeiro.nota.includes("limite de custo foi atingido antes das 40") &&
+      esgotada.cota.includes("40 de 40 gerações utilizadas — cota do mês esgotada") && esgotada.gerar && esgotada.nota.includes("A cota do mês acabou") &&
+      revisao.cota.includes("— pausada para revisão") && revisao.gerar && revisao.nota.includes("pausada"),
+    JSON.stringify([financeiro, esgotada, revisao]))
+
   // 8. Segurança.
+  const antesDasTentativas = doMes()
   const anon = { apikey: c.status.ANON_KEY, Authorization: `Bearer ${c.status.ANON_KEY}` }
   const leitura = await fetch(`${c.status.API_URL}/rest/v1/ia_chamadas?select=*`, { headers: anon })
   const resumo = await fetch(`${c.status.API_URL}/rest/v1/rpc/ia_resumo_do_mes`, { method: "POST", headers: { ...anon, "Content-Type": "application/json" }, body: JSON.stringify({ p_ferramenta: "fotos" }) })
@@ -165,16 +238,17 @@ try {
   const semSessao = await fetch(`${APP}/api/admin/ia/fotos`, { method: "POST", body: corpo(), headers: { origin: APP } })
   const outraOrigem = await pa.context().request.post(`${APP}/api/admin/ia/fotos`, { headers: { origin: "https://outro.site" }, multipart: { modo: "estudio", paleta: "offwhite", chave: crypto.randomUUID() } })
   const cotaComSessao = await pa.context().request.get(`${APP}/api/admin/ia/fotos`)
-  const usadas = doMes()
+  const depoisDasTentativas = doMes()
   confere(B, "segurança: a rota recusa sem sessão (401) e de outra origem mesmo com a sessão (403); com a sessão, a cota responde; nenhuma dessas tentativas gerou chamada",
-    semSessao.status === 401 && outraOrigem.status() === 403 && cotaComSessao.status() === 200 && usadas === usadasAntes + 2, `${semSessao.status} ${outraOrigem.status()} ${cotaComSessao.status()} ${usadas}`)
+    semSessao.status === 401 && outraOrigem.status() === 403 && cotaComSessao.status() === 200 && depoisDasTentativas === antesDasTentativas, `${semSessao.status} ${outraOrigem.status()} ${cotaComSessao.status()} ${antesDasTentativas}→${depoisDasTentativas}`)
 } catch (e) {
   confere(B, "o roteiro chegou ao fim sem erro", false, String(e?.message ?? e).slice(0, 400))
 } finally {
   await sair()
+  // Só as linhas deste teste (as do produto de teste e as de cota): o registro local pode ter as da avaliação.
+  sql(`DELETE FROM ia_chamadas WHERE id > ${chamadasAntes} AND (produto = '${PRODUTO}' OR modelo = 'teste-e2e')`)
   sql(`DELETE FROM products WHERE id = '${PRODUTO}'`)
   sql(`DELETE FROM categories WHERE id = '${CATEGORIA}'`)
-  sql(`DELETE FROM ia_chamadas WHERE id > ${chamadasAntes}`)
   sql(`DELETE FROM imagens_descartadas WHERE caminho IN ('${ORIGINAL}'${iaSalva ? `, '${iaSalva}'` : ""})`)
   for (const caminho of [ORIGINAL, iaSalva].filter(Boolean)) await fetch(`${c.status.API_URL}/storage/v1/object/${BUCKET}/${caminho}`, { method: "DELETE", headers: hdr })
   await c.browser.close()

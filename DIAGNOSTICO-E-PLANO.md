@@ -1199,3 +1199,23 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - lint e typecheck limpos;
   - layout conferido com imagens sintéticas em 1440, 1366 e 390 px.
 - **Próximo:** a avaliação visual e funcional da Ana no painel local, depois a revisão do PR. A publicação (com a ferramenta desligada e a migration autorizada) e a validação com a API real continuam com autorizações próprias. |
+| 2026-12-29 | **Edição de fotografias com IA: ajustes da revisão visual e funcional da Ana (PR #96, sem chamadas pagas).** Aprovados a estrutura, a comparação, as paletas, as versões e a inclusão no formulário.
+- **Ajustes:**
+  - cartões de estilo tipográficos, no lugar das ilustrações reprovadas; não havia fotos de referência com permissão de uso mostrando o mesmo objeto, sem nova geração;
+  - a cota mostra as gerações utilizadas no mês, com a barra começando vazia e o motivo quando não dá para gerar;
+  - textos das instruções mais curtos, com a nota de privacidade nova;
+  - a conferência cita a ausência de elementos inventados, removidos ou reconstruídos;
+  - "No formulário" no lugar de "No produto", e mensagens de salvamento conforme a situação real do produto;
+  - os controles das miniaturas sempre visíveis no celular e no toque (defeito antigo).
+- **Fatos:**
+  - a regra das partes cortadas está nos textos das 11 gerações;
+  - os presets não mudaram desde 2026-12-28;
+  - só o bloco das instruções é novo e não foi testado com a API real.
+- **Testes:**
+  - unidade: 736 de 736;
+  - navegador: `pnpm test:ia-fotos` com 21 de 21, mais imagens, catálogo e situação verdes;
+  - banco: 41 de 41 na migration nova. A bateria completa passa em cópias que neutralizam os rascunhos da avaliação; sem isso, três testes antigos escolhem o primeiro produto por nome ou contam os rascunhos.
+- **Próximo:**
+  - a conferência da Ana no painel local;
+  - a decisão sobre usar as gerações da Caneta Angel como referências fotográficas;
+  - a revisão técnica do PR #96. |

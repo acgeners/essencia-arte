@@ -3,6 +3,11 @@
 -- numa transação desfeita no fim. Cada verificação roda numa subtransação própria,
 -- também desfeita: os cenários montam as próprias linhas.
 
+-- Os cenários contam as linhas do registro: começam com ele vazio. A remoção vale só
+-- dentro desta transação, que o runner sempre desfaz no fim (o registro do banco local,
+-- com as gerações de uma avaliação no painel, volta inteiro).
+DELETE FROM public.ia_chamadas;
+
 INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data) VALUES
   ('1a000000-0000-4000-8000-0000000001a1', 'ia-admin@teste.invalid', 'authenticated', 'authenticated', '{"provider":"email","role":"admin"}', '{}'),
   ('1a000000-0000-4000-8000-0000000001a2', 'ia-outra@teste.invalid', 'authenticated', 'authenticated', '{"provider":"email","role":"admin"}', '{}');

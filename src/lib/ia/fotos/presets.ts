@@ -26,8 +26,8 @@ export type Paleta = "offwhite" | "branco" | "rosa" | "lavanda"
 
 export const MODOS: Record<Modo, { nome: string; descricao: string; paleta: boolean }> = {
   aprimorar: { nome: "Aprimorar original", descricao: "Mantém o cenário da foto e melhora a luz, a nitidez e o enquadramento.", paleta: false },
-  estudio: { nome: "Fotografia de estúdio", descricao: "Fundo de estúdio liso, luz difusa e sombra natural.", paleta: true },
-  decorativo: { nome: "Cenário decorativo", descricao: "Superfície da paleta com um ou dois elementos discretos ao fundo.", paleta: true },
+  estudio: { nome: "Fotografia de estúdio", descricao: "Troca o fundo por uma superfície lisa na cor escolhida, com luz difusa e sombra suave.", paleta: true },
+  decorativo: { nome: "Cenário decorativo", descricao: "Monta uma cena na cor escolhida, com um ou dois elementos discretos ao fundo.", paleta: true },
 }
 export const ORDEM_DOS_MODOS: Modo[] = ["aprimorar", "estudio", "decorativo"]
 

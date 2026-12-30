@@ -15,6 +15,7 @@ import { X, Plus, ChevronRight, ChevronLeft, Star, SlidersHorizontal, Truck, Spa
 import { cn } from "@/lib/utils"
 import { Janela } from "@/components/ui/dialog"
 import { EditorDeFotoIA } from "./editor-ia/editor-de-foto"
+import { mensagemDoSalvamento } from "@/lib/ia/fotos/mensagens"
 
 type Product = {
   id: string
@@ -467,8 +468,8 @@ export function ProductForm({
                             <Sparkles className="h-3 w-3" /> IA
                           </button>
                         )}
-                        {/* Controles: aparecem ao passar o mouse e com o foco do teclado */}
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                        {/* Controles: aparecem ao passar o mouse e com o foco do teclado; no celular e no toque, sempre (sem passar o mouse, ficariam invisíveis) */}
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100 transition-opacity" data-testid="controles-da-imagem">
                           <button
                             type="button"
                             onClick={() => movePreview(i, -1)}
@@ -492,7 +493,7 @@ export function ProductForm({
                           type="button"
                           onClick={() => removePreview(i)}
                           aria-label={`Remover a imagem ${i + 1}`}
-                          className="absolute top-1 right-1 h-5 w-5 flex items-center justify-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 transition-opacity"
+                          className="absolute top-1 right-1 h-5 w-5 flex items-center justify-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -503,7 +504,7 @@ export function ProductForm({
 
                 {previews.some((p) => !p.isExisting && p.gerada) && (
                   <p className="mb-2 text-xs text-muted-foreground" data-testid="nota-versoes-ia">
-                    As versões geradas com IA ainda não foram salvas: elas vão para a loja quando você salvar o produto.
+                    Imagens geradas com IA ainda não salvas. {mensagemDoSalvamento(product?.situacao ?? null)}
                   </p>
                 )}
 
@@ -703,6 +704,7 @@ export function ProductForm({
               origem={{ src: p.src, file: p.isExisting ? null : p.file }}
               produtoId={product?.id ?? null}
               nomeDoProduto={product?.name ?? ""}
+              situacao={product?.situacao ?? null}
               aoAdicionar={(v) => adicionarVersao(p.id, v)}
               aoFechar={() => setEditorIA(null)}
             />

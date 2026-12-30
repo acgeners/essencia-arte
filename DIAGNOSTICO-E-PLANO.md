@@ -8,13 +8,14 @@
 
 ---
 
-## 0. Situação em 2026-12-27 (comece por aqui)
+## 0. Situação em 2026-12-30 (comece por aqui)
 
 > **Objetivo desde 2026-12-15: portfólio, sem operação comercial** ([`docs/PLANO-PORTFOLIO.md`](docs/PLANO-PORTFOLIO.md)). As funcionalidades comerciais ficam preservadas e reativáveis. O retrato anterior deste §0 (2026-12-10) fica no histórico do Git; as etapas, no log (§12).
 
 **No ar** (produção = `main`, Next.js 16.5.1, Postgres 17.12.0.002):
 - loja em **modo demonstração**: nenhum pedido gravado, nenhum PIX, nenhum WhatsApp; a trava do banco recusa pedidos (EA008) e o cadastro está desligado no Auth;
-- 36 migrations, a última da onda 4 (`20261227000000`); piso de reversão **O4** desde 2026-12-21 (o padrão de Canetas, da etapa 3a);
+- 40 migrations, a última a da edição de fotografias com IA (`20261229000000`); piso de reversão **O4** desde 2026-12-21 (o padrão de Canetas, da etapa 3a);
+- a edição de fotografias com IA ativa no painel desde 2026-12-30 (§0, item 3);
 - dados de teste anonimizados (2026-12-16): 14 pedidos de teste, todos cancelados;
 - ping diário funcionando (OPS-7, conferido em 2026-12-21).
 
@@ -28,7 +29,7 @@
    - A trava foi liberada no #99 (`d416f48`).
    - A geração de validação, na Caneta Avião, custou US$ 0,06242, e a procedência, o salvamento e a loja foram conferidos.
 
-   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). A sugestão de descrição continua planejada, sem escolha antecipada do modelo.
+   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). **A sugestão de descrição tem proposta desde 2026-12-30** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1), aguardando a aprovação da Ana.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -1317,3 +1318,15 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - a linha de base com só as mudanças esperadas.
 - **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa, e a chave da prova é revogada por ela na OpenAI; a de produção continua.
 - **Pendente:** a cobrança no painel da OpenAI (até 24 h). |
+| 2026-12-30 | **Sugestão de descrição por IA: investigação e proposta** (autorizadas pela Ana só a investigação e o planejamento; nada implementado, nenhuma chamada paga). Em `docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1.
+- **O estado:** nenhum dos 6 produtos publicados tem descrição; não há campo de material nem de dimensões. A personalização tem de 5 a 7 campos e de 25 a 37 opções por produto.
+- **A recomendação:**
+  - um painel simples abaixo do campo Descrição, com "Usar", "Desfazer" e "Descartar", sem salvamento automático;
+  - os dados do cadastro, mais os fatos da loja e as instruções da administração;
+  - avisos locais e aprovação humana;
+  - o `gpt-6-luna` (cerca de US$ 0,0006 por sugestão), num projeto próprio da OpenAI;
+  - o registro e as funções da edição de fotos reaproveitados, com cota, interruptor, trava e chave próprios;
+  - uma migration pequena (`ferramenta = 'descricao'` e o `modo` só nas fotos);
+  - testes simulados e 3 chamadas de validação.
+- **Sete decisões de produto** com a Ana: as fontes de fatos, a foto, os fatos da loja e as opções, o modelo único, a lista de afirmações, o estilo e o limite.
+- **Também corrigido o topo do §0:** a data, as 40 migrations e a ferramenta ativa. |

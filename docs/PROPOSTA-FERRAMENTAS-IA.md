@@ -83,7 +83,7 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
 - a descrição aparece na página do produto, no lugar do texto geral, e na meta descrição, com até 160 caracteres e corte numa palavra;
 - regra leve, como pedido: só o tamanho, mais a normalização das quebras de linha e dos espaços.
 
-**Sugestão por IA (próxima etapa, depois da prova de conceito):**
+**Sugestão por IA (desenho de 2026-12-22, revisto na seção 4.1):**
 - botão "Sugerir descrição", que mostra os dados usados:
   - nome, categoria e campos e escolhas da personalização;
   - informações complementares opcionais, com aviso para não incluir dados pessoais (não são guardadas);
@@ -97,6 +97,224 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
   - uma Server Action com `requireAdmin` (sessão aal2), o interruptor e a cota;
   - SDK oficial de cada provedor, saída estruturada, sem ferramentas e com tempo limite;
   - nos testes e na CI, um provedor simulado.
+
+### 4.1 Sugestão de descrição por IA: proposta (2026-12-30, sem implementação)
+
+Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. Nenhuma chamada paga foi feita.
+
+**O estado atual** [F, conferido em 2026-12-30]:
+- **O cadastro** (`products`):
+  - o nome, a categoria, o preço, o prazo mínimo e o máximo, as imagens, a situação, a descrição e a personalização;
+  - não há campo de material, dimensões, técnica ou cuidados.
+- **A descrição manual** (seção 4, em produção desde 2026-12-22):
+  - opcional, até 1.000 caracteres;
+  - texto simples: a página mostra as quebras de linha, e a meta descrição usa os primeiros 160 caracteres, com corte numa palavra;
+  - **nenhum dos 6 produtos publicados tem descrição.**
+- **A personalização** (`src/lib/montagem/configuracao.ts`):
+  - campos de texto, com rótulo, ajuda, obrigatório, limite de caracteres e acréscimo;
+  - campos de escolha, de uma lista própria (rótulo, material, preço) ou de uma biblioteca (cor, glitter, cor do tassel, adicional, material), com mínimo e máximo;
+  - condições entre os campos.
+- **Os 6 produtos publicados** têm:
+  - de 5 a 7 campos;
+  - de 25 a 37 opções ativas da biblioteca vinculadas;
+  - uma ou duas condições;
+  - uma lista própria de 10 itens, num deles.
+
+  A personalização de cada um ocupa de 1 a 2,5 KB.
+- **O produto novo** começa sem personalização: ela é configurada depois, em outra tela. A exceção é a categoria com padrão, que o produto pode seguir ou copiar.
+- **A infraestrutura de IA** (seção 5.9), já em produção:
+  - a configuração só no servidor, com a regra do Production da Vercel (`noProductionDaVercel`);
+  - a rota com a mesma origem, o tamanho do corpo e `requireAdmin` (aal2);
+  - o registro `ia_chamadas`;
+  - as funções de reserva, conclusão e resumo, que já separam por `ferramenta` a trava, a cota, a revisão e o "uma por vez";
+  - o cliente da OpenAI por `fetch`, com o endereço permitido e os erros sem a chave;
+  - o simulado e o servidor falso dos testes.
+- **O projeto de produção da OpenAI** só permite o `gpt-image-2.6-sunburst`, e a chave dele só acessa as imagens.
+
+**Avaliação crítica das diretrizes e do desenho de 2026-12-22:**
+1. **"Impedir" afirmações sem fundamento não é garantível** com um modelo de linguagem. [R] Três camadas reduzem o risco:
+   - as regras no pedido;
+   - avisos locais, que não bloqueiam;
+   - a aprovação humana, obrigatória.
+
+   O texto da tela fala em "conferir", não em "garantido".
+2. **Os dados são poucos.** Sem descrição, material ou dimensões, a IA escreve a partir do nome, da categoria e da personalização. Sem outra fonte, os textos ficam genéricos ou tentam inventar. [R] Duas fontes, decididas pela Ana (decisões 1 e 3, abaixo):
+   - um texto curto de **fatos da loja**, que valem para todas as peças e são aprovados por ela;
+   - os **fatos que a administração escrever** nas instruções.
+
+   Acrescentar campos estruturados ao cadastro (material, dimensões) amplia o escopo e fica para depois, se fizer falta.
+3. **Enumerar as opções da personalização é mau texto e envelhece.**
+   - [F] São de 25 a 37 opções por produto, com estoque e preço que mudam.
+   - [R] Descrever o que o cliente personaliza (a cor, o glitter, o nome, o tassel, os adicionais), sem contagens, preços nem estoque, com no máximo alguns exemplos (decisão 3).
+4. **No produto novo, antes do primeiro salvamento:**
+   - funciona com o nome e a categoria do formulário, mais o padrão da categoria, quando o produto o segue ou copia;
+   - sem personalização configurada, a sugestão sai mais pobre, e a tela avisa: "Configure a personalização para uma descrição mais completa".
+5. **Quatro pontos do desenho de 2026-12-22 mudam** [R]:
+   - **rota, e não Server Action:** o Next despacha as Server Actions uma por vez, e uma sugestão em andamento seguraria o "Salvar". É o motivo da rota da edição de fotos (seção 5.9);
+   - **`fetch`, e não o SDK oficial:** o mesmo cliente das fotos, com os testes contra o servidor falso e sem dependência nova;
+   - **sem a lista de afirmações com a origem de cada uma:** [I] o próprio modelo diria a origem, o que não prova nada, e a tela ficaria mais complexa. No lugar, ficam os avisos locais (abaixo) e "Dados usados", que mostra exatamente o que foi enviado (decisão 5);
+   - **um modelo, sem avaliação comparativa:** a de 2026-12-22 (dois modelos, 12 casos, duas rodadas) pedia uma segunda conta de provedor para uma escolha de pouco risco (abaixo e decisão 4).
+
+**1. A funcionalidade:**
+- **No formulário do produto:** o botão "Sugerir com IA" abaixo do campo Descrição. Aparece só com a ferramenta ligada.
+- **O painel** se abre abaixo do campo, sem janela sobreposta. Tem:
+  - "Dados usados", recolhido: o nome, a categoria, a personalização, a descrição atual e os fatos da loja, exatamente como vão ao modelo;
+  - as **instruções adicionais**, opcionais, com até 500 caracteres: tom, extensão, estilo, ênfase e, pela decisão 1, fatos da peça. O aviso diz para não incluir dados pessoais, e elas não são guardadas;
+  - "Gerar sugestão", com a cota em texto pequeno: "3 de 100 sugestões neste mês".
+- **O resultado** aparece num campo editável, com:
+  - os avisos;
+  - "Pode melhorar com", a lista curta do que faltou no cadastro, dita pelo modelo;
+  - **Usar esta descrição:** troca o texto do campo, e o botão "Desfazer" devolve o anterior até o salvamento;
+  - **Gerar outra:** conta na cota e substitui a sugestão;
+  - **Descartar:** fecha o painel sem tocar no campo.
+- **A descrição atual fica intacta** até "Usar". Se ela existir, vai como fonte, e a sugestão a reescreve.
+- **Nada é salvo nem publicado** pela IA. O texto só vai ao banco pelo "Salvar" do produto, pelo fluxo de sempre (`salvar_produto`, com a conferência EA009).
+
+**2. A fidelidade:**
+- **Vai ao modelo** (um bloco de texto rotulado, montado no servidor):
+  - o nome e a categoria, do formulário, porque podem ainda não estar salvos;
+  - a personalização **salva**, ou o padrão da categoria no produto novo. Ela é lida do banco, e não do navegador: é editada em outra tela;
+  - de cada campo: o rótulo, a ajuda, se é obrigatório, o limite de caracteres e as condições, em frases simples ("a cor do tassel aparece quando o tassel é escolhido");
+  - das escolhas: o tipo e, pela decisão 3, alguns exemplos;
+  - a descrição atual, os fatos da loja e as instruções, delimitadas como dados da administração.
+- **Não vão ao modelo:**
+  - o preço do produto e os acréscimos;
+  - os prazos;
+  - o estoque e a situação;
+  - as fotos (decisão 2);
+  - qualquer dado de cliente ou de pedido;
+  - os ids da conta e do produto.
+- **As regras do texto** (as da seção 4, mantidas):
+  - só o que está nos dados;
+  - sem materiais, dimensões, durabilidade, cuidados ou benefícios que não estejam lá;
+  - sem preço, prazo, frete, promoção, garantia ou promessa de entrega ([L] oferta e publicidade, CDC arts. 30 e 37);
+  - sem superlativos;
+  - português do Brasil, texto simples, sem markdown nem emojis;
+  - a primeira frase se sustenta sozinha, porque vira a meta descrição;
+  - até 900 caracteres, abaixo do limite de 1.000 do campo.
+
+  As instruções ajustam o tom e o estilo, mas não derrubam as regras: a mesma ordem de prioridades da seção 5.8.
+- **Com dados insuficientes:** um texto curto e verdadeiro, sem enchimento, mais "Pode melhorar com", que sugere o que informar (por exemplo, o material ou o tamanho). O mínimo para gerar é o nome.
+- **Os avisos locais** (seção 4, mantidos; só avisam, sem bloquear):
+  - um número que não está nos dados (por exemplo, "15 cm");
+  - menção a preço ou R$, prazo, dias ou entrega, frete, promoção ou desconto, e garantia;
+  - o texto acima de 1.000 caracteres.
+
+  São expressões simples, que podem errar para os dois lados.
+
+**3. A interface:**
+- **Nada da complexidade do editor de fotos:** sem janela, sem palco nem comparação, sem estilos nem paletas. Um botão, um painel, um resultado.
+- **A espera é curta,** de alguns segundos, só com um indicador e "Cancelar". O cancelamento só some com o resultado, porque a chamada já saiu e conta na cota.
+- **As falhas,** em frases curtas, como nas fotos: indisponível sem cobrança, recusada, sem resposta e cota.
+- **O produto novo** funciona igual. O painel avisa quando falta a personalização.
+
+**4. O modelo e os custos** (preços oficiais conferidos em 2026-12-30):
+- **[R] `gpt-6-luna`, da OpenAI:**
+  - [F] US$ 0,10 por milhão de tokens de entrada e US$ 0,50 de saída;
+  - [F] aceita saída estruturada e raciocínio de `none` a `max`, com `medium` como padrão. O raciocínio é cobrado como saída;
+  - [F] a OpenAI o apresenta como o de menor custo e menor latência da família.
+  - [R] Usar o raciocínio `low` e subir só se a validação pedir.
+  - É o fornecedor já em uso: conta verificada, faturamento, controles de dados e o procedimento de projeto e chave da seção 5.10.
+- **A alternativa**, o Claude Haiku 5.5, tem o mesmo preço [I, tabelas de 2026-11-03 e 2026-12-22], mas exigiria uma segunda conta, faturamento e chave. Fica como plano B, se a qualidade do Luna não servir.
+- **A saída estruturada:** `{ descricao, faltou }`, com leitura tolerante. [I] Há um relato, na comunidade da OpenAI, de um item extra na resposta estruturada do Luna. O teste contra o servidor falso cobre o caso.
+- **A estimativa:**
+  - **típica:** 1.500 tokens de entrada (as regras, uns 600 dos dados e as instruções) e 800 de saída, com o raciocínio. Cerca de **US$ 0,0006** por sugestão;
+  - **pior caso:** 16 KB no máximo no pedido, contado como 16.000 tokens (cada token tem pelo menos um byte), e 2.000 de saída (`max_output_tokens`). Cerca de US$ 0,0026, e por isso a **reserva de US$ 0,003**;
+  - **por volume:** 100 sugestões por mês custam cerca de US$ 0,06, e no máximo US$ 0,30. O conteúdo da etapa 4 (uns 30 produtos, com 3 tentativas cada) fica em torno de US$ 0,06.
+- **Os limites** servem contra defeito ou abuso, não para caber no orçamento:
+  - no app, **100 sugestões e US$ 0,50 por mês** (decisão 7);
+  - na OpenAI, um projeto próprio, com limite rígido de US$ 1.
+- **[I] A latência:** alguns segundos com o raciocínio baixo, ainda sem medida. O tempo limite do cliente é de 60 s.
+
+**5. A arquitetura e a segurança:**
+- **Compartilhado (a infraestrutura):**
+  - a regra do Production da Vercel (`noProductionDaVercel`);
+  - a mesma origem, `requireAdmin` (aal2) e o tamanho do corpo;
+  - o endereço permitido e os erros sem a chave;
+  - o registro `ia_chamadas` e as funções de reserva, conclusão e resumo, **sem alterar as funções**: elas já separam tudo por `ferramenta`;
+  - os estados e a classificação das falhas (401 e 403 sem cobrança);
+  - o padrão de testes.
+- **Separado (cotas, credenciais e permissões):**
+  - **a cota:** `ferramenta = 'descricao'`, com limites próprios. Uma ferramenta não consome a cota da outra, nem bloqueia a outra com o "uma por vez";
+  - **o interruptor:** `IA_DESCRICOES` = `openai` ou `simulado`;
+  - **a trava:** a própria, fechada até a validação;
+  - **a chave:** `OPENAI_API_KEY_TEXTO`, só no Production;
+  - **o projeto na OpenAI:** um próprio, só com o `gpt-6-luna` permitido, a chave restrita às respostas (`/v1/responses`) e o limite de US$ 1.
+
+  A chave e o projeto das imagens não mudam: [F] hoje eles não permitem o modelo de texto, e alargá-los misturaria os limites e as permissões das duas ferramentas.
+- **A migration** (pequena e necessária). [F] A tabela aceita hoje só `ferramenta = 'fotos'` e exige o `modo`, das fotos. A migration:
+  - acrescenta `'descricao'` à lista;
+  - torna o `modo` opcional, com a regra "obrigatório se e só se a ferramenta for fotos";
+  - mantém as demais regras: as da paleta e do caminho só valem com dados das fotos;
+  - na conclusão, grava o SHA-256 do texto gerado. [F] `ia_concluir` exige uma impressão digital, e um texto não coincide com os bytes de uma imagem válida.
+
+  É testada no banco local, junto com os testes atuais das fotos, e vai à produção pelo procedimento da seção 5.9, com autorização própria.
+- **No código:**
+  - a configuração e o cliente da API de respostas (o real e o simulado);
+  - o registro com a ferramenta como parâmetro;
+  - funções puras para os dados, o pedido, os avisos e o custo;
+  - a rota `/api/admin/ia/descricao` (GET para a disponibilidade e a cota; POST para a sugestão);
+  - o painel no formulário;
+  - o `pnpm dev:local` com o simulado.
+- **A privacidade:**
+  - vão só os dados do catálogo, que já são públicos na loja, mais as instruções da administração;
+  - o pedido vai com `store: false`. [F] Na API de respostas, o padrão é guardar.
+  - [F] Os registros de abuso da OpenAI ficam até 30 dias.
+  - o registro guarda o custo, o uso, o estado e se houve instruções, mas nem o texto nem as instruções.
+- **As falhas:**
+  - a classificação é a das fotos;
+  - a resposta incompleta (`max_output_tokens`), a recusa e o JSON inválido contam pela reserva;
+  - não há nova tentativa automática.
+- **A credencial:** só no servidor e só no Production, sem `NEXT_PUBLIC`, e nunca em logs nem em mensagens.
+
+**6. A validação:**
+- **Os critérios de aceite:**
+  - nenhum dado inventado nos casos de teste;
+  - nenhum preço, prazo ou promoção;
+  - a primeira frase serve de meta descrição;
+  - a descrição atual intacta até "Usar";
+  - nada salvo sem "Salvar";
+  - o produto novo funciona;
+  - a cota e o registro corretos;
+  - a trava e o Production como nas fotos.
+- **Os testes gratuitos:**
+  - **unidade:**
+    - os dados enviados: o que entra e o que fica de fora;
+    - o pedido;
+    - os avisos;
+    - o custo e a reserva acima do pior caso;
+    - a configuração (o Production, o interruptor e a trava próprios);
+    - o cliente contra o servidor falso: o sucesso, o item extra, a resposta incompleta, a recusa, 401, 429, o tempo esgotado e a chave fora das mensagens;
+  - **banco:** a descrição aceita sem `modo`, a das fotos ainda exige o `modo`, as cotas independentes e todos os testes atuais das fotos;
+  - **e2e com o simulado:** o botão, a sugestão editável, "Usar" e "Desfazer", "Descartar", o produto novo, a cota e as falhas.
+- **A validação real** (autorização própria): **3 chamadas**, por menos de US$ 0,01:
+  - um produto com a personalização completa;
+  - um com poucos dados, que deve sair curto e com "Pode melhorar com";
+  - um com instruções de tom e extensão.
+
+  A Ana avalia a fidelidade e o texto. Não há prova de conceito separada.
+
+**A sequência**, cada passo com autorização própria:
+1. a aprovação desta proposta e das decisões abaixo;
+2. a implementação local com o simulado, a migration só no banco local, os testes e um PR;
+3. a publicação com a ferramenta desligada (a migration em produção e o merge);
+4. a Ana cria o projeto e a chave na OpenAI e as variáveis na Vercel;
+5. a liberação da trava e as 3 chamadas de validação.
+
+**As decisões da Ana** (de produto; as técnicas estão acima):
+1. **Fontes de fatos:** além do cadastro, as instruções podem trazer fatos da peça, como o material ou o tamanho, que a IA usa sem acrescentar outros? [R] Sim.
+2. **A foto como fonte:** [R] não, no MVP. Ela enriqueceria o texto, mas levaria a afirmações visuais sem fundamento no cadastro (o material, a cor exata) e ao envio de mais uma foto.
+3. **Os fatos da loja e as opções:**
+   - quais afirmações valem para todas as peças (por exemplo, "feitas à mão" e "personalizadas sob encomenda")? O texto é da Ana;
+   - as opções: [R] descrever o que se personaliza, com no máximo uns poucos exemplos, sem contagens, preços nem estoque.
+4. **Um modelo só, sem avaliação comparativa:** o `gpt-6-luna`, com as 3 chamadas de validação, no lugar da avaliação com dois modelos de 2026-12-22. É uma mudança numa decisão anterior.
+5. **Sem a lista de afirmações com origem,** do desenho de 2026-12-22: no lugar, os avisos e "Dados usados".
+6. **O estilo padrão:**
+   - o tom (por exemplo, acolhedor e cuidadoso);
+   - a pessoa ("você");
+   - a extensão: [R] de 2 a 3 parágrafos curtos, de 400 a 800 caracteres;
+   - sem listas.
+7. **O limite mensal:** [R] 100 sugestões.
 
 ## 5. Edição de fotografias com IA (edição generativa e direção fotográfica)
 
@@ -1403,7 +1621,7 @@ O Instant Rollback da Vercel fica só para o caso de o revert estar indisponíve
 | GPT-6 Luna | 0,10 / 0,50 | ≈ 0,001 | não treinam por padrão; 30 dias de retenção |
 | Teto, se necessário: Claude Sonnet 5.5 | 2 / 10 | ≈ 0,02 | como o Haiku |
 
-Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com os dois modelos e cerca de 12 casos repetidos, fica abaixo de US$ 1. A compra mínima de créditos pesa mais que o uso [I].
+Com ~30 gerações de uso, o custo fica em centavos. **Conferido em 2026-12-30:** o GPT-6 Luna continua a US$ 0,10 e US$ 0,50 (seção 4.1). A avaliação inicial, com os dois modelos e cerca de 12 casos repetidos, fica abaixo de US$ 1. A compra mínima de créditos pesa mais que o uso [I].
 
 **Imagens (revisto em 2026-12-27, pela documentação oficial da OpenAI):**
 - **Modelos [F]:**
@@ -1474,7 +1692,7 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
    - a integração da **Edição de fotografias com IA** ao formulário (seção 5.4), com as instruções adicionais (seção 5.8) e com P3 e P4 compartilhados pelas duas ferramentas. A implementação é local, com o provedor simulado, num PR, e os testes não fazem chamadas pagas;
    - a publicação, com autorização própria, com a ferramenta desligada. No lançamento, só os modos e as paletas aprovados;
    - a validação mínima com a API real, com autorização própria.
-6. Sugestão de descrição: continua planejada, com o escopo aprovado. Primeiro com o provedor simulado; depois, uma avaliação comparativa antes de escolher o modelo.
+6. Sugestão de descrição: **proposta na seção 4.1 (2026-12-30)**, aguardando a aprovação da Ana. Recomenda um modelo só (`gpt-6-luna`), com o simulado nos testes e 3 chamadas de validação, no lugar da avaliação comparativa.
 
 **Continuam dependendo de autorização própria:**
 - chamadas pagas;

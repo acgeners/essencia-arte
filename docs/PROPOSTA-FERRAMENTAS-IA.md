@@ -338,7 +338,7 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   - o modo obrigatório só nas fotos;
   - a paleta e o caminho só nas fotos.
 
-  As funções não mudam.
+  As funções não mudam. A reversão, como nas outras migrations, fica em `supabase/rollbacks/20261230000000_sugestao_de_descricao_ia_down.sql`: ela tira as linhas da descrição (com a declaração de exportação, se houver alguma) e devolve as três regras.
 - **A configuração** (`src/server/ia/configuracao.ts`):
   - `lerConfiguracaoDasDescricoes`, com `IA_DESCRICOES`, `OPENAI_API_KEY_TEXTO` e a trava `CHAMADAS_REAIS_DESCRICOES`, **fechada**;
   - a regra das fotos passou para uma função comum, com o mesmo comportamento (os testes das fotos não mudaram).

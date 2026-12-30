@@ -207,10 +207,16 @@ describe("os avisos (só avisam)", () => {
 describe("configuração: interruptor, chave e trava próprios, e o provedor real só no Production da Vercel", () => {
   const chave = "sk-" + "t".repeat(40)
   const producao = { IA_DESCRICOES: "openai", OPENAI_API_KEY_TEXTO: chave, NODE_ENV: "production", VERCEL_ENV: "production" }
-  it("a trava das descrições está fechada nesta versão, e a das fotos não muda", () => {
-    expect(CHAMADAS_REAIS_DESCRICOES.liberadas).toBe(false)
+  it("a trava das descrições está liberada nesta versão (o revert deste commit a fecha), e a das fotos não muda", () => {
+    expect(CHAMADAS_REAIS_DESCRICOES.liberadas).toBe(true)
     expect(CHAMADAS_REAIS.liberadas).toBe(true)
-    expect(lerConfiguracaoDasDescricoes(producao)).toMatchObject({ estado: "desligada", motivo: "chamadas reais bloqueadas no código" })
+    // Com a trava desta versão, só o Production da Vercel liga o provedor real.
+    expect(lerConfiguracaoDasDescricoes(producao)).toEqual({ estado: "openai", chave })
+    for (const fora of [{ NODE_ENV: "development" }, { NODE_ENV: "test" }, { VERCEL_ENV: "preview" }, { VERCEL_ENV: undefined }]) {
+      expect(lerConfiguracaoDasDescricoes({ ...producao, ...fora }), JSON.stringify(fora)).toMatchObject({ estado: "desligada" })
+    }
+    // Com a trava fechada (o estado depois de um revert), nada liga.
+    expect(lerConfiguracaoDasDescricoes(producao, { liberadas: false })).toMatchObject({ estado: "desligada", motivo: "chamadas reais bloqueadas no código" })
   })
   it("com a trava liberada (simulação): só no Production, só com a chave de texto no formato", () => {
     expect(lerConfiguracaoDasDescricoes(producao, { liberadas: true })).toEqual({ estado: "openai", chave })

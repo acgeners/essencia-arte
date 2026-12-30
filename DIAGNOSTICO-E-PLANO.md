@@ -29,7 +29,7 @@
    - A trava foi liberada no #99 (`d416f48`).
    - A geração de validação, na Caneta Avião, custou US$ 0,06242, e a procedência, o salvamento e a loja foram conferidos.
 
-   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). **A sugestão de descrição foi aprovada pela Ana e implementada localmente em 2026-12-30** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1), com o provedor simulado e a migration só no banco local. A publicação depende de autorização própria.
+   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). **A sugestão de descrição foi publicada em 2026-12-30 com a trava fechada** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1: a migration `20261230000000` e o #101, `0db8cb1`). As duas ferramentas ficam num projeto só na OpenAI, com duas chaves (decisão da Ana). **A liberação e as 3 gerações de validação estão em andamento.**
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -1359,3 +1359,9 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - o foco e o anúncio para o leitor de tela.
 - **As capturas** ficam em `docs/capturas/descricao-ia/`.
 - **Os testes:** unidade 790 de 790; e2e da descrição 19 de 19. |
+| 2026-12-30 | **Sugestão de descrição por IA: publicada com a trava fechada e liberação preparada** (autorizados pela Ana: a migration, o merge do #101, o deploy, a liberação, a documentação e até 3 gerações reais).
+- **A reversão da migration** foi acrescentada ao PR e ensaiada no banco local, junto com a aplicação, numa transação desfeita.
+- **22:18:47 UTC:** a migration `20261230000000` em produção (HTTP 201, 365 ms). A linha das fotos e as funções ficaram idênticas.
+- **22:19:22:** o #101 por squash (`0db8cb1`), com o deploy às 22:20:04. A loja, as rotas e a linha de base foram conferidas.
+- **O projeto único na OpenAI** (decisão da Ana): duas chaves independentes, os dois modelos permitidos e o limite rígido compartilhado recomendado de US$ 3,50. As consequências estão registradas no §4.1.
+- **A liberação:** o PR com a trava da descrição liberada, e em seguida as 3 gerações de validação, feitas pela Ana no painel. |

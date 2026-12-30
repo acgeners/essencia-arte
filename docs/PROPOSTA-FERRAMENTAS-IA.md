@@ -922,7 +922,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
 - **A cota na tela: o número de gerações; zera quando os dólares não cobrem mais uma reserva.**
   - Correção do desenho da seção 5.7, ponto 5. Dividir o que sobra em dólares pela reserva supunha que cada geração futura custaria a reserva inteira: a tela mostraria 22 de 40 depois de só 4 gerações.
   - A regra nova é a mesma com que `ia_reservar` recusa.
-- **Os cartões de estilo:** primeiro, ilustrações. Elas foram reprovadas na revisão visual da Ana e substituídas por cartões tipográficos (abaixo).
+- **Os cartões de estilo:** primeiro, ilustrações. Elas foram reprovadas na revisão visual da Ana e substituídas por cartões tipográficos e, depois, por referências fotográficas fixas, com uma peça fictícia (abaixo).
 - **A ordem das imagens ao salvar foi corrigida.**
   - [F] O formulário mandava as existentes e as novas em listas separadas, e o servidor punha as novas sempre no fim, mesmo que a tela as tivesse posto antes. É um defeito antigo, que também afetava mover uma foto nova para a capa.
   - Agora o formulário manda a ordem, e a versão gerada entra logo depois da original. Sem a ordem (app anterior), vale a de antes.
@@ -939,7 +939,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - a reserva, uma geração por vez, a idempotência e a expiração;
   - a cota em número, em dólares e por mês;
   - a conclusão só pela própria conta, a trava da revisão e a procedência.
-- **Unidade:** `pnpm test` com 730 de 730:
+- **Unidade:** `pnpm test` com 736 de 736:
   - o texto sem instruções idêntico, byte a byte, ao avaliado nas 9 combinações;
   - o bloco das instruções, a normalização, o limite, os avisos e a nota;
   - a reserva acima do pior caso estrito;
@@ -948,8 +948,9 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - a geração com o registro em memória: nada é reservado antes de conferir a entrada, e os estados das falhas;
   - o salvamento: o `ia-` pela impressão digital e pelo manifesto, nunca pelo nome; a ordem; a falha do registro não impede salvar;
   - a rota recusa sem a sessão e de outra origem, antes da service role.
-- **Navegador:** `pnpm test:ia-fotos`, com 21 de 21 verificações depois dos ajustes da revisão visual. É o fluxo inteiro no painel local, com o simulado, do botão "IA" ao arquivo `products/ia-<uuid>.webp` ligado à geração. Inclui:
-  - os cartões tipográficos e a cota com as gerações utilizadas;
+- **Navegador:** `pnpm test:ia-fotos`, com 23 de 23 verificações depois das referências nos cartões. É o fluxo inteiro no painel local, com o simulado, do botão "IA" ao arquivo `products/ia-<uuid>.webp` ligado à geração. Inclui:
+  - os cartões com as referências fixas, o bloqueio dos estilos durante a geração e a cota com as gerações utilizadas;
+  - o cabeçalho no celular, sem sobreposição, também com a cota indisponível;
   - os estados de limite de custo, cota esgotada e revisão;
   - as mensagens em rascunho, publicado e arquivado;
   - os controles no celular e a versão movida para a capa sem perder a original;
@@ -958,7 +959,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - `checkout.sql` e `devolucao.sql` escolhem "o primeiro produto por nome", que passa a ser um rascunho.
   - `personalizacao.sql` conta os produtos fora da loja no piso de reversão.
   - [F] Em cópias que só renomeiam e publicam esses produtos dentro da transação de teste (sempre desfeita), as 682 verificações passam. Sem os dados da avaliação, a bateria volta ao normal.
-- **Layout:** conferido pelo DOM e em capturas só com imagens sintéticas, a 1440×900, 1366×768 e 390×844.
+- **Layout:** conferido pelo DOM e em capturas só com imagens sintéticas, a 1440×900, 1366×768 e 390×844 (e, para os cartões com as referências, também a 768 e 320 px).
   - os quadros da comparação ficam com a mesma altura;
   - o Gerar fica à vista com o campo aberto;
   - no celular, uma imagem por vez, sem rolagem lateral.
@@ -970,7 +971,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
    - As ilustrações saíram.
    - Fotos de referência com permissão de uso, mostrando o mesmo objeto nos três estilos, não foram encontradas sem nova geração paga. Bancos de imagens livres trariam objetos diferentes em cada cartão, e as gerações da prova são derivadas do catálogo.
    - Por isso ficou a alternativa indicada pela Ana: um cartão por linha, com o nome, uma frase e o rádio. A descrição fica ligada ao rádio para o leitor de tela.
-   - [R] **O melhor conjunto de referências já existe:** a Caneta Angel nos três estilos, gerada na prova (Aprimorar, Estúdio e Decorativo, ambos com off-white). Usá-lo exige a autorização da Ana para publicar três miniaturas derivadas do catálogo no repositório.
+   - [R] Na época, a recomendação era usar a Caneta Angel nos três estilos, gerada na prova. **Substituída:** a Ana optou por referências criadas para esse fim, com uma peça fictícia (abaixo), e as gerações da prova continuam fora do repositório.
 2. **A cota: as gerações utilizadas no mês.**
    - O texto é "N de 40 gerações utilizadas", e a barra começa vazia e avança com o uso.
    - Quando não dá para gerar, o motivo vai junto: "limite de custo atingido", "cota do mês esgotada" ou "pausada para revisão".
@@ -991,6 +992,21 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
    - as mensagens dizem o que salvar faz na situação real do produto: publicado, "a loja passa a mostrar a imagem"; rascunho, arquivado ou novo, "continua fora da loja";
    - [F] as imagens geradas têm os mesmos controles das outras (mover, remover e, movendo para a primeira posição, virar capa). Nada muda a capa sozinho;
    - **os controles das miniaturas aparecem sempre no celular e nas telas de toque.** Antes só apareciam ao passar o mouse, um defeito antigo que valia para todas as imagens.
+
+**Referências fotográficas fixas nos cartões de estilo** (2026-12-29, decisão da Ana):
+
+- **As imagens:** três fotos criadas no ChatGPT para esse fim, com a mesma peça fictícia (um chaveiro de resina com flores) no cenário de cada estilo: sobre madeira (Aprimorar), em fundo liso off-white (Estúdio) e com linho e flores secas (Decorativo). Nada as liga ao catálogo, à cota nem à API.
+  - [F] Só a imagem composta das três chegou à sessão de implementação. Os painéis foram recortados (720 px cada) e reduzidos a WebP de 168 px, 3× os 56 px exibidos, de 2,6 a 5,5 KB, sem metadados, em `public/ia/estilos/`.
+  - Arquivos estáticos e já no tamanho final: não passam pela otimização de imagens da Vercel.
+- **O cartão:** a miniatura quadrada à esquerda, o nome e a descrição ao centro e o rádio à direita, com os mesmos estados de seleção, foco e bloqueio.
+  - A nota "Exemplos ilustrativos", ao lado do título "Estilo", diz que não são prévias do produto.
+  - O nome do rádio é só o do estilo (`aria-labelledby`), e a descrição vem à parte. Antes, o nome incluía a descrição e o leitor de tela a lia duas vezes.
+  - A imagem tem `alt` vazio: o que ela mostra já está na descrição.
+- **Alternativa avaliada:** miniaturas maiores numa grade de três colunas. Mostrariam melhor a foto, mas a 330 px de lateral cortariam as descrições, que dizem o que muda e o que fica. A lista vertical pedida pela Ana foi mantida.
+- **Dois defeitos achados nas verificações, corrigidos:**
+  - no celular, a cota do cabeçalho passava por baixo do Fechar (e, com o selo "indisponível", transbordava). Agora ela ocupa uma segunda linha do cabeçalho no celular;
+  - [F] durante a geração, os estilos e os fundos ficavam bloqueados, mas sem esmaecer: os rádios do Base UI são `span`, e a classe `disabled:` nunca valia. Agora é `data-disabled:`.
+- **Medidas** (DOM, peça sintética): miniatura de 56 px em todas as larguras; cartões de 79 a 114 px de altura; sem rolagem lateral de 320 a 1440 px; a 1440×900 e a 1366×768, estilo, fundo e instruções cabem na lateral sem rolar.
 
 **O que falta e as limitações:**
 - **Nada foi validado com a API real.**

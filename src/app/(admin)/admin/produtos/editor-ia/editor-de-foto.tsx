@@ -16,7 +16,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group"
 import { Radio as RadioPrimitive } from "@base-ui/react/radio"
 import { toast } from "sonner"
-import { AlertTriangle, Aperture, Check, ChevronDown, CircleCheck, Flower2, Loader2, Sparkles, SunMedium, Trash2, X, type LucideIcon } from "lucide-react"
+import { AlertTriangle, Check, ChevronDown, CircleCheck, Loader2, Sparkles, Trash2, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useConfirmacao } from "@/components/ui/confirmacao"
@@ -94,12 +94,17 @@ async function lerCotaDoServidor(): Promise<CotaLida> {
 }
 
 /**
- * Os cartões de estilo são tipográficos, com um ícone discreto e o que muda e o que
- * fica em cada um (revisão visual da Ana, 2026-12-29: as ilustrações não comunicavam a
- * diferença). Fotos de referência dependeriam de imagens com permissão de uso; as da
- * prova de conceito são derivadas do catálogo e não vão ao repositório sem autorização.
+ * Referências fixas de cada estilo, em public/ia/estilos: a mesma peça fictícia (um
+ * chaveiro de resina) nos três cenários, criada no ChatGPT para esta finalidade e
+ * aprovada pela Ana em 2026-12-29. São exemplos ilustrativos, não prévias do produto,
+ * e nada as liga ao catálogo nem à API: são arquivos estáticos de 168 px (3× os 56 px
+ * exibidos).
  */
-const ICONE_DO_ESTILO: Record<Modo, LucideIcon> = { aprimorar: SunMedium, estudio: Aperture, decorativo: Flower2 }
+const REFERENCIA_DO_ESTILO: Record<Modo, string> = {
+  aprimorar: "/ia/estilos/aprimorar.webp",
+  estudio: "/ia/estilos/estudio.webp",
+  decorativo: "/ia/estilos/decorativo.webp",
+}
 
 function notaDaCotaEsgotada(c: Cota): React.ReactNode {
   if (c.motivo === "revisao") return <><strong className="font-semibold text-foreground">A edição com IA está pausada.</strong> Uma geração custou mais que o previsto e precisa ser conferida antes de outra.</>
@@ -332,12 +337,13 @@ export function EditorDeFotoIA({
           data-testid="editor-ia"
           className="fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-card text-sm text-foreground shadow-xl outline-none md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(900px,calc(100dvh-2rem))] md:w-[min(1280px,calc(100%-2rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl"
         >
-          {/* Cabeçalho: o título, o produto e a cota do mês. */}
-          <header className="flex items-center gap-3 border-b border-border py-3 pr-3 pl-4 md:pl-5">
+          {/* Cabeçalho: o título, o produto e a cota do mês. No celular, a cota desce para
+              uma segunda linha: ao lado do título ela não cabia e passava por baixo do Fechar. */}
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border py-3 pr-3 pl-4 md:flex-nowrap md:pl-5">
             <span className="grid size-9 flex-none place-items-center rounded-[10px] bg-primary/12 text-primary-hover">
               <Sparkles className="size-[18px]" aria-hidden />
             </span>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1 md:flex-initial">
               <DialogPrimitive.Title className="font-heading text-[17px] leading-tight font-semibold">Editar foto com IA</DialogPrimitive.Title>
               <DialogPrimitive.Description className="truncate text-[13px] text-muted-foreground">
                 {nomeDoProduto || "Produto novo"}
@@ -346,7 +352,7 @@ export function EditorDeFotoIA({
             </div>
             {/* A cota: as gerações usadas no mês (a barra começa vazia e avança) e, se não
                 dá para gerar, o porquê. Nunca "restantes": o custo pode encerrar antes das 40. */}
-            <div className="ml-auto flex min-w-0 items-center gap-2 text-[12.5px] text-muted-foreground" aria-live="polite" data-testid="cota-ia"
+            <div className="order-last flex min-w-0 basis-full items-center gap-2 pl-12 text-[12.5px] text-muted-foreground md:order-none md:ml-auto md:basis-auto md:pl-0" aria-live="polite" data-testid="cota-ia"
               title={cota ? `Limite mensal de ${cota.limite} gerações. O limite de custo pode encerrar a cota antes disso.` : undefined}>
               {cota ? (() => {
                 const t = textoDaCota(cota)
@@ -536,26 +542,28 @@ export function EditorDeFotoIA({
             <aside className="flex min-h-0 flex-col border-t border-border md:border-t-0 md:border-l" aria-label="Configuração">
               <div className="flex flex-col gap-5 px-4 pt-4 pb-1 md:min-h-0 md:flex-1 md:overflow-y-auto md:px-5 md:pt-[18px] md:pb-4">
                 <div>
-                  <h3 id="rotulo-estilo" className="mb-2.5 text-sm font-semibold">Estilo</h3>
+                  <div className="mb-2.5 flex items-baseline justify-between gap-2">
+                    <h3 id="rotulo-estilo" className="text-sm font-semibold">Estilo</h3>
+                    <p className="text-[12px] text-muted-foreground" data-testid="nota-referencias">Exemplos ilustrativos</p>
+                  </div>
                   <RadioGroupPrimitive value={modo} onValueChange={(v) => setModo(v as Modo)} disabled={!!gerando} aria-labelledby="rotulo-estilo" className="flex flex-col gap-2">
-                    {ORDEM_DOS_MODOS.map((m) => {
-                      const Icone = ICONE_DO_ESTILO[m]
-                      return (
-                        <RadioPrimitive.Root key={m} value={m} data-modo={m} aria-describedby={`descricao-${m}`}
-                          className="group flex items-start gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left outline-none hover:border-primary/55 focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60 data-checked:border-primary data-checked:bg-[#fdf6f4] data-checked:shadow-[0_0_0_1px_var(--color-primary)]">
-                          <span className="mt-0.5 grid size-8 flex-none place-items-center rounded-lg bg-muted text-muted-foreground group-data-checked:bg-primary/12 group-data-checked:text-primary-hover">
-                            <Icone className="size-[18px]" strokeWidth={1.75} aria-hidden />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-[13.5px] leading-tight font-semibold">{MODOS[m].nome}</span>
-                            <span id={`descricao-${m}`} className="mt-1 block text-[12.5px] leading-snug text-muted-foreground">{MODOS[m].descricao}</span>
-                          </span>
-                          <span className="mt-0.5 grid size-[18px] flex-none place-items-center rounded-full border border-input group-data-checked:border-primary group-data-checked:bg-primary" aria-hidden>
-                            <Check className="hidden size-3 text-white group-data-checked:block" strokeWidth={3} />
-                          </span>
-                        </RadioPrimitive.Root>
-                      )
-                    })}
+                    {/* O nome do rádio é só o do estilo (aria-labelledby); a descrição vem à parte e a
+                        imagem, ilustrativa, fica fora da leitura (alt vazio). */}
+                    {ORDEM_DOS_MODOS.map((m) => (
+                      <RadioPrimitive.Root key={m} value={m} data-modo={m} aria-labelledby={`nome-${m}`} aria-describedby={`descricao-${m}`}
+                        className="group flex items-start gap-3 rounded-xl border border-border bg-card p-2.5 pr-3 text-left outline-none hover:border-primary/55 focus-visible:ring-2 focus-visible:ring-primary/40 data-disabled:opacity-60 data-disabled:hover:border-border data-checked:border-primary data-checked:bg-[#fdf6f4] data-checked:shadow-[0_0_0_1px_var(--color-primary)]">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- referência estática de 168 px, já no tamanho final */}
+                        <img src={REFERENCIA_DO_ESTILO[m]} alt="" width={56} height={56} draggable={false} data-testid="referencia-estilo"
+                          className="size-14 flex-none rounded-lg bg-muted object-cover shadow-[0_0_0_1px_var(--color-border)] select-none" />
+                        <span className="min-w-0 flex-1 pt-0.5">
+                          <span id={`nome-${m}`} className="block text-[13.5px] leading-tight font-semibold">{MODOS[m].nome}</span>
+                          <span id={`descricao-${m}`} className="mt-1 block text-[12.5px] leading-snug text-muted-foreground">{MODOS[m].descricao}</span>
+                        </span>
+                        <span className="mt-0.5 grid size-[18px] flex-none place-items-center rounded-full border border-input group-data-checked:border-primary group-data-checked:bg-primary" aria-hidden>
+                          <Check className="hidden size-3 text-white group-data-checked:block" strokeWidth={3} />
+                        </span>
+                      </RadioPrimitive.Root>
+                    ))}
                   </RadioGroupPrimitive>
                 </div>
 
@@ -565,7 +573,7 @@ export function EditorDeFotoIA({
                     <RadioGroupPrimitive value={paleta} onValueChange={(v) => setPaleta(v as Paleta)} disabled={!!gerando} aria-labelledby="rotulo-fundo" className="grid grid-cols-4 gap-1">
                       {ORDEM_DAS_PALETAS.map((p) => (
                         <RadioPrimitive.Root key={p} value={p} data-paleta={p}
-                          className="group flex flex-col items-center gap-1.5 rounded-xl px-0.5 pt-2 pb-1.5 outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-60 data-checked:bg-[#fdf6f4]">
+                          className="group flex flex-col items-center gap-1.5 rounded-xl px-0.5 pt-2 pb-1.5 outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-primary/40 data-disabled:opacity-60 data-disabled:hover:bg-transparent data-checked:bg-[#fdf6f4]">
                           <span className="grid size-10 place-items-center rounded-full border border-black/15 group-data-checked:shadow-[0_0_0_2px_#fff,0_0_0_4px_var(--color-primary)]" style={{ background: PALETAS[p].cor }}>
                             <Check className="size-4 opacity-0 group-data-checked:opacity-80" strokeWidth={3} aria-hidden />
                           </span>

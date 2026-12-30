@@ -41,6 +41,14 @@ const abrirProduto = async (situacao = "rascunho") => {
   await pa.getByRole("button", { name: `Editar ${NOME}` }).click()
   await pa.getByTestId("imagem-do-formulario").first().waitFor()
 }
+// O cabeçalho do editor: nenhum filho da cota, do título ou do Fechar se sobrepõe a outro, e nada transborda.
+const cabecalhoSemSobreposicao = () => editor.evaluate((e) => {
+  const h = e.querySelector("header")
+  const caixas = [...h.querySelectorAll('[data-testid="cota-ia"] > *, h2, button[aria-label="Fechar o editor"]')].filter((x) => x.offsetParent !== null).map((x) => x.getBoundingClientRect())
+  const cruza = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+  const transborda = [...h.querySelectorAll("*")].some((x) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflow === "visible" && x.clientWidth > 0 && !x.matches("svg, svg *"))
+  return caixas.length >= 3 && !caixas.some((a, i) => caixas.some((b, j) => j > i && cruza(a, b))) && !transborda && h.getBoundingClientRect().right <= innerWidth
+})
 let iaSalva = null
 try {
   // 1. O botão "IA" na foto real e o editor.
@@ -49,28 +57,57 @@ try {
   await pa.getByTestId("editar-com-ia").first().click()
   await editor.waitFor()
   await editor.getByTestId("cota-ia").filter({ hasText: "de 40" }).waitFor()
+  await editor.getByTestId("referencia-estilo").evaluateAll((imgs) => Promise.all(imgs.map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r }))))
   const aberto = await editor.evaluate((e) => ({
     modos: [...e.querySelectorAll("[data-modo]")].map((b) => b.dataset.modo + (b.hasAttribute("data-checked") ? "*" : "")),
     paletas: [...e.querySelectorAll("[data-paleta]")].map((b) => b.dataset.paleta + (b.hasAttribute("data-checked") ? "*" : "")),
     simulado: !!e.querySelector('[data-testid="selo-simulado"]'),
     instrucoes: e.querySelector('[data-testid="abrir-instrucoes"]')?.getAttribute("aria-expanded"),
     selo: e.querySelector('[data-testid="selo-instrucoes"]')?.textContent,
-    cartoes: [...e.querySelectorAll("[data-modo]")].map((b) => ({ imagens: b.querySelectorAll("img, svg image").length, descricao: document.getElementById(b.getAttribute("aria-describedby") ?? "")?.textContent ?? "" })),
+    cartoes: [...e.querySelectorAll("[data-modo]")].map((b) => ({
+      modo: b.dataset.modo,
+      imagens: [...b.querySelectorAll("img, svg image")].map((i) => ({ src: new URL(i.src).pathname, alt: i.getAttribute("alt"), largura: i.naturalWidth, exibida: Math.round(i.getBoundingClientRect().width) })),
+      nome: document.getElementById(b.getAttribute("aria-labelledby") ?? "")?.textContent ?? "",
+      descricao: document.getElementById(b.getAttribute("aria-describedby") ?? "")?.textContent ?? "",
+    })),
+    nota: e.querySelector('[data-testid="nota-referencias"]')?.textContent,
   }))
   confere(B, "a foto real tem o botão IA; o editor abre com os três estilos (estúdio marcado), os quatro fundos (off-white), o selo do simulado e as instruções recolhidas",
     botoes === 1 && aberto.modos.join() === "aprimorar,estudio*,decorativo" && aberto.paletas.join() === "offwhite*,branco,rosa,lavanda" && aberto.simulado && aberto.instrucoes === "false" && aberto.selo === "opcional",
     JSON.stringify(aberto))
-  confere(B, "os cartões de estilo são tipográficos: sem imagem, cada um com o que muda e o que fica (ligado ao rádio pela descrição)",
-    aberto.cartoes.length === 3 && aberto.cartoes.every((c) => c.imagens === 0) && aberto.cartoes[0].descricao.includes("Mantém o cenário da foto") &&
-      aberto.cartoes[1].descricao.includes("superfície lisa na cor escolhida") && aberto.cartoes[2].descricao.includes("elementos discretos"), JSON.stringify(aberto.cartoes))
+  confere(B, "os cartões de estilo têm a referência fixa do estilo (arquivo local de 168 px, exibido a 56, carregado, alt vazio), o nome do rádio é só o do estilo, a descrição vem à parte e a nota diz que são exemplos ilustrativos",
+    aberto.cartoes.length === 3 && aberto.nota === "Exemplos ilustrativos" &&
+      aberto.cartoes.every((c) => c.imagens.length === 1 && c.imagens[0].src === `/ia/estilos/${c.modo}.webp` && c.imagens[0].alt === "" && c.imagens[0].largura === 168 && c.imagens[0].exibida === 56) &&
+      aberto.cartoes.map((c) => c.nome).join("|") === "Aprimorar original|Fotografia de estúdio|Cenário decorativo" &&
+      aberto.cartoes[0].descricao.includes("Mantém o cenário da foto") && aberto.cartoes[1].descricao.includes("superfície lisa na cor escolhida") &&
+      aberto.cartoes[2].descricao.includes("elementos discretos"), JSON.stringify(aberto))
   const cota0 = await cota()
   const barra0 = await editor.getByTestId("barra-cota").evaluate((b) => b.style.width)
   confere(B, "a cota mostra as gerações UTILIZADAS no mês, do registro, e a barra avança com o consumo (vazia sem uso)",
     cota0.includes(`${usadasAntes} de 40 gerações utilizadas`) && !/restantes|disponíveis/.test(cota0) && barra0 === `${Math.round((usadasAntes / 40) * 100)}%`, `${cota0} | ${barra0}`)
 
-  // 2. Gerar, conferir e adicionar.
+  // 2. Gerar, conferir e adicionar. A resposta da rota é segurada no navegador para ver
+  // o editor durante a geração: os cartões e os fundos ficam bloqueados (e esmaecidos).
+  let soltar
+  const segurada = new Promise((r) => { soltar = r })
+  await pa.route("**/api/admin/ia/fotos", async (rota) => {
+    if (rota.request().method() !== "POST") return rota.fallback()
+    const resposta = await rota.fetch()
+    await segurada
+    await rota.fulfill({ response: resposta })
+  })
   await editor.getByTestId("gerar-versao").click()
+  await editor.locator("[data-modo][data-disabled]").first().waitFor({ timeout: 10000 })
+  await editor.locator('[data-modo="aprimorar"]').click({ force: true })
+  const duranteAGeracao = await editor.evaluate((e) => ({
+    cartoes: [...e.querySelectorAll("[data-modo], [data-paleta]")].map((b) => (b.hasAttribute("data-disabled") ? "bloqueado" : "livre") + "/" + getComputedStyle(b).opacity),
+    modo: e.querySelector("[data-modo][data-checked]")?.dataset.modo,
+  }))
+  soltar()
   await editor.locator('[data-versao="v1"]').waitFor({ timeout: 30000 })
+  await pa.unroute("**/api/admin/ia/fotos")
+  confere(B, "durante a geração, os estilos e os fundos ficam bloqueados e esmaecidos (o clique não troca o estilo)",
+    duranteAGeracao.cartoes.length === 7 && duranteAGeracao.cartoes.every((c) => c === "bloqueado/0.6") && duranteAGeracao.modo === "estudio", JSON.stringify(duranteAGeracao))
   await editor.getByTestId("imagem-versao").evaluate((i) => i.decode().catch(() => null))
   const v1 = await editor.evaluate((e) => {
     const i = e.querySelector('[data-testid="imagem-versao"]')
@@ -165,6 +202,7 @@ try {
     return { gerar: g.bottom <= innerHeight + 1 && g.top >= 0, tela: Math.round(e.width) === innerWidth, lateral: document.documentElement.scrollWidth <= innerWidth }
   })
   confere(B, "celular: o editor ocupa a tela, Gerar fica à vista e nada rola para o lado", celular.gerar && celular.tela && celular.lateral, JSON.stringify(celular))
+  confere(B, "celular: no cabeçalho, a cota fica em linha própria, sem passar por baixo do Fechar nem cortar o título", await cabecalhoSemSobreposicao(), "")
   await pa.keyboard.press("Escape")
   await editor.waitFor({ state: "hidden" })
   await pa.waitForTimeout(300)
@@ -210,6 +248,11 @@ try {
     await pa.getByTestId("editar-com-ia").first().click()
     await editor.getByTestId("cota-ia").filter({ hasText: "de 40" }).waitFor()
     const r = await editor.evaluate((e) => ({ cota: e.querySelector('[data-testid="cota-ia"]')?.textContent ?? "", gerar: e.querySelector('[data-testid="gerar-versao"]')?.disabled, nota: e.querySelector('[data-testid="nota-gerar"]')?.textContent ?? "" }))
+    // O mesmo estado no celular (o selo "indisponível" a mais): o cabeçalho continua sem sobreposição.
+    await pa.setViewportSize({ width: 320, height: 640 })
+    await pa.waitForTimeout(200)
+    r.celular = await cabecalhoSemSobreposicao()
+    await pa.setViewportSize({ width: 1366, height: 900 })
     await pa.keyboard.press("Escape")
     await editor.waitFor({ state: "hidden" })
     await pa.getByRole("button", { name: "Cancelar", exact: true }).click()
@@ -225,7 +268,7 @@ try {
   confere(B, "cota: limite de custo antes das 40 (o número de usadas e o motivo, sem prometer as 40), cota esgotada e pausa para revisão; Gerar desabilitado e explicado nos três",
     financeiro.cota.includes("gerações utilizadas — limite de custo atingido") && financeiro.gerar && financeiro.nota.includes("limite de custo foi atingido antes das 40") &&
       esgotada.cota.includes("40 de 40 gerações utilizadas — cota do mês esgotada") && esgotada.gerar && esgotada.nota.includes("A cota do mês acabou") &&
-      revisao.cota.includes("— pausada para revisão") && revisao.gerar && revisao.nota.includes("pausada"),
+      revisao.cota.includes("— pausada para revisão") && revisao.gerar && revisao.nota.includes("pausada") && [financeiro, esgotada, revisao].every((x) => x.celular),
     JSON.stringify([financeiro, esgotada, revisao]))
 
   // 8. Segurança.

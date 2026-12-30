@@ -272,6 +272,18 @@ describe("o cliente da OpenAI contra um servidor falso (127.0.0.1)", () => {
     expect(() => enderecoPermitido("https://outro.exemplo/v1")).toThrow(/não permitido/)
     expect(() => enderecoPermitido("http://localhost:1/v1")).toThrow(/não permitido/)
   })
+  it("o endereço real só no Production da Vercel: fora dele, o cliente nem é montado (só se monta; nada é enviado)", () => {
+    // O vitest roda com NODE_ENV=test: o endereço real é recusado antes de qualquer envio.
+    expect(() => provedorOpenAI({ chave, modelo: "m" })).toThrow(/Production da Vercel/)
+    for (const env of [{ NODE_ENV: "development" }, { NODE_ENV: "development", VERCEL_ENV: "production" }, { NODE_ENV: "production" }, { NODE_ENV: "production", VERCEL_ENV: "preview" }]) {
+      expect(() => provedorOpenAI({ chave, modelo: "m", env }), JSON.stringify(env)).toThrow(/Production da Vercel/)
+      expect(() => provedorOpenAI({ chave, modelo: "m", base: "https://api.openai.com/v1", env }), JSON.stringify(env)).toThrow(/Production da Vercel/)
+    }
+    // No Production da Vercel, o cliente se monta (o teste não chama editar).
+    expect(provedorOpenAI({ chave, modelo: "m", env: { NODE_ENV: "production", VERCEL_ENV: "production" } }).nome).toBe("openai")
+    // O servidor falso dos testes continua aceito em qualquer ambiente.
+    expect(provedorOpenAI({ chave, modelo: "m", base }).nome).toBe("openai")
+  })
   it("sucesso: POST em /images/edits com a chave no cabeçalho, o corpo em JSON e o id do pedido", async () => {
     proxima = (res) => { res.writeHead(200, { "content-type": "application/json", "x-request-id": "req_abc" }); res.end(JSON.stringify({ data: [{ b64_json: "AQID" }], usage: USO })) }
     const r = await provedorOpenAI({ chave, modelo: "m", base }).editar({ model: "m", prompt: "p" }, { produto: null, modo: "estudio", paleta: "offwhite" })

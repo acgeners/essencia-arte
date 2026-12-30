@@ -122,11 +122,14 @@ export function ProductsList({
   products,
   categories,
   situacaoInicial = "publicado",
+  iaFotos = false,
 }: {
   products: Product[]
   categories: Category[]
   /** A aba aberta (?situacao= no endereço). */
   situacaoInicial?: Situacao
+  /** A edição de fotografias com IA está ligada (o botão "IA" nas fotos do formulário). */
+  iaFotos?: boolean
 }) {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
@@ -447,6 +450,7 @@ export function ProductsList({
           product={editingProduct}
           categories={categories}
           onClose={() => setIsFormOpen(false)}
+          iaFotos={iaFotos}
         />
       )}
       {confirmacao}

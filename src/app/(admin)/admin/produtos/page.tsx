@@ -2,7 +2,13 @@ import { getAdminProducts, getAdminCategories } from "@/server/queries/admin/pro
 import { getPadroesDoPainel } from "@/server/queries/admin/padroes"
 import { ProductsList, type Product } from "./products-list"
 import { ehSituacao } from "@/lib/catalogo/situacao"
+import { ferramentaDasFotosLigada } from "@/server/ia/configuracao"
 
+/**
+ * A edição de fotografias com IA (o editor é aberto a partir do formulário desta
+ * página) gera na rota /api/admin/ia/fotos, que tem o próprio maxDuration; as Server
+ * Actions da página (salvar o produto) seguem o padrão.
+ */
 export const metadata = {
   title: "Gerenciar Produtos | Admin",
 }
@@ -26,6 +32,7 @@ export default async function AdminProductsPage({ searchParams }: PageProps) {
         products={comHeranca as Product[]}
         categories={categoriasComPadrao}
         situacaoInicial={aba}
+        iaFotos={ferramentaDasFotosLigada()}
       />
     </div>
   )

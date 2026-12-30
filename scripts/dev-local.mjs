@@ -36,6 +36,12 @@ const env = {
   // configuração: ORIGEM_HMAC_SEGREDO= pnpm dev:local
   ORIGEM_HMAC_SEGREDO: process.env.ORIGEM_HMAC_SEGREDO ?? "segredo-de-teste-local-com-mais-de-32-caracteres",
   ORIGEM_CABECALHO: process.env.ORIGEM_CABECALHO ?? "x-origem-teste",
+  // Edição de fotografias com IA: sempre o provedor simulado, sem rede, e a chave
+  // vazia (o .env.local pode ter a chave da prova de conceito; uma variável vazia aqui
+  // impede o Next de lê-la de lá). Para desligar a ferramenta: IA_FOTOS=0 pnpm dev:local.
+  // Resultados já existentes para a avaliação visual: IA_FOTOS_EXEMPLOS=<pasta>.
+  IA_FOTOS: process.env.IA_FOTOS === "0" ? "" : "simulado",
+  OPENAI_API_KEY: "",
 }
 console.log(`App em http://localhost:3200, com o banco local (${status.API_URL}).`)
 const next = spawn("npx", ["next", "dev", "-p", "3200"], { env, stdio: "inherit" })

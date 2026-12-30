@@ -1,6 +1,6 @@
 # Ferramentas de IA da administração: MVP
 
-> Proposta aprovada pela Ana em 2026-12-22, com os ajustes da seção 2. **Revista em 2026-12-27:** depois da avaliação da Ana, as imagens passam do tratamento local (A e B) para a **edição generativa**, com um só estilo e aprovação humana de cada resultado (seções 2 e 5). **Revista em 2026-12-28:** depois da rodada inicial, aprovada pela Ana, a ferramenta passa a ter três modos de edição e quatro paletas, numa só integração (seções 2 e 5). No mesmo dia, a avaliação complementar dos modos e das paletas foi executada, e o editor foi redesenhado (seções 5.5 e 5.6). Depois, a Ana encerrou as gerações com 11 chamadas e passou a validação para uma avaliação representativa; os pontos técnicos da implementação ficaram registrados (seção 5.7). **Revista em 2026-12-29:** a Ana incluiu no MVP as instruções adicionais, opcionais, que complementam o estilo sem passar da fidelidade (seção 5.8). Registra o escopo, as decisões, os pré-requisitos e o estado de cada um. Autor: Claude (Anthropic), a pedido da Ana; revisores: ChatGPT e Antigravity.
+> Proposta aprovada pela Ana em 2026-12-22, com os ajustes da seção 2. **Revista em 2026-12-27:** depois da avaliação da Ana, as imagens passam do tratamento local (A e B) para a **edição generativa**, com um só estilo e aprovação humana de cada resultado (seções 2 e 5). **Revista em 2026-12-28:** depois da rodada inicial, aprovada pela Ana, a ferramenta passa a ter três modos de edição e quatro paletas, numa só integração (seções 2 e 5). No mesmo dia, a avaliação complementar dos modos e das paletas foi executada, e o editor foi redesenhado (seções 5.5 e 5.6). Depois, a Ana encerrou as gerações com 11 chamadas e passou a validação para uma avaliação representativa; os pontos técnicos da implementação ficaram registrados (seção 5.7). **Revista em 2026-12-29:** a Ana incluiu no MVP as instruções adicionais, opcionais, que complementam o estilo sem passar da fidelidade (seção 5.8). No mesmo dia, aprovou a seção 5.8 com três ressalvas e autorizou a implementação local do MVP completo: feita, testada só com o simulado e o banco local, num PR próprio, sem publicação (seção 5.9). Registra o escopo, as decisões, os pré-requisitos e o estado de cada um. Autor: Claude (Anthropic), a pedido da Ana; revisores: ChatGPT e Antigravity.
 >
 > **Transparência:** quem propôs e implementou é um modelo da Anthropic, e um dos provedores avaliados é a Anthropic. Por isso a avaliação de texto compara sempre com um modelo de outro provedor, e a escolha é da Ana.
 
@@ -337,11 +337,11 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 | Peça | Onde | O que faz |
 |---|---|---|
 | Presets | `src/lib/ia/fotos/presets.ts` (puro, com testes) | Os modos, as paletas, `montarInstrucao(modo, paleta)` e uma versão dos presets. A instrução é montada por blocos: abertura, cena (modo e paleta), o bloco comum de fidelidade e as restrições do modo. Cada modo e cada paleta tem o estado "validado"; a tela só mostra os validados |
-| Configuração | `src/server/ia/configuracao.ts` (só no servidor) | O interruptor `IA_FOTOS` (só `1` liga; ausente ou outro valor, desligado), a `OPENAI_API_KEY` e o provedor (`simulado` nos testes, na CI e no desenvolvimento sem chave). Lidos em tempo de execução, sem o prefixo `NEXT_PUBLIC_` (a lição do HIG-20) |
+| Configuração | `src/server/ia/configuracao.ts` (só no servidor) | **Implementado (seção 5.9):** `IA_FOTOS` = `openai` ou `simulado` liga e diz o provedor; a chave sozinha não liga nada; a trava `CHAMADAS_REAIS` no código bloqueia as chamadas reais até a etapa 8. Desenho original: o interruptor `IA_FOTOS` (só `1` liga; ausente ou outro valor, desligado), a `OPENAI_API_KEY` e o provedor (`simulado` nos testes, na CI e no desenvolvimento sem chave). Lidos em tempo de execução, sem o prefixo `NEXT_PUBLIC_` (a lição do HIG-20) |
 | Provedor da OpenAI | `src/server/ia/openai-imagens.ts` | O cliente da prova de conceito, que já foi testado contra o servidor falso: `fetch`, sem dependência nova e sem nova tentativa automática. O endereço é fixo, o redirecionamento é recusado, o tempo limite é de 240 s, e as mensagens de erro saem sem o pedaço da chave |
 | Provedor simulado | `src/server/ia/simulado.ts` | Sem rede: uma imagem de teste e um uso plausível |
 | Registro e cota | Migration nova: tabela `ia_chamadas`, funções `ia_reservar` e `ia_concluir` | A regra do teto da prova de conceito, no banco, sob trava (abaixo) |
-| Ação | Server Action `editarFotoComIA` | Faz a ordem acima. O `maxDuration` vai na página do produto [F: no Next 16, as Server Actions seguem o da página]; o padrão e o máximo da Vercel Hobby já são de 300 s [F] |
+| Ação | **Implementado como rota** (`/api/admin/ia/fotos`, seção 5.9: as Server Actions saem uma de cada vez por cliente). Desenho original: Server Action `editarFotoComIA` | Faz a ordem acima. O `maxDuration` vai na página do produto [F: no Next 16, as Server Actions seguem o da página]; o padrão e o máximo da Vercel Hobby já são de 300 s [F] |
 | Tela | O diálogo do formulário do produto | A experiência do protótipo, com os componentes do painel |
 
 **O pedido, fixo** (a administração não vê):
@@ -379,7 +379,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
   - grava o uso, o custo real (pelos preços versionados no código) e a impressão digital do resultado. A cobrança oficial é a do painel da OpenAI;
   - um custo real acima da reserva fica gravado, e a próxima reserva é recusada até a revisão (seção 5.7, ponto 1).
 - **Valores propostos** [R]:
-  - reserva fixa de US$ 0,10 por geração (o medido foi de US$ 0,061 a 0,066). A justificativa e o que garante a premissa estão na seção 5.7, ponto 1;
+  - reserva fixa de US$ 0,12 por geração (era US$ 0,10; revista na implementação, seção 5.9, com as instruções no pior caso). O medido foi de US$ 0,061 a 0,066. A justificativa e o que garante a premissa estão na seção 5.7, ponto 1;
   - cota mensal de **US$ 3 e 40 gerações**. A Ana confirma os números na implementação;
   - o diálogo mostra as gerações disponíveis: um número só para os dois limites (seção 5.7, ponto 5).
 - **Sem nova tentativa automática:**
@@ -437,7 +437,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 
 **Os ambientes:**
 - **Desenvolvimento local:** o provedor simulado por padrão. Uma chamada real só com a chave e o interruptor explícitos no `.env.local`.
-- **Prévias da Vercel:** a ferramenta desligada, sem a chave e sem o interruptor. [F] As prévias usam o banco de produção.
+- **Prévias da Vercel:** a ferramenta desligada, sem a chave e sem o interruptor. [F] As prévias usam o banco de produção. Desde 2026-12-30, o código também as desliga, seja qual for a configuração (§5.9, revisão independente).
 - **Produção:** o interruptor e a chave, só no ambiente Production.
 - **CI e testes:** o provedor simulado e o servidor falso; a chave nunca existe ali.
 
@@ -662,7 +662,7 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 
 **Os pontos técnicos para a implementação** (soluções proporcionais ao MVP):
 
-1. **A reserva de US$ 0,10 por geração (a prova reservava US$ 0,19).**
+1. **A reserva por geração (a prova reservava US$ 0,19; aqui, US$ 0,10; na implementação, US$ 0,12, seção 5.9).**
    - [F] Os US$ 0,19 eram a estimativa feita antes de qualquer medida: a saída em dobro, 10.000 tokens para a foto e 1.000 para o texto (seção 5.2).
    - [F] Medido nas 11 chamadas:
      - a saída teve sempre os 1.756 tokens publicados (US$ 0,0527);
@@ -721,7 +721,7 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
      - com muitas chamadas incertas, contadas a US$ 0,10: umas 11 das 40;
      - ou com uma mudança de preço.
    - [R] **Um número só na tela:**
-     - o servidor calcula as gerações disponíveis como o menor de dois valores: o que sobra do número e o que sobra em dólares dividido pela reserva, arredondado para baixo;
+     - o servidor calcula as gerações disponíveis como o que sobra do número, enquanto os dólares cobrirem mais uma reserva; quando não cobrem, zero, com o motivo. (Corrigido na implementação, seção 5.9: a divisão do que sobra em dólares pela reserva, do desenho inicial, mostraria 22 de 40 depois de 4 gerações.);
      - a tela mostra "N de 40 gerações neste mês";
      - no zero, aparece a mesma mensagem de cota esgotada, com o motivo numa frase: "O limite de custo foi atingido antes das 40 gerações. Renova no dia 1º.";
      - o protótipo simula esse estado ("limite de custo atingido").
@@ -878,6 +878,211 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 
 *Fora do MVP* (pedido da Ana): salvar, gerenciar ou compartilhar instruções. Também ficam fora as sugestões prontas por tema e uma verificação por IA.
 
+### 5.9 A implementação local (2026-12-29, autorizada pela Ana; PR próprio, sem publicação)
+
+A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação local do MVP completo: o código, a migration criada e testada só no banco local, os testes, a documentação, o commit, o push e o PR. **Não autorizados:** chamadas pagas, fotos novas à OpenAI, a migration em produção, credenciais na Vercel, a ferramenta ligada em produção, a revogação da chave e o merge ou a publicação.
+
+**O que foi feito** (código no ramo `edicao-fotos-ia`, empilhado sobre o PR #95):
+
+| Peça | Onde |
+|---|---|
+| Registro e cota (migration, só a service role) | `supabase/migrations/20261229000000_edicao_de_fotos_ia.sql`, reversão em `supabase/rollbacks/`, testes em `supabase/tests/ia_fotos.sql` |
+| Presets, instruções e avisos, custos, pedido, procedência, mensagens (puros) | `src/lib/ia/fotos/` |
+| Configuração e trava, provedores (OpenAI e simulado), registro, geração, procedência ao salvar | `src/server/ia/` |
+| A rota da geração e da cota | `src/app/api/admin/ia/fotos/route.ts` |
+| O editor e o formulário | `src/app/(admin)/admin/produtos/editor-ia/` e `product-form.tsx` |
+| O salvamento (prefixo `ia-`, a ordem da tela, o caminho ligado à geração) | `actions.ts`, `src/server/catalogo/imagens.ts`, `src/lib/catalogo/imagens.ts` |
+
+**As ressalvas da Ana:**
+1. **Os avisos continuam simples:** sete regras por palavras-chave, sem classificador nem validação semântica, que nunca bloqueiam. Eles aparecem logo abaixo do campo, sem rolar a tela (o protótipo rolava até o aviso novo; isso saiu, por ser intrusivo).
+2. **A reserva passou de US$ 0,10 para US$ 0,12.**
+   - [I] O pior caso estrito com as instruções no tamanho máximo passa de US$ 0,10. Na conta: o texto pelo número de bytes do pedido (até uns 3.500 tokens com 500 emojis), a foto de 2.000 px sem o limite de blocos (3.969 tokens) e a saída publicada.
+   - Sem instruções, a folga sobre o pior caso é de uns 30%. Um teste de unidade falha se a reserva ficar abaixo do pior caso.
+   - [F] As 40 gerações típicas (cerca de US$ 0,066 cada) continuam cabendo nos US$ 3.
+   - **Reserva, custo efetivo e cobrança:**
+     - a reserva é o valor separado antes do envio. Ela pesa enquanto a chamada está em andamento e, no fim, nas que não trazem o uso (incertas, recusadas, concluídas sem uso);
+     - o custo efetivo é calculado no servidor pelo uso devolvido e pesa nas concluídas. Quando o uso não permite calcular com segurança (incompleto, inválido, zerado ou incoerente), ele fica vazio e vale a reserva (revisão independente, abaixo);
+     - a cobrança oficial é a do painel da OpenAI.
+3. **A nota de privacidade:** "O Essência & Arte não guarda estas instruções: elas valem só nesta sessão, junto de cada versão. Elas vão à OpenAI com a foto e seguem a política de dados dela. Não escreva dados pessoais nem informações sensíveis."
+
+**Decisões tomadas na implementação** (técnicas e reversíveis; registradas para a revisão):
+- **A geração é uma rota, não uma Server Action.**
+  - [F] O Next despacha as Server Actions uma de cada vez por cliente (`node_modules/next/dist/docs/app/guides/server-actions.md`, "Sequential dispatch").
+  - Uma geração de 30 s a 2 min seguraria o "Salvar" do formulário e as outras ações do painel.
+  - A rota confere, nesta ordem:
+    - a mesma origem (um POST de outro site é recusado);
+    - o tamanho do corpo (até 4 MB);
+    - a administração verificada (`requireAdmin`, aal2).
+  - Só então ela lê a configuração e usa a service role. O `maxDuration` é de 300 s, e o cliente da OpenAI desiste aos 270 s, para sobrar tempo de concluir no registro.
+- **Uma variável só liga a ferramenta: `IA_FOTOS`.**
+  - `openai` usa o provedor real e `simulado`, o provedor sem rede (recusado no ambiente Production da Vercel). Ausente, desligada.
+  - A chave sozinha não liga nada.
+  - **A trava das chamadas reais está no código** (`CHAMADAS_REAIS.liberadas = false`, em `src/server/ia/configuracao.ts`): com ela fechada, nem `IA_FOTOS=openai` com a chave chama a OpenAI. Liberar é uma mudança de código, com a autorização da etapa 8.
+  - O `pnpm dev:local` fixa `IA_FOTOS=simulado` e a chave vazia: a chave da prova, que continua no `.env.local`, nunca é lida pelo app local.
+- **A cota na tela: o número de gerações; zera quando os dólares não cobrem mais uma reserva.**
+  - Correção do desenho da seção 5.7, ponto 5. Dividir o que sobra em dólares pela reserva supunha que cada geração futura custaria a reserva inteira: a tela mostraria 22 de 40 depois de só 4 gerações.
+  - A regra nova é a mesma com que `ia_reservar` recusa.
+- **Os cartões de estilo:** primeiro, ilustrações. Elas foram reprovadas na revisão visual da Ana e substituídas por cartões tipográficos e, depois, por referências fotográficas fixas, com uma peça fictícia (abaixo).
+- **A ordem das imagens ao salvar foi corrigida.**
+  - [F] O formulário mandava as existentes e as novas em listas separadas, e o servidor punha as novas sempre no fim, mesmo que a tela as tivesse posto antes. É um defeito antigo, que também afetava mover uma foto nova para a capa.
+  - Agora o formulário manda a ordem, e a versão gerada entra logo depois da original. Sem a ordem (app anterior), vale a de antes.
+- **As miniaturas do formulário ficaram quadradas**, com o recorte da loja, como no protótipo aprovado.
+- **O simulado devolve a própria foto com uma marca única** (um bloco a mais no WebP).
+  - Sem a marca, duas gerações simuladas da mesma foto teriam bytes iguais, e o registro ligaria o arquivo salvo à geração errada.
+  - [F] O WebP marcado abre inteiro no ImageIO do macOS e no Chromium.
+  - Com `IA_FOTOS_EXEMPLOS` (só fora do build de produção), o simulado devolve resultados já existentes, por produto, modo e paleta: é como o painel local foi preparado para a avaliação visual.
+- **O registro marca só se houve instruções** (`com_instrucoes`). O teste ponta a ponta confere que o texto não aparece em nenhuma coluna.
+
+**Os testes** (todos sem chamadas pagas; os do banco e do navegador só no ambiente local):
+- **Banco:** `pnpm test:db` com 682 de 682 verificações, 41 delas da migration nova:
+  - o navegador não lê nem grava o registro e não executa as funções;
+  - a reserva, uma geração por vez, a idempotência e a expiração;
+  - a cota em número, em dólares e por mês;
+  - a conclusão só pela própria conta, a trava da revisão e a procedência.
+- **Unidade:** `pnpm test` com 740 de 740:
+  - o texto sem instruções idêntico, byte a byte, ao avaliado nas 9 combinações;
+  - o bloco das instruções, a normalização, o limite, os avisos e a nota;
+  - a reserva acima do pior caso estrito;
+  - a cota e o pedido (só o `prompt` leva o texto);
+  - o cliente da OpenAI contra um servidor falso: o sucesso, a credencial recusada sem vazar a chave, o redirecionamento recusado, o tempo esgotado e a conexão recusada;
+  - a geração com o registro em memória: nada é reservado antes de conferir a entrada, e os estados das falhas;
+  - o salvamento: o `ia-` pela impressão digital e pelo manifesto, nunca pelo nome; a ordem; a falha do registro não impede salvar;
+  - a rota recusa sem a sessão e de outra origem, antes da service role.
+- **Navegador:** `pnpm test:ia-fotos`, com 23 de 23 verificações depois das referências nos cartões. É o fluxo inteiro no painel local, com o simulado, do botão "IA" ao arquivo `products/ia-<uuid>.webp` ligado à geração. Inclui:
+  - os cartões com as referências fixas, o bloqueio dos estilos durante a geração e a cota com as gerações utilizadas;
+  - o cabeçalho no celular, sem sobreposição, também com a cota indisponível;
+  - os estados de limite de custo, cota esgotada e revisão;
+  - as mensagens em rascunho, publicado e arquivado;
+  - os controles no celular e a versão movida para a capa sem perder a original;
+  - a segurança.
+- **O banco local da avaliação:** com os produtos da avaliação da Ana no banco local (rascunhos, mantidos a pedido dela), três arquivos antigos de `pnpm test:db` falham.
+  - `checkout.sql` e `devolucao.sql` escolhem "o primeiro produto por nome", que passa a ser um rascunho.
+  - `personalizacao.sql` conta os produtos fora da loja no piso de reversão.
+  - [F] Em cópias que só renomeiam e publicam esses produtos dentro da transação de teste (sempre desfeita), as 682 verificações passam. Sem os dados da avaliação, a bateria volta ao normal.
+- **Layout:** conferido pelo DOM e em capturas só com imagens sintéticas, a 1440×900, 1366×768 e 390×844 (e, para os cartões com as referências, também a 768 e 320 px).
+  - os quadros da comparação ficam com a mesma altura;
+  - o Gerar fica à vista com o campo aberto;
+  - no celular, uma imagem por vez, sem rolagem lateral.
+- **A procedência:** a leitura do manifesto e dos metadados dá o mesmo resultado da prova nos 15 arquivos dela (11 resultados com o manifesto da OpenAI e 4 entradas sem metadados), conferido só por números.
+
+**Ajustes da revisão visual e funcional da Ana** (2026-12-29, no painel integrado; aprovados a estrutura, a comparação, as paletas, as versões e a inclusão no formulário):
+
+1. **Cartões de estilo: tipográficos, com um ícone discreto e o que muda e o que fica em cada estilo.**
+   - As ilustrações saíram.
+   - Fotos de referência com permissão de uso, mostrando o mesmo objeto nos três estilos, não foram encontradas sem nova geração paga. Bancos de imagens livres trariam objetos diferentes em cada cartão, e as gerações da prova são derivadas do catálogo.
+   - Por isso ficou a alternativa indicada pela Ana: um cartão por linha, com o nome, uma frase e o rádio. A descrição fica ligada ao rádio para o leitor de tela.
+   - [R] Na época, a recomendação era usar a Caneta Angel nos três estilos, gerada na prova. **Substituída:** a Ana optou por referências criadas para esse fim, com uma peça fictícia (abaixo), e as gerações da prova continuam fora do repositório.
+2. **A cota: as gerações utilizadas no mês.**
+   - O texto é "N de 40 gerações utilizadas", e a barra começa vazia e avança com o uso.
+   - Quando não dá para gerar, o motivo vai junto: "limite de custo atingido", "cota do mês esgotada" ou "pausada para revisão".
+   - No celular, aparece "N/40 usadas" e, quando for o caso, o selo "indisponível".
+   - Nunca aparecem "restantes": o limite de custo pode encerrar a cota antes das 40 (uma dica diz isso).
+3. **Instruções adicionais: textos mais curtos.**
+   - A ajuda virou uma frase só: "Personalize o cenário, a iluminação e a composição sem alterar o produto"; no Aprimorar, sem mudar o cenário da foto.
+   - A nota diz: "As instruções são enviadas à OpenAI e mantidas pelo Essência & Arte apenas nesta sessão. Não inclua dados pessoais ou sensíveis."
+   - Os avisos continuam. [F] Rolando a lateral até o fim, todo o conteúdo fica acima do rodapé do Gerar.
+4. **A conferência de cada versão:** "Conferi que a foto representa fielmente o produto original, sem elementos inventados, removidos ou reconstruídos."
+   - [F] A regra das partes cortadas ("se ela estiver cortada na foto, mantenha o corte encostado na borda da imagem, sem inventar a parte que falta") está nos dois textos usados nas 11 gerações: o da rodada inicial e os presets de 2026-12-28.
+   - **O que foi testado e o que não foi:**
+     - [F] os presets do código são os de 2026-12-28, sem mudança (um teste compara byte a byte com a prova), e foram testados em 7 das 9 combinações (seção 5.7);
+     - nada nos presets mudou depois disso;
+     - o bloco das instruções adicionais é a única parte nova do texto enviado e **não foi testado com a API real**.
+5. **Inclusão, salvamento e publicação:**
+   - a versão adicionada aparece como "No formulário", e não mais "No produto";
+   - as mensagens dizem o que salvar faz na situação real do produto: publicado, "a loja passa a mostrar a imagem"; rascunho, arquivado ou novo, "continua fora da loja";
+   - [F] as imagens geradas têm os mesmos controles das outras (mover, remover e, movendo para a primeira posição, virar capa). Nada muda a capa sozinho;
+   - **os controles das miniaturas aparecem sempre no celular e nas telas de toque.** Antes só apareciam ao passar o mouse, um defeito antigo que valia para todas as imagens.
+
+**Referências fotográficas fixas nos cartões de estilo** (2026-12-29, decisão da Ana):
+
+- **As imagens:** três fotos criadas no ChatGPT para esse fim, com a mesma peça fictícia (um chaveiro de resina com flores) no cenário de cada estilo: sobre madeira (Aprimorar), em fundo liso off-white (Estúdio) e com linho e flores secas (Decorativo). Nada as liga ao catálogo, à cota nem à API.
+  - [F] Só a imagem composta das três chegou à sessão de implementação. Os painéis foram recortados (720 px cada) e reduzidos a WebP de 168 px, 3× os 56 px exibidos, de 2,6 a 5,5 KB, sem metadados, em `public/ia/estilos/`.
+  - Arquivos estáticos e já no tamanho final: não passam pela otimização de imagens da Vercel.
+- **O cartão:** a miniatura quadrada à esquerda, o nome e a descrição ao centro e o rádio à direita, com os mesmos estados de seleção, foco e bloqueio.
+  - A nota "Exemplos ilustrativos", ao lado do título "Estilo", diz que não são prévias do produto.
+  - O nome do rádio é só o do estilo (`aria-labelledby`), e a descrição vem à parte. Antes, o nome incluía a descrição e o leitor de tela a lia duas vezes.
+  - A imagem tem `alt` vazio: o que ela mostra já está na descrição.
+- **Alternativa avaliada:** miniaturas maiores numa grade de três colunas. Mostrariam melhor a foto, mas a 330 px de lateral cortariam as descrições, que dizem o que muda e o que fica. A lista vertical pedida pela Ana foi mantida.
+- **Dois defeitos achados nas verificações, corrigidos:**
+  - no celular, a cota do cabeçalho passava por baixo do Fechar (e, com o selo "indisponível", transbordava). Agora ela ocupa uma segunda linha do cabeçalho no celular;
+  - [F] durante a geração, os estilos e os fundos ficavam bloqueados, mas sem esmaecer: os rádios do Base UI são `span`, e a classe `disabled:` nunca valia. Agora é `data-disabled:`.
+- **Medidas** (DOM, peça sintética): miniatura de 56 px em todas as larguras; cartões de 79 a 114 px de altura; sem rolagem lateral de 320 a 1440 px; a 1440×900 e a 1366×768, estilo, fundo e instruções cabem na lateral sem rolar.
+
+**Revisão técnica pré-integração** (2026-12-29, o PR #96 inteiro, sem chamadas pagas):
+
+- **Um defeito, confirmado e corrigido: no Safari e em todo navegador do iOS, toda geração seria recusada.**
+  - [F] O WebKit não grava WebP no canvas, e o preparo da foto cai para JPEG. O codificador JPEG do WebKit é o `CGImageDestination` do ImageIO. Reproduzido no macOS com as mesmas chamadas, ele grava um APP1 Exif de 76 bytes (só o espaço de cor e as dimensões) e um APP13 de 56 bytes (IPTC vazio).
+  - [F] A conferência do servidor recusava qualquer APP1 ou APP13: "A foto ainda tem dados da câmera".
+  - **Correção:** o servidor retira do JPEG os segmentos de metadados (APP1, APP13 e comentários) antes de conferir e enviar, e mantém o resto byte a byte (`semMetadadosNoJpeg`). O que sobrar continua recusado, e uma estrutura inesperada fica como veio, para a conferência decidir. [F] O JPEG limpo decodifica com os mesmos pixels no ImageIO e no libvips.
+  - A amostra do ImageIO está em `tests/fixtures/imagens/`, com o script que a gera (uma elipse, nada de câmera). Os testes cobrem a amostra, o envio sem metadados ao provedor e as estruturas que não são limpas.
+  - [I] **Limitação:** o ambiente não tem um navegador WebKit, e o fluxo inteiro no Safari não foi testado num navegador. A conferência foi feita contra a saída do codificador que o WebKit usa.
+- **A integração:**
+  - [F] A migration (`20261229000000`) vem depois da última da `main` (`20261228000002`), e a `main` está contida no ramo.
+  - [F] O #96 depende do #95: o teste dos presets compara com `poc/imagens-ia/nucleo.mjs`. A ordem é mesclar o #95 e depois o #96, e a base do #96 vai para a `main` antes de mesclar o #95 com `--delete-branch`.
+  - [F] A reversão foi testada no banco local, numa transação sempre desfeita. Com linhas no registro e sem a declaração de exportação, ela é recusada. Com a declaração, remove a tabela e as 6 funções, e a migration aplicada de novo recria tudo. Os dados da avaliação ficaram intactos.
+  - [F] Publicar o código antes da migration não quebra nada: com `IA_FOTOS` ausente, nada consulta o registro, e a trava das chamadas reais continua fechada no código.
+  - [F] O `maxDuration` de 300 s passou no build de prévia da Vercel deste PR. [I] O limite de produção é o mesmo projeto.
+- **O resto da revisão** (segurança da rota, registro, cota, procedência, salvamento e interface): nada a corrigir.
+
+**Revisão independente do ChatGPT** (2026-12-30, PRs #95 e #96; três pontos antes da integração, todos procedentes e corrigidos):
+
+1. **O custo efetivo podia ficar abaixo do que foi cobrado.**
+   - [F] Com o uso incompleto ou inválido, `custoDoUso` tratava o que faltava como zero, e um teste esperava zero para valores inválidos. Exemplo: sem os tokens de saída, uma geração seria registrada por uns US$ 0,014, e não pelos US$ 0,12 da reserva.
+   - **Correção:** quando o uso não permite calcular com segurança, o custo efetivo fica vazio, e o banco soma a reserva. Isso vale para entrada ou saída ausentes, inválidas ou zeradas, e para um total diferente da soma delas. [F] O banco já fazia isso, e há um teste: "concluída sem o uso (custo real vazio) também pesa a reserva".
+   - O detalhe da entrada só vale completo e coerente (texto + imagem = entrada). Sem ele, parcial ou incoerente, toda a entrada é cobrada como imagem, a mais cara, pelo maior número que o uso indica.
+   - Um custo calculado acima da reserva continua pausando a ferramenta para revisão.
+2. **O servidor não conferia as dimensões da foto.**
+   - [F] A conferência via o tipo e o tamanho em bytes. O lado máximo de 2.000 px, de que o pior caso da reserva depende, só era garantido pelo preparo no navegador.
+   - [I] O risco era limitado: a rota só aceita a administração com o segundo fator, e uma geração acima da reserva pausa a ferramenta. Mesmo assim, a regra precisava valer no servidor.
+   - **Correção:** `dimensoesDaImagem` lê a largura e a altura pelo cabeçalho (PNG, os três tipos de WebP e os quadros do JPEG). Usa o mesmo leitor de blocos da procedência, sem nova dependência.
+   - Antes da reserva, o servidor recusa a foto acima de 2.000 px no lado maior ou sem dimensões legíveis.
+   - [F] O leitor deu o mesmo resultado do `sips` em 11 arquivos reais de cada formato, nas medidas-limite de 2.000 e 2.001 px.
+3. **O isolamento dos ambientes dependia só da configuração da Vercel.**
+   - [F] O código recusava o simulado só com `VERCEL_ENV=production`. Uma variável marcada para todos os ambientes ligaria a ferramenta nas prévias, que usam o banco de produção (o registro, a cota e o Storage). Com o simulado, gravaria chamadas simuladas no registro de produção; depois da etapa 8, faria chamadas reais.
+   - **As regras agora:**
+     - as prévias (`VERCEL_ENV=preview`) ficam sempre desligadas;
+     - o simulado só roda fora de qualquer build de produção, ou seja, em desenvolvimento e testes;
+     - num build de produção, o provedor real só liga no Production da Vercel, e ainda com a trava do código liberada e a chave;
+     - num build de produção sem `VERCEL_ENV` (as variáveis de sistema da Vercel não expostas, ou um `next start` local), nada liga.
+   - [F] O desenvolvimento e os testes já usavam o simulado: o `pnpm dev:local` fixa `IA_FOTOS=simulado` e a chave vazia, e os testes de unidade usam provedores falsos e um servidor falso em 127.0.0.1.
+   - Uma chamada real no desenvolvimento continua possível só com `IA_FOTOS=openai` definido à mão, a chave e a trava liberada no código (a etapa 8).
+
+**A sequência segura de integração** (cada passo com a autorização da Ana; nada disso foi feito):
+
+- **[F] Os fatos:**
+  - o projeto mescla por squash (os merges recentes da `main` têm um pai só);
+  - a `main` não tem proteção de ramo, e o repositório não apaga ramos ao mesclar;
+  - todo merge na `main` publica: o deploy de produção começa sozinho, uns 20 s depois (#61, #65 e #66);
+  - as prévias de cada push usam o banco de produção, e agora a ferramenta fica desligada nelas;
+  - o #95 não muda o app: só o script da prova, uma entrada no `package.json`, o `.gitignore`, documentos e testes. O #96 depende dele: o teste dos presets compara com `poc/imagens-ia/nucleo.mjs`.
+- **[F] O #95 não deve ir por squash.** O #96 contém os commits originais do #95 e muda trechos que o #95 criou. Ensaio local, numa cópia descartada:
+  - com o #95 por squash, o merge do #96 conflita em `DIAGNOSTICO-E-PLANO.md` e nesta proposta, e o diff dele passaria a mostrar o #95 de novo;
+  - com o #95 por merge commit, a base do #96 passa a ser o último commit do #95, sem conflito, e o resultado fica igual ao conteúdo do #96.
+- **A ordem:**
+  1. conferir `gh pr checks` com `segredos` verde no último commit dos dois PRs;
+  2. **redirecionar a base do #96 para a `main`** antes de qualquer merge do #95. Sem isso, apagar o ramo do #95 fecha o #96;
+  3. **mesclar o #95 por merge commit** (`gh pr merge 95 --merge`, sem `--delete-branch`). O deploy de produção que vem em seguida publica o mesmo app;
+  4. conferir que o diff do #96 mostra só os commits dele, sem conflito, e que a CI continua verde;
+  5. **aplicar a migration em produção** (etapa 7, com autorização própria), como nas publicações anteriores: primeiro a migration, depois o app. Ela só cria a tabela e as funções, restritas à service role, e o app atual não as usa;
+  6. **mesclar o #96** (squash, como de costume). O deploy publica o código com a ferramenta desligada (`IA_FOTOS` ausente e a trava fechada). Com a migration aplicada antes, nada fica sem a tabela;
+  7. só depois apagar os ramos, se a Ana quiser.
+- **[F] A ordem inversa também não quebraria** (o app antes da migration): com a ferramenta desligada, nada consulta o registro. A ordem acima segue o costume do projeto.
+- **Vão junto para a produção** com o #96, sem depender da ferramenta:
+  - a correção antiga da ordem das imagens ao salvar;
+  - os controles das miniaturas visíveis no toque;
+  - as referências estáticas em `public/ia/estilos/`.
+
+**O que falta e as limitações:**
+- **Nada foi validado com a API real.**
+  - A qualidade das instruções adicionais só se conhece na etapa 8, numa das gerações já previstas, com autorização.
+  - O código de erro da moderação da OpenAI também fica para essa etapa.
+- **A exibição da versão gerada na loja pela otimização da Vercel** e no Safari do iOS também ficam para a etapa 8 (seção 5.7, ponto 3).
+- **A migration não foi aplicada em produção.** A publicação (etapa 7) leva a migration com autorização própria e a ferramenta desligada.
+- **Com a ferramenta desligada,** o salvamento não consulta o registro (ele pode nem existir ainda no banco de produção). O manifesto da OpenAI continua marcando o `ia-`.
+- **O aviso de sucesso** (o `sonner` do painel, no topo da tela) cobre por alguns segundos os botões de zoom do editor. É o padrão do painel, e ficou como está.
+- **No simulado sem exemplos,** cada "versão" é a própria foto: serve para testar o fluxo, não o resultado.
+- **O Safari e o iOS** não foram testados num navegador WebKit; a foto deles foi conferida contra a saída do codificador que o WebKit usa (revisão pré-integração, acima). Vale incluir o Safari na validação da etapa 8.
+
 ## 6. Pré-requisitos e estado
 
 | Pré-requisito | Estado (2026-12-22; em produção desde então, #92) |
@@ -964,6 +1169,7 @@ Com ~30 gerações de uso, o custo fica em centavos. A avaliação inicial, com 
    - ✅ Avaliação complementar em 2026-12-28: as sete chamadas autorizadas, US$ 0,4573 (seção 5.5). A galeria ganhou o mapa das gerações, as versões em abas e juntas, a vitrine com estilos e os custos. O protótipo foi refeito (seção 5.6).
    - ✅ Gerações encerradas em 2026-12-28, com 11 chamadas e US$ 0,7140 (decisão da Ana, seção 5.7). A validação passa a ser representativa, e os pontos técnicos da implementação ficaram registrados.
    - ✅ Instruções adicionais incluídas no MVP pela Ana em 2026-12-29: desenho na seção 5.8 e campo no protótipo, sem chamadas. A implementação vai junto com a integração.
+   - ✅ Seção 5.8 aprovada com três ressalvas e implementação local do MVP completo em 2026-12-29 (seção 5.9): a migration testada no banco local, a rota, o editor no formulário, as instruções adicionais e os testes, sem chamadas pagas. Num PR próprio, para revisão.
    - **Próximo:** a avaliação da Ana, em três critérios separados: a qualidade visual das imagens, a fidelidade de cada uma (eliminatória) e o layout do editor. Dela saem os modos e as paletas que entram no painel.
 5. Depois da avaliação da Ana, a sequência da seção 5.7:
    - a aprovação da interface e a consolidação dos requisitos;

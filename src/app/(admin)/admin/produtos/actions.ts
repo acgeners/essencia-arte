@@ -6,7 +6,7 @@ import { NAO_AUTORIZADO, requireAdmin } from "@/server/auth"
 import { mensagemDosErros, validarProduto, type CampoDoProduto, type DadosDoProdutoValidos } from "@/lib/catalogo/produto"
 import { mensagemDoCatalogo } from "@/lib/catalogo/mensagens"
 import { ehSituacao, podeMudar } from "@/lib/catalogo/situacao"
-import { destinoDosEnvios } from "@/lib/catalogo/imagens"
+import { destinoDosEnvios, ordenarImagens } from "@/lib/catalogo/imagens"
 import { podeTerGravado, type ErroBanco } from "@/lib/supabase/erros"
 import type { Json } from "@/types/database"
 import { configuracaoVazia, copiarConfiguracao } from "@/lib/montagem/editor"
@@ -14,6 +14,8 @@ import { TIPOS_BIBLIOTECA } from "@/lib/montagem/configuracao"
 import { lerPadrao } from "@/server/queries/admin/padroes"
 import { PRODUTO_ALTERADO_EM_OUTRA_TELA, versaoLida } from "@/server/catalogo/produto-atual"
 import { enviarImagens, limparImagensDescartadas, registrarEnvios, type ImagemEnviada } from "@/server/catalogo/imagens"
+import { ferramentaDasFotosLigada } from "@/server/ia/configuracao"
+import { reconhecerGeradas, registrarGeradas, type Reconhecimento } from "@/server/ia/procedencia"
 
 /** Onda 3: falha de comunicação com o banco; a mudança pode ter acontecido. */
 const INCERTO = "Não deu para confirmar a gravação. Recarregue a página para ver a situação atual antes de tentar de novo."
@@ -86,11 +88,16 @@ function lerFormulario(formData: FormData):
  * pode ter chegado ao Storage (os enviados e o da recusa) vira órfão certo,
  * porque nenhum produto o usa, e sai na limpeza da onda 3 (reserva sob a trava,
  * lápide). Depois do envio completo, valem os destinos de depoisDaGravacao.
+ *
+ * Edição com IA (2026-12-29): antes do envio, o servidor reconhece as versões geradas
+ * (pela impressão digital registrada na geração, ou pelo manifesto da OpenAI), que
+ * vão com o prefixo ia-; depois da gravação, cada uma fica ligada à geração.
  */
-async function imagensNovas(formData: FormData): Promise<{ ok: true; enviadas: ImagemEnviada[] } | { ok: false; erro: string }> {
+async function imagensNovas(formData: FormData, conta: string): Promise<{ ok: true; enviadas: ImagemEnviada[]; reconhecidas: Reconhecimento[] } | { ok: false; erro: string }> {
   const files = formData.getAll("imageFiles").filter((f): f is File => f instanceof File)
-  const r = await enviarImagens(files)
-  if (r.ok) return r
+  const reconhecidas = await reconhecerGeradas(conta, files, { consultarRegistro: ferramentaDasFotosLigada() })
+  const r = await enviarImagens(files, { geradas: reconhecidas.map((x) => x.gerada) })
+  if (r.ok) return { ...r, reconhecidas }
   if (r.orfas.length > 0) {
     await registrarEnvios(r.orfas, "envio_sem_gravacao")
     limparDepois()
@@ -157,17 +164,19 @@ export async function createProduct(formData: FormData) {
     tipos = [...TIPOS_BIBLIOTECA]
   }
 
-  const envio = await imagensNovas(formData)
+  const envio = await imagensNovas(formData, admin.user.id)
   if (!envio.ok) return { success: false, error: envio.erro }
   const { enviadas } = envio
   // D3: produto novo começa sem personalização (o editor oferece copiar de outro).
   // Onda 3: nasce rascunho (o padrão da coluna); só vai para a loja publicado.
+  const images = ordenarImagens(formData.getAll("ordemImagens"), [], enviadas.map((e) => e.url))
   const { data, error, incerto } = await salvarComResultado(admin.supabase, null, {
-    ...lido.dados, images: enviadas.map((e) => e.url), ...personalizacao,
+    ...lido.dados, images, ...personalizacao,
   }, undefined, tipos)
   await depoisDaGravacao(error, incerto, enviadas)
   if (incerto) return { success: false, error: INCERTO }
   if (error) return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }
+  await registrarGeradas(admin.user.id, enviadas.map((e) => e.caminho), envio.reconhecidas)
 
   revalidatePath("/")
   revalidatePath("/admin/produtos")
@@ -184,10 +193,11 @@ export async function updateProduct(id: string, formData: FormData) {
   if (versao === null) return { success: false, error: "Recarregue a página e tente de novo. Nada foi alterado." }
 
   const existentes = (formData.getAll("existingImageUrls") as string[]).filter(Boolean)
-  const envio = await imagensNovas(formData)
+  const envio = await imagensNovas(formData, admin.user.id)
   if (!envio.ok) return { success: false, error: envio.erro }
   const { enviadas } = envio
-  const images = [...existentes, ...enviadas.map((e) => e.url)]
+  // A ordem da tela (capa primeiro), com as novas onde a tela as pôs.
+  const images = ordenarImagens(formData.getAll("ordemImagens"), existentes, enviadas.map((e) => e.url))
   // As imagens retiradas entram na fila do banco na mesma transação (gatilho).
   const { error, incerto } = await salvarComResultado(admin.supabase, id, { ...lido.dados, images }, versao)
   await depoisDaGravacao(error, incerto, enviadas)
@@ -196,6 +206,7 @@ export async function updateProduct(id: string, formData: FormData) {
     if (error.code === "EA009") return { success: false, error: PRODUTO_ALTERADO_EM_OUTRA_TELA }
     return { success: false, error: mensagemDoCatalogo(error, "salvar_produto") }
   }
+  await registrarGeradas(admin.user.id, enviadas.map((e) => e.caminho), envio.reconhecidas)
 
   revalidatePath("/")
   revalidatePath("/admin/produtos")

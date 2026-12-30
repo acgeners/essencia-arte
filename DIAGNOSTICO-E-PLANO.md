@@ -23,7 +23,7 @@
 **Sequência vigente** (aprovada pela Ana e pelos revisores em 2026-12-21):
 1. **Pendências técnicas:** ✅ **concluídas em 2026-12-21**. O item 1 (HIG-8, HIG-16, COE-40, SEC-20 e a CI de qualidade) e o HIG-20 estão em produção. O SEC-18 entrou em produção em 2026-12-22 (#92). Seguem com a Ana as decisões sobre o clone antigo e os backups.
 2. **Estrutura mínima do catálogo demonstrativo (3a):** ✅ **concluída em 2026-12-21**. Padrão de Canetas (Caneta Angel e Caneta Avião seguem), Caneta Nome independente e o Chaveiro Profissões com lista própria e campo condicional. Executada por mim, a pedido da Ana, pelas funções do painel (log de 2026-12-21). A validação manual do painel publicado continua com a Ana e não impede o avanço.
-3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **MVP aprovado em 2026-12-22** com ajustes da Ana ([`docs/PROPOSTA-FERRAMENTAS-IA.md`](docs/PROPOSTA-FERRAMENTAS-IA.md)): imagens e descrição (manual, com sugestão por IA aprovada pela administração). **Imagens revistas em 2026-12-27:** o tratamento local (A e B) não chegou a uma foto profissional na avaliação da Ana (PR #94 fechado sem merge), e o caminho passa a ser a **edição generativa**, com um só estilo de catálogo, fidelidade eliminatória e aprovação humana de cada resultado. **Preparação técnica ✅ concluída e em produção desde 2026-12-22** (#92, `0f00649`): envio de imagens confiável, descrição manual, SEC-12, catálogo de exemplo versionado e o MFA do SEC-18. A loja segue em modo demonstração. Um dos dois autenticadores das contas de administração foi ativado; o outro segue pendente, e a conta sem ele não age como administração. **Prova de conceito da edição generativa preparada em 2026-12-27** (PR #95, só para revisão; `poc/imagens-ia`, OpenAI `gpt-image-2.6-sunburst`; testada só com fotos fictícias e provedor simulado). **Rodada inicial em 2026-12-27:** uma geração por produto, com as quatro fotos autorizadas, por US$ 0,2567. **Avaliação da Ana em 2026-12-28:** satisfatória, e o escopo foi revisto para uma ferramenta de edição e direção fotográfica, com três modos (melhorar a original, estúdio, cenário decorativo) e quatro paletas, numa só integração. O modo Estúdio está validado de forma preliminar. A galeria foi melhorada e ganhou um protótipo local da edição no painel, e a proposta de integração está detalhada (`docs/PROPOSTA-FERRAMENTAS-IA.md` §5.4). **Avaliação complementar em 2026-12-28:** as sete chamadas autorizadas pela Ana (os modos aprimorar e decorativo e as paletas branco, rosa e lavanda), em WebP, por US$ 0,4573; a prova inteira usou 11 de 13 chamadas e US$ 0,7140 de US$ 3. O editor foi redesenhado no protótipo (versões da sessão, estilos em cartões com exemplos reais), e a proposta registra a procedência C2PA até a loja (§5.4 a §5.6). **Gerações encerradas em 2026-12-28** (decisão da Ana): nenhuma chamada paga nesta etapa; a validação é representativa (7 das 9 combinações geradas, as outras marcadas), com aprovação humana de cada imagem, e os pontos técnicos da implementação estão registrados (§5.7). **Instruções adicionais incluídas no MVP em 2026-12-29** (pedido da Ana): um campo opcional e recolhido, que complementa o estilo sem passar da fidelidade, com avisos locais e as instruções ligadas a cada versão da sessão. O desenho está na §5.8 e o campo, no protótipo, sem chamadas; a implementação vai junto com a integração. **Próximo:** a avaliação da Ana, em três critérios separados (a qualidade visual, a fidelidade e o layout); depois, a sequência de oito etapas da §5.7, até a validação mínima com a API real. A sugestão de descrição continua planejada, sem escolha antecipada do modelo.
+3. **Ferramentas de IA da administração** (imagens, descrições e conteúdo promocional), desenhadas sobre esses dados. **MVP aprovado em 2026-12-22** com ajustes da Ana ([`docs/PROPOSTA-FERRAMENTAS-IA.md`](docs/PROPOSTA-FERRAMENTAS-IA.md)): imagens e descrição (manual, com sugestão por IA aprovada pela administração). **Imagens revistas em 2026-12-27:** o tratamento local (A e B) não chegou a uma foto profissional na avaliação da Ana (PR #94 fechado sem merge), e o caminho passa a ser a **edição generativa**, com um só estilo de catálogo, fidelidade eliminatória e aprovação humana de cada resultado. **Preparação técnica ✅ concluída e em produção desde 2026-12-22** (#92, `0f00649`): envio de imagens confiável, descrição manual, SEC-12, catálogo de exemplo versionado e o MFA do SEC-18. A loja segue em modo demonstração. Um dos dois autenticadores das contas de administração foi ativado; o outro segue pendente, e a conta sem ele não age como administração. **Prova de conceito da edição generativa preparada em 2026-12-27** (PR #95, só para revisão; `poc/imagens-ia`, OpenAI `gpt-image-2.6-sunburst`; testada só com fotos fictícias e provedor simulado). **Rodada inicial em 2026-12-27:** uma geração por produto, com as quatro fotos autorizadas, por US$ 0,2567. **Avaliação da Ana em 2026-12-28:** satisfatória, e o escopo foi revisto para uma ferramenta de edição e direção fotográfica, com três modos (melhorar a original, estúdio, cenário decorativo) e quatro paletas, numa só integração. O modo Estúdio está validado de forma preliminar. A galeria foi melhorada e ganhou um protótipo local da edição no painel, e a proposta de integração está detalhada (`docs/PROPOSTA-FERRAMENTAS-IA.md` §5.4). **Avaliação complementar em 2026-12-28:** as sete chamadas autorizadas pela Ana (os modos aprimorar e decorativo e as paletas branco, rosa e lavanda), em WebP, por US$ 0,4573; a prova inteira usou 11 de 13 chamadas e US$ 0,7140 de US$ 3. O editor foi redesenhado no protótipo (versões da sessão, estilos em cartões com exemplos reais), e a proposta registra a procedência C2PA até a loja (§5.4 a §5.6). **Gerações encerradas em 2026-12-28** (decisão da Ana): nenhuma chamada paga nesta etapa; a validação é representativa (7 das 9 combinações geradas, as outras marcadas), com aprovação humana de cada imagem, e os pontos técnicos da implementação estão registrados (§5.7). **Instruções adicionais incluídas no MVP em 2026-12-29** (pedido da Ana): um campo opcional e recolhido, que complementa o estilo sem passar da fidelidade, com avisos locais e as instruções ligadas a cada versão da sessão. O desenho está na §5.8 e o campo, no protótipo, sem chamadas; a implementação vai junto com a integração. **Implementação local do MVP completo em 2026-12-29** (autorizada pela Ana, que aprovou a §5.8 com três ressalvas): a migration do registro e da cota (testada só no banco local), a rota da geração, o editor no formulário do produto, as instruções adicionais e os testes, com o provedor simulado e sem chamadas pagas; num PR próprio, empilhado sobre o #95, sem publicação (§5.9). **Revisão visual e funcional da Ana em 2026-12-29:** ajustes feitos no PR #96, incluindo referências fotográficas fixas nos cartões de estilo (uma peça fictícia criada para esse fim). **Próximo:** a revisão técnica do PR #96; depois, a sequência de oito etapas da §5.7, até a validação mínima com a API real. A sugestão de descrição continua planejada, sem escolha antecipada do modelo.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -1177,3 +1177,77 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
 - **Proposta:** a §5.8 nova, com ajustes pontuais nas §5.4, 5.6, 5.7 e 9.
 - **Testes:** `pnpm test:poc-imagens-ia` 88/88 (sete verificações novas).
 - **Próximo:** o mesmo da etapa anterior, a avaliação da Ana, agora também do campo no layout. |
+| 2026-12-29 | **Edição de fotografias com IA: implementação local do MVP (PR próprio, sem chamadas pagas).** A Ana aprovou a §5.8 com três ressalvas: os avisos simples e não intrusivos; uma margem mais conservadora para a reserva, distinguindo a reserva do custo cobrado; e a nota de privacidade sem prometer o que o provedor faz, pedindo para não escrever dados pessoais. Autorizou a implementação local completa, a migration criada e testada só no banco local, os testes, a documentação e o PR. Não autorizou: chamadas pagas, fotos novas à OpenAI, a migration em produção, credenciais na Vercel, a ferramenta ligada, a revogação da chave, o merge ou a publicação.
+- **Feito** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §5.9):
+  - `ia_chamadas`, com as funções de reserva, conclusão, resumo e procedência, só para a service role;
+  - a rota `/api/admin/ia/fotos`;
+  - o editor no formulário do produto (estilos, fundos, instruções, versões, conferência e adição);
+  - o salvamento com `products/ia-<uuid>` ligado à geração pela impressão digital.
+- **Decisões:**
+  - a geração é uma rota, não uma Server Action: o Next despacha as ações uma de cada vez, e a geração seguraria o "Salvar";
+  - a reserva passou a US$ 0,12, acima do pior caso estrito com as instruções no máximo;
+  - `IA_FOTOS` = `openai` ou `simulado`, e uma trava no código bloqueia as chamadas reais até a etapa 8;
+  - o `dev:local` fixa o simulado e a chave vazia;
+  - a cota na tela foi corrigida: era pessimista demais com a divisão pela reserva;
+  - os cartões de estilo usam ilustrações, sem fotos no repositório público;
+  - a ordem das imagens ao salvar foi corrigida (defeito antigo: as novas iam sempre para o fim);
+  - as miniaturas ficaram quadradas.
+- **Testes:**
+  - banco: 682 de 682 (41 novas);
+  - unidade: 730 de 730;
+  - navegador: `pnpm test:ia-fotos`, 14 de 14;
+  - lint e typecheck limpos;
+  - layout conferido com imagens sintéticas em 1440, 1366 e 390 px.
+- **Próximo:** a avaliação visual e funcional da Ana no painel local, depois a revisão do PR. A publicação (com a ferramenta desligada e a migration autorizada) e a validação com a API real continuam com autorizações próprias. |
+| 2026-12-29 | **Edição de fotografias com IA: ajustes da revisão visual e funcional da Ana (PR #96, sem chamadas pagas).** Aprovados a estrutura, a comparação, as paletas, as versões e a inclusão no formulário.
+- **Ajustes:**
+  - cartões de estilo tipográficos, no lugar das ilustrações reprovadas; não havia fotos de referência com permissão de uso mostrando o mesmo objeto, sem nova geração;
+  - a cota mostra as gerações utilizadas no mês, com a barra começando vazia e o motivo quando não dá para gerar;
+  - textos das instruções mais curtos, com a nota de privacidade nova;
+  - a conferência cita a ausência de elementos inventados, removidos ou reconstruídos;
+  - "No formulário" no lugar de "No produto", e mensagens de salvamento conforme a situação real do produto;
+  - os controles das miniaturas sempre visíveis no celular e no toque (defeito antigo).
+- **Fatos:**
+  - a regra das partes cortadas está nos textos das 11 gerações;
+  - os presets não mudaram desde 2026-12-28;
+  - só o bloco das instruções é novo e não foi testado com a API real.
+- **Testes:**
+  - unidade: 736 de 736;
+  - navegador: `pnpm test:ia-fotos` com 21 de 21, mais imagens, catálogo e situação verdes;
+  - banco: 41 de 41 na migration nova. A bateria completa passa em cópias que neutralizam os rascunhos da avaliação; sem isso, três testes antigos escolhem o primeiro produto por nome ou contam os rascunhos.
+- **Próximo:**
+  - a conferência da Ana no painel local;
+  - a decisão sobre usar as gerações da Caneta Angel como referências fotográficas (resolvida na entrada seguinte: a Ana optou por outra peça);
+  - a revisão técnica do PR #96. |
+| 2026-12-29 | **Edição de fotografias com IA: referências fotográficas fixas nos cartões de estilo (PR #96, sem chamadas pagas).** Decisão da Ana: três imagens criadas no ChatGPT para esse fim, com a mesma peça fictícia (um chaveiro de resina) no Aprimorar, no Estúdio e no Decorativo. As gerações da prova continuam fora do repositório.
+- **Feito:**
+  - os ícones dos cartões deram lugar às miniaturas, em `public/ia/estilos/`, com a nota "Exemplos ilustrativos";
+  - só a imagem composta chegou à sessão: os três painéis foram recortados e reduzidos a WebP de 168 px (3× os 56 px exibidos), de 2,6 a 5,5 KB, sem metadados;
+  - o nome do rádio passou a ser só o do estilo (antes, o leitor de tela lia a descrição duas vezes); a imagem fica fora da leitura.
+- **Defeitos achados e corrigidos:**
+  - no celular, a cota passava por baixo do Fechar; agora ela fica numa segunda linha do cabeçalho;
+  - os estilos e os fundos não esmaeciam durante a geração: os rádios do Base UI são `span`, e a classe `disabled:` nunca valia (agora `data-disabled:`).
+- **Testes:**
+  - `pnpm test:ia-fotos` com 23 de 23, com as referências, o bloqueio durante a geração e o cabeçalho no celular (também com a cota indisponível, a 320 px);
+  - imagens, catálogo e situação verdes;
+  - unidade 736 de 736; lint e typecheck limpos;
+  - capturas com a peça sintética a 1440, 1366, 768, 390 e 320 px.
+- **Revisão técnica pré-integração (o PR inteiro):**
+  - um defeito, confirmado e corrigido. No Safari e no iOS, o JPEG do canvas (ImageIO) traz um Exif técnico e um IPTC vazio, que o servidor recusava: toda geração falharia. Agora o servidor retira esses segmentos antes de conferir e enviar, com o resto byte a byte;
+  - a reversão da migration foi testada numa transação desfeita (recusa sem a declaração de exportação; remove e recria);
+  - a ordem das migrations foi conferida; o #96 depende do #95 (teste dos presets);
+  - unidade 740 de 740, `pnpm test:ia-fotos` 23 de 23, banco 41 de 41;
+  - limitação: sem navegador WebKit no ambiente, o fluxo no Safari não foi testado num navegador.
+- **Próximo:** a aprovação do PR #96; a publicação (etapa 7) e a validação com a API real (etapa 8), com autorizações próprias. |
+| 2026-12-30 | **Edição de fotografias com IA: os três pontos da revisão independente do ChatGPT (PRs #95 e #96), corrigidos no #96 (sem chamadas pagas).** A Ana concluiu a revisão visual e manteve as referências de 168 px. Os três pontos procedem (`docs/PROPOSTA-FERRAMENTAS-IA.md` §5.9).
+- **Custo efetivo:** com o uso incompleto, inválido, zerado ou incoerente, ele fica vazio e vale a reserva (antes, o que faltava contava como zero). O detalhe da entrada só vale completo e coerente; senão, toda a entrada é cobrada como imagem.
+- **Dimensões no servidor:** a foto acima de 2.000 px no lado maior, ou sem dimensões legíveis, é recusada antes da reserva. A leitura é pelo cabeçalho, com o leitor de blocos que já existia, e deu o mesmo resultado do `sips` em 11 arquivos reais.
+- **Ambientes:**
+  - as prévias da Vercel (banco de produção) ficam sempre desligadas pelo código;
+  - o simulado só roda fora de builds de produção;
+  - num build de produção, o provedor real só liga no Production da Vercel, com a trava liberada e a chave.
+- **Integração (ensaiada numa cópia descartada):**
+  - com o #95 por squash, o #96 conflita em dois documentos; por merge commit, não;
+  - a ordem: base do #96 na `main`, o #95 por merge commit, a migration, o #96.
+- **Testes:** unidade 749 de 749; `pnpm test:ia-fotos` 23 de 23; banco 41 de 41.
+- **Próximo:** a aprovação dos PRs e a autorização da sequência de integração. |

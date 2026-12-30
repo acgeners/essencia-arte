@@ -1188,7 +1188,7 @@ Cada fase abaixo depende da autorização indicada.
   - o registro vazio.
 - [F] Nada muda no comportamento: a trava continua fechada.
 
-**Fase 2. OpenAI** (a Ana, no painel; eu não tenho acesso).
+**Fase 2. OpenAI** (a Ana, no painel; eu não tenho acesso). [F] O projeto da prova já foi configurado assim, segundo o aviso da Ana em 2026-12-27: limite rígido de US$ 3, só o modelo permitido e a chave restrita a `/v1/images`. A fase repete esse desenho num projeto novo:
 1. **Um projeto novo, só para a produção**, separado do projeto da prova. O uso fica separado e a revogação de uma chave não afeta a outra.
 2. **O limite rígido de gasto do projeto:** [R] US$ 5 por mês.
    - Fica acima dos US$ 3 da cota do app, para não interferir no uso normal.
@@ -1198,9 +1198,9 @@ Cada fase abaixo depende da autorização indicada.
    - conferir o saldo pré-pago;
    - [R] deixar a recarga automática desligada: o saldo é o teto da organização inteira.
 4. **A chave nova, nesse projeto:**
-   - com as permissões restritas ao necessário para gerar imagens, se o painel permitir;
+   - restrita a `/v1/images`, como a da prova;
    - copiada direto para a Vercel, nunca para o chat, um arquivo, o Git ou o `.env.local`.
-5. **O modelo `gpt-image-2.6-sunburst` disponível no projeto**, se o projeto restringir os modelos.
+5. **Só o modelo `gpt-image-2.6-sunburst` permitido no projeto**, como na prova.
 
 **Fase 3. Vercel** (a Ana, no painel).
 1. **`OPENAI_API_KEY` só no ambiente Production**, como variável sensível (Sensitive ou Secret).

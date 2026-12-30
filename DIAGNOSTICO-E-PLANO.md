@@ -1239,3 +1239,15 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - unidade 740 de 740, `pnpm test:ia-fotos` 23 de 23, banco 41 de 41;
   - limitação: sem navegador WebKit no ambiente, o fluxo no Safari não foi testado num navegador.
 - **Próximo:** a aprovação do PR #96; a publicação (etapa 7) e a validação com a API real (etapa 8), com autorizações próprias. |
+| 2026-12-30 | **Edição de fotografias com IA: os três pontos da revisão independente do ChatGPT (PRs #95 e #96), corrigidos no #96 (sem chamadas pagas).** A Ana concluiu a revisão visual e manteve as referências de 168 px. Os três pontos procedem (`docs/PROPOSTA-FERRAMENTAS-IA.md` §5.9).
+- **Custo efetivo:** com o uso incompleto, inválido, zerado ou incoerente, ele fica vazio e vale a reserva (antes, o que faltava contava como zero). O detalhe da entrada só vale completo e coerente; senão, toda a entrada é cobrada como imagem.
+- **Dimensões no servidor:** a foto acima de 2.000 px no lado maior, ou sem dimensões legíveis, é recusada antes da reserva. A leitura é pelo cabeçalho, com o leitor de blocos que já existia, e deu o mesmo resultado do `sips` em 11 arquivos reais.
+- **Ambientes:**
+  - as prévias da Vercel (banco de produção) ficam sempre desligadas pelo código;
+  - o simulado só roda fora de builds de produção;
+  - num build de produção, o provedor real só liga no Production da Vercel, com a trava liberada e a chave.
+- **Integração (ensaiada numa cópia descartada):**
+  - com o #95 por squash, o #96 conflita em dois documentos; por merge commit, não;
+  - a ordem: base do #96 na `main`, o #95 por merge commit, a migration, o #96.
+- **Testes:** unidade 749 de 749; `pnpm test:ia-fotos` 23 de 23; banco 41 de 41.
+- **Próximo:** a aprovação dos PRs e a autorização da sequência de integração. |

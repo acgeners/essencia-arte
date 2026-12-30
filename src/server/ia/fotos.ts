@@ -6,13 +6,13 @@
  * novo, que conta na cota. Só no servidor; quem chama já conferiu a administração.
  */
 import { createHash } from "node:crypto"
-import { conferirImagem, tipoPelosBytes } from "@/lib/catalogo/imagens"
+import { LADO_MAXIMO, conferirImagem, tipoPelosBytes } from "@/lib/catalogo/imagens"
 import { COTA_MENSAL, RESERVA_POR_GERACAO, cotaDoMes, custoDoUso, type Cota } from "@/lib/ia/fotos/custos"
 import { conferirInstrucoes } from "@/lib/ia/fotos/instrucoes"
 import { mensagemDaRecusa, type MotivoDaRecusa, type RespostaDaCota, type RespostaDaGeracao } from "@/lib/ia/fotos/mensagens"
 import { corpoDoPedido, estadoDaFalha, lerResposta, type EstadoFinal } from "@/lib/ia/fotos/pedido"
 import { PRESETS_VERSAO, conferirEstilo } from "@/lib/ia/fotos/presets"
-import { metadadosNaImagem, semMetadadosNoJpeg } from "@/lib/ia/fotos/procedencia"
+import { dimensoesDaImagem, metadadosNaImagem, semMetadadosNoJpeg } from "@/lib/ia/fotos/procedencia"
 import type { ConfiguracaoDasFotos } from "./configuracao"
 import type { Provedor } from "./provedores"
 import type { Registro, Reserva } from "./registro"
@@ -76,6 +76,11 @@ export async function gerarVersao(entrada: EntradaDaGeracao, { configuracao, reg
   // servidor retira esses segmentos. Qualquer metadado que sobrar ainda é recusado.
   const foto = conferida.tipo === "image/jpeg" ? semMetadadosNoJpeg(bytes) : bytes
   if (metadadosNaImagem(foto).length > 0) return recusa("foto", null, { detalhe: "A foto ainda tem dados da câmera ou outros metadados; envie-a pelo formulário, que os retira." })
+  // O lado máximo de que a reserva depende (o pior caso conta a foto de LADO_MAXIMO px),
+  // conferido aqui, seja qual for o preparo do navegador.
+  const dimensoes = dimensoesDaImagem(foto)
+  if (!dimensoes) return recusa("foto", null, { detalhe: "Não deu para ler as dimensões da foto; envie-a pelo formulário." })
+  if (Math.max(dimensoes.largura, dimensoes.altura) > LADO_MAXIMO) return recusa("foto", null, { detalhe: `A foto passa de ${LADO_MAXIMO.toLocaleString("pt-BR")} px no lado maior; envie-a pelo formulário, que a reduz.` })
   const comInstrucoes = instrucoes.texto !== null
 
   // 2. A reserva, sob a trava do banco (uma por vez, idempotência, cota, revisão).

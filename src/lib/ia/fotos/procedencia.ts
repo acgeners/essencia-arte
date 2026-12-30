@@ -7,6 +7,8 @@
  *     do navegador já os tira, e o servidor confere de novo;
  *   - semMetadadosNoJpeg: o JPEG sem esses segmentos, que o servidor retira antes da
  *     conferência (o do Safari sai do navegador com um Exif técnico);
+ *   - dimensoesDaImagem: a largura e a altura pelo cabeçalho, para o servidor conferir
+ *     o lado máximo de que a reserva depende;
  *   - procedenciaNaImagem: o manifesto C2PA que a OpenAI grava no resultado. Não
  *     valida a assinatura; diz se o manifesto está lá e se cita a OpenAI. É a
  *     segunda forma de reconhecer uma imagem gerada ao salvar o produto (a primeira
@@ -22,6 +24,9 @@ function ascii(b: Uint8Array, i: number, n: number): string {
   return s
 }
 const u32be = (b: Uint8Array, i: number) => (((b[i] ?? 0) << 24) | ((b[i + 1] ?? 0) << 16) | ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0)) >>> 0
+const u16be = (b: Uint8Array, i: number) => ((b[i] ?? 0) << 8) | (b[i + 1] ?? 0)
+const u16le = (b: Uint8Array, i: number) => (b[i] ?? 0) | ((b[i + 1] ?? 0) << 8)
+const u24le = (b: Uint8Array, i: number) => (b[i] ?? 0) | ((b[i + 1] ?? 0) << 8) | ((b[i + 2] ?? 0) << 16)
 const u32le = (b: Uint8Array, i: number) => ((b[i] ?? 0) | ((b[i + 1] ?? 0) << 8) | ((b[i + 2] ?? 0) << 16) | ((b[i + 3] ?? 0) << 24)) >>> 0
 
 /** Percorre os blocos de um PNG (a partir da assinatura) ou de um WebP (RIFF). */
@@ -64,6 +69,36 @@ export function metadadosNaImagem(b: Uint8Array): string[] {
     else if (k.id === "tIME") achados.add("data")
   }
   return [...achados]
+}
+
+/** Os marcadores de quadro do JPEG (SOF0 a SOF15, menos DHT, JPG e DAC), que trazem as dimensões. */
+const QUADROS_DO_JPEG = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf])
+
+/**
+ * A largura e a altura pelo cabeçalho, sem decodificar: o IHDR do PNG; o VP8X, o VP8 e o
+ * VP8L do WebP; os quadros (SOF) do JPEG antes dos dados da imagem. Com mais de um
+ * candidato, vale o maior de cada lado (a conta fica por cima). Sem nenhum legível ou com
+ * um lado zerado, null: o servidor recusa.
+ */
+export function dimensoesDaImagem(b: Uint8Array): { largura: number; altura: number } | null {
+  const tipo = tipoPelosBytes(b)
+  const achadas: [number, number][] = []
+  for (const k of blocos(b)) {
+    const i = k.inicio
+    if (tipo === "image/png" && k.id === "IHDR" && k.tamanho >= 8) achadas.push([u32be(b, i), u32be(b, i + 4)])
+    else if (tipo === "image/webp" && k.id === "VP8X" && k.tamanho >= 10) achadas.push([1 + u24le(b, i + 4), 1 + u24le(b, i + 7)])
+    else if (tipo === "image/webp" && k.id === "VP8 " && k.tamanho >= 10 && b[i + 3] === 0x9d && b[i + 4] === 0x01 && b[i + 5] === 0x2a)
+      achadas.push([u16le(b, i + 6) & 0x3fff, u16le(b, i + 8) & 0x3fff])
+    else if (tipo === "image/webp" && k.id === "VP8L" && k.tamanho >= 5 && b[i] === 0x2f) {
+      const v = u32le(b, i + 1)
+      achadas.push([(v & 0x3fff) + 1, ((v >>> 14) & 0x3fff) + 1])
+    } else if (tipo === "image/jpeg" && k.tamanho >= 5 && QUADROS_DO_JPEG.has(parseInt(k.id.slice(3), 16)))
+      achadas.push([u16be(b, i + 3), u16be(b, i + 1)])
+  }
+  if (achadas.length === 0) return null
+  const largura = Math.max(...achadas.map(([l]) => l))
+  const altura = Math.max(...achadas.map(([, a]) => a))
+  return largura > 0 && altura > 0 ? { largura, altura } : null
 }
 
 /** Os segmentos de metadados do JPEG: APP1 (Exif e XMP), APP13 (IPTC) e comentários. */

@@ -10,7 +10,7 @@ import { AJUDA_DAS_INSTRUCOES, LIMITE_INSTRUCOES, NOTA_DE_PRIVACIDADE, avisosDas
 import { COTA_MENSAL, RESERVA_POR_GERACAO, cotaDoMes, custoDoUso, piorCasoDaGeracao, tokensDaFoto } from "@/lib/ia/fotos/custos"
 import { CHAVES_DO_PEDIDO, corpoDoPedido, estadoDaFalha, lerResposta } from "@/lib/ia/fotos/pedido"
 import { TEXTO_DA_CONFERENCIA, mensagemDoSalvamento, textoDaCota } from "@/lib/ia/fotos/mensagens"
-import { metadadosNaImagem, procedenciaNaImagem, semMetadadosNoJpeg } from "@/lib/ia/fotos/procedencia"
+import { dimensoesDaImagem, metadadosNaImagem, procedenciaNaImagem, semMetadadosNoJpeg } from "@/lib/ia/fotos/procedencia"
 import { LADO_MAXIMO, caminhoDoArquivoNovo, ehImagemGerada, ordenarImagens } from "@/lib/catalogo/imagens"
 import { CHAMADAS_REAIS, lerConfiguracaoDasFotos } from "@/server/ia/configuracao"
 import { mesmaOrigem } from "@/server/mesma-origem"
@@ -117,11 +117,28 @@ describe("instruções adicionais: os avisos (simples, sem bloquear)", () => {
 
 describe("custos: a reserva cobre o pior caso estrito", () => {
   it("o custo efetivo pelo uso (as medidas da prova: US$ 0,0664 no decorativo)", () => {
-    const uso = { input_tokens: 1855, input_tokens_details: { text_tokens: 373, image_tokens: 1482 }, output_tokens: 1756 }
+    const uso = { input_tokens: 1855, input_tokens_details: { text_tokens: 373, image_tokens: 1482 }, output_tokens: 1756, total_tokens: 3611 }
     expect(custoDoUso(uso)).toBeCloseTo(0.066401, 6)
-    expect(custoDoUso({ input_tokens: 1000, output_tokens: 0 })).toBeCloseTo(0.008, 6) // sem detalhe: tudo como imagem
-    expect(custoDoUso(null)).toBeNull()
-    expect(custoDoUso({ input_tokens: -5, output_tokens: Number.NaN })).toBe(0)
+    expect(custoDoUso({ ...uso, total_tokens: undefined })).toBeCloseTo(0.066401, 6)
+  })
+  it("detalhe da entrada ausente, parcial ou incoerente: toda a entrada cobrada como imagem, pelo maior número que o uso indica", () => {
+    const comoImagem = (entrada: number) => (entrada * 8 + 1756 * 30) / 1_000_000
+    const base = { input_tokens: 1855, output_tokens: 1756 }
+    expect(custoDoUso(base)).toBeCloseTo(comoImagem(1855), 9)
+    expect(custoDoUso({ ...base, input_tokens_details: { text_tokens: 373 } })).toBeCloseTo(comoImagem(1855), 9)
+    expect(custoDoUso({ ...base, input_tokens_details: { text_tokens: "373", image_tokens: 1482 } })).toBeCloseTo(comoImagem(1855), 9)
+    expect(custoDoUso({ ...base, input_tokens_details: { text_tokens: 373, image_tokens: 100 } })).toBeCloseTo(comoImagem(1855), 9)
+    expect(custoDoUso({ ...base, input_tokens_details: { text_tokens: 373, image_tokens: 3000 } })).toBeCloseTo(comoImagem(3373), 9)
+    expect(custoDoUso({ ...base, input_tokens_details: { text_tokens: 373, image_tokens: 1482 } })!).toBeLessThan(custoDoUso(base)!)
+  })
+  it("sem como calcular com segurança, null: vale a reserva (o banco a soma nas concluídas sem custo efetivo)", () => {
+    const usos: unknown[] = [
+      null, undefined, "uso", {}, { input_tokens: 1855 }, { output_tokens: 1756 },
+      { input_tokens: 1855, output_tokens: 0 }, { input_tokens: 0, output_tokens: 1756 }, { input_tokens: -5, output_tokens: 1756 },
+      { input_tokens: 1855, output_tokens: Number.NaN }, { input_tokens: 1855.5, output_tokens: 1756 }, { input_tokens: "1855", output_tokens: 1756 },
+      { input_tokens: 1855, output_tokens: 1756, total_tokens: 100 }, { input_tokens: 1855, output_tokens: 1756, total_tokens: "3611" },
+    ]
+    for (const uso of usos) expect(custoDoUso(uso as never), JSON.stringify(uso) ?? String(uso)).toBeNull()
   })
 
   it("o pior caso: o maior texto possível (instruções de 500 emojis), a foto de 2.000 px sem limite de blocos e a saída publicada", () => {
@@ -241,6 +258,30 @@ describe("procedência e metadados", () => {
     expect(Buffer.from(limpo.subarray(0, 20)).equals(Buffer.from(IMAGEIO.subarray(0, 20)))).toBe(true)
     expect(Buffer.from(limpo.subarray(20)).equals(Buffer.from(IMAGEIO.subarray(156)))).toBe(true)
   })
+  it("as dimensões pelo cabeçalho: o IHDR do PNG, o VP8, o VP8L e o VP8X do WebP e os quadros do JPEG; sem nenhum legível, null", () => {
+    const u16le = (n: number) => [n & 0xff, (n >> 8) & 0xff]
+    const u24le = (n: number) => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff]
+    const u32be = (n: number) => [(n >>> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]
+    const vp8 = (l: number, a: number) => new Uint8Array([0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, ...u16le(l), ...u16le(a)])
+    const vp8l = (l: number, a: number) => { const v = ((l - 1) | ((a - 1) << 14)) >>> 0; return new Uint8Array([0x2f, v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff]) }
+    const vp8x = (l: number, a: number) => new Uint8Array([0x10, 0, 0, 0, ...u24le(l - 1), ...u24le(a - 1)])
+    const png = (l: number, a: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...u32be(13), ...texto("IHDR"), ...u32be(l), ...u32be(a), 8, 2, 0, 0, 0, 0, 0, 0, 0])
+    const jpeg = (marcador: number, l: number, a: number) =>
+      new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, marcador, 0, 11, 8, a >> 8, a & 0xff, l >> 8, l & 0xff, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 9])
+    expect(dimensoesDaImagem(webp([["VP8 ", vp8(2000, 1500)]]))).toEqual({ largura: 2000, altura: 1500 })
+    expect(dimensoesDaImagem(webp([["VP8L", vp8l(1999, 7)]]))).toEqual({ largura: 1999, altura: 7 })
+    // Com o VP8X e o quadro, vale o maior de cada lado (a conta fica por cima).
+    expect(dimensoesDaImagem(webp([["VP8X", vp8x(2001, 5)], ["VP8 ", vp8(100, 6)]]))).toEqual({ largura: 2001, altura: 6 })
+    expect(dimensoesDaImagem(png(2001, 2))).toEqual({ largura: 2001, altura: 2 })
+    expect(dimensoesDaImagem(jpeg(0xc0, 2000, 3))).toEqual({ largura: 2000, altura: 3 })
+    expect(dimensoesDaImagem(jpeg(0xc2, 10, 2001))).toEqual({ largura: 10, altura: 2001 })
+    expect(dimensoesDaImagem(IMAGEIO)).toEqual({ largura: 400, altura: 300 })
+    // Sem quadro legível, ou com um lado zerado: null (o servidor recusa).
+    expect(dimensoesDaImagem(jpeg(0xc4, 10, 10))).toBeNull()
+    expect(dimensoesDaImagem(jpeg(0xc0, 10, 0))).toBeNull()
+    expect(dimensoesDaImagem(webp([["VP8 ", texto("xx")]]))).toBeNull()
+    expect(dimensoesDaImagem(new Uint8Array([1, 2, 3]))).toBeNull()
+  })
   it("sem metadados, com estrutura inesperada ou fora do JPEG, os bytes voltam como vieram (e a conferência decide)", () => {
     const semNada = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xda, 0, 2, 9, 0xff, 0xd9])
     expect(semMetadadosNoJpeg(semNada)).toBe(semNada)
@@ -289,10 +330,27 @@ describe("configuração: a chave sozinha não liga nada, e as chamadas reais es
     expect(lerConfiguracaoDasFotos({ OPENAI_API_KEY: chave }, { liberadas: true })).toMatchObject({ estado: "desligada" })
     expect(lerConfiguracaoDasFotos({ IA_FOTOS: "1", OPENAI_API_KEY: chave }, { liberadas: true })).toMatchObject({ estado: "desligada" })
   })
-  it("o simulado: ligado fora do Production da Vercel; os exemplos só fora do build de produção", () => {
+  it("o simulado: só em desenvolvimento e testes; nunca num build de produção (prévia ou Production) nem no Production da Vercel", () => {
     expect(lerConfiguracaoDasFotos({ IA_FOTOS: "simulado", IA_FOTOS_EXEMPLOS: "/tmp/x", NODE_ENV: "development" })).toEqual({ estado: "simulado", exemplos: "/tmp/x" })
-    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "simulado", IA_FOTOS_EXEMPLOS: "/tmp/x", NODE_ENV: "production" })).toEqual({ estado: "simulado", exemplos: null })
+    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "simulado", NODE_ENV: "test" })).toEqual({ estado: "simulado", exemplos: null })
+    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "simulado", NODE_ENV: "development", VERCEL_ENV: "development" })).toEqual({ estado: "simulado", exemplos: null })
+    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "simulado", IA_FOTOS_EXEMPLOS: "/tmp/x", NODE_ENV: "production" })).toMatchObject({ estado: "desligada" })
+    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "simulado", NODE_ENV: "production", VERCEL_ENV: "production" })).toMatchObject({ estado: "desligada" })
     expect(lerConfiguracaoDasFotos({ IA_FOTOS: "simulado", VERCEL_ENV: "production" })).toMatchObject({ estado: "desligada" })
+  })
+  it("as prévias da Vercel (banco de produção): sempre desligadas, mesmo com o simulado ou com a trava liberada e a chave", () => {
+    for (const IA_FOTOS of ["simulado", "openai"]) {
+      expect(lerConfiguracaoDasFotos({ IA_FOTOS, OPENAI_API_KEY: chave, VERCEL_ENV: "preview", NODE_ENV: "production" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
+      expect(lerConfiguracaoDasFotos({ IA_FOTOS, OPENAI_API_KEY: chave, VERCEL_ENV: "preview" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
+    }
+  })
+  it("o provedor real num build de produção: só no Production da Vercel, e ainda com a trava liberada e a chave", () => {
+    const producao = { IA_FOTOS: "openai", OPENAI_API_KEY: chave, NODE_ENV: "production", VERCEL_ENV: "production" }
+    expect(lerConfiguracaoDasFotos(producao, { liberadas: true })).toEqual({ estado: "openai", chave })
+    expect(lerConfiguracaoDasFotos(producao)).toMatchObject({ estado: "desligada" })
+    expect(lerConfiguracaoDasFotos({ ...producao, OPENAI_API_KEY: "" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
+    // Sem VERCEL_ENV num build de produção (variáveis de sistema não expostas, ou `next start`): na dúvida, desligada.
+    expect(lerConfiguracaoDasFotos({ ...producao, VERCEL_ENV: undefined }, { liberadas: true })).toMatchObject({ estado: "desligada" })
   })
 })
 

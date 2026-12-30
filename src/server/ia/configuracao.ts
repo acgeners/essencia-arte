@@ -4,10 +4,18 @@
  *
  * Uma variável só liga a ferramenta e diz o provedor (lida em tempo de execução):
  *   - IA_FOTOS=openai: o provedor real, com OPENAI_API_KEY. Só vale com a trava do
- *     código liberada (CHAMADAS_REAIS, abaixo);
- *   - IA_FOTOS=simulado: o provedor simulado, sem rede (desenvolvimento e testes).
- *     Recusado no ambiente Production da Vercel;
+ *     código liberada (CHAMADAS_REAIS, abaixo) e, num build de produção, só no
+ *     ambiente Production da Vercel;
+ *   - IA_FOTOS=simulado: o provedor simulado, sem rede. Só em desenvolvimento e testes
+ *     (fora de qualquer build de produção e do Production da Vercel);
  *   - ausente ou qualquer outro valor: desligada (o botão "IA" nem aparece).
+ *
+ * As prévias da Vercel (VERCEL_ENV=preview) ficam sempre desligadas, seja qual for a
+ * configuração: elas usam o banco de produção (o registro, a cota e o Storage), e uma
+ * variável marcada para todos os ambientes não pode ligar a ferramenta nelas. Num build
+ * de produção sem VERCEL_ENV (as variáveis de sistema da Vercel não expostas, ou um
+ * `next start` local), nada liga: na dúvida, desligada.
+ *
  * A chave sozinha não liga nada: o .env.local pode ter a chave da prova de conceito,
  * e o `pnpm dev:local` fixa IA_FOTOS=simulado e a chave vazia.
  *
@@ -36,13 +44,15 @@ const FORMATO_DA_CHAVE = /^sk-[A-Za-z0-9_-]{20,}$/
 
 export function lerConfiguracaoDasFotos(env: Record<string, string | undefined> = process.env, travas: { liberadas: boolean } = CHAMADAS_REAIS): ConfiguracaoDasFotos {
   const valor = env.IA_FOTOS?.trim()
+  const buildDeProducao = env.NODE_ENV === "production"
+  if (env.VERCEL_ENV === "preview") return { estado: "desligada", motivo: "as prévias da Vercel não usam a ferramenta (usam o banco de produção)" }
   if (valor === "simulado") {
-    if (env.VERCEL_ENV === "production") return { estado: "desligada", motivo: "o simulado não roda no ambiente Production" }
-    const exemplos = env.NODE_ENV !== "production" ? env.IA_FOTOS_EXEMPLOS?.trim() || null : null
-    return { estado: "simulado", exemplos }
+    if (buildDeProducao || env.VERCEL_ENV === "production") return { estado: "desligada", motivo: "o simulado só roda em desenvolvimento e testes" }
+    return { estado: "simulado", exemplos: env.IA_FOTOS_EXEMPLOS?.trim() || null }
   }
   if (valor === "openai") {
     if (!travas.liberadas) return { estado: "desligada", motivo: "chamadas reais bloqueadas no código" }
+    if (buildDeProducao && env.VERCEL_ENV !== "production") return { estado: "desligada", motivo: "num build de produção, só o ambiente Production da Vercel chama a API" }
     const chave = env.OPENAI_API_KEY?.trim() ?? ""
     if (!FORMATO_DA_CHAVE.test(chave)) return { estado: "desligada", motivo: "a chave da OpenAI está ausente ou fora do formato" }
     return { estado: "openai", chave }

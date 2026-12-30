@@ -14,9 +14,21 @@ import { tipoPelosBytes } from "@/lib/catalogo/imagens"
 import { metadadosNaImagem } from "@/lib/ia/fotos/procedencia"
 import type { Conclusao, PedidoDeReserva, Registro, Reserva } from "@/server/ia/registro"
 
-// Um WebP mínimo (cabeçalho RIFF/WEBP e um bloco VP8): passa na conferência pelos bytes.
-const WEBP = new Uint8Array([...Buffer.from("RIFF"), 12, 0, 0, 0, ...Buffer.from("WEBP"), ...Buffer.from("VP8 "), 2, 0, 0, 0, 7, 7])
-const WEBP_COM_EXIF = new Uint8Array([...Buffer.from("RIFF"), 22, 0, 0, 0, ...Buffer.from("WEBP"), ...Buffer.from("VP8 "), 2, 0, 0, 0, 7, 7, ...Buffer.from("EXIF"), 2, 0, 0, 0, 1, 1])
+// Um WebP mínimo: o cabeçalho RIFF/WEBP e o início de um quadro VP8 (o código 9d 01 2a, a
+// largura e a altura). Passa na conferência pelos bytes e na das dimensões.
+function webpCom(largura: number, altura: number, ...blocos: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const vp8 = Buffer.from([...Buffer.from("VP8 "), 10, 0, 0, 0, 0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, largura & 0xff, (largura >> 8) & 0x3f, altura & 0xff, (altura >> 8) & 0x3f])
+  const corpo = Buffer.concat([Buffer.from("WEBP"), vp8, ...blocos])
+  const tamanho = Buffer.alloc(4)
+  tamanho.writeUInt32LE(corpo.length)
+  return new Uint8Array(Buffer.concat([Buffer.from("RIFF"), tamanho, corpo]))
+}
+const WEBP = webpCom(1024, 768)
+const WEBP_COM_EXIF = webpCom(1024, 768, new Uint8Array([...Buffer.from("EXIF"), 2, 0, 0, 0, 1, 1]))
+const WEBP_ACIMA_DO_LIMITE = webpCom(2001, 1000)
+const WEBP_NO_LIMITE = webpCom(2000, 2000)
+// Sem o início do quadro: as dimensões não são legíveis.
+const WEBP_SEM_DIMENSOES = new Uint8Array([...Buffer.from("RIFF"), 14, 0, 0, 0, ...Buffer.from("WEBP"), ...Buffer.from("VP8 "), 2, 0, 0, 0, 7, 7])
 // Um JPEG com APP1 Exif cujo tamanho passa do fim do arquivo: o servidor não o limpa, e a conferência o recusa.
 const JPEG_CORTADO_COM_EXIF = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 200, ...Buffer.from("Exif"), 0, 0, 0xff, 0xda, 0, 2, 9, 0xff, 0xd9])
 // O JPEG do canvas do Safari (ImageIO), com o Exif técnico e o IPTC vazio (ver o teste do núcleo).
@@ -81,6 +93,8 @@ describe("geração: tudo conferido antes da reserva (um pedido inválido não g
     ["foto que não é imagem", { foto: new File([new Uint8Array([1, 2, 3])], "x.webp") }, "foto"],
     ["foto com EXIF", { foto: new File([WEBP_COM_EXIF], "x.webp") }, "foto"],
     ["JPEG com EXIF numa estrutura que o servidor não limpa", { foto: new File([JPEG_CORTADO_COM_EXIF], "x.jpg") }, "foto"],
+    ["foto acima de 2.000 px no lado maior", { foto: new File([WEBP_ACIMA_DO_LIMITE], "x.webp") }, "foto"],
+    ["foto sem dimensões legíveis", { foto: new File([WEBP_SEM_DIMENSOES], "x.webp") }, "foto"],
   ] as const)("%s: recusa (%s) sem reservar", async (_nome, extra, motivo) => {
     const r = registroEmMemoria()
     const p = provedorFalso(sucesso())
@@ -88,6 +102,15 @@ describe("geração: tudo conferido antes da reserva (um pedido inválido não g
     expect(resposta).toMatchObject({ ok: false, motivo: expect.stringMatching(motivo), contaNaCota: false })
     expect(r.reservas).toEqual([])
     expect(p.corpos).toEqual([])
+  })
+  it("o lado máximo, de que a reserva depende: 2.000 px passa; 2.001, recusado com o motivo", async () => {
+    const r = registroEmMemoria()
+    const p = provedorFalso(sucesso())
+    expect(await gerarVersao(entrada({ foto: new File([WEBP_NO_LIMITE], "x.webp") }), { configuracao: ligada, registro: r.registro, provedor: p, conta: CONTA })).toMatchObject({ ok: true })
+    const acima = await gerarVersao(entrada({ foto: new File([WEBP_ACIMA_DO_LIMITE], "x.webp") }), { configuracao: ligada, registro: r.registro, provedor: p, conta: CONTA })
+    expect(JSON.stringify(acima)).toContain("passa de 2.000 px no lado maior")
+    expect(r.reservas).toHaveLength(1)
+    expect(p.corpos).toHaveLength(1)
   })
   it("reserva recusada pelo banco (em andamento): nada é enviado, e a cota volta junto", async () => {
     const r = registroEmMemoria({ ok: false, motivo: "em_andamento" })
@@ -170,6 +193,16 @@ describe("geração: o envio, a conclusão e a resposta", () => {
     const p = provedorFalso({ ok: true, requestId: null, json: { data: [{ b64_json: Buffer.from(RESULTADO).toString("base64") }], usage: { ...USO, output_tokens: "<script>", extra: "x" } } })
     await gerarVersao(entrada(), { configuracao: ligada, registro: r.registro, provedor: p, conta: CONTA })
     expect(r.conclusoes[0]?.uso).toEqual({ input_tokens: 1855, total_tokens: 3611, input_tokens_details: { text_tokens: 373, image_tokens: 1482 } })
+    // Sem a saída válida, o custo efetivo não é calculado: vale a reserva.
+    expect(r.conclusoes[0]?.custoReal).toBeNull()
+  })
+  it("concluída sem o uso, ou com o uso incoerente: custo efetivo nulo (vale a reserva), e o resultado chega", async () => {
+    for (const usage of [undefined, {}, { ...USO, total_tokens: 1 }, { ...USO, output_tokens: 0 }]) {
+      const r = registroEmMemoria()
+      const p = provedorFalso({ ok: true, requestId: "req_3", json: { data: [{ b64_json: Buffer.from(RESULTADO).toString("base64") }], usage } })
+      expect(await gerarVersao(entrada(), { configuracao: ligada, registro: r.registro, provedor: p, conta: CONTA })).toMatchObject({ ok: true })
+      expect(r.conclusoes[0]).toMatchObject({ estado: "concluida", custoReal: null })
+    }
   })
   it("a cota: desligada, sem consulta; ligada, o número do mês e se é o simulado", async () => {
     const r = registroEmMemoria()

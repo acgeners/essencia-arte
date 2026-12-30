@@ -437,7 +437,7 @@ A integração pode nascer com os três modos no código, mas cada modo e cada p
 
 **Os ambientes:**
 - **Desenvolvimento local:** o provedor simulado por padrão. Uma chamada real só com a chave e o interruptor explícitos no `.env.local`.
-- **Prévias da Vercel:** a ferramenta desligada, sem a chave e sem o interruptor. [F] As prévias usam o banco de produção.
+- **Prévias da Vercel:** a ferramenta desligada, sem a chave e sem o interruptor. [F] As prévias usam o banco de produção. Desde 2026-12-30, o código também as desliga, seja qual for a configuração (§5.9, revisão independente).
 - **Produção:** o interruptor e a chave, só no ambiente Production.
 - **CI e testes:** o provedor simulado e o servidor falso; a chave nunca existe ali.
 
@@ -901,7 +901,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
    - [F] As 40 gerações típicas (cerca de US$ 0,066 cada) continuam cabendo nos US$ 3.
    - **Reserva, custo efetivo e cobrança:**
      - a reserva é o valor separado antes do envio. Ela pesa enquanto a chamada está em andamento e, no fim, nas que não trazem o uso (incertas, recusadas, concluídas sem uso);
-     - o custo efetivo é calculado no servidor pelo uso devolvido e pesa nas concluídas;
+     - o custo efetivo é calculado no servidor pelo uso devolvido e pesa nas concluídas. Quando o uso não permite calcular com segurança (incompleto, inválido, zerado ou incoerente), ele fica vazio e vale a reserva (revisão independente, abaixo);
      - a cobrança oficial é a do painel da OpenAI.
 3. **A nota de privacidade:** "O Essência & Arte não guarda estas instruções: elas valem só nesta sessão, junto de cada versão. Elas vão à OpenAI com a foto e seguem a política de dados dela. Não escreva dados pessoais nem informações sensíveis."
 
@@ -1023,6 +1023,54 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - [F] Publicar o código antes da migration não quebra nada: com `IA_FOTOS` ausente, nada consulta o registro, e a trava das chamadas reais continua fechada no código.
   - [F] O `maxDuration` de 300 s passou no build de prévia da Vercel deste PR. [I] O limite de produção é o mesmo projeto.
 - **O resto da revisão** (segurança da rota, registro, cota, procedência, salvamento e interface): nada a corrigir.
+
+**Revisão independente do ChatGPT** (2026-12-30, PRs #95 e #96; três pontos antes da integração, todos procedentes e corrigidos):
+
+1. **O custo efetivo podia ficar abaixo do que foi cobrado.**
+   - [F] Com o uso incompleto ou inválido, `custoDoUso` tratava o que faltava como zero, e um teste esperava zero para valores inválidos. Exemplo: sem os tokens de saída, uma geração seria registrada por uns US$ 0,014, e não pelos US$ 0,12 da reserva.
+   - **Correção:** quando o uso não permite calcular com segurança, o custo efetivo fica vazio, e o banco soma a reserva. Isso vale para entrada ou saída ausentes, inválidas ou zeradas, e para um total diferente da soma delas. [F] O banco já fazia isso, e há um teste: "concluída sem o uso (custo real vazio) também pesa a reserva".
+   - O detalhe da entrada só vale completo e coerente (texto + imagem = entrada). Sem ele, parcial ou incoerente, toda a entrada é cobrada como imagem, a mais cara, pelo maior número que o uso indica.
+   - Um custo calculado acima da reserva continua pausando a ferramenta para revisão.
+2. **O servidor não conferia as dimensões da foto.**
+   - [F] A conferência via o tipo e o tamanho em bytes. O lado máximo de 2.000 px, de que o pior caso da reserva depende, só era garantido pelo preparo no navegador.
+   - [I] O risco era limitado: a rota só aceita a administração com o segundo fator, e uma geração acima da reserva pausa a ferramenta. Mesmo assim, a regra precisava valer no servidor.
+   - **Correção:** `dimensoesDaImagem` lê a largura e a altura pelo cabeçalho (PNG, os três tipos de WebP e os quadros do JPEG). Usa o mesmo leitor de blocos da procedência, sem nova dependência.
+   - Antes da reserva, o servidor recusa a foto acima de 2.000 px no lado maior ou sem dimensões legíveis.
+   - [F] O leitor deu o mesmo resultado do `sips` em 11 arquivos reais de cada formato, nas medidas-limite de 2.000 e 2.001 px.
+3. **O isolamento dos ambientes dependia só da configuração da Vercel.**
+   - [F] O código recusava o simulado só com `VERCEL_ENV=production`. Uma variável marcada para todos os ambientes ligaria a ferramenta nas prévias, que usam o banco de produção (o registro, a cota e o Storage). Com o simulado, gravaria chamadas simuladas no registro de produção; depois da etapa 8, faria chamadas reais.
+   - **As regras agora:**
+     - as prévias (`VERCEL_ENV=preview`) ficam sempre desligadas;
+     - o simulado só roda fora de qualquer build de produção, ou seja, em desenvolvimento e testes;
+     - num build de produção, o provedor real só liga no Production da Vercel, e ainda com a trava do código liberada e a chave;
+     - num build de produção sem `VERCEL_ENV` (as variáveis de sistema da Vercel não expostas, ou um `next start` local), nada liga.
+   - [F] O desenvolvimento e os testes já usavam o simulado: o `pnpm dev:local` fixa `IA_FOTOS=simulado` e a chave vazia, e os testes de unidade usam provedores falsos e um servidor falso em 127.0.0.1.
+   - Uma chamada real no desenvolvimento continua possível só com `IA_FOTOS=openai` definido à mão, a chave e a trava liberada no código (a etapa 8).
+
+**A sequência segura de integração** (cada passo com a autorização da Ana; nada disso foi feito):
+
+- **[F] Os fatos:**
+  - o projeto mescla por squash (os merges recentes da `main` têm um pai só);
+  - a `main` não tem proteção de ramo, e o repositório não apaga ramos ao mesclar;
+  - todo merge na `main` publica: o deploy de produção começa sozinho, uns 20 s depois (#61, #65 e #66);
+  - as prévias de cada push usam o banco de produção, e agora a ferramenta fica desligada nelas;
+  - o #95 não muda o app: só o script da prova, uma entrada no `package.json`, o `.gitignore`, documentos e testes. O #96 depende dele: o teste dos presets compara com `poc/imagens-ia/nucleo.mjs`.
+- **[F] O #95 não deve ir por squash.** O #96 contém os commits originais do #95 e muda trechos que o #95 criou. Ensaio local, numa cópia descartada:
+  - com o #95 por squash, o merge do #96 conflita em `DIAGNOSTICO-E-PLANO.md` e nesta proposta, e o diff dele passaria a mostrar o #95 de novo;
+  - com o #95 por merge commit, a base do #96 passa a ser o último commit do #95, sem conflito, e o resultado fica igual ao conteúdo do #96.
+- **A ordem:**
+  1. conferir `gh pr checks` com `segredos` verde no último commit dos dois PRs;
+  2. **redirecionar a base do #96 para a `main`** antes de qualquer merge do #95. Sem isso, apagar o ramo do #95 fecha o #96;
+  3. **mesclar o #95 por merge commit** (`gh pr merge 95 --merge`, sem `--delete-branch`). O deploy de produção que vem em seguida publica o mesmo app;
+  4. conferir que o diff do #96 mostra só os commits dele, sem conflito, e que a CI continua verde;
+  5. **aplicar a migration em produção** (etapa 7, com autorização própria), como nas publicações anteriores: primeiro a migration, depois o app. Ela só cria a tabela e as funções, restritas à service role, e o app atual não as usa;
+  6. **mesclar o #96** (squash, como de costume). O deploy publica o código com a ferramenta desligada (`IA_FOTOS` ausente e a trava fechada). Com a migration aplicada antes, nada fica sem a tabela;
+  7. só depois apagar os ramos, se a Ana quiser.
+- **[F] A ordem inversa também não quebraria** (o app antes da migration): com a ferramenta desligada, nada consulta o registro. A ordem acima segue o costume do projeto.
+- **Vão junto para a produção** com o #96, sem depender da ferramenta:
+  - a correção antiga da ordem das imagens ao salvar;
+  - os controles das miniaturas visíveis no toque;
+  - as referências estáticas em `public/ia/estilos/`.
 
 **O que falta e as limitações:**
 - **Nada foi validado com a API real.**

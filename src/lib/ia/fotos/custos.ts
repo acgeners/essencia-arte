@@ -29,24 +29,39 @@ export const COTA_MENSAL = { geracoes: 40, dolares: 3 } as const
 const porMilhao = (tokens: number, preco: number) => (tokens * preco) / 1_000_000
 
 export type Uso = {
-  input_tokens?: number
-  output_tokens?: number
-  input_tokens_details?: { text_tokens?: number; image_tokens?: number }
+  input_tokens?: unknown
+  output_tokens?: unknown
+  total_tokens?: unknown
+  input_tokens_details?: { text_tokens?: unknown; image_tokens?: unknown } | null
 }
 
+const tokens = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null)
+
 /**
- * O custo efetivo de uma chamada concluída, pelo uso da resposta. Sem o detalhe da
- * entrada, toda ela é cobrada como imagem (a mais cara); o desconto de entrada em
- * cache é ignorado (a conta fica por cima). Sem o uso, null.
+ * O custo efetivo de uma chamada concluída, pelo uso da resposta, ou null quando o uso
+ * não permite calcular com segurança: aí vale a reserva (o banco soma a reserva nas
+ * concluídas sem custo efetivo), e a conta nunca fica abaixo do que pode ter sido cobrado.
+ *
+ *   - null: sem o uso; entrada ou saída ausentes, inválidas ou zeradas (uma geração
+ *     concluída sempre tem as duas); ou o total diferente da soma delas;
+ *   - o detalhe da entrada só vale completo e coerente (texto + imagem = entrada). Sem
+ *     ele, parcial ou incoerente, toda a entrada é cobrada como imagem, a mais cara, pelo
+ *     maior número que o uso indica;
+ *   - o desconto de entrada em cache é ignorado (a conta fica por cima).
  */
 export function custoDoUso(uso: Uso | null | undefined): number | null {
   if (!uso || typeof uso !== "object") return null
-  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0)
-  const entrada = num(uso.input_tokens)
-  const det = uso.input_tokens_details
-  const texto = num(det?.text_tokens)
-  const imagem = det ? (typeof det.image_tokens === "number" ? num(det.image_tokens) : Math.max(0, entrada - texto)) : entrada
-  return porMilhao(texto, PRECOS.textoEntrada) + porMilhao(imagem, PRECOS.imagemEntrada) + porMilhao(num(uso.output_tokens), PRECOS.imagemSaida)
+  const entrada = tokens(uso.input_tokens)
+  const saida = tokens(uso.output_tokens)
+  if (!entrada || !saida) return null
+  if (uso.total_tokens !== undefined && tokens(uso.total_tokens) !== entrada + saida) return null
+  const det = uso.input_tokens_details && typeof uso.input_tokens_details === "object" ? uso.input_tokens_details : null
+  const texto = tokens(det?.text_tokens)
+  const imagem = tokens(det?.image_tokens)
+  const doEntrada = texto !== null && imagem !== null && texto + imagem === entrada
+    ? porMilhao(texto, PRECOS.textoEntrada) + porMilhao(imagem, PRECOS.imagemEntrada)
+    : porMilhao(Math.max(entrada, (texto ?? 0) + (imagem ?? 0)), PRECOS.imagemEntrada)
+  return doEntrada + porMilhao(saida, PRECOS.imagemSaida)
 }
 
 /**

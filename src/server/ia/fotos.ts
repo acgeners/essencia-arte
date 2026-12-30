@@ -12,7 +12,7 @@ import { conferirInstrucoes } from "@/lib/ia/fotos/instrucoes"
 import { mensagemDaRecusa, type MotivoDaRecusa, type RespostaDaCota, type RespostaDaGeracao } from "@/lib/ia/fotos/mensagens"
 import { corpoDoPedido, estadoDaFalha, lerResposta, type EstadoFinal } from "@/lib/ia/fotos/pedido"
 import { PRESETS_VERSAO, conferirEstilo } from "@/lib/ia/fotos/presets"
-import { metadadosNaImagem } from "@/lib/ia/fotos/procedencia"
+import { metadadosNaImagem, semMetadadosNoJpeg } from "@/lib/ia/fotos/procedencia"
 import type { ConfiguracaoDasFotos } from "./configuracao"
 import type { Provedor } from "./provedores"
 import type { Registro, Reserva } from "./registro"
@@ -72,7 +72,10 @@ export async function gerarVersao(entrada: EntradaDaGeracao, { configuracao, reg
   const bytes = new Uint8Array(await entrada.foto.arrayBuffer())
   const conferida = conferirImagem("enviada", bytes.length, bytes.subarray(0, 16))
   if (!conferida.ok) return recusa("foto", null, { detalhe: conferida.erro })
-  if (metadadosNaImagem(bytes).length > 0) return recusa("foto", null, { detalhe: "A foto ainda tem dados da câmera ou outros metadados; envie-a pelo formulário, que os retira." })
+  // O JPEG do Safari e do iOS sai do navegador com um Exif técnico e um IPTC vazio: o
+  // servidor retira esses segmentos. Qualquer metadado que sobrar ainda é recusado.
+  const foto = conferida.tipo === "image/jpeg" ? semMetadadosNoJpeg(bytes) : bytes
+  if (metadadosNaImagem(foto).length > 0) return recusa("foto", null, { detalhe: "A foto ainda tem dados da câmera ou outros metadados; envie-a pelo formulário, que os retira." })
   const comInstrucoes = instrucoes.texto !== null
 
   // 2. A reserva, sob a trava do banco (uma por vez, idempotência, cota, revisão).
@@ -90,7 +93,7 @@ export async function gerarVersao(entrada: EntradaDaGeracao, { configuracao, reg
   const idDaReserva = reserva.id
 
   // 3. O envio, uma vez.
-  const corpo = corpoDoPedido({ imagem: bytes, tipo: conferida.tipo, modo: estilo.modo, paleta: estilo.paleta, instrucoes: instrucoes.texto })
+  const corpo = corpoDoPedido({ imagem: foto, tipo: conferida.tipo, modo: estilo.modo, paleta: estilo.paleta, instrucoes: instrucoes.texto })
   const resposta = await provedor.editar(corpo, { produto, modo: estilo.modo, paleta: estilo.paleta })
 
   // 4. A conclusão no registro. Falha do banco aqui não esconde o resultado: a reserva

@@ -2,7 +2,7 @@
 // o registro em memória e provedores falsos, e o cliente real da OpenAI contra um
 // servidor falso no próprio computador (127.0.0.1). Nenhuma chamada sai daqui.
 import { createHash } from "node:crypto"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -11,11 +11,16 @@ import { RESERVA_POR_GERACAO, custoDoUso, type ResumoDoMes } from "@/lib/ia/foto
 import { gerarVersao, lerCota, type EntradaDaGeracao } from "@/server/ia/fotos"
 import { enderecoPermitido, marcarComoSimulada, provedorOpenAI, provedorSimulado, type Provedor, type RespostaDoProvedor } from "@/server/ia/provedores"
 import { tipoPelosBytes } from "@/lib/catalogo/imagens"
+import { metadadosNaImagem } from "@/lib/ia/fotos/procedencia"
 import type { Conclusao, PedidoDeReserva, Registro, Reserva } from "@/server/ia/registro"
 
 // Um WebP mínimo (cabeçalho RIFF/WEBP e um bloco VP8): passa na conferência pelos bytes.
 const WEBP = new Uint8Array([...Buffer.from("RIFF"), 12, 0, 0, 0, ...Buffer.from("WEBP"), ...Buffer.from("VP8 "), 2, 0, 0, 0, 7, 7])
 const WEBP_COM_EXIF = new Uint8Array([...Buffer.from("RIFF"), 22, 0, 0, 0, ...Buffer.from("WEBP"), ...Buffer.from("VP8 "), 2, 0, 0, 0, 7, 7, ...Buffer.from("EXIF"), 2, 0, 0, 0, 1, 1])
+// Um JPEG com APP1 Exif cujo tamanho passa do fim do arquivo: o servidor não o limpa, e a conferência o recusa.
+const JPEG_CORTADO_COM_EXIF = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 200, ...Buffer.from("Exif"), 0, 0, 0xff, 0xda, 0, 2, 9, 0xff, 0xd9])
+// O JPEG do canvas do Safari (ImageIO), com o Exif técnico e o IPTC vazio (ver o teste do núcleo).
+const JPEG_DO_SAFARI = new Uint8Array(readFileSync(join(process.cwd(), "tests/fixtures/imagens/imageio-canvas.jpg")))
 const RESULTADO = new Uint8Array([...Buffer.from("RIFF"), 12, 0, 0, 0, ...Buffer.from("WEBP"), ...Buffer.from("VP8 "), 2, 0, 0, 0, 9, 9])
 const USO = { input_tokens: 1855, input_tokens_details: { text_tokens: 373, image_tokens: 1482 }, output_tokens: 1756, total_tokens: 3611 }
 const CHAVE = "1a000000-0000-4000-8000-00000000c4a1"
@@ -75,6 +80,7 @@ describe("geração: tudo conferido antes da reserva (um pedido inválido não g
     ["instruções com 501 caracteres", { instrucoes: "a".repeat(501) }, "instrucoes"],
     ["foto que não é imagem", { foto: new File([new Uint8Array([1, 2, 3])], "x.webp") }, "foto"],
     ["foto com EXIF", { foto: new File([WEBP_COM_EXIF], "x.webp") }, "foto"],
+    ["JPEG com EXIF numa estrutura que o servidor não limpa", { foto: new File([JPEG_CORTADO_COM_EXIF], "x.jpg") }, "foto"],
   ] as const)("%s: recusa (%s) sem reservar", async (_nome, extra, motivo) => {
     const r = registroEmMemoria()
     const p = provedorFalso(sucesso())
@@ -95,6 +101,21 @@ describe("geração: tudo conferido antes da reserva (um pedido inválido não g
     const p = provedorFalso(sucesso())
     expect(await gerarVersao(entrada(), { configuracao: ligada, registro: r.registro, provedor: p, conta: CONTA })).toMatchObject({ ok: false, motivo: "registro" })
     expect(p.corpos).toEqual([])
+  })
+})
+
+describe("geração: a foto do Safari", () => {
+  it("o JPEG do Safari (Exif técnico e IPTC vazio) é aceito: o servidor tira os dois segmentos, e a foto vai ao provedor sem metadados", async () => {
+    const r = registroEmMemoria()
+    const p = provedorFalso(sucesso())
+    const resposta = await gerarVersao(entrada({ foto: new File([JPEG_DO_SAFARI], "foto.jpg", { type: "image/jpeg" }) }), { configuracao: ligada, registro: r.registro, provedor: p, conta: CONTA })
+    expect(resposta).toMatchObject({ ok: true })
+    const url = String((p.corpos[0]?.images as { image_url: string }[] | undefined)?.[0]?.image_url)
+    expect(url.startsWith("data:image/jpeg;base64,")).toBe(true)
+    const enviada = new Uint8Array(Buffer.from(url.slice("data:image/jpeg;base64,".length), "base64"))
+    expect(metadadosNaImagem(enviada)).toEqual([])
+    expect(enviada.length).toBe(JPEG_DO_SAFARI.length - 136)
+    expect(r.reservas).toHaveLength(1)
   })
 })
 

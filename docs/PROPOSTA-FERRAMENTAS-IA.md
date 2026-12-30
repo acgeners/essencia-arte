@@ -939,7 +939,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - a reserva, uma geração por vez, a idempotência e a expiração;
   - a cota em número, em dólares e por mês;
   - a conclusão só pela própria conta, a trava da revisão e a procedência.
-- **Unidade:** `pnpm test` com 736 de 736:
+- **Unidade:** `pnpm test` com 740 de 740:
   - o texto sem instruções idêntico, byte a byte, ao avaliado nas 9 combinações;
   - o bloco das instruções, a normalização, o limite, os avisos e a nota;
   - a reserva acima do pior caso estrito;
@@ -1008,6 +1008,22 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - [F] durante a geração, os estilos e os fundos ficavam bloqueados, mas sem esmaecer: os rádios do Base UI são `span`, e a classe `disabled:` nunca valia. Agora é `data-disabled:`.
 - **Medidas** (DOM, peça sintética): miniatura de 56 px em todas as larguras; cartões de 79 a 114 px de altura; sem rolagem lateral de 320 a 1440 px; a 1440×900 e a 1366×768, estilo, fundo e instruções cabem na lateral sem rolar.
 
+**Revisão técnica pré-integração** (2026-12-29, o PR #96 inteiro, sem chamadas pagas):
+
+- **Um defeito, confirmado e corrigido: no Safari e em todo navegador do iOS, toda geração seria recusada.**
+  - [F] O WebKit não grava WebP no canvas, e o preparo da foto cai para JPEG. O codificador JPEG do WebKit é o `CGImageDestination` do ImageIO. Reproduzido no macOS com as mesmas chamadas, ele grava um APP1 Exif de 76 bytes (só o espaço de cor e as dimensões) e um APP13 de 56 bytes (IPTC vazio).
+  - [F] A conferência do servidor recusava qualquer APP1 ou APP13: "A foto ainda tem dados da câmera".
+  - **Correção:** o servidor retira do JPEG os segmentos de metadados (APP1, APP13 e comentários) antes de conferir e enviar, e mantém o resto byte a byte (`semMetadadosNoJpeg`). O que sobrar continua recusado, e uma estrutura inesperada fica como veio, para a conferência decidir. [F] O JPEG limpo decodifica com os mesmos pixels no ImageIO e no libvips.
+  - A amostra do ImageIO está em `tests/fixtures/imagens/`, com o script que a gera (uma elipse, nada de câmera). Os testes cobrem a amostra, o envio sem metadados ao provedor e as estruturas que não são limpas.
+  - [I] **Limitação:** o ambiente não tem um navegador WebKit, e o fluxo inteiro no Safari não foi testado num navegador. A conferência foi feita contra a saída do codificador que o WebKit usa.
+- **A integração:**
+  - [F] A migration (`20261229000000`) vem depois da última da `main` (`20261228000002`), e a `main` está contida no ramo.
+  - [F] O #96 depende do #95: o teste dos presets compara com `poc/imagens-ia/nucleo.mjs`. A ordem é mesclar o #95 e depois o #96, e a base do #96 vai para a `main` antes de mesclar o #95 com `--delete-branch`.
+  - [F] A reversão foi testada no banco local, numa transação sempre desfeita. Com linhas no registro e sem a declaração de exportação, ela é recusada. Com a declaração, remove a tabela e as 6 funções, e a migration aplicada de novo recria tudo. Os dados da avaliação ficaram intactos.
+  - [F] Publicar o código antes da migration não quebra nada: com `IA_FOTOS` ausente, nada consulta o registro, e a trava das chamadas reais continua fechada no código.
+  - [F] O `maxDuration` de 300 s passou no build de prévia da Vercel deste PR. [I] O limite de produção é o mesmo projeto.
+- **O resto da revisão** (segurança da rota, registro, cota, procedência, salvamento e interface): nada a corrigir.
+
 **O que falta e as limitações:**
 - **Nada foi validado com a API real.**
   - A qualidade das instruções adicionais só se conhece na etapa 8, numa das gerações já previstas, com autorização.
@@ -1017,6 +1033,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
 - **Com a ferramenta desligada,** o salvamento não consulta o registro (ele pode nem existir ainda no banco de produção). O manifesto da OpenAI continua marcando o `ia-`.
 - **O aviso de sucesso** (o `sonner` do painel, no topo da tela) cobre por alguns segundos os botões de zoom do editor. É o padrão do painel, e ficou como está.
 - **No simulado sem exemplos,** cada "versão" é a própria foto: serve para testar o fluxo, não o resultado.
+- **O Safari e o iOS** não foram testados num navegador WebKit; a foto deles foi conferida contra a saída do codificador que o WebKit usa (revisão pré-integração, acima). Vale incluir o Safari na validação da etapa 8.
 
 ## 6. Pré-requisitos e estado
 

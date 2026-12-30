@@ -1232,4 +1232,10 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - imagens, catálogo e situação verdes;
   - unidade 736 de 736; lint e typecheck limpos;
   - capturas com a peça sintética a 1440, 1366, 768, 390 e 320 px.
-- **Próximo:** a revisão técnica do PR #96. |
+- **Revisão técnica pré-integração (o PR inteiro):**
+  - um defeito, confirmado e corrigido. No Safari e no iOS, o JPEG do canvas (ImageIO) traz um Exif técnico e um IPTC vazio, que o servidor recusava: toda geração falharia. Agora o servidor retira esses segmentos antes de conferir e enviar, com o resto byte a byte;
+  - a reversão da migration foi testada numa transação desfeita (recusa sem a declaração de exportação; remove e recria);
+  - a ordem das migrations foi conferida; o #96 depende do #95 (teste dos presets);
+  - unidade 740 de 740, `pnpm test:ia-fotos` 23 de 23, banco 41 de 41;
+  - limitação: sem navegador WebKit no ambiente, o fluxo no Safari não foi testado num navegador.
+- **Próximo:** a aprovação do PR #96; a publicação (etapa 7) e a validação com a API real (etapa 8), com autorizações próprias. |

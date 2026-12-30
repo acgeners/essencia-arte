@@ -1,6 +1,8 @@
 // Edição de fotografias com IA (docs/PROPOSTA-FERRAMENTAS-IA.md, §5.4 a §5.8): as
 // funções puras. Os presets, as instruções adicionais e os avisos, os custos e a
 // reserva, o pedido, a procedência, a ordem das imagens, a configuração e a origem.
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { montarInstrucao as montarDaProva } from "../../poc/imagens-ia/nucleo.mjs"
 import { MODOS, ORDEM_DAS_PALETAS, ORDEM_DOS_MODOS, conferirEstilo, montarInstrucao, type Modo, type Paleta } from "@/lib/ia/fotos/presets"
@@ -8,7 +10,7 @@ import { AJUDA_DAS_INSTRUCOES, LIMITE_INSTRUCOES, NOTA_DE_PRIVACIDADE, avisosDas
 import { COTA_MENSAL, RESERVA_POR_GERACAO, cotaDoMes, custoDoUso, piorCasoDaGeracao, tokensDaFoto } from "@/lib/ia/fotos/custos"
 import { CHAVES_DO_PEDIDO, corpoDoPedido, estadoDaFalha, lerResposta } from "@/lib/ia/fotos/pedido"
 import { TEXTO_DA_CONFERENCIA, mensagemDoSalvamento, textoDaCota } from "@/lib/ia/fotos/mensagens"
-import { metadadosNaImagem, procedenciaNaImagem } from "@/lib/ia/fotos/procedencia"
+import { metadadosNaImagem, procedenciaNaImagem, semMetadadosNoJpeg } from "@/lib/ia/fotos/procedencia"
 import { LADO_MAXIMO, caminhoDoArquivoNovo, ehImagemGerada, ordenarImagens } from "@/lib/catalogo/imagens"
 import { CHAMADAS_REAIS, lerConfiguracaoDasFotos } from "@/server/ia/configuracao"
 import { mesmaOrigem } from "@/server/mesma-origem"
@@ -224,6 +226,33 @@ describe("procedência e metadados", () => {
     expect(metadadosNaImagem(webp([["VP8 ", texto("xx")]]))).toEqual([])
     const jpegComExif = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 8, ...texto("Exif"), 0, 0, 0xff, 0xda])
     expect(metadadosNaImagem(jpegComExif)).toEqual(["exif"])
+  })
+  // O JPEG que o canvas do Safari grava: o codificador do WebKit é o CGImageDestination do
+  // ImageIO, só com a qualidade. A amostra foi gerada no macOS pelo script ao lado dela (uma
+  // elipse; nada de câmera): APP0, um APP1 Exif de 76 bytes (espaço de cor e dimensões) e um
+  // APP13 de 56 (IPTC vazio).
+  const IMAGEIO = new Uint8Array(readFileSync(join(process.cwd(), "tests/fixtures/imagens/imageio-canvas.jpg")))
+  it("o JPEG do canvas do Safari traz um Exif técnico e um IPTC vazio; sem eles, o resto fica byte a byte", () => {
+    expect(metadadosNaImagem(IMAGEIO)).toEqual(["exif", "iptc"])
+    const limpo = semMetadadosNoJpeg(IMAGEIO)
+    expect(metadadosNaImagem(limpo)).toEqual([])
+    // Saem o APP1 (bytes 20 a 97) e o APP13 (98 a 155), com os marcadores; nada mais muda.
+    expect(limpo.length).toBe(IMAGEIO.length - (2 + 76) - (2 + 56))
+    expect(Buffer.from(limpo.subarray(0, 20)).equals(Buffer.from(IMAGEIO.subarray(0, 20)))).toBe(true)
+    expect(Buffer.from(limpo.subarray(20)).equals(Buffer.from(IMAGEIO.subarray(156)))).toBe(true)
+  })
+  it("sem metadados, com estrutura inesperada ou fora do JPEG, os bytes voltam como vieram (e a conferência decide)", () => {
+    const semNada = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xda, 0, 2, 9, 0xff, 0xd9])
+    expect(semMetadadosNoJpeg(semNada)).toBe(semNada)
+    const cortado = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 40, ...texto("Exif")])
+    expect(semMetadadosNoJpeg(cortado)).toBe(cortado)
+    expect(metadadosNaImagem(semMetadadosNoJpeg(cortado))).toEqual(["exif"])
+    const comPreenchimento = new Uint8Array([0xff, 0xd8, 0xff, 0xff, 0xe1, 0, 8, ...texto("Exif"), 0, 0, 0xff, 0xda, 0, 2, 9])
+    expect(semMetadadosNoJpeg(comPreenchimento)).toBe(comPreenchimento)
+    const comentarioEXmp = new Uint8Array([0xff, 0xd8, 0xff, 0xfe, 0, 4, 0x6f, 0x69, 0xff, 0xe1, 0, 6, ...texto("http"), 0xff, 0xe2, 0, 3, 7, 0xff, 0xda, 0, 2, 9, 0xff, 0xd9])
+    expect([...semMetadadosNoJpeg(comentarioEXmp)]).toEqual([0xff, 0xd8, 0xff, 0xe2, 0, 3, 7, 0xff, 0xda, 0, 2, 9, 0xff, 0xd9])
+    const webpComExif = webp([["VP8 ", texto("xx")], ["EXIF", texto("Exif")]])
+    expect(semMetadadosNoJpeg(webpComExif)).toBe(webpComExif)
   })
 })
 

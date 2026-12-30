@@ -1137,7 +1137,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
 
 ### 5.10 A etapa 8: configuração e validação operacional (procedimento aprovado pela Ana em 2026-12-30, com ajustes)
 
-**Situação** (2026-12-30, 20:05 UTC): **etapa 8 concluída funcionalmente.** A ferramenta está ativa em produção para o uso normal, dentro dos limites (decisão da Ana). Fica pendente só a conferência da cobrança no painel da OpenAI, que atrasa até 24 h.
+**Situação** (2026-12-30, 20:05 UTC): **etapa 8 concluída funcionalmente.** A ferramenta está ativa em produção para o uso normal, dentro dos limites (decisão da Ana). Fica pendente só a conferência da cobrança oficial no painel da OpenAI, que atrasa até 24 h. Decisões finais da Ana: a imagem fica no catálogo, a ferramenta segue ativa e a chave da prova é revogada por ela.
 
 **Registro da validação** (2026-12-30, horários em UTC):
 - **As configurações, confirmadas pela Ana:**
@@ -1194,8 +1194,8 @@ Nada mais mudou: as estruturas, as contas e as outras tabelas continuam iguais, 
   - [R] Por ora, nenhuma mudança: a versão continuou no formulário, e nada se perdeu.
 - **A posição da versão:** gerada a partir da capa, ela entra logo depois e empurra a segunda original para a terceira posição.
 - **Uma geração** prova a integração, não a qualidade em todos os estilos. A avaliação representativa da prova continua valendo, e cada imagem segue com aprovação humana.
-- **A imagem gerada ficou pública na Caneta Avião.** A Ana decide se ela permanece no catálogo.
-- **A chave da prova** continua no `.env.local`. Com a regra do Production, ela não faz chamadas nem no `next dev`. [R] Revogá-la, já que a de produção a substitui; a decisão é da Ana.
+- **A imagem gerada fica como fotografia adicional da Caneta Avião** (decisão da Ana, 2026-12-30).
+- **A chave da prova é revogada pela Ana, direto na OpenAI** (decisão de 2026-12-30). A de produção continua. Mesmo antes da revogação, a regra do Production já impedia chamadas com ela fora da Vercel, inclusive no `next dev`. Depois, a linha dela no `.env.local` fica inerte.
 
 **O uso normal:**
 - a ferramenta fica ativa, dentro da cota do app (40 gerações e US$ 3 por mês) e do limite rígido do projeto na OpenAI (US$ 3);

@@ -28,7 +28,7 @@
    - A trava foi liberada no #99 (`d416f48`).
    - A geração de validação, na Caneta Avião, custou US$ 0,06242, e a procedência, o salvamento e a loja foram conferidos.
 
-   **Pendente:** a cobrança no painel da OpenAI (até 24 h) e a decisão da Ana sobre manter a imagem no catálogo. A sugestão de descrição continua planejada, sem escolha antecipada do modelo.
+   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). A sugestão de descrição continua planejada, sem escolha antecipada do modelo.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -1315,4 +1315,5 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - a cota em "1 de 40 gerações utilizadas";
   - as originais e a capa preservadas, e os dados iguais, salvo o contador de versão da personalização;
   - a linha de base com só as mudanças esperadas.
+- **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa, e a chave da prova é revogada por ela na OpenAI; a de produção continua.
 - **Pendente:** a cobrança no painel da OpenAI (até 24 h). |

@@ -742,7 +742,7 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
    - o interruptor ligado;
    - uma ou duas gerações com fotos autorizadas, uma delas com instruções adicionais (seção 5.8, ponto 7);
    - a conferência da cota, do registro, da procedência e da exibição no Safari e no Chrome;
-   - **o procedimento, por fases, está na seção 5.10** (preparado em 2026-12-30).
+   - **o procedimento, por fases, está na seção 5.10** (preparado em 2026-12-30). ✅ **Concluída funcionalmente em 2026-12-30**, com a ferramenta ativa (registro na seção 5.10).
 
 ### 5.8 Instruções adicionais (pedido da Ana em 2026-12-29; proposta, sem implementação)
 
@@ -1137,10 +1137,70 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
 
 ### 5.10 A etapa 8: configuração e validação operacional (procedimento aprovado pela Ana em 2026-12-30, com ajustes)
 
-**Situação** (2026-12-30, 18:05 UTC):
-- **As fases 1 a 4 estão feitas, com a trava fechada.**
-- **O PR da liberação (fase 5) está pronto, sem merge.** O merge depende da autorização da Ana, e é ele que liga a ferramenta.
-- **A geração de validação (fase 6)** também depende de autorização própria.
+**Situação** (2026-12-30, 20:05 UTC): **etapa 8 concluída funcionalmente.** A ferramenta está ativa em produção para o uso normal, dentro dos limites (decisão da Ana). Fica pendente só a conferência da cobrança no painel da OpenAI, que atrasa até 24 h.
+
+**Registro da validação** (2026-12-30, horários em UTC):
+- **As configurações, confirmadas pela Ana:**
+  - **na Vercel:** `OPENAI_API_KEY` protegida e `IA_FOTOS=openai`, as duas só no Production;
+  - **na OpenAI:**
+    - o projeto de produção, com limite rígido mensal de US$ 3 e alertas em US$ 1 e US$ 2,50;
+    - só o `gpt-image-2.6-sunburst` permitido;
+    - a chave restrita às imagens;
+    - a recarga automática desativada.
+- **18:41:12:** o #99 mesclado por squash (`d416f48`, árvore idêntica à do `d6b23a1`), com a `segredos` verde. O deploy de ativação terminou às 18:41:37.
+  - A loja e as 6 páginas de produto seguiram normais, e a rota da IA continuou recusando quem não tem sessão.
+  - O registro ainda estava vazio.
+- **A geração**, uma só, autorizada pela Ana e feita por ela no painel:
+  - a Caneta Avião, no Cenário decorativo com Off-white e as instruções adicionais da Ana;
+  - [F] concluída em 30,7 s.
+  - A Ana aprovou a qualidade e a fidelidade, e as instruções foram atendidas.
+- **O salvamento** foi feito pela Ana depois da aprovação, com a mensagem "Produto atualizado!".
+  - Na primeira conferência, o produto ainda não tinha sido salvo: a versão estava só no formulário. Ela foi salva em seguida, sem nova geração.
+
+**Os critérios** [F, conferidos por leitura no banco, no Storage e na loja]:
+
+| Critério | Resultado |
+|---|---|
+| 1. A geração | ✅ Uma chamada, concluída em 30,7 s, sem erro e sem nova tentativa |
+| 2. A fidelidade e as instruções | ✅ Aprovadas pela Ana |
+| 3. O registro | ✅ `concluida`, com o modelo, `decorativo`, `offwhite`, os presets `2026-12-28` e `com_instrucoes`. Custo real de US$ 0,06242, igual ao recalculado pelo uso e abaixo da reserva de US$ 0,12 (sem revisão). Entrada de 1.396 tokens (476 de texto e 920 da foto, o que bate com a foto de 720×1280) e saída de 1.756. O id do pedido presente |
+| 4. A procedência | ✅ O arquivo `products/ia-38bcdaac-….webp`, em 1024×1024 e com 77.174 bytes. O SHA-256 é igual ao do registro, o manifesto C2PA da OpenAI está presente, e o caminho ficou ligado à geração |
+| 5. A loja | ✅ A imagem está na página do produto. A otimização da Vercel responde 200 em todos os tamanhos usados (de 32 a 3.840 px de largura pedida, servidos até 1024×1024): WebP com o Accept do Safari e AVIF com o do Chrome |
+| 6. A cota | ✅ "1 de 40 gerações utilizadas" (a Ana viu na tela); uma linha no registro |
+| 7. A cobrança | ⏳ No painel da OpenAI, em até 24 h; o custo do projeto deve ser de até US$ 0,0624 |
+| 8. A linha de base | ✅ Só as mudanças esperadas (abaixo) |
+
+**A Caneta Avião depois do salvamento** [F]:
+- 3 imagens: as 2 originais, iguais e na mesma ordem entre si, e a gerada na posição 2, logo depois da capa, como previsto.
+- A capa é a mesma, e a segunda original passou para a terceira posição.
+- Os demais dados são iguais, campo por campo, aos do backup de antes: nome, categoria, preço, prazos, situação, descrição e os campos e o formato da personalização.
+  - A única diferença é a `versao` da personalização, que foi de 2 para 3. É o controle de edição simultânea que o banco sobe a cada salvamento (migration `20261223000000`).
+
+**As mudanças na produção** (linha de base `20-04-03` contra a `18-04-35`, de antes da geração), todas esperadas:
+- uma linha em `ia_chamadas`;
+- os dados de `products` (a imagem nova e a `versao`);
+- uma linha em `personalizacao_historico`, gravada pelo gatilho a cada salvamento;
+- o contador `catalogo_versao`;
+- um arquivo a mais no Storage, com exatamente os 77.174 bytes do WebP.
+
+Nada mais mudou: as estruturas, as contas e as outras tabelas continuam iguais, e não houve arquivos órfãos nem imagens descartadas.
+
+**Limitações e observações:**
+- **A cobrança oficial** ainda não foi conferida: o painel da OpenAI atrasa. É o critério 7.
+- **O navegador usado na geração** não ficou registrado. A exibição no Safari e no Chrome foi conferida pelo formato que a otimização serve a cada um, não por inspeção visual nos dois.
+- **O Safari do iPhone** não foi testado. Uma foto que o servidor não aceite é recusada antes da reserva, sem cobrança.
+- **"Adicionar ao produto" só põe a versão no formulário,** e é "Salvar" que grava. O aviso "Imagens geradas com IA ainda não salvas" já existe.
+  - [I] Foi o que atrasou o salvamento.
+  - [R] Por ora, nenhuma mudança: a versão continuou no formulário, e nada se perdeu.
+- **A posição da versão:** gerada a partir da capa, ela entra logo depois e empurra a segunda original para a terceira posição.
+- **Uma geração** prova a integração, não a qualidade em todos os estilos. A avaliação representativa da prova continua valendo, e cada imagem segue com aprovação humana.
+- **A imagem gerada ficou pública na Caneta Avião.** A Ana decide se ela permanece no catálogo.
+- **A chave da prova** continua no `.env.local`. Com a regra do Production, ela não faz chamadas nem no `next dev`. [R] Revogá-la, já que a de produção a substitui; a decisão é da Ana.
+
+**O uso normal:**
+- a ferramenta fica ativa, dentro da cota do app (40 gerações e US$ 3 por mês) e do limite rígido do projeto na OpenAI (US$ 3);
+- uma vez por mês, o registro é conferido com o painel da OpenAI;
+- desligar segue a desativação abaixo: revogar a chave e depois o revert da liberação, pré-autorizado para problemas relevantes.
 
 **As decisões da Ana** (2026-12-30), que ajustam a proposta inicial desta seção:
 - **Os limites:**
@@ -1219,7 +1279,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - [F] o código liga o provedor real só no Production da Vercel (testes da fase 0);
   - [F] o `pnpm dev:local` fixa o simulado e a chave vazia.
 
-**Fase 5. A liberação** (autorização: o merge do PR da liberação).
+**Fase 5. A liberação** ✅ (autorização: o merge do PR da liberação; #99, `d416f48`, 18:41:12 UTC).
 - **O PR:**
   - `CHAMADAS_REAIS.liberadas = true`;
   - os testes da trava: o valor desta versão e o comportamento com ela fechada;
@@ -1233,7 +1293,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - o botão "IA" aparece nas fotos, e o editor mostra "0 de 40 gerações utilizadas".
   - Se `disponivel` vier `false`, falta configuração no Production: a variável, o formato da chave ou as variáveis de sistema. Corrige-se sem custo.
 
-**Fase 6. A validação** (autorização: a geração paga e o envio da foto da Caneta Avião).
+**Fase 6. A validação** ✅ (autorização: a geração paga e o envio da foto da Caneta Avião; registro acima).
 - **Os passos:**
   1. a foto da Caneta Avião com a peça inteira e o botão "IA";
   2. o Cenário decorativo, o Off-white quente e as instruções da Ana;
@@ -1317,9 +1377,9 @@ O Instant Rollback da Vercel fica só para o caso de o revert estar indisponíve
   - o merge do #98;
   - a configuração das credenciais, pela Ana;
   - o revert de emergência, pré-autorizado;
-- **pendentes:**
-  - o merge do PR da liberação (fase 5);
-  - a geração paga e o envio da foto da Caneta Avião (fase 6).
+  - o merge do PR da liberação (fase 5, feito);
+  - a geração paga e o envio da foto da Caneta Avião (fase 6, feita);
+- **pendente:** nenhuma autorização. Uma nova geração no uso normal fica a critério da Ana, dentro da cota.
 
 ## 6. Pré-requisitos e estado
 

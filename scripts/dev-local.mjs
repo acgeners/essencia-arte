@@ -42,6 +42,10 @@ const env = {
   // Resultados já existentes para a avaliação visual: IA_FOTOS_EXEMPLOS=<pasta>.
   IA_FOTOS: process.env.IA_FOTOS === "0" ? "" : "simulado",
   OPENAI_API_KEY: "",
+  // Sugestão de descrição por IA: também só o simulado, e a chave de texto vazia.
+  // Para desligar: IA_DESCRICOES=0 pnpm dev:local.
+  IA_DESCRICOES: process.env.IA_DESCRICOES === "0" ? "" : "simulado",
+  OPENAI_API_KEY_TEXTO: "",
 }
 console.log(`App em http://localhost:3200, com o banco local (${status.API_URL}).`)
 const next = spawn("npx", ["next", "dev", "-p", "3200"], { env, stdio: "inherit" })

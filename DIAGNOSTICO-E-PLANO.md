@@ -8,13 +8,14 @@
 
 ---
 
-## 0. Situação em 2026-12-27 (comece por aqui)
+## 0. Situação em 2026-12-30 (comece por aqui)
 
 > **Objetivo desde 2026-12-15: portfólio, sem operação comercial** ([`docs/PLANO-PORTFOLIO.md`](docs/PLANO-PORTFOLIO.md)). As funcionalidades comerciais ficam preservadas e reativáveis. O retrato anterior deste §0 (2026-12-10) fica no histórico do Git; as etapas, no log (§12).
 
 **No ar** (produção = `main`, Next.js 16.5.1, Postgres 17.12.0.002):
 - loja em **modo demonstração**: nenhum pedido gravado, nenhum PIX, nenhum WhatsApp; a trava do banco recusa pedidos (EA008) e o cadastro está desligado no Auth;
-- 36 migrations, a última da onda 4 (`20261227000000`); piso de reversão **O4** desde 2026-12-21 (o padrão de Canetas, da etapa 3a);
+- 40 migrations, a última a da edição de fotografias com IA (`20261229000000`); piso de reversão **O4** desde 2026-12-21 (o padrão de Canetas, da etapa 3a);
+- a edição de fotografias com IA ativa no painel desde 2026-12-30 (§0, item 3);
 - dados de teste anonimizados (2026-12-16): 14 pedidos de teste, todos cancelados;
 - ping diário funcionando (OPS-7, conferido em 2026-12-21).
 
@@ -28,7 +29,7 @@
    - A trava foi liberada no #99 (`d416f48`).
    - A geração de validação, na Caneta Avião, custou US$ 0,06242, e a procedência, o salvamento e a loja foram conferidos.
 
-   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). A sugestão de descrição continua planejada, sem escolha antecipada do modelo.
+   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). **A sugestão de descrição foi aprovada pela Ana e implementada localmente em 2026-12-30** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1), com o provedor simulado e a migration só no banco local. A publicação depende de autorização própria.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -1317,3 +1318,44 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - a linha de base com só as mudanças esperadas.
 - **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa, e a chave da prova é revogada por ela na OpenAI; a de produção continua.
 - **Pendente:** a cobrança no painel da OpenAI (até 24 h). |
+| 2026-12-30 | **Sugestão de descrição por IA: investigação e proposta** (autorizadas pela Ana só a investigação e o planejamento; nada implementado, nenhuma chamada paga). Em `docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1.
+- **O estado:** nenhum dos 6 produtos publicados tem descrição; não há campo de material nem de dimensões. A personalização tem de 5 a 7 campos e de 25 a 37 opções por produto.
+- **A recomendação:**
+  - um painel simples abaixo do campo Descrição, com "Usar", "Desfazer" e "Descartar", sem salvamento automático;
+  - os dados do cadastro, mais os fatos da loja e as instruções da administração;
+  - avisos locais e aprovação humana;
+  - o `gpt-6-luna` (cerca de US$ 0,0006 por sugestão), num projeto próprio da OpenAI;
+  - o registro e as funções da edição de fotos reaproveitados, com cota, interruptor, trava e chave próprios;
+  - uma migration pequena (`ferramenta = 'descricao'` e o `modo` só nas fotos);
+  - testes simulados e 3 chamadas de validação.
+- **Sete decisões de produto** com a Ana: as fontes de fatos, a foto, os fatos da loja e as opções, o modelo único, a lista de afirmações, o estilo e o limite.
+- **Também corrigido o topo do §0:** a data, as 40 migrations e a ferramenta ativa. |
+| 2026-12-30 | **Sugestão de descrição por IA: proposta aprovada e implementação local** (autorizados pela Ana: atualizar a proposta, implementar com o simulado, a migration só no banco local, os testes, os commits e o PR; não autorizados: chamadas reais, credenciais, migrations em produção, merges e deploys).
+- **As decisões da Ana:**
+  - os fatos da peça podem vir nas instruções;
+  - sem foto;
+  - o `gpt-6-luna`, sem comparação;
+  - "Dados usados" e os avisos, sem a lista de afirmações;
+  - 100 sugestões e US$ 0,50 no app, e US$ 1 rígido num projeto próprio da OpenAI;
+  - os fatos gerais da loja e as diretrizes de escrita e de fidelidade;
+  - a privacidade corrigida: rascunhos, produtos novos e instruções não são necessariamente públicos;
+  - as respostas atrasadas nunca aplicadas a outro formulário.
+- **A implementação:**
+  - a migration `20261230000000` (a ferramenta `descricao` no registro, sem mudar as funções), aplicada só no banco local;
+  - a configuração, a trava e a chave próprias;
+  - o cliente de texto, que compartilha o envio com o das fotos;
+  - a rota, o painel no formulário e o simulado.
+- **Os testes:** unidade 786 de 786; banco 58 de 58 (17 novos, mais os 41 das fotos); e2e da descrição 14 de 14 e das fotos 23 de 23. Os dados locais da avaliação ficaram intactos. |
+| 2026-12-30 | **Sugestão de descrição por IA: revisão técnica e visual do PR #101** (autorizados: ajustes locais, testes, capturas, documentação e push; sem chamadas pagas, credenciais, migration em produção, merge nem deploy).
+- **Os dois pontos do ChatGPT procedem e foram corrigidos:** "Dados usados" desatualizado e "Usar" habilitado acima de 1.000 caracteres.
+- **Dois pontos novos, corrigidos:**
+  - os dados listavam campos que a loja não mostra (o campo sem opções e o item com o material inativo). Agora seguem a regra do motor da loja;
+  - digitar no painel marcava o produto como alterado.
+- **A categoria trocada antes de salvar já estava correta.**
+- **As melhorias de UX:**
+  - "Usar" passou a ser o botão principal;
+  - o painel fecha depois de "Usar", com a confirmação e "Desfazer" ao lado do campo;
+  - a mensagem de limite não se repete mais;
+  - o foco e o anúncio para o leitor de tela.
+- **As capturas** ficam em `docs/capturas/descricao-ia/`.
+- **Os testes:** unidade 790 de 790; e2e da descrição 19 de 19. |

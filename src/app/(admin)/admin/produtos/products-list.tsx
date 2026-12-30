@@ -123,6 +123,7 @@ export function ProductsList({
   categories,
   situacaoInicial = "publicado",
   iaFotos = false,
+  iaDescricoes = false,
 }: {
   products: Product[]
   categories: Category[]
@@ -130,6 +131,8 @@ export function ProductsList({
   situacaoInicial?: Situacao
   /** A edição de fotografias com IA está ligada (o botão "IA" nas fotos do formulário). */
   iaFotos?: boolean
+  /** A sugestão de descrição com IA está ligada (o botão "Sugerir com IA" no formulário). */
+  iaDescricoes?: boolean
 }) {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
@@ -451,6 +454,7 @@ export function ProductsList({
           categories={categories}
           onClose={() => setIsFormOpen(false)}
           iaFotos={iaFotos}
+          iaDescricoes={iaDescricoes}
         />
       )}
       {confirmacao}

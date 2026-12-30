@@ -46,53 +46,66 @@ export function enderecoPermitido(base?: string): string {
 const codigoSeguro = (v: unknown) => (typeof v === "string" ? v.replace(/\bsk-[A-Za-z0-9_*-]{3,}/g, "sk-…").replace(/[^\w.:-]/g, "").slice(0, 60) || null : null)
 
 /**
- * O cliente da OpenAI. O endereço real só é aceito no ambiente Production da Vercel
- * (a mesma regra da configuração, repetida aqui): um teste ou um script que monte o
- * cliente direto, sem passar pela configuração, não chega à API de verdade. Os testes
- * usam o servidor falso em 127.0.0.1.
+ * O endereço da OpenAI para um cliente: o real só no ambiente Production da Vercel
+ * (a mesma regra da configuração, repetida aqui), de modo que um teste ou um script
+ * que monte o cliente direto, sem passar pela configuração, não chegue à API de
+ * verdade. Os testes usam o servidor falso em 127.0.0.1. Vale para os dois clientes
+ * (a edição de imagens e o texto da sugestão de descrição).
  */
-export function provedorOpenAI({ chave, modelo, base, tempoLimiteMs = TEMPO_LIMITE_MS, env = process.env }: { chave: string; modelo: string; base?: string; tempoLimiteMs?: number; env?: Record<string, string | undefined> }): Provedor {
-  if (!chave) throw new Error("falta a chave da OpenAI")
+export function enderecoDaOpenAI(base: string | undefined, env: Record<string, string | undefined> = process.env): string {
   const endereco = enderecoPermitido(base)
   if (endereco === BASE_OPENAI && !noProductionDaVercel(env)) throw new Error("a API real da OpenAI só é chamada no ambiente Production da Vercel")
-  const url = `${endereco}/images/edits`
+  return endereco
+}
+
+/**
+ * Um POST em JSON à OpenAI, uma vez, sem nova tentativa: a chave só no cabeçalho, o
+ * tempo limite, sem seguir redirecionamento, e os erros reduzidos a um código curto
+ * sem nada da chave. Comum aos dois clientes.
+ */
+export async function postarNaOpenAI(url: string, chave: string, corpo: Record<string, unknown>, tempoLimiteMs: number): Promise<RespostaDoProvedor> {
+  let r: Response
+  try {
+    r = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
+      body: JSON.stringify(corpo),
+      signal: AbortSignal.timeout(tempoLimiteMs),
+      redirect: "error",
+      cache: "no-store",
+    })
+  } catch (e) {
+    const err = e as { name?: string; cause?: { code?: string } }
+    const codigo = err?.cause?.code ?? (err?.name === "TimeoutError" ? "TEMPO_ESGOTADO" : (err?.name ?? null))
+    return { ok: false, status: null, codigoDeRede: codigoSeguro(codigo), codigo: codigoSeguro(codigo), requestId: null }
+  }
+  const requestId = codigoSeguro(r.headers.get("x-request-id"))
+  let json: unknown = null
+  try {
+    json = await r.json()
+  } catch (e) {
+    // Resposta cortada no meio: o pedido foi processado ou não; não dá para saber.
+    if (r.ok) {
+      const err = e as { name?: string }
+      const codigo = err?.name === "TimeoutError" ? "TEMPO_ESGOTADO" : "RESPOSTA_INCOMPLETA"
+      return { ok: false, status: null, codigoDeRede: codigo, codigo, requestId }
+    }
+  }
+  if (!r.ok) {
+    const erro = (json as { error?: { code?: unknown; type?: unknown } } | null)?.error
+    return { ok: false, status: r.status, codigoDeRede: null, codigo: codigoSeguro(erro?.code ?? erro?.type ?? `http_${r.status}`), requestId }
+  }
+  return { ok: true, json, requestId }
+}
+
+/** O cliente da edição de imagens da OpenAI (o endereço pela regra de enderecoDaOpenAI). */
+export function provedorOpenAI({ chave, modelo, base, tempoLimiteMs = TEMPO_LIMITE_MS, env = process.env }: { chave: string; modelo: string; base?: string; tempoLimiteMs?: number; env?: Record<string, string | undefined> }): Provedor {
+  if (!chave) throw new Error("falta a chave da OpenAI")
+  const url = `${enderecoDaOpenAI(base, env)}/images/edits`
   return {
     nome: "openai",
     modelo,
-    async editar(corpo) {
-      let r: Response
-      try {
-        r = await fetch(url, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${chave}`, "Content-Type": "application/json" },
-          body: JSON.stringify(corpo),
-          signal: AbortSignal.timeout(tempoLimiteMs),
-          redirect: "error",
-          cache: "no-store",
-        })
-      } catch (e) {
-        const err = e as { name?: string; cause?: { code?: string } }
-        const codigo = err?.cause?.code ?? (err?.name === "TimeoutError" ? "TEMPO_ESGOTADO" : (err?.name ?? null))
-        return { ok: false, status: null, codigoDeRede: codigoSeguro(codigo), codigo: codigoSeguro(codigo), requestId: null }
-      }
-      const requestId = codigoSeguro(r.headers.get("x-request-id"))
-      let json: unknown = null
-      try {
-        json = await r.json()
-      } catch (e) {
-        // Resposta cortada no meio: o pedido foi processado ou não; não dá para saber.
-        if (r.ok) {
-          const err = e as { name?: string }
-          const codigo = err?.name === "TimeoutError" ? "TEMPO_ESGOTADO" : "RESPOSTA_INCOMPLETA"
-          return { ok: false, status: null, codigoDeRede: codigo, codigo, requestId }
-        }
-      }
-      if (!r.ok) {
-        const erro = (json as { error?: { code?: unknown; type?: unknown } } | null)?.error
-        return { ok: false, status: r.status, codigoDeRede: null, codigo: codigoSeguro(erro?.code ?? erro?.type ?? `http_${r.status}`), requestId }
-      }
-      return { ok: true, json, requestId }
-    },
+    editar: (corpo) => postarNaOpenAI(url, chave, corpo, tempoLimiteMs),
   }
 }
 

@@ -104,7 +104,7 @@ export type Cota = {
  * reserva supunha que cada geração futura custaria a reserva inteira; com o custo
  * típico (cerca de US$ 0,066), a tela mostraria 22 de 40 depois de só 4 gerações.
  */
-export function cotaDoMes(resumo: ResumoDoMes, cota = COTA_MENSAL, reserva = RESERVA_POR_GERACAO): Cota {
+export function cotaDoMes(resumo: ResumoDoMes, cota: { geracoes: number; dolares: number } = COTA_MENSAL, reserva: number = RESERVA_POR_GERACAO): Cota {
   const usadas = Math.max(0, Math.trunc(Number(resumo.geracoes) || 0))
   const comprometido = Math.max(0, Number(resumo.comprometido) || 0)
   const base = { limite: cota.geracoes, usadas, emAndamento: !!resumo.em_andamento }

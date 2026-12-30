@@ -741,7 +741,8 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
    - a chave nova só no ambiente Production;
    - o interruptor ligado;
    - uma ou duas gerações com fotos autorizadas, uma delas com instruções adicionais (seção 5.8, ponto 7);
-   - a conferência da cota, do registro, da procedência e da exibição no Safari e no Chrome.
+   - a conferência da cota, do registro, da procedência e da exibição no Safari e no Chrome;
+   - **o procedimento, por fases, está na seção 5.10** (preparado em 2026-12-30).
 
 ### 5.8 Instruções adicionais (pedido da Ana em 2026-12-29; proposta, sem implementação)
 
@@ -1117,7 +1118,7 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - As prévias ficam sempre desligadas.
   - Num build de produção, o provedor real só liga no Production da Vercel.
   - [F] **A lacuna:** fora de um build de produção (o `next dev`), a regra atual aceitaria `IA_FOTOS=openai` com a chave, depois de liberada a trava.
-- **O que a etapa 8 precisa fazer, junto com a liberação da trava:**
+- **O que a etapa 8 precisa fazer, junto com a liberação da trava** (preparado no PR #98, seção 5.10, com a trava ainda fechada):
   - exigir `VERCEL_ENV=production` para o provedor real em qualquer build, inclusive fora do de produção;
   - com testes de que o provedor real fica desligado nos outros casos, mesmo com a trava liberada e a chave: `next dev` sem `VERCEL_ENV` ou com `VERCEL_ENV=development`, `NODE_ENV=test`, as prévias e o `next start` local;
   - o `pnpm dev:local` continua fixando o simulado e a chave vazia;
@@ -1133,6 +1134,186 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
 - **O aviso de sucesso** (o `sonner` do painel, no topo da tela) cobre por alguns segundos os botões de zoom do editor. É o padrão do painel, e ficou como está.
 - **No simulado sem exemplos,** cada "versão" é a própria foto: serve para testar o fluxo, não o resultado.
 - **O Safari e o iOS** não foram testados num navegador WebKit; a foto deles foi conferida contra a saída do codificador que o WebKit usa (revisão pré-integração, acima). Vale incluir o Safari na validação da etapa 8.
+
+### 5.10 A etapa 8: configuração e validação operacional (procedimento preparado em 2026-12-30)
+
+**Situação:** preparado, sem execução. A Ana autorizou a preparação e mais nada:
+- só a restrição ao Production está no código, no PR #98, que não foi mesclado;
+- nenhuma credencial foi configurada;
+- a trava continua fechada, e nenhuma chamada foi feita.
+
+Cada fase abaixo depende da autorização indicada.
+
+**Avaliação crítica da sequência** (restrição, credencial, limites, liberação, validação, critérios e desativação). A ordem se mantém, com cinco ajustes [R]:
+1. **A credencial antes da liberação, e o merge da trava por último.**
+   - As variáveis na Vercel ficam inertes enquanto a trava estiver fechada.
+   - O passo que liga a ferramenta é um merge: auditado, passa pela CI e se desfaz por revert.
+   - Assim, nenhuma ação manual no painel da Vercel liga nada sozinha.
+2. **O desligamento imediato é revogar a chave na OpenAI, não mexer na Vercel.**
+   - [F] Revogar a chave leva segundos e dispensa deploy. O código trata 401 e 403 como "sem cobrança" (`estadoDaFalha`): a tela mostra "A edição com IA está indisponível", e a tentativa não conta na cota.
+   - [I] Uma variável alterada na Vercel só vale no próximo deploy.
+   - [F] O Instant Rollback da Vercel tem duas limitações:
+     - no Hobby, volta só ao deploy imediatamente anterior;
+     - desliga a atribuição automática do domínio de produção. Os merges seguintes, inclusive o do revert, não entrariam no ar até alguém promover um deploy.
+3. **Uma geração que separa o efeito das instruções.**
+   - A mesma peça, o mesmo modo e a mesma paleta de uma geração da prova, mais as instruções: a diferença visível vem delas.
+   - A foto já foi enviada à OpenAI na prova, e por isso não há exposição nova.
+4. **Dois limites financeiros.**
+   - Primeiro, a cota do app (40 gerações e US$ 3 por mês, já no código).
+   - Depois, o limite rígido do projeto na OpenAI, acima da cota, que só atua se a conta do app falhar.
+5. **Os preços conferidos de novo antes de liberar.** A reserva de US$ 0,12 foi calculada com os preços de 2026-12-27.
+
+**Fase 0. Preparação (feita, sem custo).**
+- **PR #98:** a restrição em duas camadas, com a trava fechada.
+  - **A configuração** (`lerConfiguracaoDasFotos`): `IA_FOTOS=openai` só liga com `NODE_ENV=production` e `VERCEL_ENV=production` juntos (`noProductionDaVercel`).
+  - **O cliente da OpenAI** (`provedorOpenAI`): ele mesmo recusa o endereço real fora desse ambiente, antes de qualquer envio. Um teste ou um script que monte o cliente direto, sem passar pela configuração, também não chega à API. O servidor falso dos testes (127.0.0.1) continua aceito.
+  - **Testes:** com a trava liberada e a chave, o provedor real fica desligado em nove ambientes:
+    - o `next dev` sem `VERCEL_ENV`, com `development` e com `production` (o caso de um `vercel env pull` do Production);
+    - os testes, sem `VERCEL_ENV` e com `production`;
+    - sem `NODE_ENV` nem `VERCEL_ENV`;
+    - o `next start` local;
+    - a prévia;
+    - `VERCEL_ENV` fora do valor exato.
+
+    O cliente recusa o endereço real nos mesmos casos. [F] Com as regras anteriores, os dois testes novos reprovam (sonda com o `src/` da `main`).
+- **Conferência só de leitura**, num script local, fora do Git.
+  - O modo `antes` foi rodado na produção em 2026-12-30: 0 linhas no registro, nenhuma imagem `ia-` nos produtos, RLS ligada sem policies, nenhuma função para `anon` e `authenticated`, as 5 da `service_role`.
+  - O modo `depois` foi ensaiado no banco local: o registro e o custo recalculado pelo uso.
+
+**Fase 1. A restrição em produção** (autorização: o merge do PR #98).
+- O `segredos` verde no último commit, o merge por squash e o deploy.
+- **Conferências:**
+  - a loja;
+  - a rota da IA com 401 sem sessão;
+  - o registro vazio.
+- [F] Nada muda no comportamento: a trava continua fechada.
+
+**Fase 2. OpenAI** (a Ana, no painel; eu não tenho acesso). [F] O projeto da prova já foi configurado assim, segundo o aviso da Ana em 2026-12-27: limite rígido de US$ 3, só o modelo permitido e a chave restrita a `/v1/images`. A fase repete esse desenho num projeto novo:
+1. **Um projeto novo, só para a produção**, separado do projeto da prova. O uso fica separado e a revogação de uma chave não afeta a outra.
+2. **O limite rígido de gasto do projeto:** [R] US$ 5 por mês.
+   - Fica acima dos US$ 3 da cota do app, para não interferir no uso normal.
+   - Alertas em US$ 1 e US$ 3.
+   - [F] Atingido o limite, a API responde 429 com `project_spend_limit_exceeded`. A aplicação do limite não é instantânea, e o gasto pode passar um pouco.
+3. **Os créditos:**
+   - conferir o saldo pré-pago;
+   - [R] deixar a recarga automática desligada: o saldo é o teto da organização inteira.
+4. **A chave nova, nesse projeto:**
+   - restrita a `/v1/images`, como a da prova;
+   - copiada direto para a Vercel, nunca para o chat, um arquivo, o Git ou o `.env.local`.
+5. **Só o modelo `gpt-image-2.6-sunburst` permitido no projeto**, como na prova.
+
+**Fase 3. Vercel** (a Ana, no painel).
+1. **`OPENAI_API_KEY` só no ambiente Production**, como variável sensível (Sensitive ou Secret).
+2. **`IA_FOTOS=openai` só no ambiente Production.**
+3. **Nenhum redeploy manual.** Com a trava fechada nada muda, e quem lê as variáveis é o deploy da liberação (fase 5).
+4. **Conferir:**
+   - o Fluid compute ligado. A rota pede 300 s, e [F] 300 s é o máximo do Hobby com Fluid. [I] O build já aceitou os 300 s;
+   - as variáveis de sistema expostas, por causa do `VERCEL_ENV`. Sem elas, a ferramenta fica desligada: a falha é segura;
+   - nenhuma `IA_FOTOS` ou `OPENAI_API_KEY` em Preview ou Development.
+5. **A Ana informa só os nomes e os ambientes**, nunca o valor.
+
+**Fase 4. Conferências antes de liberar** (eu, sem custo e só leitura).
+- **Os preços do modelo na página da OpenAI:** precisam ser iguais aos do código (`PRECOS`: 5, 8 e 30 dólares por milhão de tokens).
+  - Se subirem, a fase para, e a reserva e o teste do pior caso são revistos num PR.
+  - O modelo também precisa continuar ativo, sem aviso de descontinuação.
+- **`conferir.mjs antes` e a linha de base,** para a comparação final.
+- **A CI verde na `main`.**
+
+**Fase 5. A liberação** (autorização: o PR da trava e o merge).
+- **O PR:** `CHAMADAS_REAIS.liberadas = true`, o teste da trava e o registro.
+- **Depois do merge e do deploy:**
+  - a loja;
+  - a rota com 401 sem sessão;
+  - o registro vazio.
+- **A Ana confere no painel:**
+  - o botão "IA" aparece;
+  - o editor mostra "40 de 40" gerações.
+- **A partir daqui, a ferramenta está no ar,** só para a conta de administração com o segundo fator.
+
+**Fase 6. A validação mínima** (autorização: uma geração paga e o envio de uma foto à OpenAI).
+- **O navegador:** o Safari no Mac. A foto sai do codificador do Safari, o caminho corrigido no `aeec6da`.
+- **A peça e o estilo:** [R] a Caneta Angel, no Cenário decorativo com o Off-white quente.
+  - É a mesma foto e a mesma combinação de uma geração da prova (seção 5.7), feita com os presets atuais.
+- **As instruções:** curtas, com efeito visível e compatível com a fidelidade. Por exemplo: "Inclua, ao fundo e desfocado, um pequeno vaso com folhagem verde." A Ana escolhe o texto final.
+- **Os passos:**
+  1. o produto, a foto e o botão "IA";
+  2. o modo, a paleta e as instruções;
+  3. Gerar;
+  4. a avaliação, pelos critérios da seção 5.7, mais o efeito das instruções;
+  5. aplicar a versão e salvar o produto;
+  6. abrir a página do produto no Safari e no Chrome.
+- **O custo esperado:** cerca de US$ 0,07, abaixo da reserva de US$ 0,12.
+- **O limite da autorização** [R]:
+  - uma geração concluída;
+  - no máximo duas chamadas que possam ter sido cobradas (US$ 0,24 pela reserva);
+  - as falhas sem cobrança (401 e 403, ou a conexão que não chegou a ser feita) não contam;
+  - uma segunda tentativa só depois de uma falha transitória e identificada (sem resposta ou tempo esgotado). Nunca depois de uma recusa da moderação, de um custo acima da reserva ou de um defeito.
+
+**Critérios de aprovação** (todos):
+1. **A geração:** conclui no Safari, sem erro e em menos de 270 s.
+2. **O resultado:** a Ana aprova a fidelidade (critérios da seção 5.7), e o efeito das instruções está visível.
+3. **O registro:** uma linha `concluida`, com:
+   - o modelo, o modo, a paleta, os presets `2026-12-28` e `com_instrucoes` verdadeiro;
+   - o custo real preenchido, até US$ 0,12 e igual ao recalculado pelo uso;
+   - a saída com 1.756 tokens, o id do pedido presente e nenhum erro.
+4. **A procedência:**
+   - o arquivo `products/ia-<uuid>.webp` no produto, em 1024×1024;
+   - o SHA-256 igual ao do registro;
+   - o manifesto C2PA da OpenAI presente;
+   - o caminho ligado à geração.
+5. **A loja:**
+   - a imagem na página do produto;
+   - a otimização da Vercel com 200, com o Accept do Safari e com o do Chrome;
+   - a Ana vê a imagem nos dois navegadores.
+6. **A cota:** o painel mostra "39 de 40".
+7. **O painel da OpenAI,** em até 24 h (ele atrasa): o custo do projeto até o valor registrado, já que o cálculo do app ignora o desconto de cache e erra para cima. Se o painel mostrar mais, os preços são revistos.
+8. **A linha de base:** só as mudanças esperadas (uma linha no registro, uma imagem no produto e um arquivo no Storage).
+
+**Em caso de falha:**
+
+| Sintoma | Custo | O que fazer |
+|---|---|---|
+| A foto recusada antes do envio (metadados ou dimensões) | nenhum | Desligar (passo 2 da desativação) e corrigir no local, sem nova tentativa em produção |
+| "Indisponível" (401 ou 403) | nenhum | A Ana confere a chave e o ambiente das variáveis; depois da correção, a mesma geração autorizada |
+| "A OpenAI recusou" (moderação ou limite) | pode ter havido | Parar. Se a causa provável forem as instruções, decidir com a Ana |
+| "Sem resposta" (incerta) | a reserva conta | Conferir no painel da OpenAI; uma nova tentativa no máximo |
+| O custo acima da reserva | o real | A ferramenta pausa sozinha (a revisão). Retomar exige gravar `revisada_em` no banco de produção, com autorização própria, depois de rever a reserva e os preços no código |
+| A fidelidade reprovada | o da geração | Nenhum defeito técnico. A imagem não fica na loja: salvar só para o teste e removê-la do produto em seguida, ou não salvar. A ferramenta fica desligada até a revisão dos presets |
+| A exibição falha (otimização ou Safari) | o da geração | Remover a imagem do produto pelo painel e desligar. A alternativa é pedir PNG (seção 5.7, ponto 3) |
+
+**A desativação**, na ordem:
+1. **Imediata,** em segundos e sem deploy: a Ana revoga a chave de produção na OpenAI.
+2. **Definitiva,** em minutos: o revert do commit da liberação, com a trava fechada de novo, em PR, merge e deploy. [R] Deixar o revert autorizado de antemão, na própria autorização da etapa 8, para não depender de nova rodada.
+3. **A limpeza:** a Ana tira `IA_FOTOS` e `OPENAI_API_KEY` do Production. Não precisa de redeploy, porque a trava já fechou.
+4. **As conferências:**
+   - a loja;
+   - a rota com 401;
+   - o registro: uma reserva em aberto vira "incerta" em 10 minutos.
+
+O Instant Rollback fica só para o caso de o revert estar indisponível. Depois dele, é preciso promover de novo um deploy (ajuste 2).
+
+**Depois da aprovação**, uma decisão da Ana:
+- **Manter a ferramenta ligada** para o uso normal, com a cota do app e o limite do projeto na OpenAI, e conferir o registro com o painel da OpenAI uma vez por mês.
+- **Ou desligá-la** até nova autorização (passos 2 e 3 da desativação, sem revogar a chave).
+
+**Riscos e limitações:**
+- **A restrição depende de `NODE_ENV` e `VERCEL_ENV`.** [F] Alguém pode definir as duas à mão num `next start` local com uma chave. Seria um ato deliberado, não um acidente.
+  - Depois da fase 3, a única chave fora da Vercel é a da prova, no `.env.local`.
+  - [R] Revogá-la depois da validação, já que a de produção a substitui. A decisão é da Ana.
+- **O 429 do limite do projeto é tratado como "recusada".** [F] Conta US$ 0,12 na cota, e a mensagem fala em recusa.
+  - É conservador, e só aparece se o limite da OpenAI chegar antes da cota do app, o que os US$ 5 evitam.
+  - [R] Não mexer agora.
+- **A validação é uma geração.** [I] Prova a integração, não a qualidade em todos os estilos. A avaliação representativa da prova continua valendo, e cada imagem segue com aprovação humana.
+- **As prévias usam o banco de produção.** Continuam desligadas, e os testes cobrem isso.
+- **O mês da cota do app pode não coincidir com o ciclo da OpenAI** (o fuso do banco). A folga entre US$ 3 e US$ 5 cobre a diferença.
+- **A foto enviada é de um produto,** já enviada na prova. Nos pedidos vai `store: false`.
+
+**As autorizações, por fase:**
+- **fase 1:** o merge do PR #98;
+- **fases 2 e 3:** as ações da própria Ana nos painéis;
+- **fase 5:** o PR e o merge da trava;
+- **fase 6:** a geração paga e o envio da foto;
+- **a desativação:** autorizada de antemão (recomendado).
 
 ## 6. Pré-requisitos e estado
 

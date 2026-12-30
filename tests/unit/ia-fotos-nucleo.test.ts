@@ -12,7 +12,7 @@ import { CHAVES_DO_PEDIDO, corpoDoPedido, estadoDaFalha, lerResposta } from "@/l
 import { TEXTO_DA_CONFERENCIA, mensagemDoSalvamento, textoDaCota } from "@/lib/ia/fotos/mensagens"
 import { dimensoesDaImagem, metadadosNaImagem, procedenciaNaImagem, semMetadadosNoJpeg } from "@/lib/ia/fotos/procedencia"
 import { LADO_MAXIMO, caminhoDoArquivoNovo, ehImagemGerada, ordenarImagens } from "@/lib/catalogo/imagens"
-import { CHAMADAS_REAIS, lerConfiguracaoDasFotos } from "@/server/ia/configuracao"
+import { CHAMADAS_REAIS, lerConfiguracaoDasFotos, noProductionDaVercel } from "@/server/ia/configuracao"
 import { mesmaOrigem } from "@/server/mesma-origem"
 
 const COMBINACOES: [Modo, Paleta | null][] = ORDEM_DOS_MODOS.flatMap((m): [Modo, Paleta | null][] => (MODOS[m].paleta ? ORDEM_DAS_PALETAS.map((p) => [m, p]) : [[m, null]]))
@@ -322,13 +322,16 @@ describe("configuração: a chave sozinha não liga nada, e as chamadas reais es
   it("openai com a trava fechada: desligada, mesmo com a chave", () => {
     expect(lerConfiguracaoDasFotos({ IA_FOTOS: "openai", OPENAI_API_KEY: chave })).toMatchObject({ estado: "desligada" })
   })
-  it("com a trava liberada (simulação): a chave em formato válido é exigida", () => {
-    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "openai", OPENAI_API_KEY: chave }, { liberadas: true })).toEqual({ estado: "openai", chave })
-    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "openai", OPENAI_API_KEY: "outra" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
+  // O Production da Vercel: o único ambiente em que o provedor real pode ligar.
+  const producao = { IA_FOTOS: "openai", OPENAI_API_KEY: chave, NODE_ENV: "production", VERCEL_ENV: "production" }
+  it("com a trava liberada (simulação), no Production da Vercel: a chave em formato válido é exigida", () => {
+    expect(lerConfiguracaoDasFotos(producao, { liberadas: true })).toEqual({ estado: "openai", chave })
+    expect(lerConfiguracaoDasFotos({ ...producao, OPENAI_API_KEY: "outra" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
+    expect(lerConfiguracaoDasFotos({ ...producao, OPENAI_API_KEY: "" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
   })
-  it("a chave sem IA_FOTOS (o .env.local da prova): desligada", () => {
-    expect(lerConfiguracaoDasFotos({ OPENAI_API_KEY: chave }, { liberadas: true })).toMatchObject({ estado: "desligada" })
-    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "1", OPENAI_API_KEY: chave }, { liberadas: true })).toMatchObject({ estado: "desligada" })
+  it("a chave sem IA_FOTOS (o .env.local da prova): desligada, mesmo no Production da Vercel", () => {
+    expect(lerConfiguracaoDasFotos({ ...producao, IA_FOTOS: undefined }, { liberadas: true })).toMatchObject({ estado: "desligada" })
+    expect(lerConfiguracaoDasFotos({ ...producao, IA_FOTOS: "1" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
   })
   it("o simulado: só em desenvolvimento e testes; nunca num build de produção (prévia ou Production) nem no Production da Vercel", () => {
     expect(lerConfiguracaoDasFotos({ IA_FOTOS: "simulado", IA_FOTOS_EXEMPLOS: "/tmp/x", NODE_ENV: "development" })).toEqual({ estado: "simulado", exemplos: "/tmp/x" })
@@ -344,13 +347,25 @@ describe("configuração: a chave sozinha não liga nada, e as chamadas reais es
       expect(lerConfiguracaoDasFotos({ IA_FOTOS, OPENAI_API_KEY: chave, VERCEL_ENV: "preview" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
     }
   })
-  it("o provedor real num build de produção: só no Production da Vercel, e ainda com a trava liberada e a chave", () => {
-    const producao = { IA_FOTOS: "openai", OPENAI_API_KEY: chave, NODE_ENV: "production", VERCEL_ENV: "production" }
-    expect(lerConfiguracaoDasFotos(producao, { liberadas: true })).toEqual({ estado: "openai", chave })
-    expect(lerConfiguracaoDasFotos(producao)).toMatchObject({ estado: "desligada" })
-    expect(lerConfiguracaoDasFotos({ ...producao, OPENAI_API_KEY: "" }, { liberadas: true })).toMatchObject({ estado: "desligada" })
-    // Sem VERCEL_ENV num build de produção (variáveis de sistema não expostas, ou `next start`): na dúvida, desligada.
-    expect(lerConfiguracaoDasFotos({ ...producao, VERCEL_ENV: undefined }, { liberadas: true })).toMatchObject({ estado: "desligada" })
+  it("requisito da etapa 8: o provedor real só no Production da Vercel, mesmo com a trava liberada e a chave", () => {
+    expect(noProductionDaVercel(producao)).toBe(true)
+    expect(lerConfiguracaoDasFotos(producao)).toMatchObject({ estado: "desligada", motivo: "chamadas reais bloqueadas no código" })
+    const fora: [string, Record<string, string | undefined>][] = [
+      ["next dev sem VERCEL_ENV", { NODE_ENV: "development", VERCEL_ENV: undefined }],
+      ["next dev com VERCEL_ENV=development", { NODE_ENV: "development", VERCEL_ENV: "development" }],
+      ["next dev com VERCEL_ENV=production (um vercel env pull do Production)", { NODE_ENV: "development", VERCEL_ENV: "production" }],
+      ["testes", { NODE_ENV: "test", VERCEL_ENV: undefined }],
+      ["testes com VERCEL_ENV=production", { NODE_ENV: "test", VERCEL_ENV: "production" }],
+      ["sem NODE_ENV nem VERCEL_ENV", { NODE_ENV: undefined, VERCEL_ENV: undefined }],
+      ["next start local (build de produção sem VERCEL_ENV)", { NODE_ENV: "production", VERCEL_ENV: undefined }],
+      ["prévia da Vercel", { NODE_ENV: "production", VERCEL_ENV: "preview" }],
+      ["VERCEL_ENV fora do valor exato", { NODE_ENV: "production", VERCEL_ENV: "Production" }],
+    ]
+    for (const [nome, ambiente] of fora) {
+      const env = { ...producao, ...ambiente }
+      expect(noProductionDaVercel(env), nome).toBe(false)
+      expect(lerConfiguracaoDasFotos(env, { liberadas: true }), nome).toMatchObject({ estado: "desligada" })
+    }
   })
 })
 

@@ -10,7 +10,7 @@ import type { Modo, Paleta } from "@/lib/ia/fotos/presets"
 import { TOKENS_DE_SAIDA } from "@/lib/ia/fotos/custos"
 import { base64 } from "@/lib/ia/fotos/pedido"
 import { tipoPelosBytes } from "@/lib/catalogo/imagens"
-import type { ConfiguracaoDasFotos } from "./configuracao"
+import { noProductionDaVercel, type ConfiguracaoDasFotos } from "./configuracao"
 
 export const BASE_OPENAI = "https://api.openai.com/v1"
 
@@ -45,9 +45,17 @@ export function enderecoPermitido(base?: string): string {
 /** O código do erro do provedor, curto e sem nada da chave (é texto de fora). */
 const codigoSeguro = (v: unknown) => (typeof v === "string" ? v.replace(/\bsk-[A-Za-z0-9_*-]{3,}/g, "sk-…").replace(/[^\w.:-]/g, "").slice(0, 60) || null : null)
 
-export function provedorOpenAI({ chave, modelo, base, tempoLimiteMs = TEMPO_LIMITE_MS }: { chave: string; modelo: string; base?: string; tempoLimiteMs?: number }): Provedor {
+/**
+ * O cliente da OpenAI. O endereço real só é aceito no ambiente Production da Vercel
+ * (a mesma regra da configuração, repetida aqui): um teste ou um script que monte o
+ * cliente direto, sem passar pela configuração, não chega à API de verdade. Os testes
+ * usam o servidor falso em 127.0.0.1.
+ */
+export function provedorOpenAI({ chave, modelo, base, tempoLimiteMs = TEMPO_LIMITE_MS, env = process.env }: { chave: string; modelo: string; base?: string; tempoLimiteMs?: number; env?: Record<string, string | undefined> }): Provedor {
   if (!chave) throw new Error("falta a chave da OpenAI")
-  const url = `${enderecoPermitido(base)}/images/edits`
+  const endereco = enderecoPermitido(base)
+  if (endereco === BASE_OPENAI && !noProductionDaVercel(env)) throw new Error("a API real da OpenAI só é chamada no ambiente Production da Vercel")
+  const url = `${endereco}/images/edits`
   return {
     nome: "openai",
     modelo,

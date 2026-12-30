@@ -29,14 +29,18 @@
  */
 
 /**
- * A trava das chamadas reais, como a da prova de conceito: enquanto `liberadas` for
- * false, IA_FOTOS=openai não chama a OpenAI, nem com a chave configurada. Liberar é
- * uma mudança no código, com a autorização da Ana para a validação mínima com a API
- * real (§5.7, etapa 8).
+ * A trava das chamadas reais, como a da prova de conceito: com `liberadas` em false,
+ * IA_FOTOS=openai não chama a OpenAI, nem com a chave configurada.
+ *
+ * Liberada na etapa 8 (docs/PROPOSTA-FERRAMENTAS-IA.md, §5.10), com a autorização da
+ * Ana. Mesmo liberada, só o ambiente Production da Vercel chama a API
+ * (noProductionDaVercel, abaixo). O desligamento de emergência é o revert deste
+ * commit, que fecha a trava de novo (pré-autorizado pela Ana para problemas de
+ * segurança, cobrança ou integridade); o imediato é revogar a chave na OpenAI.
  */
 export const CHAMADAS_REAIS = {
-  liberadas: false,
-  motivo: "as chamadas reais aguardam a autorização da validação mínima com a API real (docs/PROPOSTA-FERRAMENTAS-IA.md, §5.7, etapa 8)",
+  liberadas: true,
+  motivo: "liberadas na etapa 8, só no ambiente Production da Vercel (docs/PROPOSTA-FERRAMENTAS-IA.md, §5.10)",
 } as const
 
 export type ConfiguracaoDasFotos =

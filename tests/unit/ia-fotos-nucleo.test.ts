@@ -316,11 +316,13 @@ describe("imagens do produto: o prefixo das geradas e a ordem da tela", () => {
 
 describe("configuração: a chave sozinha não liga nada, e as chamadas reais estão travadas", () => {
   const chave = "sk-" + "a".repeat(40)
-  it("a trava do código está fechada nesta versão", () => {
-    expect(CHAMADAS_REAIS.liberadas).toBe(false)
+  it("a trava do código está liberada nesta versão (etapa 8): o revert deste commit a fecha de novo", () => {
+    expect(CHAMADAS_REAIS.liberadas).toBe(true)
   })
-  it("openai com a trava fechada: desligada, mesmo com a chave", () => {
-    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "openai", OPENAI_API_KEY: chave })).toMatchObject({ estado: "desligada" })
+  it("openai com a trava fechada: desligada, mesmo com a chave e no Production da Vercel", () => {
+    const env = { IA_FOTOS: "openai", OPENAI_API_KEY: chave, NODE_ENV: "production", VERCEL_ENV: "production" }
+    expect(lerConfiguracaoDasFotos(env, { liberadas: false })).toMatchObject({ estado: "desligada", motivo: "chamadas reais bloqueadas no código" })
+    expect(lerConfiguracaoDasFotos({ IA_FOTOS: "openai", OPENAI_API_KEY: chave }, { liberadas: false })).toMatchObject({ estado: "desligada" })
   })
   // O Production da Vercel: o único ambiente em que o provedor real pode ligar.
   const producao = { IA_FOTOS: "openai", OPENAI_API_KEY: chave, NODE_ENV: "production", VERCEL_ENV: "production" }
@@ -349,7 +351,8 @@ describe("configuração: a chave sozinha não liga nada, e as chamadas reais es
   })
   it("requisito da etapa 8: o provedor real só no Production da Vercel, mesmo com a trava liberada e a chave", () => {
     expect(noProductionDaVercel(producao)).toBe(true)
-    expect(lerConfiguracaoDasFotos(producao)).toMatchObject({ estado: "desligada", motivo: "chamadas reais bloqueadas no código" })
+    // Com a trava desta versão (liberada), só o Production da Vercel liga o provedor real.
+    expect(lerConfiguracaoDasFotos(producao)).toEqual({ estado: "openai", chave })
     const fora: [string, Record<string, string | undefined>][] = [
       ["next dev sem VERCEL_ENV", { NODE_ENV: "development", VERCEL_ENV: undefined }],
       ["next dev com VERCEL_ENV=development", { NODE_ENV: "development", VERCEL_ENV: "development" }],
@@ -365,6 +368,7 @@ describe("configuração: a chave sozinha não liga nada, e as chamadas reais es
       const env = { ...producao, ...ambiente }
       expect(noProductionDaVercel(env), nome).toBe(false)
       expect(lerConfiguracaoDasFotos(env, { liberadas: true }), nome).toMatchObject({ estado: "desligada" })
+      expect(lerConfiguracaoDasFotos(env), `${nome} (a trava desta versão)`).toMatchObject({ estado: "desligada" })
     }
   })
 })

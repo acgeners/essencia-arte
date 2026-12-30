@@ -735,8 +735,9 @@ O protótipo (`prototipo.html`, ao lado da galeria) foi refeito com as melhorias
 4. A implementação local, com o provedor simulado.
 5. Os testes funcionais, de integração e de segurança, sem chamadas pagas.
 6. A revisão do PR.
-7. A publicação, com autorização específica. **A ferramenta sai desligada**, sem a chave e sem o interruptor na Vercel, e a migration do registro vai à produção com a própria autorização. Sem isso, a primeira chamada real aconteceria antes da validação.
+7. A publicação, com autorização específica. **A ferramenta sai desligada**, sem a chave e sem o interruptor na Vercel, e a migration do registro vai à produção com a própria autorização. Sem isso, a primeira chamada real aconteceria antes da validação. ✅ **Feita em 2026-12-30**, com a ferramenta desligada (seção 5.9, registro da publicação).
 8. A validação mínima com a API real, com autorização específica:
+   - **requisito (decisão da Ana, 2026-12-30): o provedor real só no ambiente Production da Vercel, inclusive depois da liberação da trava.** Desenvolvimento, testes e prévias ficam sem nenhuma possibilidade de chamada real (detalhe na seção 5.9);
    - a chave nova só no ambiente Production;
    - o interruptor ligado;
    - uma ou duas gerações com fotos autorizadas, uma delas com instruções adicionais (seção 5.8, ponto 7);
@@ -1045,9 +1046,9 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
      - num build de produção, o provedor real só liga no Production da Vercel, e ainda com a trava do código liberada e a chave;
      - num build de produção sem `VERCEL_ENV` (as variáveis de sistema da Vercel não expostas, ou um `next start` local), nada liga.
    - [F] O desenvolvimento e os testes já usavam o simulado: o `pnpm dev:local` fixa `IA_FOTOS=simulado` e a chave vazia, e os testes de unidade usam provedores falsos e um servidor falso em 127.0.0.1.
-   - Uma chamada real no desenvolvimento continua possível só com `IA_FOTOS=openai` definido à mão, a chave e a trava liberada no código (a etapa 8).
+   - Uma chamada real no desenvolvimento continua possível só com `IA_FOTOS=openai` definido à mão, a chave e a trava liberada no código (a etapa 8). **Isso deixa de valer na etapa 8**, pelo requisito abaixo.
 
-**A sequência segura de integração** (cada passo com a autorização da Ana; nada disso foi feito):
+**A sequência segura de integração** (executada em 2026-12-30, com a autorização da Ana; o registro vem logo depois):
 
 - **[F] Os fatos:**
   - o projeto mescla por squash (os merges recentes da `main` têm um pai só);
@@ -1072,12 +1073,62 @@ A Ana aprovou a seção 5.8 com três ressalvas e autorizou a implementação lo
   - os controles das miniaturas visíveis no toque;
   - as referências estáticas em `public/ia/estilos/`.
 
+**Registro da publicação (etapa 7, 2026-12-30, horários em UTC)** (autorizada pela Ana: os merges, a migration da ferramenta e os deployments; não autorizados: a chave na Vercel, a liberação da trava, a ativação e chamadas pagas):
+
+- **Antes:**
+  - os commits dos dois PRs conferidos (12 no intervalo, nenhum segredo no Gitleaks local);
+  - as únicas imagens que entram são as três referências aprovadas e a amostra sintética dos testes;
+  - `segredos`, `qualidade` e as prévias da Vercel verdes nas cabeças (`526390a` e `c786e3f`);
+  - a produção ativa, com 39 migrations e sem nenhum objeto da IA.
+- **Ensaio local da aplicação**, numa transação desfeita, a partir do estado da produção (pela reversão do repositório):
+  - a trava passa, a migration entra, e o registro do histórico confere o md5;
+  - `anon` e `authenticated` não leem o registro nem executam as funções (42501); a `service_role` lê a cota;
+  - uma segunda aplicação seria recusada;
+  - os dados locais da avaliação ficaram intactos.
+- **04:57:07:** base do #96 na `main`, e o #95 mesclado **por merge commit** (`7cde8f9`, pais `1e1c53e` e `526390a`).
+  - Deploy de produção às 04:57:31, com sucesso.
+  - Loja conferida: páginas com 200, `/admin` levando ao login, modo demonstração mantido.
+- **O #96 depois do #95:** pelo GitHub, 5 commits à frente, 41 arquivos e a base de merge em `526390a`. O commit de teste de merge do GitHub (`refs/pull/96/merge`) tem a árvore idêntica à do `c786e3f`: sem conflito, duplicação ou perda.
+  - A página do PR continuou mostrando a lista antiga (12 commits, 54 arquivos), por cache.
+- **05:00:48:** linha de base. **05:01:05:** backup completo `completo-producao-2026-12-30-05-01-05-542b` (58 tabelas, 437 linhas e 19 arquivos, com a integridade e a cobertura conferidas).
+  - A conferência de restauração no banco local não foi feita: ela sobrescreveria os dados da avaliação, mantidos a pedido da Ana.
+- **05:04:35: migration `20261229000000`** num único POST à Management API, com a trava, em 379 ms. O md5 da migration é `ccebf138ed187d3ce3905d3d171cd800`, o mesmo no commit aprovado, e o do texto de aplicação é `783d341e`.
+  - Ficaram 40 migrations, com a RLS ligada, nenhuma policy e 0 linhas no registro.
+  - `anon` e `authenticated` ficaram sem acesso; os produtos e as categorias, iguais.
+- **Depois da migration:**
+  - a impressão digital da estrutura ficou igual à do banco local com a migration (a única diferença são dados do estoque reservado);
+  - a linha de base mudou só no que a migration cria.
+- **05:05:08:** o #96 mesclado **por squash** (`a2efdda`). A árvore da `main` é idêntica à do `c786e3f`. Deploy de produção às 05:05:48, com sucesso.
+- **Conferências depois da publicação** (só leitura):
+  - a linha de base não mudou desde a migration (estrutura, dados e páginas);
+  - `/`, `/login`, `/busca` e `/favoritos` com 200, e as 6 páginas de produto com 200;
+  - `/admin` e `/admin/produtos` levam ao login, e o modo demonstração continua;
+  - as três referências em `/ia/estilos/` com 200: o código novo está no ar;
+  - a rota da IA sem sessão responde 401, e o registro está vazio;
+  - `qualidade` e `segredos` verdes na `main`, nos dois commits.
+- **A ferramenta continua desligada pelo código**, seja qual for a configuração da Vercel:
+  - a trava fechada (`CHAMADAS_REAIS.liberadas = false` no `a2efdda`) impede o provedor real;
+  - o simulado é recusado em qualquer build de produção.
+- **Com a Ana:** conferir no painel que o botão "IA" não aparece nas fotos dos produtos. O painel da produção pede o segundo fator, e esta conferência não entra nele.
+
+**Requisito da etapa 8** (decisão da Ana, 2026-12-30): **o provedor real só no ambiente Production da Vercel, inclusive depois da liberação da trava.** Desenvolvimento, testes e prévias ficam sem nenhuma possibilidade de chamada real.
+
+- [F] **Hoje:** com a trava fechada, nenhuma chamada real é possível em nenhum ambiente.
+  - As prévias ficam sempre desligadas.
+  - Num build de produção, o provedor real só liga no Production da Vercel.
+  - [F] **A lacuna:** fora de um build de produção (o `next dev`), a regra atual aceitaria `IA_FOTOS=openai` com a chave, depois de liberada a trava.
+- **O que a etapa 8 precisa fazer, junto com a liberação da trava:**
+  - exigir `VERCEL_ENV=production` para o provedor real em qualquer build, inclusive fora do de produção;
+  - com testes de que o provedor real fica desligado nos outros casos, mesmo com a trava liberada e a chave: `next dev` sem `VERCEL_ENV` ou com `VERCEL_ENV=development`, `NODE_ENV=test`, as prévias e o `next start` local;
+  - o `pnpm dev:local` continua fixando o simulado e a chave vazia;
+  - [R] a chave nova só no ambiente Production da Vercel. Com a regra acima, uma chave no `.env.local` ou nas prévias não faria chamada nenhuma.
+
 **O que falta e as limitações:**
 - **Nada foi validado com a API real.**
   - A qualidade das instruções adicionais só se conhece na etapa 8, numa das gerações já previstas, com autorização.
   - O código de erro da moderação da OpenAI também fica para essa etapa.
 - **A exibição da versão gerada na loja pela otimização da Vercel** e no Safari do iOS também ficam para a etapa 8 (seção 5.7, ponto 3).
-- **A migration não foi aplicada em produção.** A publicação (etapa 7) leva a migration com autorização própria e a ferramenta desligada.
+- **A migration está em produção desde 2026-12-30** (etapa 7), com a ferramenta desligada. Ligar depende da etapa 8, com autorização própria.
 - **Com a ferramenta desligada,** o salvamento não consulta o registro (ele pode nem existir ainda no banco de produção). O manifesto da OpenAI continua marcando o `ia-`.
 - **O aviso de sucesso** (o `sonner` do painel, no topo da tela) cobre por alguns segundos os botões de zoom do editor. É o padrão do painel, e ficou como está.
 - **No simulado sem exemplos,** cada "versão" é a própria foto: serve para testar o fluxo, não o resultado.

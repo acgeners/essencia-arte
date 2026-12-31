@@ -10,6 +10,11 @@
 > - as fotos são decididas uma a uma (manter, melhorar ou substituir) antes do reenvio.
 >
 > Por isso, a seção 2.4 consolida as questões em regras, fatos necessários e opcionais, a seção 5.4 traz a decisão por foto e a seção 6 traz a sequência revista. A revisão corrige ainda três fatos da primeira versão: a embalagem e o frete (seção 2.1) e o número de fotos em resolução de WhatsApp (seção 5.4).
+>
+> **Segunda revisão (2026-12-31), depois do merge do #106, com as ressalvas da Ana:**
+> - a seção 3.1 corrige o que eu disse sobre o modelo inicial: produtos novos não herdam a regra do tassel;
+> - a seção 5.4 passa a ter como critério a avaliação visual das fotos;
+> - as próximas decisões ficam nas regras comerciais e nas características dos produtos.
 
 **Legenda:** [F] fato verificado · [I] inferência · [R] recomendação · [L] questão jurídica
 
@@ -128,7 +133,7 @@ Respostas curtas bastam. Eu as transformo em instruções da sugestão de descri
 
 | # | A decisão | As opções | Recomendação |
 |---|---|---|---|
-| R1 | O tassel (seção 3.1) | **A:** a peça com glitter já vem com um tassel. A regra fica, com uma ajuda no campo, e falta dizer o que é o adicional Tassel.<br>**B:** o tassel é só o adicional, e a cor aparece quando o cliente escolhe o adicional Tassel.<br>**C:** toda peça vem com tassel, e a cor aparece sempre | [R] B, se o tassel não acompanha a peça. É a mais coerente com o preço |
+| R1 | O tassel (seção 3.1) | **A:** a peça com glitter já vem com um tassel. A regra fica, com uma ajuda no campo, e falta dizer o que é o adicional Tassel.<br>**B:** o tassel é só o adicional, e a cor aparece quando o cliente escolhe o adicional Tassel. O campo da cor passa para depois de "Adicionais" e fica com mínimo 1 (seção 3.1).<br>**C:** toda peça vem com tassel, e a cor aparece sempre | [R] B, se o tassel não acompanha a peça. É a mais coerente com o preço |
 | R2 | Os adicionais (seção 3.2) | O que é o adicional "Chaveiro", de R$ 2,50, e se ele sai do Chaveiro Profissões. Quais dos cinco adicionais valem na Letra Nome | [R] Desvinculá-lo do Chaveiro Profissões, se ele transforma a peça em chaveiro |
 | R3 | A letra e o nome da Letra Nome (seção 3.3) | **a)** a letra é a inicial do nome, e o nome passa a ser obrigatório e incluído no preço.<br>**b)** um campo "Letra", obrigatório, com um caractere. [F] O banco aceita limites de 1 a 200 caracteres.<br>**c)** fica como está | [R] Depende de F6. Se a peça é uma letra com um nome, a opção a |
 | R4 | O texto da Placa (seção 3.4) | Se o texto passa a ser obrigatório e incluído no preço, e com que limite (hoje, 15 caracteres) | [R] Obrigatório, incluído e com o limite que a Ana indicar. Os dois campos vazios saem |
@@ -159,7 +164,7 @@ Respostas curtas bastam. Eu as transformo em instruções da sugestão de descri
 | P1 | Alguma foto mostra dado de cliente real além de um primeiro nome, como o nome completo, uma data com evento ou um rosto? |
 | P2 | Alguma foto mostra um item vendido à parte, como o pompom da foto 1 da Caneta Angel, ou que não acompanha a peça? Se sim, a descrição pode dizer, por exemplo, "na foto, com pompom (adicional)" |
 | P3 | Os arquivos originais existem em resolução maior que a publicada? Isso pesa sobretudo nas seis fotos em resolução de WhatsApp |
-| P4 | Para cada foto: manter, melhorar ou substituir (a tabela da seção 5.4) |
+| P4 | Para cada foto: manter, melhorar, substituir ou excluir, pela avaliação visual (seção 5.4) |
 
 **O que não depende da Ana agora** [F]:
 - **A embalagem para presente:** está fora da loja desde o COE-3, e a decisão ficou para uma reativação comercial (OPS-9).
@@ -187,9 +192,27 @@ Respostas curtas bastam. Eu as transformo em instruções da sugestão de descri
 - **Onde mudar:**
   - no padrão de Canetas, que se propaga para a Caneta Angel e a Caneta Avião;
   - nas personalizações próprias da Caneta Nome, do Chaveiro Profissões e da Letra Nome.
-- **O modelo inicial fica como está** (verificado na revisão). [F] A migration `20261222000000` diz "NÃO MUDAR o modelo", porque o piso de reversão usa esse modelo para saber quais produtos têm configuração própria. Mudá-lo exigiria uma migration.
-  - O efeito: um produto novo, criado fora de uma categoria com padrão, começa com a regra antiga do tassel, e quem o cadastra a ajusta.
-  - [R] Aceitar. O catálogo tem seis produtos, e a regra fica visível no editor.
+- **Na opção B, a ordem dos campos muda** [F]:
+  - o banco só aceita uma condição que aponte para um campo anterior (`personalizacao_condicao_problemas`, que confere os campos já vistos), e o editor só oferece os anteriores (`condicao.tsx`);
+  - por isso, "Cor do tassel" passa para depois de "Adicionais". O editor move campos (`moverCampo`), sem migration;
+  - para o cliente, a ordem fica natural: ele escolhe o adicional Tassel, e então aparece a cor;
+  - [R] a cor passa a ter mínimo 1. Hoje o mínimo é 0, e quem compra o tassel poderia deixar a cor sem escolha. [F] Um campo cuja condição não se cumpre não se aplica (`motor.ts`), então o mínimo só vale quando a cor aparece;
+  - uma sacola guardada no aparelho antes de 2026-12-22, com a cor do tassel e sem o adicional, teria a cor retirada pelo motor (`retiradas`, em `motor.ts`). [I] No modo demonstração, isso não tem efeito.
+- **Uma quarta forma, considerada e não recomendada:** um campo só, "Tassel", com a cor e o acréscimo de R$ 2, no lugar do adicional. A tela ficaria mais simples, mas seria preciso pôr o preço nas seis cores, tirar o Tassel dos adicionais e refazer o estoque, que hoje é do adicional (30 unidades). Muda mais do que a regra pede.
+- **Produtos novos não herdam a regra antiga** (corrigido na revisão de 2026-12-31). A versão anterior desta seção dizia que um produto novo começaria com ela, e isso está errado [F]:
+  - **Desde o F4a, o banco não dá configuração a ninguém** (migration `20261224000000`, em produção). O gatilho de produtos recusa um produto sem configuração e não chama mais `personalizacao_padrao()`: "quem cria o produto manda a configuração".
+  - **Conferido na produção, em leitura:** nenhuma função chama `personalizacao_padrao()`, e as duas estão fechadas para o app (`REVOKE`). O modelo só serve a `personalizacao_e_inicial`, e esta só serve ao piso de reversão.
+  - **Pelo painel, um produto novo começa de três formas** (`createProduct`, em `src/app/(admin)/admin/produtos/actions.ts`): vazio (D3), seguindo o padrão da categoria ou com uma cópia dele. Depois, o editor oferece "Copiar de outro produto".
+- **O efeito:**
+  - corrigidos os seis produtos e o padrão de Canetas, todo caminho do painel começa vazio ou já com a regra corrigida;
+  - a regra antiga só voltaria por uma cópia de um produto ainda não corrigido. Por isso, [R] a correção cobre os seis produtos e o padrão de uma vez.
+- **O modelo fica como está** [R]. Hoje ele é só a referência do piso de reversão.
+  - [F] O piso na produção é "O4", por causa do padrão e dos 2 produtos que o seguem. Há 2 configurações próprias, e corrigir os seis produtos não muda esse piso.
+  - As alternativas, todas sem tocar nas migrations históricas, foram descartadas:
+    1. uma migration nova que redefina `personalizacao_padrao()`: não teria efeito, porque ninguém a chama;
+    2. uma migration nova que redefina o modelo: mudaria o que o piso considera "inicial", sem efeito em nenhum produto;
+    3. remover as duas funções: uma limpeza fora do escopo, com uma migration a mais.
+- **Se a Ana quiser que os produtos novos já nasçam configurados,** o caminho da arquitetura atual é o padrão da categoria, criado pelo painel, sem migration. [I] Com um produto por categoria, fora de Canetas, não vejo ganho agora: "Copiar de outro produto" cumpre o mesmo papel.
 
 ### 3.2 O adicional "Chaveiro" no Chaveiro Profissões
 
@@ -330,25 +353,40 @@ Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como
   - pelo menos 1.200 px no lado menor;
   - um nome fictício, quando a peça leva nome.
 
-**A tabela.** A coluna da direita é só o que as medidas sugerem [I]. A Ana decide olhando as páginas dos produtos, que já mostram o corte quadrado.
+**A avaliação visual decide** (ressalva da Ana, 2026-12-31). Manter, melhorar, substituir ou excluir uma foto depende de olhar a foto, e não só das dimensões do arquivo. As medidas e os registros não decidem. Eles apontam o que vale conferir:
+- **O que as medidas não veem:**
+  - a nitidez real;
+  - a luz e a fidelidade da cor à peça;
+  - o enquadramento no quadrado da loja;
+  - os reflexos da resina;
+  - o que aparece na foto além da peça.
+- **O que continua valendo sem olhar** [F]:
+  - mesmo mantida, a foto é reenviada pelo formulário, por causa do nome do arquivo e dos metadados (seção 5.3);
+  - **excluir uma foto do produto** é diferente de **apagar o arquivo do armazenamento**. As duas coisas exigem autorização, e nenhuma está autorizada agora.
+- **Quem avalia:** a Ana. Eu não abro as fotos, pela restrição em vigor. São três formas possíveis:
+  - **a)** nas páginas dos produtos, que já mostram o corte quadrado;
+  - **b)** [R] numa página local de conferência, que eu monto sem abrir as imagens. Cada foto aparece inteira, ao lado do corte da loja, com as medidas, os pontos da tabela e um campo para a decisão e a observação. A foto inteira mostra o que o corte esconde. A página só lê os endereços públicos e não altera nada;
+  - **c)** com uma autorização específica, eu vejo as fotos e faço uma pré-avaliação. Isso as envia à Anthropic, inclusive as duas que mostram um nome.
 
-| Foto | Hoje [F] | O que as medidas e os registros mostram [F] | Sugestão [I] |
+**A tabela.** A coluna da direita diz o que conferir na avaliação visual, e não a decisão.
+
+| Foto | Hoje [F] | O que as medidas e os registros mostram [F] | O que conferir |
 |---|---|---|---|
-| Angel 1 (capa) | Abril, 1848×4000, com EXIF | Não cabe com margem. Parte da peça está cortada na própria foto (registro da etapa 8). Mostra o pompom, um adicional. Foi enviada à OpenAI na prova | Substituir. Depende de F2 |
-| Angel 2 | Abril, 1848×4000, com EXIF | Não cabe com margem | Melhorar ou substituir |
-| Angel 3 | Abril, 1848×4000, com EXIF | Não cabe com margem. Das três, é a que tem a maior área de peça (32%) | Melhorar ou substituir. Candidata à capa |
-| Avião 1 (capa) | Abril, 720×1280, com 40 kB (compressão forte) | Não cabe com margem. A peça aparece inteira, e a foto 2 foi feita a partir desta | Substituir pela foto 2, que vira a capa. As duas mostram a mesma cena |
-| Avião 2 | Pelo app, 1024×1024, sem metadados e com nome aleatório | Quadrada. Aprovada na etapa 8 | Manter, como capa |
-| Avião 3 | Abril, 720×1280, com 32 kB (compressão forte) | Não cabe com margem | Substituir, ou reenviar o original (P3) |
-| Nome 1 (capa) | Abril, 4000×1848 (horizontal), com EXIF | Não cabe com margem. O quadrado da loja mostra 46% da largura | Melhorar, com a caneta inteira num quadrado, ou substituir. P1 |
-| Nome 2 | Abril, 4000×1848 (horizontal), com EXIF | O mesmo da foto 1 | Melhorar ou substituir. P1 |
-| Chaveiro 1 (capa) | Abril, 851×1843 | Cabe num quadrado. É o fundo com mais textura do catálogo | Manter, ou reenviar o original (P3) |
-| Chaveiro 2 | Abril, 851×1843 | Não cabe com margem | Manter ou melhorar (P3) |
-| Letra 1 (capa) | Abril, 1848×4000, com EXIF | Cabe num quadrado. Mostra um nome. Foi enviada à OpenAI na prova | Manter, se a P1 não apontar dado de cliente |
-| Letra 2 | Abril, 1848×4000, com EXIF | Não cabe com margem | Manter ou melhorar |
-| Placa 1 (capa) | Abril, 704×1472, PNG | Cabe num quadrado. A peça ocupa 44% da foto, a maior área do catálogo | Manter, ou reenviar o original (P3) |
-| Placa 2 | Abril, 704×1472, PNG | Cabe num quadrado | Manter, ou reenviar o original (P3) |
-| Placa 3 | Abril, 1848×4000, com EXIF | Não cabe com margem. A peça ocupa 10% da foto. Mostra um nome. Foi enviada à OpenAI na prova | Melhorar, recortando em volta da peça. P1 |
+| Angel 1 (capa) | Abril, 1848×4000, com EXIF | Não cabe com margem. Parte da peça está cortada na própria foto (registro da etapa 8). Mostra o pompom, um adicional. Foi enviada à OpenAI na prova | Se o corte da peça compromete a foto. O fundo escuro. F2 e P2 |
+| Angel 2 | Abril, 1848×4000, com EXIF | Não cabe com margem | Se a peça aparece inteira no quadrado. O fundo escuro |
+| Angel 3 | Abril, 1848×4000, com EXIF | Não cabe com margem. Das três, é a que tem a maior área de peça (32%) | O mesmo da foto 2, e se serve de capa |
+| Avião 1 (capa) | Abril, 720×1280, com 40 kB (compressão forte) | Não cabe com margem. A peça aparece inteira, e a foto 2 foi feita a partir desta | A nitidez. Se a foto 2 a substitui como capa, porque as duas mostram a mesma cena |
+| Avião 2 | Pelo app, 1024×1024, sem metadados e com nome aleatório | Quadrada. Aprovada na etapa 8 | Se passa a ser a capa |
+| Avião 3 | Abril, 720×1280, com 32 kB (compressão forte) | Não cabe com margem | A nitidez, e se os detalhes finos da peça se veem |
+| Nome 1 (capa) | Abril, 4000×1848 (horizontal), com EXIF | Não cabe com margem. O quadrado da loja mostra 46% da largura | Se o quadrado corta as pontas da caneta ou o nome. P1 |
+| Nome 2 | Abril, 4000×1848 (horizontal), com EXIF | O mesmo da foto 1 | O mesmo da foto 1 |
+| Chaveiro 1 (capa) | Abril, 851×1843 | Cabe num quadrado. É o fundo com mais textura do catálogo | A nitidez em 851 px e o fundo |
+| Chaveiro 2 | Abril, 851×1843 | Não cabe com margem | Se a peça aparece inteira no quadrado, e a nitidez |
+| Letra 1 (capa) | Abril, 1848×4000, com EXIF | Cabe num quadrado. Mostra um nome. Foi enviada à OpenAI na prova | P1 |
+| Letra 2 | Abril, 1848×4000, com EXIF | Não cabe com margem | Se a peça aparece inteira no quadrado |
+| Placa 1 (capa) | Abril, 704×1472, PNG | Cabe num quadrado. A peça ocupa 44% da foto, a maior área do catálogo | A nitidez em 704 px |
+| Placa 2 | Abril, 704×1472, PNG | Cabe num quadrado | A nitidez em 704 px |
+| Placa 3 | Abril, 1848×4000, com EXIF | Não cabe com margem. A peça ocupa 10% da foto. Mostra um nome. Foi enviada à OpenAI na prova | Se a peça, pequena na foto, aparece bem no quadrado. P1 |
 
 **Duas observações:**
 - **O fundo das três fotos da Caneta Angel é o mais escuro do catálogo:** luminância de 95 a 107, contra 132 a 171 nas outras, numa escala até 255.
@@ -359,17 +397,15 @@ Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como
 
   [R] Em qualquer caso, nenhum texto da loja cita a personagem pelo nome.
 
-**A contagem das sugestões** [I]:
-- **manter:** 5 (Avião 2, Chaveiro 1, Letra 1 e Placa 1 e 2), mais 2 entre manter e melhorar (Chaveiro 2 e Letra 2);
-- **melhorar ou substituir:** 5 (Angel 2 e 3, Nome 1 e 2, e Placa 3);
-- **substituir:** 3 (Angel 1, Avião 1, pela foto 2, e Avião 3).
+A contagem de sugestões da versão anterior saiu, porque a decisão depende da avaliação visual.
 
 [R] Com as respostas, a ordem natural é:
-1. as fotos novas e as melhoradas;
-2. o reenvio de tudo de uma vez;
-3. a troca das capas;
-4. a conferência na loja;
-5. só então apagar os arquivos antigos, com autorização própria.
+1. a avaliação visual da Ana, por uma das formas acima;
+2. as fotos novas e as melhoradas;
+3. o reenvio de tudo de uma vez;
+4. a troca das capas;
+5. a conferência na loja;
+6. só então apagar os arquivos antigos, com autorização própria.
 
 ## 6. A sequência e as autorizações (revista em 2026-12-31)
 
@@ -385,7 +421,7 @@ A sequência foi decidida pela Ana na revisão. A avaliação dela vem logo depo
    - **se o texto cumprir os critérios,** vêm os outros cinco. Se não cumprir, as instruções são ajustadas num PR antes das demais gerações;
    - **o custo:** cerca de US$ 0,0002 por geração, ou US$ 0,0012 no total;
    - **a conferência:** eu confiro a fidelidade, e a Ana aprova. O salvamento é uma alteração do catálogo.
-5. **As fotos,** em paralelo com os passos 3 e 4, na ordem da seção 5.4. Cada passo que altera o catálogo ou o armazenamento tem autorização própria, e a edição com IA também.
+5. **As fotos,** depois das regras e das características dos produtos (decisão da Ana), pela avaliação visual e na ordem da seção 5.4. Cada passo que altera o catálogo ou o armazenamento tem autorização própria, e a edição com IA também.
 6. **A vitrine** (seção 4): um PR de código com os textos aprovados. Depende de F1 e de F6, e o merge depende de autorização.
 7. **A conferência final:**
    - as páginas dos produtos, as meta descrições e o modo demonstração;
@@ -405,7 +441,7 @@ A sequência foi decidida pela Ana na revisão. A avaliação dela vem logo depo
   - a R4, de F7.
 
   Separar as regras dos fatos pediria duas rodadas de respostas.
-- **Ajuste 2, as fotos em paralelo** [R]. [F] A descrição não usa as fotos, por isso a decisão sobre elas não atrasa as descrições. O único ponto em comum é a P2, sobre os itens vendidos à parte que aparecem nas fotos, que entra nas instruções da descrição.
+- **Ajuste 2, as fotos em paralelo** [R]. [F] A descrição não usa as fotos, por isso a decisão sobre elas não atrasa as descrições. A Ana preferiu decidir primeiro as regras e as características. As fotos vêm depois, sem prejuízo para as descrições. O único ponto em comum é a P2, sobre os itens vendidos à parte que aparecem nas fotos, que entra nas instruções da descrição.
 - **Ajuste 3, o material** [R]. Se todas as peças são de resina, o fato é geral:
   - ele entra agora nas instruções de cada geração;
   - depois passa para os fatos gerais da loja (`FATOS_DA_LOJA`, em `dados.ts`) no PR da vitrine, que já mexe nos textos da resina. Assim não é preciso um PR de código só para isso.

@@ -51,7 +51,7 @@
    - sem geração só para validar o refinamento: a validação vem na primeira descrição;
    - as fotos são decididas uma a uma (manter, melhorar ou substituir) antes do reenvio.
 
-   **Aguardando:** as respostas da Ana às regras e aos fatos necessários (§2.4 da proposta), a decisão sobre as fotos (§5.4) e as autorizações de cada passo (§6).
+   **Aguardando:** as respostas da Ana às regras e aos fatos necessários (§2.4 da proposta), que são o foco agora. Depois vêm as fotos, decididas pela avaliação visual (§5.4), e as autorizações de cada passo (§6). O #106 foi mesclado em 2026-12-31 (`6b6559a`).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
 
@@ -1428,3 +1428,16 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - a embalagem não é oferecida na loja desde o COE-3;
   - PAC e SEDEX usam a tabela de frete da loja (`freight.ts`), e não os preços cadastrados;
   - as fotos em resolução de WhatsApp são seis, e não cinco. Isso foi corrigido também em `PROPOSTA-FERRAMENTAS-IA.md`, §5.1. |
+| 2026-12-31 | **Etapa 4: o #106 publicado e as ressalvas da Ana avaliadas** (autorizados pela Ana: o merge e o deploy do #106, só documentação. Sem alteração do catálogo, sem exclusão de imagens, sem migration e sem chamada paga).
+- **O #106:** mesclado por squash (`6b6559a`), com a verificação `segredos` verde. O deploy no Production terminou às 20:16:11 UTC.
+- **A primeira ressalva: o modelo inicial e a regra do tassel.** Corrigi um relato meu: produtos novos não herdam a regra.
+  - [F] Desde o F4a (migration `20261224000000`), o gatilho recusa um produto sem configuração e não chama mais `personalizacao_padrao()`.
+  - [F] Conferido na produção, em leitura: nenhuma função a chama; o modelo só serve ao piso de reversão, que está em "O4".
+  - [F] O painel cria o produto vazio (D3), seguindo o padrão da categoria ou com uma cópia dele (`createProduct`).
+  - [R] Corrigir os seis produtos e o padrão de Canetas de uma vez basta, sem migration e sem tocar nas migrations históricas. As três alternativas com migration nova foram descartadas, porque nenhuma muda o que a loja faz.
+- **A opção B do tassel:** o campo da cor passa para depois de "Adicionais" e fica com mínimo 1. [F] O banco só aceita uma condição sobre um campo anterior.
+- **A segunda ressalva: a avaliação visual das fotos.** A tabela da §5.4 passa a dizer o que conferir, e não a decisão. A avaliação é da Ana, por uma de três formas:
+  - as páginas da loja;
+  - uma página local de conferência;
+  - uma pré-avaliação minha, com uma autorização específica para eu ver as fotos.
+- **O foco agora:** as regras comerciais e as características dos produtos (R1 a R4 e F1 a F7). |

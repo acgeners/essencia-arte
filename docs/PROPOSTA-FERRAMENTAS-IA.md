@@ -98,9 +98,9 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
   - SDK oficial de cada provedor, saída estruturada, sem ferramentas e com tempo limite;
   - nos testes e na CI, um provedor simulado.
 
-### 4.1 Sugestão de descrição por IA: proposta aprovada pela Ana e implementação local (2026-12-30)
+### 4.1 Sugestão de descrição por IA: proposta, implementação, publicação e validação (2026-12-30 e 31)
 
-Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. **A Ana aprovou a proposta em 2026-12-30, com as decisões e os ajustes registrados abaixo, e autorizou a implementação local** (o simulado, a migration só no banco local, os testes e o PR). Nenhuma chamada paga foi feita, e nada foi publicado.
+Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. **A Ana aprovou a proposta em 2026-12-30, com as decisões e os ajustes registrados abaixo, e autorizou a implementação local** (o simulado, a migration só no banco local, os testes e o PR). **Atualização de 2026-12-31:** a ferramenta está publicada e ativa no Production desde 2026-12-30 (#101 e #102), e a validação funcional foi aprovada pela Ana, com a qualidade comercial do texto como limitação ("A validação funcional", no fim desta seção).
 
 **O estado atual** [F, conferido em 2026-12-30]:
 - **O cadastro** (`products`):
@@ -292,14 +292,14 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   - um com poucos dados, que deve sair curto e com "Pode melhorar com";
   - um com instruções de tom e extensão.
 
-  A Ana avalia a fidelidade e o texto. Não há prova de conceito separada.
+  A Ana avalia a fidelidade e o texto. Não há prova de conceito separada. **Revista pela Ana em 2026-12-31:** uma única chamada, a primeira da lista, feita pela interface de produção. As outras duas ficam para o uso normal ("A validação funcional", abaixo).
 
 **A sequência**, cada passo com autorização própria:
 1. ✅ a aprovação desta proposta e das decisões abaixo (2026-12-30);
 2. ✅ a implementação local com o simulado, a migration só no banco local, os testes e um PR (2026-12-30, abaixo);
-3. a publicação com a ferramenta desligada (a migration em produção e o merge);
-4. a Ana cria o projeto e a chave na OpenAI e as variáveis na Vercel;
-5. a liberação da trava e as 3 chamadas de validação.
+3. ✅ a publicação com a ferramenta desligada (a migration em produção e o merge, 2026-12-30);
+4. ✅ a Ana configura a OpenAI (um projeto só, com duas chaves) e as variáveis na Vercel (2026-12-30);
+5. ✅ a liberação da trava (#102, 2026-12-30) e a validação, com uma chamada pela interface, por decisão da Ana (2026-12-31, abaixo).
 
 **As decisões da Ana** (2026-12-30):
 1. **Fontes de fatos:** as instruções adicionais podem trazer fatos da peça, além do tom, do estilo e da extensão.
@@ -421,7 +421,73 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   - a imagem da validação das fotos continua salva e servida;
   - a CI verde na `main`.
 
-**A liberação** (autorizada pela Ana em 2026-12-30): o PR com `CHAMADAS_REAIS_DESCRICOES.liberadas = true`, e em seguida as 3 gerações de validação. O roteiro e os critérios estão na sequência acima.
+**A liberação** (autorizada pela Ana em 2026-12-30): o #102, com `CHAMADAS_REAIS_DESCRICOES.liberadas = true`, mesclado por squash (`7ddc653`) às 23:31:53 UTC, com o deploy às 23:32:16.
+- **As conferências:**
+  - as duas rotas da IA recusam quem não tem sessão (401) e pedidos sem origem (403);
+  - o modo demonstração continua ligado;
+  - o registro da descrição estava vazio;
+  - a linha das fotos não mudou;
+  - a CI está verde na `main`.
+
+**A validação funcional** (2026-12-31 UTC, 30/12 no horário de Brasília). A Ana reviu o método: em vez de três gerações feitas por ela no painel, com os textos colados na conversa, uma única geração real pela interface de produção, num produto que precisava de descrição. Os outros cenários ficam para o uso normal, no preenchimento do catálogo.
+- **O método** [F]:
+  - uma janela do navegador automatizado (Playwright), com um perfil temporário, apagado ao fechar;
+  - a Ana fez só o login e o segundo fator. A automação não viu nem digitou credenciais, não leu cookies e não fez capturas de tela, porque o formulário mostra fotos reais. A conferência foi pelo conteúdo da página;
+  - uma guarda de rede deixava passar só leituras, o Auth, a montagem de "Dados usados" e uma única geração. Qualquer outra gravação, inclusive o salvamento do produto, ficava bloqueada;
+  - antes, o mesmo roteiro foi ensaiado no app local, com o provedor simulado e um produto fictício, depois removido. A guarda bloqueou a segunda geração e o salvamento sem aprovação, e recusou um texto diferente do aprovado.
+- **A geração** [F]:
+  - às 01:03:45 UTC, no Chaveiro Profissões, publicado e sem descrição, sem instruções adicionais;
+  - é o produto mais completo: 6 campos de personalização, uma lista própria, duas condições e os adicionais.
+- **Os resultados** [F]:
+  - **a integração:**
+    - a chamada `concluida` com o `gpt-6-luna`, com 897 tokens de entrada e 102 de saída, sem raciocínio;
+    - custo de **US$ 0,000141**, igual ao cálculo pelo uso. A reserva de US$ 0,003 foi substituída pelo custo real;
+    - 2,5 s no servidor e 3,4 s na tela;
+    - a cota passou de 0 para 1 de 100, na tela e no registro;
+  - **a interface:**
+    - sem o selo "simulado", com o foco no título do painel;
+    - "Dados usados" é idêntico ao bloco reconstruído a partir do banco;
+    - durante a geração, "Gerando…" e "Cancelar"; depois, o texto editável, com 403 de 1.000 caracteres e sem avisos;
+    - "Usar esta descrição" fica como botão principal, e o anúncio acessível aparece;
+    - o campo Descrição ficou intacto;
+    - "Descartar" devolveu o foco ao botão, e o "Cancelar" do formulário fechou sem pedir confirmação;
+  - **os dados:**
+    - a linha de base (`00-41-43`, comparada às `01-03-57`) mudou só na nova linha do registro da IA;
+    - a linha das fotos ficou idêntica (md5 `84d08f28`), e as 6 descrições continuam vazias;
+    - a guarda não bloqueou nada, porque não houve tentativa de gravação.
+- **O texto gerado** (não salvo, por decisão da Ana):
+
+  > O Chaveiro Profissões é um chaveiro artesanal personalizado conforme as opções disponíveis para você. Escolha uma profissão e de uma a duas cores; se selecionar "Outra profissão", informe qual. Você também pode acrescentar um nome personalizado e escolher glitter. A cor do tassel só pode ser escolhida quando o glitter for preenchido. Há ainda adicionais opcionais, como folha de ouro, tassel e pompom.
+
+- **A avaliação:**
+  - **aprovadas pela Ana:** a integração, a interface e os controles de custo;
+  - **a fidelidade, boa** [F]: todas as afirmações correspondem aos dados. O texto separa o que o cliente escolhe dos adicionais e diz as condições como condições. Não inventa material, tamanho, preço nem prazo;
+  - **a qualidade comercial, insuficiente** (avaliação da Ana): o texto reproduz as regras do formulário de personalização (obrigatoriedade, quantidades, condições e o "preenchido", que é jargão de formulário), em vez de apresentar o produto ao cliente;
+  - **as causas prováveis** [I]:
+    1. as instruções pedem para distinguir as escolhas e dizer as condições, mas não dizem que a descrição não explica o formulário, que a página do produto já mostra. O bloco de dados também traz essas regras;
+    2. faltam fatos da peça: o catálogo não tem material, tamanho, acabamento nem ocasião de uso, e sem eles sobra a personalização para descrever;
+    3. "Pode melhorar com" veio vazio, embora faltassem o material e o tamanho.
+- **Os cenários:**
+  - **validados na produção, com o modelo real:**
+    - um produto publicado com a personalização completa, sem instruções;
+    - a configuração do Production, as duas chaves e a trava;
+    - o registro, o custo e a cota;
+    - "Dados usados";
+    - os estados da geração;
+    - "Descartar" e o "Cancelar" do formulário;
+    - a preservação dos dados e da ferramenta de fotos;
+  - **conferidos até aqui só com o simulado e os testes automáticos** (no uso normal, ao preencher o catálogo):
+    - o produto com poucos dados, que deve sair curto e com "Pode melhorar com";
+    - o produto novo, ainda não salvo;
+    - as instruções de tom e extensão e os fatos da peça informados nas instruções;
+    - "Usar", "Desfazer" e o salvamento pelo "Salvar";
+    - "Gerar outra";
+    - a resposta atrasada e o cancelamento;
+    - as falhas: recusa, resposta incompleta, tempo esgotado, 401 e 429;
+    - a cota esgotada e a virada do mês.
+- **Pendências** [F]: nenhuma técnica impede o encerramento desta etapa. As que ficam:
+  - **o ajuste das instruções do modelo,** para a qualidade comercial: só com alinhamento, como primeiro passo da etapa do conteúdo do catálogo, já que muda o código e precisa de gerações pagas para validar;
+  - **com a Ana:** a conferência da cobrança oficial no painel da OpenAI (as fotos, até US$ 0,0624, e a descrição, US$ 0,000141) e a revogação da chave da prova.
 
 **A revisão técnica e visual do PR** (2026-12-30, pedida pela Ana, sem testes manuais dela):
 - **Os dois pontos da revisão do ChatGPT procedem e foram corrigidos** [F]:

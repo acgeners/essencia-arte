@@ -98,9 +98,9 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
   - SDK oficial de cada provedor, saída estruturada, sem ferramentas e com tempo limite;
   - nos testes e na CI, um provedor simulado.
 
-### 4.1 Sugestão de descrição por IA: proposta, implementação, publicação e validação (2026-12-30 e 31)
+### 4.1 Sugestão de descrição por IA: proposta, implementação, publicação, validação e refinamento (2026-12-30 e 31)
 
-Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. **A Ana aprovou a proposta em 2026-12-30, com as decisões e os ajustes registrados abaixo, e autorizou a implementação local** (o simulado, a migration só no banco local, os testes e o PR). **Atualização de 2026-12-31:** a ferramenta está publicada e ativa no Production desde 2026-12-30 (#101 e #102), e a validação funcional foi aprovada pela Ana, com a qualidade comercial do texto como limitação ("A validação funcional", no fim desta seção).
+Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. **A Ana aprovou a proposta em 2026-12-30, com as decisões e os ajustes registrados abaixo, e autorizou a implementação local** (o simulado, a migration só no banco local, os testes e o PR). **Atualização de 2026-12-31:** a ferramenta está publicada e ativa no Production desde 2026-12-30 (#101 e #102), e a validação funcional foi aprovada pela Ana, com a qualidade comercial do texto como limitação ("A validação funcional", no fim desta seção). O refinamento das instruções, para essa limitação, está num PR próprio, sem merge ("O refinamento do texto comercial").
 
 **O estado atual** [F, conferido em 2026-12-30]:
 - **O cadastro** (`products`):
@@ -488,6 +488,50 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
 - **Pendências** [F]: nenhuma técnica impede o encerramento desta etapa. As que ficam:
   - **o ajuste das instruções do modelo,** para a qualidade comercial: só com alinhamento, como primeiro passo da etapa do conteúdo do catálogo, já que muda o código e precisa de gerações pagas para validar;
   - **com a Ana:** a conferência da cobrança oficial no painel da OpenAI (as fotos, até US$ 0,0624, e a descrição, US$ 0,000141) e a revogação da chave da prova.
+
+**O refinamento do texto comercial** (2026-12-31; autorizado pela Ana como primeira atividade da etapa do conteúdo, num PR próprio, sem merge e sem geração paga):
+- **O pedido:** textos comerciais naturais, informativos e específicos de cada produto, sem reproduzir desnecessariamente as regras do formulário. A fidelidade, as restrições e os controles de segurança e custo ficam como estão. "Pode melhorar com" deve apontar as informações que de fato melhorariam a descrição.
+- **O que muda** [F]: só as instruções do modelo (`INSTRUCOES_DO_MODELO`) e a versão delas (`INSTRUCOES_VERSAO`), de `2026-12-30` para `2026-12-31`. A versão é gravada em `presets_versao`, e o registro separa as gerações de cada uma.
+  - **O papel da descrição,** novo no início: apresentar o produto (o que a peça é, o que é próprio dele e o que dá para personalizar, em termos gerais). A página já mostra o formulário, e a descrição não o repete nem o explica.
+  - **A regra da condição:** antes, o que depende de outra escolha "deve ser dito como possibilidade condicionada", o que levou o texto a explicar a regra ("a cor do tassel só pode ser escolhida quando o glitter for preenchido"). Agora, ele nunca aparece como sempre disponível: fica de fora ou é citado de forma geral, sem a regra.
+  - **Como falar da personalização,** seção nova:
+    - as escolhas viram características da peça ("nas cores que você escolher"), e não instruções de preenchimento ("escolha de uma a duas cores");
+    - sem termos de formulário (campo, preenchido, selecionar, obrigatório, mínimo, máximo, caracteres);
+    - sem citar todas as escolhas, com destaque para as que definem a peça;
+    - uma quantidade só entra quando descreve a peça;
+    - uma opção "Outra" indica possibilidades além dos exemplos, sem explicar como pedir.
+  - **A especificidade:** um texto que serviria igual para qualquer produto da loja não serve. A primeira frase fica curta, porque a meta descrição corta em 160 caracteres.
+  - **A fidelidade, reforçada:** "ocasiões de uso" e "públicos" entram na lista do que não inventar. O uso óbvio do objeto pode ser dito. O que falta vai para "Pode melhorar com".
+  - **"Pode melhorar com"** ganha critério: até 3 fatos da peça que só a loja sabe e que mudariam a descrição, do mais útil ao menos útil. Os exemplos são o material, o tamanho, o acabamento, o uso ou a ocasião, o que acompanha a peça e os cuidados. Cada item nomeia o fato, sem pergunta, e não repete o que a página já mostra. A lista fica vazia só quando os dados já trazem o material e o tamanho. A frase "vazio se nada faltar", a saída fácil que a validação mostrou, sai das instruções.
+- **O que não muda** [F]:
+  - os dados enviados: "Dados usados" continua idêntico;
+  - o modelo, o raciocínio baixo, o teto de saída, a saída estruturada e `store: false`;
+  - os avisos locais, a trava, a cota, a reserva, o registro e a interface;
+  - o simulado, que já escrevia no estilo pretendido e já listava o material e o tamanho. Por isso os testes passavam, e só o modelo real mostrou o problema.
+- **Por que não mexer nos dados agora** [R]:
+  - as regras do formulário que vão nos dados servem à fidelidade: o obrigatório é o que toda peça tem, e a condição impede apresentar uma escolha como sempre disponível;
+  - mudar só as instruções isola a causa e permite comparar com a geração de 2026-12-31, com os mesmos dados.
+- **O custo** [I, estimado pelo tamanho, sem chamada]:
+  - as instruções passam de 2.212 para 4.409 bytes;
+  - a entrada estimada passa de 897 tokens (medidos) para uns 1.435, cerca de US$ 0,0002 por sugestão com a saída;
+  - a reserva (US$ 0,003, calculada sobre os 16 KB do pedido inteiro) e a cota não mudam. As instruções deixam mais de 10 KB para os dados, e o teste confere isso.
+- **Os testes** [F]:
+  - unidade: 791 de 791, com 1 novo sobre o refinamento;
+  - lint e typecheck sem erros.
+
+  Testes gratuitos não medem a qualidade do texto do modelo real. Isso só uma geração paga mostra.
+- **A validação proposta** (paga, só com autorização própria): a primeira geração da etapa do conteúdo, no Chaveiro Profissões, com os mesmos dados de 2026-12-31 e sem instruções. Ela compara as duas versões. Os critérios:
+  - o texto não explica o formulário: sem quantidades como regra, limites, condições nem termos de formulário;
+  - a fidelidade continua: nada incluído por padrão e nada inventado;
+  - "Pode melhorar com" traz o material e o tamanho;
+  - a primeira frase se sustenta sozinha, com até uns 160 caracteres.
+
+  Os outros cinco produtos vêm depois, com os fatos da ficha de conteúdo nas instruções.
+- **Se não bastar,** as alternativas, nesta ordem [R]:
+  1. o raciocínio `medium`, com a saída um pouco mais cara, ainda em frações de centavo;
+  2. o bloco de dados em linguagem de produto, sem os números do formulário. Isso muda "Dados usados" e os testes;
+  3. um complemento fixo para "Pode melhorar com" (o material e o tamanho) quando não há descrição nem instruções, como o simulado já faz.
+- **A publicação:** a ferramenta está ativa no Production. O merge troca as instruções das próximas gerações já no deploy, sem migration e sem mudar a interface, e exige autorização própria. O revert do commit volta à versão `2026-12-30`.
 
 **A revisão técnica e visual do PR** (2026-12-30, pedida pela Ana, sem testes manuais dela):
 - **Os dois pontos da revisão do ChatGPT procedem e foram corrigidos** [F]:

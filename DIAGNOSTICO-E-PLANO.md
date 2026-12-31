@@ -34,10 +34,10 @@
    - **Limitação:** a qualidade comercial do texto. Ele é fiel aos dados, mas reproduz as regras do formulário de personalização em vez de apresentar o produto. O texto não foi salvo.
    - Os outros cenários (poucos dados, produto novo, instruções, "Usar" e o salvamento) ficam para o uso normal, no preenchimento do catálogo.
 
-   **Nenhuma pendência técnica impede o encerramento da etapa.** ✅ **Etapa encerrada pela Ana em 2026-12-31** (#103, `acedb96`). O ajuste das instruções do modelo está no PR #104, sem merge. **Pendentes com a Ana:** a cobrança oficial no painel da OpenAI e a revogação da chave da prova.
+   **Nenhuma pendência técnica impede o encerramento da etapa.** ✅ **Etapa encerrada pela Ana em 2026-12-31** (#103, `acedb96`). O ajuste das instruções do modelo foi publicado em 2026-12-31 (#104, `7bf0e23`). **Pendentes com a Ana:** a cobrança oficial no painel da OpenAI e a revogação da chave da prova.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30). **Iniciada em 2026-12-31**, com duas atividades autorizadas pela Ana:
-   - **A:** o refinamento das instruções da sugestão de descrição, no PR #104. Sem merge nem geração paga;
-   - **B:** a ficha dos seis produtos e a proposta da vitrine ([`docs/PROPOSTA-CONTEUDO-CATALOGO.md`](docs/PROPOSTA-CONTEUDO-CATALOGO.md)).
+   - **A:** o refinamento das instruções da sugestão de descrição. ✅ Publicado em 2026-12-31 (#104, `7bf0e23`), sem geração paga;
+   - **B:** a ficha dos seis produtos e a proposta da vitrine ([`docs/PROPOSTA-CONTEUDO-CATALOGO.md`](docs/PROPOSTA-CONTEUDO-CATALOGO.md)). ✅ Mesclada em 2026-12-31 (#105, `44bd5c5`) e revista no mesmo dia: as questões consolidadas (§2.4) e a decisão foto a foto (§5.4).
 
    **As decisões da Ana:**
    - o conteúdo promocional é escrito diretamente, sem uma terceira ferramenta de IA;
@@ -46,7 +46,12 @@
    - as alegações de popularidade viram destaques editoriais;
    - as promessas incompatíveis com o catálogo saem.
 
-   **Aguardando:** as respostas da Ana às perguntas da ficha (§2.4 da proposta) e as autorizações de cada passo (§6).
+   **A sequência decidida pela Ana em 2026-12-31** (§6 da proposta):
+   - primeiro as regras da personalização, depois as descrições;
+   - sem geração só para validar o refinamento: a validação vem na primeira descrição;
+   - as fotos são decididas uma a uma (manter, melhorar ou substituir) antes do reenvio.
+
+   **Aguardando:** as respostas da Ana às regras e aos fatos necessários (§2.4 da proposta), a decisão sobre as fotos (§5.4) e as autorizações de cada passo (§6).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
 
@@ -1403,3 +1408,23 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - nenhum nome tem sobrenome, telefone ou termo de pedido;
   - a recomendação é reenviá-las pelo formulário, com autorização. Não se presume exposição: a Ana confirma se alguma peça mostra dado de cliente real.
 - **Correção de um relato meu:** o menu do cabeçalho já se chama "Coleções" na tela. "Mais vendidos" ficou só num comentário e num nome de variável. |
+| 2026-12-31 | **Etapa 4: o #104 e o #105 publicados, e as questões consolidadas** (autorizados pela Ana: os merges e os deploys do #104 e do #105. Sem geração paga, sem migration e sem alteração do catálogo).
+- **Os merges:** os dois por squash, com a verificação `segredos` verde no último commit de cada um.
+  - O #104 entrou como `7bf0e23`, com o deploy no Production às 19:44:50 UTC. As gerações passam a gravar a versão `2026-12-31` das instruções.
+  - O #105 entrou como `44bd5c5`, com o deploy às 19:45:39 UTC.
+- **As decisões da Ana:**
+  - sem geração só para validar o refinamento: a validação vem na produção das descrições;
+  - as regras da personalização vêm antes das descrições;
+  - as fotos são decididas uma a uma (manter, melhorar ou substituir) antes do reenvio.
+- **A proposta revista** (`docs/PROPOSTA-CONTEUDO-CATALOGO.md`):
+  - §2.4, as questões em quatro grupos: as regras (R1 a R4), os fatos necessários (F1 a F7), os opcionais (O1 e O2) e as fotos (P1 a P4). Ficaram de fora o que não depende da Ana agora: a embalagem (OPS-9), a Placa sem transportadora e os estoques;
+  - §5.4, a decisão por foto, com as medidas já existentes da prova local de 2026-12-23, sem medir nada novo e sem abrir as imagens;
+  - §6, a sequência e a avaliação dela. Três ajustes: uma rodada só para as regras e os fatos; as fotos em paralelo, porque a descrição não usa as fotos; e o material nas instruções, até o PR da vitrine.
+- **Fatos novos** [F]:
+  - o modelo inicial da personalização é fixo de propósito (migration `20261222000000`, "NÃO MUDAR o modelo"), e um produto novo começa com a regra antiga do tassel;
+  - as 7 fotos originais de canetas não cabem com margem no quadrado da loja;
+  - as duas fotos originais da Caneta Avião têm 40 kB e 32 kB, e a capa dela continua sendo a original, e não a versão com IA.
+- **Correções de relatos meus:**
+  - a embalagem não é oferecida na loja desde o COE-3;
+  - PAC e SEDEX usam a tabela de frete da loja (`freight.ts`), e não os preços cadastrados;
+  - as fotos em resolução de WhatsApp são seis, e não cinco. Isso foi corrigido também em `PROPOSTA-FERRAMENTAS-IA.md`, §5.1. |

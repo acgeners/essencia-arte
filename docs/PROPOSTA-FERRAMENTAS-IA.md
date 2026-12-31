@@ -102,7 +102,7 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
 
 ### 4.1 Sugestão de descrição por IA: proposta, implementação, publicação, validação e refinamento (2026-12-30 e 31)
 
-Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. **A Ana aprovou a proposta em 2026-12-30, com as decisões e os ajustes registrados abaixo, e autorizou a implementação local** (o simulado, a migration só no banco local, os testes e o PR). **Atualização de 2026-12-31:** a ferramenta está publicada e ativa no Production desde 2026-12-30 (#101 e #102), e a validação funcional foi aprovada pela Ana, com a qualidade comercial do texto como limitação ("A validação funcional", no fim desta seção). O refinamento das instruções, para essa limitação, está num PR próprio, sem merge ("O refinamento do texto comercial").
+Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o MVP das ferramentas de IA. Esta seção revê o desenho de 2026-12-22 (seção 4) diante do código, do banco e da infraestrutura atuais. **A Ana aprovou a proposta em 2026-12-30, com as decisões e os ajustes registrados abaixo, e autorizou a implementação local** (o simulado, a migration só no banco local, os testes e o PR). **Atualização de 2026-12-31:** a ferramenta está publicada e ativa no Production desde 2026-12-30 (#101 e #102), e a validação funcional foi aprovada pela Ana, com a qualidade comercial do texto como limitação ("A validação funcional", no fim desta seção). O refinamento das instruções, para essa limitação, foi publicado em 2026-12-31 (#104, `7bf0e23`; "O refinamento do texto comercial").
 
 **O estado atual** [F, conferido em 2026-12-30]:
 - **O cadastro** (`products`):
@@ -522,7 +522,7 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   - lint e typecheck sem erros.
 
   Testes gratuitos não medem a qualidade do texto do modelo real. Isso só uma geração paga mostra.
-- **A validação proposta** (paga, só com autorização própria): a primeira geração da etapa do conteúdo, no Chaveiro Profissões, com os mesmos dados de 2026-12-31 e sem instruções. Ela compara as duas versões. Os critérios:
+- **A validação proposta** (paga, só com autorização própria; substituída pela decisão da Ana registrada abaixo, em "A publicação"): a primeira geração da etapa do conteúdo, no Chaveiro Profissões, com os mesmos dados de 2026-12-31 e sem instruções. Ela compara as duas versões. Os critérios:
   - o texto não explica o formulário: sem quantidades como regra, limites, condições nem termos de formulário;
   - a fidelidade continua: nada incluído por padrão e nada inventado;
   - "Pode melhorar com" traz o material e o tamanho;
@@ -534,6 +534,8 @@ Pedido da Ana em 2026-12-30: planejar a sugestão de descrições, que fecha o M
   2. o bloco de dados em linguagem de produto, sem os números do formulário. Isso muda "Dados usados" e os testes;
   3. um complemento fixo para "Pode melhorar com" (o material e o tamanho) quando não há descrição nem instruções, como o simulado já faz.
 - **A publicação:** a ferramenta está ativa no Production. O merge troca as instruções das próximas gerações já no deploy, sem migration e sem mudar a interface, e exige autorização própria. O revert do commit volta à versão `2026-12-30`.
+- ✅ **Publicado em 2026-12-31** com a autorização da Ana: o #104 foi mesclado como `7bf0e23`, depois da conferência da verificação `segredos`, e o deploy no Production terminou às 19:44:50 UTC. Desde então, as gerações gravam a versão `2026-12-31`.
+- **A decisão da Ana sobre a validação** (2026-12-31): não haverá geração só para comparar as versões. A validação vem na primeira descrição da produção do catálogo, com os critérios acima (`docs/PROPOSTA-CONTEUDO-CATALOGO.md`, seção 6). A produção começa por um produto, e as outras cinco descrições só vêm se o texto cumprir os critérios.
 
 **A revisão técnica e visual do PR** (2026-12-30, pedida pela Ana, sem testes manuais dela):
 - **Os dois pontos da revisão do ChatGPT procedem e foram corrigidos** [F]:
@@ -608,7 +610,7 @@ O produto original fica preservado. Nenhuma imagem é salva sozinha, substitui a
   - **B:** recorte local com o BiRefNet-lite (MIT) e troca do fundo.
   - As duas rodaram neste computador, sem custo e sem a foto sair do aparelho. A galeria trazia as 14 fotos dos 6 produtos publicados, já processadas.
 - **Achados [F, por medidas]:**
-  - **As fotos atuais do catálogo não são de estúdio.** O fundo tem luminância de 95 a 171 (escala até 255) e textura ou variação (dispersão de 10 a 45). Cinco das 14 fotos estão em resolução de WhatsApp (704 a 851 px de largura). O A pensado para fundo claro estourava essas fotos (até 45% dos pontos acima de 250) e teve de virar um ajuste conservador.
+  - **As fotos atuais do catálogo não são de estúdio.** O fundo tem luminância de 95 a 171 (escala até 255) e textura ou variação (dispersão de 10 a 45). Seis das 14 fotos estão em resolução de WhatsApp (704 a 851 px de largura; a primeira versão dizia cinco, corrigido em 2026-12-31). O A pensado para fundo claro estourava essas fotos (até 45% dos pontos acima de 250) e teve de virar um ajuste conservador.
   - **B não roda no navegador.** O modelo tem pico de ~4,2 GB, acima dos 4 GB do WebAssembly de 32 bits. No WebGPU, as implementações pedem 11 e 17 buffers por shader, e a GPU da Apple oferece 10. Na prova, B rodou com o `onnxruntime` nativo, num servidor local.
 - **Avaliação da Ana (2026-12-27):** A melhora a foto, mas ela continua amadora. B isola a peça, mas não chega a uma foto profissional convincente.
 - **Destino:**

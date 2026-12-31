@@ -3,6 +3,13 @@
 > Escrito em 2026-12-31 para a Ana e os revisores, como a atividade B da etapa 4, autorizada pela Ana em 2026-12-31. A atividade A, o refinamento das instruções da descrição, está no PR #104.
 >
 > **Só proposta.** Nada foi alterado no catálogo, na vitrine nem no código, e não houve chamada paga. O banco foi lido em transação somente leitura. As fotos foram lidas pelos endereços públicos, sem abrir nenhuma imagem e sem registrar nomes de arquivo, endereços nem valores de metadados. O resto vem dos registros já existentes, sem refazer testes nem auditorias.
+>
+> **Revisão de 2026-12-31, depois do merge do #104 e deste documento (#105).** A Ana decidiu que:
+> - não haverá geração só para validar o refinamento: a validação vem na produção das descrições;
+> - as regras da personalização vêm antes das descrições;
+> - as fotos são decididas uma a uma (manter, melhorar ou substituir) antes do reenvio.
+>
+> Por isso, a seção 2.4 consolida as questões em regras, fatos necessários e opcionais, a seção 5.4 traz a decisão por foto e a seção 6 traz a sequência revista. A revisão corrige ainda três fatos da primeira versão: a embalagem e o frete (seção 2.1) e o número de fotos em resolução de WhatsApp (seção 5.4).
 
 **Legenda:** [F] fato verificado · [I] inferência · [R] recomendação · [L] questão jurídica
 
@@ -35,9 +42,10 @@
   - **Cor do tassel:** opcional, uma entre 6 (Azul, Branco, Dourado, Lilás, Preto e Rosa). Só aparece quando há glitter (seção 3.1);
   - **Nome personalizado:** até 15 caracteres. É opcional, por R$ 2, exceto na Caneta Nome;
   - **Adicionais:** Tassel (R$ 2), Chaveiro (R$ 2,50), Folha de ouro (R$ 1,50), Pingente (R$ 1,50) e Pompom (R$ 2), quantos o cliente quiser. Valem em todos os produtos, exceto na Placa.
-- **Na finalização do pedido:**
-  - a embalagem normal, inclusa, ou para presente (R$ 3);
-  - o envio por PAC (R$ 12,50), SEDEX (R$ 19,50) ou transportadora, ou a retirada. A Placa não tem transportadora.
+- **Na finalização do pedido** (corrigido na revisão):
+  - o envio por PAC ou SEDEX, com o preço calculado por uma tabela da loja a partir do CEP e da UF (`src/lib/pricing/freight.ts`): o PAC vai de R$ 12,90 a R$ 34,90, e o SEDEX, de R$ 24,90 a R$ 55,90. Os preços cadastrados nas opções (R$ 12,50 e R$ 19,50) não são usados para os Correios;
+  - a transportadora, com o valor e o prazo combinados pelo WhatsApp, ou a retirada. A Placa não tem transportadora;
+  - **a embalagem não é oferecida.** Ela saiu da montagem no COE-3, e a de presente ficou para uma reativação comercial (OPS-9). A primeira versão desta ficha dizia o contrário.
 
 ### 2.2 Produto a produto
 
@@ -107,30 +115,56 @@
 - **[F] A resina não está entre os fatos gerais confirmados em 2026-12-30,** por isso a IA hoje não a usa.
 - **[R] Uma resposta resolve o material dos seis e os textos da vitrine:** "todas são de resina" ou a lista das que não são.
 
-### 2.4 O que depende da Ana
+### 2.4 O que depende da Ana (consolidado na revisão)
 
-A Ana pode responder com frases curtas. Eu as transformo em instruções da sugestão de descrição e nos textos da vitrine.
+Esta lista substitui as 11 perguntas da primeira versão e as separa em quatro grupos.
+- **As regras (A) e os fatos necessários (B) vêm numa rodada só,** porque as quatro regras dependem de um fato da peça.
+- **Os opcionais (C)** podem vir quando a Ana quiser.
+- **As fotos (D)** correm em paralelo: [F] a sugestão de descrição não usa as fotos (`src/lib/ia/descricao/dados.ts`).
 
-1. **A resina:** todas as peças são de resina? Se não, quais não são?
-2. **O tamanho aproximado** de cada peça, ou "não informar".
-3. **Caneta Angel:**
-   - o que o "Angel" é na peça;
-   - a corrente vem com a caneta?
-4. **Caneta Avião:** o que o "Avião" é na peça.
-5. **Caneta Nome:** como o nome aparece.
-6. **Chaveiro Profissões:**
-   - como a profissão aparece;
-   - o que é o adicional "Chaveiro" neste produto.
-7. **Letra Nome:**
-   - o que é a peça e para que serve;
-   - como o cliente indica a letra.
-8. **Placa personalizada:**
-   - o que vai escrito e quantos caracteres cabem;
-   - o uso;
-   - como se fixa ou fica de pé.
-9. **O tassel:** a peça com glitter já vem com um tassel? Ou o tassel só existe como o adicional de R$ 2? (seção 3.1)
-10. **As ocasiões** em que a Ana quer que os textos falem de presente: aniversário, formatura, lembrança. Sem resposta, os textos não citam ocasiões.
-11. **As fotos:** alguma peça fotografada foi feita para uma cliente real e mostra, além de um primeiro nome, algo que a identifique, como o nome completo, uma data com evento ou um rosto? (seção 5)
+Respostas curtas bastam. Eu as transformo em instruções da sugestão de descrição e nos textos da vitrine. [F] O campo de instruções aceita 500 caracteres (`LIMITE_INSTRUCOES`), em que uma ou duas frases por produto cabem com folga.
+
+**A. Regras de negócio e da personalização.** São definidas antes das descrições e aplicadas pelo painel, sem migration (seção 3).
+
+| # | A decisão | As opções | Recomendação |
+|---|---|---|---|
+| R1 | O tassel (seção 3.1) | **A:** a peça com glitter já vem com um tassel. A regra fica, com uma ajuda no campo, e falta dizer o que é o adicional Tassel.<br>**B:** o tassel é só o adicional, e a cor aparece quando o cliente escolhe o adicional Tassel.<br>**C:** toda peça vem com tassel, e a cor aparece sempre | [R] B, se o tassel não acompanha a peça. É a mais coerente com o preço |
+| R2 | Os adicionais (seção 3.2) | O que é o adicional "Chaveiro", de R$ 2,50, e se ele sai do Chaveiro Profissões. Quais dos cinco adicionais valem na Letra Nome | [R] Desvinculá-lo do Chaveiro Profissões, se ele transforma a peça em chaveiro |
+| R3 | A letra e o nome da Letra Nome (seção 3.3) | **a)** a letra é a inicial do nome, e o nome passa a ser obrigatório e incluído no preço.<br>**b)** um campo "Letra", obrigatório, com um caractere. [F] O banco aceita limites de 1 a 200 caracteres.<br>**c)** fica como está | [R] Depende de F6. Se a peça é uma letra com um nome, a opção a |
+| R4 | O texto da Placa (seção 3.4) | Se o texto passa a ser obrigatório e incluído no preço, e com que limite (hoje, 15 caracteres) | [R] Obrigatório, incluído e com o limite que a Ana indicar. Os dois campos vazios saem |
+
+**B. Fatos necessários para descrever cada produto.** Sem eles, a descrição fica vaga ou pode errar.
+
+| # | Produto | O fato |
+|---|---|---|
+| F1 | Os seis e a vitrine | O material: todas as peças são de resina? Se não, quais não são? (seção 2.3) |
+| F2 | Caneta Angel | O que o "Angel" é na peça, e se é uma personagem ou marca de terceiros. [L] Se for, a Ana decide como a peça aparece no portfólio (seção 5.4). E a corrente citada no texto da prova das fotos acompanha a caneta? |
+| F3 | Caneta Avião | O que o "Avião" é na peça: o tema e onde ele fica |
+| F4 | Caneta Nome | Como o nome aparece: dentro da resina, na superfície ou de outro jeito |
+| F5 | Chaveiro Profissões | Como a profissão aparece: o símbolo, o nome ou os dois |
+| F6 | Letra Nome | O que é a peça e para que serve. Decide a R3 |
+| F7 | Placa personalizada | O que vai escrito, para que serve e como fica de pé ou se fixa. Decide a R4 |
+
+**C. Opcionais.** A descrição fica correta sem eles.
+
+| # | O dado | Sem resposta |
+|---|---|---|
+| O1 | O tamanho aproximado de cada peça | A descrição não cita medidas, e "Pode melhorar com" continua a sugerir o tamanho. [R] Vale a pena na Placa e na Letra Nome, em que o uso depende do tamanho |
+| O2 | As ocasiões de presente, como aniversário, formatura ou lembrança | Os textos não citam ocasiões |
+
+**D. As fotos (seção 5.4)**
+
+| # | A pergunta |
+|---|---|
+| P1 | Alguma foto mostra dado de cliente real além de um primeiro nome, como o nome completo, uma data com evento ou um rosto? |
+| P2 | Alguma foto mostra um item vendido à parte, como o pompom da foto 1 da Caneta Angel, ou que não acompanha a peça? Se sim, a descrição pode dizer, por exemplo, "na foto, com pompom (adicional)" |
+| P3 | Os arquivos originais existem em resolução maior que a publicada? Isso pesa sobretudo nas seis fotos em resolução de WhatsApp |
+| P4 | Para cada foto: manter, melhorar ou substituir (a tabela da seção 5.4) |
+
+**O que não depende da Ana agora** [F]:
+- **A embalagem para presente:** está fora da loja desde o COE-3, e a decisão ficou para uma reativação comercial (OPS-9).
+- **A Placa sem transportadora e os estoques dos adicionais** (o adicional Chaveiro tem 1 unidade): só pesam com vendas, e a loja está em modo demonstração.
+- **Os textos da vitrine (seção 4):** já estão propostos. Dependem só de F1 e de F6.
 
 ## 3. Inconsistências da personalização
 
@@ -145,26 +179,30 @@ A Ana pode responder com frases curtas. Eu as transformo em instruções da suge
 - **O efeito:**
   - quem acrescenta o adicional Tassel sem glitter não escolhe a cor;
   - quem escolhe glitter sem o adicional escolhe a cor de um tassel que não comprou, ou que talvez já venha com a peça.
-- **[I]** A regra pode ser intencional, se a peça com glitter já leva um tassel. Também pode ser uma sobra do assistente original. Só a Ana sabe (pergunta 9).
+- **[I]** A regra pode ser intencional, se a peça com glitter já leva um tassel. Também pode ser uma sobra do assistente original. Só a Ana sabe (R1, seção 2.4).
 - **As propostas:**
   - **A, se o tassel vem com o glitter:** manter a regra e acrescentar uma ajuda ao campo ("O tassel acompanha a peça com glitter"). Falta dizer então o que é o adicional Tassel;
-  - **B, se o tassel é só o adicional:** a condição passa a ser "Adicionais inclui Tassel". [F] O motor da loja aceita "inclui" em qualquer campo de escolha (`condicaoCumprida`, em `src/lib/montagem/motor.ts`). [I] É a opção mais coerente com o preço.
+  - **B, se o tassel é só o adicional:** a condição passa a ser "Adicionais inclui Tassel". [F] O motor da loja aceita "inclui" em qualquer campo de escolha (`condicaoCumprida`, em `src/lib/montagem/motor.ts`). [I] É a opção mais coerente com o preço;
+  - **C, se toda peça vem com tassel** (acrescentada na revisão): a condição sai, a cor aparece sempre, e o adicional Tassel deixa de fazer sentido.
 - **Onde mudar:**
   - no padrão de Canetas, que se propaga para a Caneta Angel e a Caneta Avião;
   - nas personalizações próprias da Caneta Nome, do Chaveiro Profissões e da Letra Nome.
+- **O modelo inicial fica como está** (verificado na revisão). [F] A migration `20261222000000` diz "NÃO MUDAR o modelo", porque o piso de reversão usa esse modelo para saber quais produtos têm configuração própria. Mudá-lo exigiria uma migration.
+  - O efeito: um produto novo, criado fora de uma categoria com padrão, começa com a regra antiga do tassel, e quem o cadastra a ajusta.
+  - [R] Aceitar. O catálogo tem seis produtos, e a regra fica visível no editor.
 
 ### 3.2 O adicional "Chaveiro" no Chaveiro Profissões
 
 - **[F]** Os cinco adicionais estão vinculados a todos os produtos, exceto à Placa. Isso inclui o "Chaveiro", de R$ 2,50, no Chaveiro Profissões.
 - **[I]** Num chaveiro, o adicional "Chaveiro" parece redundante, ou então é outra coisa, como uma argola ou uma corrente.
-- **[R]** A Ana diz o que é o adicional (pergunta 6). Se ele transforma a peça em chaveiro, deve ser desvinculado deste produto.
+- **[R]** A Ana diz o que é o adicional (R2). Se ele transforma a peça em chaveiro, deve ser desvinculado deste produto.
 - **[R]** Na Letra Nome, a Ana confere se o tassel, o pompom, o pingente e a folha de ouro se aplicam à peça.
 
 ### 3.3 Letra Nome: não há como escolher a letra, e o nome é opcional e pago
 
 - **[F]** Nenhum campo pede a letra. O nome é opcional, por R$ 2, com até 15 caracteres.
 - **[I]** Se a peça é uma letra com um nome, a letra ou o nome deveria ser obrigatório. Talvez devesse estar incluído no preço, como na Caneta Nome.
-- **[R] Depende do que a peça é** (pergunta 7). As opções:
+- **[R] Depende do que a peça é** (F6 e R3). As opções:
   - um campo "Letra", obrigatório, com um caractere;
   - o nome obrigatório e incluído no preço, com a letra sendo a inicial dele;
   - manter como está.
@@ -174,7 +212,7 @@ A Ana pode responder com frases curtas. Eu as transformo em instruções da suge
 - **[F] O texto:** o único é o "Nome personalizado", opcional, por R$ 2, com até 15 caracteres.
 - **[F] Os campos vazios:** "Cor do tassel" e "Adicionais" não têm nenhuma opção vinculada, por isso não aparecem na loja. É a regra do motor, e os dados da IA seguem a mesma regra.
 - **[I]** Numa placa de R$ 45, o texto costuma ser o centro da personalização, e 15 caracteres podem não bastar.
-- **[R]** Depende do que vai escrito (pergunta 8). O texto pode passar a ser obrigatório e incluído no preço, com o limite que a Ana indicar. Os dois campos vazios podem sair: é só uma limpeza, sem efeito na loja.
+- **[R]** Depende do que vai escrito (F7 e R4). O texto pode passar a ser obrigatório e incluído no preço, com o limite que a Ana indicar. Os dois campos vazios podem sair: é só uma limpeza, sem efeito na loja.
 
 ### 3.5 O que está coerente [F]
 
@@ -189,24 +227,24 @@ A Ana pode responder com frases curtas. Eu as transformo em instruções da suge
 
 ## 4. A vitrine e os textos institucionais
 
-Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como "[em resina]", dependem da pergunta 1.
+Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como "[em resina]", dependem de F1 (seÃ§Ã£o 2.4).
 
 | # | Onde | Hoje | Por que muda | Proposta |
 |---|---|---|---|---|
 | 1 | Banner, slide 1 (`promo-banner.tsx`) | Rótulo "Dia das Mães". "Surpreenda com uma peça exclusiva em resina artesanal. Cada detalhe personalizado com amor." Botão "Ver kits de presente" | Data comemorativa fixa no código, que aparece em dezembro. Não há kits | Rótulo "Feito à mão". Título "Presentes únicos, feitos à mão." (mantido). "Canetas, chaveiros, letras e placas artesanais [em resina], personalizados sob encomenda com as cores e os detalhes que você escolher." Botão "Personalizar uma peça" |
 | 2 | Banner, slide 2 | Rótulo "Mais vendido". "Personalize com seu nome, cores favoritas e glitter. Uma caneta única, como você." Selo "A partir de R$ 12,00" fixo | Não há base de vendas: a loja está em modo demonstração. O preço fixo no código pode ficar errado sem aviso ([L] a oferta vincula, CDC art. 30) | Rótulo "Destaque". "Escolha as cores e, se quiser, acrescente glitter e um nome. Cada caneta é feita sob encomenda." [R] Calcular o selo pelo menor preço publicado da categoria, ou retirá-lo |
 | 3 | Banner, slide 3 | Rótulo "Promoção". "Chaveiros para toda ocasião." "Do simples ao sofisticado: chaveiros artesanais personalizados para presentear ou usar." | Não há promoção. Há um só chaveiro | Rótulo "Coleção". Título "Chaveiros com a sua profissão." "Escolha a profissão e as cores, e acrescente um nome se quiser." Botão "Ver chaveiros" (mantido) |
-| 4 | Início, "Nossa história" (`page.tsx`) | "Somos uma ateliê especializada em peças de resina artesanal, onde cada item é criado à mão…" | "Uma ateliê": a palavra é masculina. A resina depende da pergunta 1 | "Somos um ateliê de peças artesanais [em resina], feitas à mão e personalizadas sob encomenda." A frase seguinte, sobre o valor de um presente personalizado, fica |
+| 4 | Início, "Nossa história" (`page.tsx`) | "Somos uma ateliê especializada em peças de resina artesanal, onde cada item é criado à mão…" | "Uma ateliê": a palavra é masculina. A resina depende de F1 | "Somos um ateliê de peças artesanais [em resina], feitas à mão e personalizadas sob encomenda." A frase seguinte, sobre o valor de um presente personalizado, fica |
 | 5 | Início, "Nossa história" | "De canetas a porta-alianças, tudo começa com a sua ideia e termina em uma peça única que conta a sua história." | Não há porta-alianças no catálogo | "Canetas, chaveiros, letras e placas: cada peça começa com as suas escolhas e termina feita à mão." |
 | 6 | Início, selos | "WhatsApp: sempre disponível". "Qualidade: artesanal premium" | Disponibilidade prometida. "Premium" é superlativo | "WhatsApp: tire dúvidas antes do pedido". "Feito à mão: sob encomenda". "Compra segura" e "Entrega: todo o Brasil" ficam ([F] PAC e SEDEX) |
 | 7 | Início, depoimentos (`testimonials.tsx`) | Quatro depoimentos ilustrativos | Decisão da Ana | Remover a seção e o componente |
 | 8 | Início, "Como funciona" | Quatro etapas, com "Pague 50% de entrada" | [F] Coerente com a loja: a entrada de 50% (`constants.ts`) e o PIX | Mantido |
 | 9 | Cabeçalho, selos (`header.tsx`) | "Acompanhamento em tempo real" | [F] O acompanhamento mostra a etapa registrada pela loja, sem atualização automática. Fora do estoque do painel, nada usa tempo real | "Acompanhamento do pedido" |
 | 10 | Cabeçalho, selos | "Pagamento seguro" | Genérico, mas não contraria o catálogo | Opcional: "Pagamento por PIX" ([F] é a única forma) |
-| 11 | Menu de coleções e assistente (`header.tsx` e `step-product.tsx`, com textos duplicados) | Chaveiros: "Artesanais em resina colorida". Letras e Placas sem texto, com o padrão "Peças exclusivas artesanais". Porta-alianças: "Perfeitos para casamentos". Lembranças: "Kits e presentes especiais" | A resina depende da pergunta 1. Os textos das categorias vazias apareceriam se elas ganhassem produtos | Canetas: "Com as suas cores, glitter e nome". Chaveiros: "Com a profissão que você escolher". Letras: depende da pergunta 7. Placas: "Personalizadas sob encomenda". Os das categorias vazias saem. [R] Uma fonte só para os dois lugares |
+| 11 | Menu de coleções e assistente (`header.tsx` e `step-product.tsx`, com textos duplicados) | Chaveiros: "Artesanais em resina colorida". Letras e Placas sem texto, com o padrão "Peças exclusivas artesanais". Porta-alianças: "Perfeitos para casamentos". Lembranças: "Kits e presentes especiais" | A resina depende de F1. Os textos das categorias vazias apareceriam se elas ganhassem produtos | Canetas: "Com as suas cores, glitter e nome". Chaveiros: "Com a profissão que você escolher". Letras: depende de F6. Placas: "Personalizadas sob encomenda". Os das categorias vazias saem. [R] Uma fonte só para os dois lugares |
 | 12 | Cabeçalho, código | O comentário "Mais Vendidos — dropdown" e a variável `isBestsellerOpen` | Nome antigo, sem efeito na tela | Renomear para "Coleções" |
 | 13 | Minha conta (`minha-conta-content.tsx`) | "Veja o status atualizado em tempo real" | O mesmo do item 9 | "Veja a etapa atual do pedido" |
-| 14 | Página do produto sem descrição (`produto/[id]/page.tsx`) | "Cada peça da Essência Arte é confeccionada artesanalmente em resina… Você escolhe cores, glitter, nome e adicionais…" | Falta o "&" no nome. A resina depende da pergunta 1. A Placa não tem adicionais | "Cada peça da Essência & Arte é feita à mão e personalizada sob encomenda, com as opções disponíveis para este produto." Com as seis descrições preenchidas, este texto só aparece num produto novo sem descrição. A frase do envio "para todo o Brasil" fica |
+| 14 | Página do produto sem descrição (`produto/[id]/page.tsx`) | "Cada peça da Essência Arte é confeccionada artesanalmente em resina… Você escolhe cores, glitter, nome e adicionais…" | Falta o "&" no nome. A resina depende de F1. A Placa não tem adicionais | "Cada peça da Essência & Arte é feita à mão e personalizada sob encomenda, com as opções disponíveis para este produto." Com as seis descrições preenchidas, este texto só aparece num produto novo sem descrição. A frase do envio "para todo o Brasil" fica |
 | 15 | Metadados do site (`layout.tsx`) | Descrição: "…Canetas, chaveiros, porta-alianças e lembranças personalizadas feitas com amor." Palavras-chave com "porta-alianças" e "lembranças personalizadas" | Não há porta-alianças nem lembranças no catálogo | Descrição: "Peças artesanais personalizadas sob encomenda: canetas, chaveiros, letras e placas feitos à mão." Palavras-chave: sem as duas, e com "letras personalizadas" e "placas personalizadas". A descrição do Open Graph fica |
 
 **Fica como está** [F]:
@@ -240,10 +278,11 @@ Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como
 
 - **[I] O risco é baixo** pelo que dá para verificar sem olhar as fotos. Um primeiro nome numa peça de vitrine, ou num nome de arquivo, não identifica uma cliente sozinho. Ele só vira dado pessoal ligado a uma cliente quando vem com outro dado que a identifique: o nome completo, a data de um evento, um rosto, um contato ou um pedido.
 - **[I] Os metadados** revelam o aparelho e a data da foto. Não revelam a cliente nem o lugar.
-- **[L] Não presumo exposição.** A pergunta 11 decide. Se alguma peça mostrar dado de cliente real, a foto sai ou é trocada por uma com nome fictício.
+- **[L] Não presumo exposição.** A P1 decide (seÃ§Ã£o 2.4). Se alguma peça mostrar dado de cliente real, a foto sai ou é trocada por uma com nome fictício.
 
 ### 5.3 A recomendação
 
+- **A ordem, decidida pela Ana na revisão:** primeiro a decisão foto a foto (seção 5.4), depois o reenvio de uma vez. Quando uma foto é mantida, a mesma imagem é reenviada pelo formulário.
 - **[R] Reenviar as 14 fotos pelo formulário do produto,** mesmo sem dado pessoal. As vantagens [F]:
   - o nome do arquivo fica aleatório;
   - os metadados saem;
@@ -255,22 +294,121 @@ Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como
 - **Os arquivos antigos** continuam no armazenamento e acessíveis pelo endereço antigo até serem apagados. Apagar é uma operação destrutiva e precisa de autorização própria. [R] Apagar depois que a loja mostrar as fotos novas, com a lista conferida.
 - **A edição com IA** continua opcional: foto a foto, com autorização, a cerca de US$ 0,06 cada.
 
-## 6. A sequência e as autorizações
+### 5.4 A decisão por foto (revisão)
 
-1. **As respostas da Ana** (seção 2.4) e a revisão deste documento.
-2. **O PR #104, das instruções da descrição:**
-   - o merge, com autorização própria;
-   - depois, uma geração no Chaveiro Profissões, com os mesmos dados de 2026-12-31, para comparar as duas versões. É paga, a cerca de US$ 0,0002.
-3. **As correções da personalização** (seção 3), pelo painel: alteração do catálogo, com autorização. Vêm antes das descrições.
-4. **As fotos** (seção 5): o reenvio e, se a Ana quiser, a edição com IA. Alteração do catálogo, com autorização.
-5. **As seis descrições:**
-   - uma geração por produto, com os fatos da ficha nas instruções, a cerca de US$ 0,0013 no total;
-   - eu confiro a fidelidade, a Ana aprova, e o salvamento é uma alteração do catálogo;
-   - essas gerações também validam os cenários que ficaram para o uso normal (§4.1 da proposta das ferramentas): as instruções, "Usar" e o salvamento.
-6. **A vitrine** (seção 4): um PR de código com os textos aprovados. O merge depende de autorização.
+**O que pesa na decisão** [F]:
+- **O corte da loja:**
+  - a loja mostra cada foto num quadrado cortado ao centro (`object-cover`, em `product-gallery.tsx` e `product-image-carousel.tsx`);
+  - as 14 fotos de abril são verticais ou horizontais, com proporção de 0,46 a 0,56 ou de 2,16. O quadrado mostra só de 46% a 56% do lado maior.
+- **As medidas:**
+  - são as da prova local de 2026-12-23 (`poc/imagens/local`, fora do Git), feitas sem olhar as fotos;
+  - "cabe num quadrado" quer dizer que a peça, com 10% de margem, cabe num quadrado dentro da foto. Isso não garante que o corte central da loja a pegue inteira, porque a peça pode estar fora do centro;
+  - nada novo foi medido: estes números já existiam.
+- **A resolução:**
+  - a página do produto pede a foto principal na largura da tela, no celular, e na metade dela, no computador (`sizes`, em `product-gallery.tsx`);
+  - [I] num celular comum ou num monitor de alta densidade, isso costuma passar de 1.000 px;
+  - **seis fotos** têm o lado menor de 704 a 851 px, a resolução de WhatsApp. São as fotos 1 e 3 da Caneta Avião, as duas do Chaveiro e as fotos 1 e 2 da Placa. O registro da prova local (`PROPOSTA-FERRAMENTAS-IA.md`, §5.1) dizia cinco;
+  - [I] o navegador amplia essas seis, e elas tendem a parecer menos nítidas.
+- **As canetas:**
+  - [I] a área da peça é pequena porque ela é fina, e o que pesa é o comprimento;
+  - [F] nenhuma das 7 fotos originais de canetas cabe com margem num quadrado.
+
+**Os caminhos:**
+- **Manter:** a peça aparece inteira e nítida no quadrado da loja, sem dado de cliente. Mesmo mantida, a foto é reenviada (seção 5.3).
+- **Melhorar,** por uma destas formas:
+  - reenquadrar ou recortar no celular, de graça;
+  - reenviar o original em resolução maior (P3);
+  - usar a edição com IA, paga, a cerca de US$ 0,06 por foto, com o envio à OpenAI autorizado foto a foto. [F] O "Aprimorar original" põe a peça inteira no quadrado e, para isso, pode estender o cenário, nunca a peça. Já foram enviadas à OpenAI a foto 1 da Caneta Angel, a foto 1 da Caneta Avião, a foto 1 da Letra Nome e a foto 3 da Placa.
+- **Substituir:** uma foto nova, quando:
+  - a peça está cortada na própria foto, o que nenhuma edição corrige sem inventar;
+  - a resolução não basta;
+  - há dado de cliente.
+
+  [R] Para as fotos novas:
+  - a peça inteira, com espaço em volta, pensando no quadrado (nas canetas, na diagonal);
+  - fundo liso e claro, com luz natural difusa;
+  - pelo menos 1.200 px no lado menor;
+  - um nome fictício, quando a peça leva nome.
+
+**A tabela.** A coluna da direita é só o que as medidas sugerem [I]. A Ana decide olhando as páginas dos produtos, que já mostram o corte quadrado.
+
+| Foto | Hoje [F] | O que as medidas e os registros mostram [F] | Sugestão [I] |
+|---|---|---|---|
+| Angel 1 (capa) | Abril, 1848×4000, com EXIF | Não cabe com margem. Parte da peça está cortada na própria foto (registro da etapa 8). Mostra o pompom, um adicional. Foi enviada à OpenAI na prova | Substituir. Depende de F2 |
+| Angel 2 | Abril, 1848×4000, com EXIF | Não cabe com margem | Melhorar ou substituir |
+| Angel 3 | Abril, 1848×4000, com EXIF | Não cabe com margem. Das três, é a que tem a maior área de peça (32%) | Melhorar ou substituir. Candidata à capa |
+| Avião 1 (capa) | Abril, 720×1280, com 40 kB (compressão forte) | Não cabe com margem. A peça aparece inteira, e a foto 2 foi feita a partir desta | Substituir pela foto 2, que vira a capa. As duas mostram a mesma cena |
+| Avião 2 | Pelo app, 1024×1024, sem metadados e com nome aleatório | Quadrada. Aprovada na etapa 8 | Manter, como capa |
+| Avião 3 | Abril, 720×1280, com 32 kB (compressão forte) | Não cabe com margem | Substituir, ou reenviar o original (P3) |
+| Nome 1 (capa) | Abril, 4000×1848 (horizontal), com EXIF | Não cabe com margem. O quadrado da loja mostra 46% da largura | Melhorar, com a caneta inteira num quadrado, ou substituir. P1 |
+| Nome 2 | Abril, 4000×1848 (horizontal), com EXIF | O mesmo da foto 1 | Melhorar ou substituir. P1 |
+| Chaveiro 1 (capa) | Abril, 851×1843 | Cabe num quadrado. É o fundo com mais textura do catálogo | Manter, ou reenviar o original (P3) |
+| Chaveiro 2 | Abril, 851×1843 | Não cabe com margem | Manter ou melhorar (P3) |
+| Letra 1 (capa) | Abril, 1848×4000, com EXIF | Cabe num quadrado. Mostra um nome. Foi enviada à OpenAI na prova | Manter, se a P1 não apontar dado de cliente |
+| Letra 2 | Abril, 1848×4000, com EXIF | Não cabe com margem | Manter ou melhorar |
+| Placa 1 (capa) | Abril, 704×1472, PNG | Cabe num quadrado. A peça ocupa 44% da foto, a maior área do catálogo | Manter, ou reenviar o original (P3) |
+| Placa 2 | Abril, 704×1472, PNG | Cabe num quadrado | Manter, ou reenviar o original (P3) |
+| Placa 3 | Abril, 1848×4000, com EXIF | Não cabe com margem. A peça ocupa 10% da foto. Mostra um nome. Foi enviada à OpenAI na prova | Melhorar, recortando em volta da peça. P1 |
+
+**Duas observações:**
+- **O fundo das três fotos da Caneta Angel é o mais escuro do catálogo:** luminância de 95 a 107, contra 132 a 171 nas outras, numa escala até 255.
+- **A Caneta Angel** (F2): [I] o nome do produto pode se referir a uma personagem de terceiros. Não presumo nada sem a resposta da Ana. [L] Se for, as opções são três:
+  - manter a peça no portfólio, sem citar a personagem nos textos;
+  - trocar as fotos por uma peça de desenho próprio;
+  - despublicar o produto.
+
+  [R] Em qualquer caso, nenhum texto da loja cita a personagem pelo nome.
+
+**A contagem das sugestões** [I]:
+- **manter:** 5 (Avião 2, Chaveiro 1, Letra 1 e Placa 1 e 2), mais 2 entre manter e melhorar (Chaveiro 2 e Letra 2);
+- **melhorar ou substituir:** 5 (Angel 2 e 3, Nome 1 e 2, e Placa 3);
+- **substituir:** 3 (Angel 1, Avião 1, pela foto 2, e Avião 3).
+
+[R] Com as respostas, a ordem natural é:
+1. as fotos novas e as melhoradas;
+2. o reenvio de tudo de uma vez;
+3. a troca das capas;
+4. a conferência na loja;
+5. só então apagar os arquivos antigos, com autorização própria.
+
+## 6. A sequência e as autorizações (revista em 2026-12-31)
+
+A sequência foi decidida pela Ana na revisão. A avaliação dela vem logo depois.
+
+1. ✅ **Os merges do #104 e deste documento (#105), com os deploys,** em 2026-12-31.
+2. **As respostas da Ana:**
+   - as regras (A) e os fatos necessários (B) da seção 2.4, numa rodada só;
+   - os opcionais (C), quando ela quiser.
+3. **As correções da personalização** (seção 3), pelo painel. São alterações do catálogo, com autorização, e vêm antes das descrições.
+4. **As seis descrições:**
+   - **primeiro um produto,** com os fatos nas instruções. Essa geração também valida o refinamento (§4.1 da proposta das ferramentas), sem uma geração só de teste;
+   - **se o texto cumprir os critérios,** vêm os outros cinco. Se não cumprir, as instruções são ajustadas num PR antes das demais gerações;
+   - **o custo:** cerca de US$ 0,0002 por geração, ou US$ 0,0012 no total;
+   - **a conferência:** eu confiro a fidelidade, e a Ana aprova. O salvamento é uma alteração do catálogo.
+5. **As fotos,** em paralelo com os passos 3 e 4, na ordem da seção 5.4. Cada passo que altera o catálogo ou o armazenamento tem autorização própria, e a edição com IA também.
+6. **A vitrine** (seção 4): um PR de código com os textos aprovados. Depende de F1 e de F6, e o merge depende de autorização.
 7. **A conferência final:**
    - as páginas dos produtos, as meta descrições e o modo demonstração;
    - a comparação com a linha de base;
    - o registro.
 
-**As gerações pagas previstas:** até 7 de descrição, por cerca de US$ 0,0015 no total, além das fotos que a Ana autorizar.
+**As gerações pagas previstas:** seis de descrição, por cerca de US$ 0,0012, além das fotos que a Ana autorizar.
+
+### 6.1 A avaliação da sequência
+
+- **As regras antes das descrições: concordo.** [F] Os dados da sugestão saem da personalização: os campos, as opções e as condições (`montarDados`, em `src/lib/ia/descricao/dados.ts`). Mudar o tassel, a letra ou o texto da Placa muda o texto da descrição.
+- **A validação na própria produção das descrições: concordo.** [F] Nada é salvo sem revisão, então o risco fica contido. A única cautela é gerar um produto primeiro, para que um problema nas instruções apareça antes das outras cinco gerações.
+- **Ajuste 1, uma rodada só para as regras e os fatos** [R]. As quatro regras dependem de um fato:
+  - a R1, do que acompanha a peça;
+  - a R2, do que é o adicional;
+  - a R3, de F6;
+  - a R4, de F7.
+
+  Separar as regras dos fatos pediria duas rodadas de respostas.
+- **Ajuste 2, as fotos em paralelo** [R]. [F] A descrição não usa as fotos, por isso a decisão sobre elas não atrasa as descrições. O único ponto em comum é a P2, sobre os itens vendidos à parte que aparecem nas fotos, que entra nas instruções da descrição.
+- **Ajuste 3, o material** [R]. Se todas as peças são de resina, o fato é geral:
+  - ele entra agora nas instruções de cada geração;
+  - depois passa para os fatos gerais da loja (`FATOS_DA_LOJA`, em `dados.ts`) no PR da vitrine, que já mexe nos textos da resina. Assim não é preciso um PR de código só para isso.
+- **Uma alternativa considerada e descartada:** mostrar as fotos inteiras na loja (`object-contain`), em vez do corte quadrado.
+  - Resolveria o corte sem mexer nas fotos.
+  - Mas as fotos verticais ocupariam menos da metade do quadro e destoariam da foto quadrada da Caneta Avião.

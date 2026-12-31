@@ -52,10 +52,18 @@
    - sem geração só para validar o refinamento: a validação vem na primeira descrição;
    - as fotos são decididas uma a uma (manter, melhorar ou substituir) antes do reenvio.
 
+   **As regras do catálogo de demonstração** foram decididas pela Ana em 2026-12-31 (§3.7 da proposta):
+   - o tassel vira um adicional independente do glitter, com a cor exigida;
+   - o Chaveiro sai dos produtos;
+   - a Letra Nome ganha a letra e o nome obrigatórios;
+   - a Placa ganha o texto obrigatório e incluído.
+
+   Elas foram ensaiadas no banco local pelo painel, com 17 de 17 verificações. Pela regra das descrições, o que não estiver confirmado fica de fora.
+
    **Aguardando:**
-   - as respostas da Ana às regras e aos fatos necessários (§2.4 da proposta), que são o foco agora;
-   - a revisão e o merge do PR #108, da vitrine;
-   - depois, as fotos, decididas pela avaliação visual (§5.4), e as autorizações de cada passo (§6).
+   - a autorização para aplicar as regras na produção, pelo painel;
+   - a revisão e o merge do PR #108, da vitrine, junto com a regra da Letra Nome;
+   - depois, as descrições, as fotos (decididas pela avaliação visual, §5.4) e as autorizações de cada passo (§6).
 
    O #106 e o #107 foram mesclados em 2026-12-31 (`6b6559a` e `0265b72`). A Ana concordou com a conclusão sobre a configuração inicial dos produtos, sem migration (§3.1).
 5. **Acabamento visual e de UX.**
@@ -148,7 +156,7 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 | COE-24 | 🟢 | **O servidor aceita peça sem cor principal.** O wizard exige a cor, mas `validateItem` não confere. Sem efeito no preço (cor não custa). | [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts) | ✅ corrigido no item 38 (em produção desde 2026-12-13); regressão em `checkout.test.ts` |
 | COE-25 | 🟢 | **Adicional repetido no mesmo item dá erro genérico.** `order_item_extras` tem chave (item, adicional): uma sacola adulterada com o mesmo adicional duas vezes numa peça faz a função de criar pedido falhar (nada é gravado) com "Ocorreu um erro". `validateItem` não recusa a repetição antes. Achado ao escrever os testes do item 37. | [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts) | ✅ corrigido no item 38 (em produção desde 2026-12-13): o servidor e o banco recusam com mensagem própria; regressão em `checkout.test.ts` e `checkout.sql` |
 | COE-29 | 🟡 | **Cancelar um pedido "em produção" ou "pronto" devolve ao estoque material que já pode ter sido usado.** Desde o item 37, todo cancelamento devolve exatamente o reservado (`estoque_reservado`), sem distinguir o material consumido: o estoque passa a mostrar unidades que não existem. Registrado na revisão de 2026-12-13. Até a 39c: evitar esse cancelamento ou, se for necessário, ajustar o estoque logo em seguida. | trigger `orders_status_guard` (item 37) | ✅ **resolvido na 39c-1 (PR #47); migration aplicada em produção em 2026-12-14 às 17:42:24 UTC**: em produção ou pronto, a administradora informa quanto de cada material volta; cancelamento, devolução e registro na mesma transação ([`docs/PROPOSTA-ITEM-39C.md`](docs/PROPOSTA-ITEM-39C.md) §7). |
-| COE-30 | 🟡 | **A vitrine promete o que não existe (Fase 0 da validação, 2026-12-14).** O banner do início tem "Dia das Mães" fixo no código (aparece em dezembro), "Promoção" nos chaveiros sem promoção, "Mais vendido" sem vendas e "Ver kits de presente" sem kits. "Nossa história" cita porta-alianças, fora do catálogo, e os depoimentos ilustrativos (UI-8) citam porta-alianças e kits. [L] Oferta e publicidade (CDC, arts. 30 e 37). | [promo-banner.tsx](src/components/public/promo-banner.tsx), [page.tsx](src/app/(public)/page.tsx), [testimonials.tsx](src/components/public/testimonials.tsx) | 🟨 decisões da Ana em 2026-12-31; textos propostos em `docs/PROPOSTA-CONTEUDO-CATALOGO.md` §4, implementados localmente no PR #108 (2026-12-31), sem merge. Faltam a resina (F1) e o texto de Letras (F6). Os depoimentos (UI-8) saem no mesmo PR (P1, antes de divulgar) |
+| COE-30 | 🟡 | **A vitrine promete o que não existe (Fase 0 da validação, 2026-12-14).** O banner do início tem "Dia das Mães" fixo no código (aparece em dezembro), "Promoção" nos chaveiros sem promoção, "Mais vendido" sem vendas e "Ver kits de presente" sem kits. "Nossa história" cita porta-alianças, fora do catálogo, e os depoimentos ilustrativos (UI-8) citam porta-alianças e kits. [L] Oferta e publicidade (CDC, arts. 30 e 37). | [promo-banner.tsx](src/components/public/promo-banner.tsx), [page.tsx](src/app/(public)/page.tsx), [testimonials.tsx](src/components/public/testimonials.tsx) | 🟨 decisões da Ana em 2026-12-31; textos propostos em `docs/PROPOSTA-CONTEUDO-CATALOGO.md` §4, implementados localmente no PR #108 (2026-12-31), sem merge. A resina fica de fora (regra da Ana: nada não confirmado), e o texto de Letras vai ao ar junto com a regra da Letra Nome. Os depoimentos (UI-8) saem no mesmo PR (P1, antes de divulgar) |
 | COE-31 | 🟡 | **Excluir categoria apagaria os produtos dela** (revisão do VF-07, 2026-12-14). Na produção, `products.category_id` tem `ON DELETE CASCADE` [F]. Só a tela impede: ela recusa excluir categoria com produtos, mas conta os produtos quando a página carrega. O `deleteCategory` não confere nada, e o comentário dele diz que a chave "não tem cascade", o que está errado. Com a página desatualizada, por exemplo com um produto criado em outra aba, a exclusão apaga o produto sem aviso. Se o produto tiver pedido, o banco recusa (`order_items` sem cascata). Hoje: Chaveiros e Placas têm 1 produto cada, sem pedidos. | [categorias/actions.ts](src/app/(admin)/admin/categorias/actions.ts), [schema_inicial.sql](supabase/migrations/20260426000000_schema_inicial.sql) | ✅ **Correção necessária antes do lançamento** (reclassificada pelos revisores em 2026-12-14, pelo risco de exclusão acidental de produtos), tratada junto com o VF-07. [R] Uma migration troca a cascata por `RESTRICT`, e a ação passa a conferir no servidor, com mensagem e comentário corretos. A implementação e a aplicação em produção precisam de autorização. Até lá, não excluir categoria com produtos. **Reproduzido em 2026-12-15 [F]** (validação, §11.2 do plano): a exclusão pela aba desatualizada apagou a categoria e o produto dela, sem aviso. **Corrigido no local (2026-12-15, PR do catálogo; a migration em produção depende de autorização):** a migration `20261219000000` troca a cascata por `RESTRICT`, com o mesmo nome de restrição, e `deleteCategory` confere os produtos no servidor, com mensagem clara. Testes: banco 9/9; corridas incluir × excluir nas duas ordens 2/2 (quem chega depois espera e é recusado); `test:catalogo` pela aba desatualizada: recusado, com a categoria e o produto mantidos. **Em produção desde 2026-12-15:** migration aplicada às 22:55:45 UTC por script com trava (27 migrations, chave em `CASCADE`), ensaiado no local com controle negativo; registro com o md5 do arquivo; 6 produtos e 7 categorias iguais; linha de base só com as mudanças esperadas. App: #61 mesclado às 22:56:13 (`ccc4466`), deploy às 22:56:35 |
 | COE-32 | 🟢 | **Excluir produto com pedido mostra o erro bruto do banco** (validação, 2026-12-15). A exclusão é recusada (certo), mas a tela exibe "update or delete on table products violates foreign key constraint…", em inglês [F]. | [produtos/actions.ts](src/app/(admin)/admin/produtos/actions.ts) | ✅ P1 (acabamento): mensagem clara ("este produto tem pedidos; desative as opções ou mantenha-o"). **Corrigido no local (2026-12-15, PR do catálogo):** `mensagemDoCatalogo` traduz as recusas do banco em produtos, categorias, opções e estoque (chave estrangeira, nome repetido, prazo, permissão), sem o texto técnico; as restrições do banco ficam iguais. **Em produção desde 2026-12-15** (#61 mesclado às 22:56:13 UTC, `ccc4466`; deploy às 22:56:35). |
 | COE-33 | 🟢 | **Retirada passa por "enviado"** (validação, 2026-12-15). Na matriz de status, "pronto" só segue para "enviado", e só "enviado" segue para "entregue", inclusive na retirada [F]; a mensagem de "enviado" fala em envio. | `order_status_transitions`, [whatsapp.ts](src/lib/whatsapp.ts) | ⬜ P2, junto com o OPS-8 (decisão de produto) |
@@ -1467,3 +1475,30 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - `test:montagem`: 10 de 10;
   - lint e typecheck sem erros;
   - conferência visual com capturas locais, com as imagens de produto bloqueadas. |
+| 2026-12-31 | **Etapa 4: as regras do catálogo de demonstração, avaliadas e ensaiadas no banco local** (pedido da Ana. Sem alteração do catálogo de produção, sem migration e sem chamada paga. A documentação entra no PR #108, sem PR próprio).
+- **A decisão da Ana:** o catálogo atual é um catálogo de demonstração, com regras comerciais coerentes, as características conhecidas preservadas e nenhuma informação física inventada.
+- **As regras** (§3.7 da proposta):
+  - os preços base ficam;
+  - o tassel vira um adicional de R$ 2, independente do glitter, e a cor dele é exigida e só aparece com o adicional;
+  - o Chaveiro sai dos produtos e fica na biblioteca;
+  - a Caneta Nome não muda;
+  - o Chaveiro Profissões mantém a profissão obrigatória e o nome opcional;
+  - a Letra Nome ganha a letra e o nome, obrigatórios e incluídos;
+  - a Placa ganha o texto obrigatório e incluído, com 15 caracteres.
+- **A avaliação** [F]:
+  - todas as regras cabem no editor do painel, sem migration nem código;
+  - a cor do tassel passa para depois de "Adicionais", porque a condição só pode citar um campo anterior;
+  - a Angel e a Avião mudam pelo padrão de Canetas, e os outros produtos, pelo editor de cada um.
+- **Três ajustes recomendados na Placa e na Letra:**
+  - o rótulo "Texto da placa";
+  - a retirada dos dois campos sem opção da Placa, que travariam a compra com o mínimo 1;
+  - a ajuda "Uma letra.".
+- **O ensaio local** (réplica exportada da produção em leitura, aplicada pelo painel): 17 de 17 verificações. Ele conferiu a condição, a ordem, o mínimo, os vínculos, a propagação do padrão, as versões, os dados da sugestão de descrição e os preços na loja, nos seis produtos.
+- **O preço máximo:**
+  - nas canetas e no chaveiro, passa de R$ 23,50 para R$ 21,00;
+  - na Letra Nome, de R$ 23,50 para R$ 19,00;
+  - na Placa, de R$ 47 para R$ 45;
+  - os mínimos não mudam.
+- **As descrições:** o que não estiver confirmado fica de fora. Na Angel e na Avião, a instrução de não descrever o que o nome sugere.
+- **A vitrine (PR #108):** a resina fica de fora pela mesma regra. O texto de Letras, "Com a letra e o nome que você escolher", vai ao ar junto com a regra.
+- **Correção:** dois trechos da proposta mesclada no #106 tinham acentos codificados duas vezes, por uma substituição feita com perl. Foram corrigidos neste PR. |

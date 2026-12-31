@@ -4,12 +4,14 @@
  * Antes eram duas cópias, com promessas de categorias que não têm produto.
  *
  * Só fatos do catálogo atual. As categorias vazias ficam ocultas na loja e, se
- * ganharem produtos, mostram o texto padrão até terem o seu. Letras usa o padrão
- * até a Ana dizer o que é a peça (F6 da proposta).
+ * ganharem produtos, mostram o texto padrão até terem o seu. O texto de Letras
+ * segue a regra do catálogo de demonstração (a letra e o nome, obrigatórios; §3.7 da
+ * proposta): este texto só vai à loja junto com essa regra.
  */
 export const DESCRICAO_DA_CATEGORIA: Readonly<Record<string, string>> = {
   canetas: "Com as suas cores, glitter e nome",
   chaveiros: "Com a profissão que você escolher",
+  letras: "Com a letra e o nome que você escolher",
   placas: "Personalizadas sob encomenda",
 }
 

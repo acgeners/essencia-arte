@@ -33,9 +33,10 @@ describe("descricaoDaCategoria (menu de coleções e assistente)", () => {
     expect(descricaoDaCategoria("canetas")).toBe("Com as suas cores, glitter e nome")
     expect(descricaoDaCategoria("chaveiros")).toBe("Com a profissão que você escolher")
     expect(descricaoDaCategoria("placas")).toBe("Personalizadas sob encomenda")
+    expect(descricaoDaCategoria("letras")).toBe("Com a letra e o nome que você escolher")
   })
-  it("Letras e as categorias sem texto ficam com o padrão", () => {
-    for (const slug of ["letras", "porta-aliancas", "lembrancas", "outros", "acessorios"]) {
+  it("as categorias sem texto ficam com o padrão", () => {
+    for (const slug of ["porta-aliancas", "lembrancas", "outros", "acessorios"]) {
       expect(descricaoDaCategoria(slug)).toBe(DESCRICAO_PADRAO_DA_CATEGORIA)
     }
   })

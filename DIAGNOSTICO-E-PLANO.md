@@ -8,14 +8,14 @@
 
 ---
 
-## 0. Situação em 2026-12-30 (comece por aqui)
+## 0. Situação em 2026-12-31 (comece por aqui)
 
 > **Objetivo desde 2026-12-15: portfólio, sem operação comercial** ([`docs/PLANO-PORTFOLIO.md`](docs/PLANO-PORTFOLIO.md)). As funcionalidades comerciais ficam preservadas e reativáveis. O retrato anterior deste §0 (2026-12-10) fica no histórico do Git; as etapas, no log (§12).
 
 **No ar** (produção = `main`, Next.js 16.5.1, Postgres 17.12.0.002):
 - loja em **modo demonstração**: nenhum pedido gravado, nenhum PIX, nenhum WhatsApp; a trava do banco recusa pedidos (EA008) e o cadastro está desligado no Auth;
-- 40 migrations, a última a da edição de fotografias com IA (`20261229000000`); piso de reversão **O4** desde 2026-12-21 (o padrão de Canetas, da etapa 3a);
-- a edição de fotografias com IA ativa no painel desde 2026-12-30 (§0, item 3);
+- 41 migrations, a última a da sugestão de descrição por IA (`20261230000000`); piso de reversão **O4** desde 2026-12-21 (o padrão de Canetas, da etapa 3a);
+- as duas ferramentas de IA ativas no painel desde 2026-12-30, a edição de fotografias e a sugestão de descrição (§0, item 3);
 - dados de teste anonimizados (2026-12-16): 14 pedidos de teste, todos cancelados;
 - ping diário funcionando (OPS-7, conferido em 2026-12-21).
 
@@ -29,7 +29,12 @@
    - A trava foi liberada no #99 (`d416f48`).
    - A geração de validação, na Caneta Avião, custou US$ 0,06242, e a procedência, o salvamento e a loja foram conferidos.
 
-   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). **A sugestão de descrição foi publicada em 2026-12-30 com a trava fechada** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1: a migration `20261230000000` e o #101, `0db8cb1`). As duas ferramentas ficam num projeto só na OpenAI, com duas chaves (decisão da Ana). **A liberação e as 3 gerações de validação estão em andamento.**
+   **Decisões finais da Ana:** a imagem fica como foto adicional da Caneta Avião, a ferramenta segue ativa e a chave da prova é revogada por ela na OpenAI. **Pendente:** a conferência da cobrança oficial no painel da OpenAI (até 24 h). **A sugestão de descrição foi publicada em 2026-12-30 com a trava fechada** (`docs/PROPOSTA-FERRAMENTAS-IA.md` §4.1: a migration `20261230000000` e o #101, `0db8cb1`). As duas ferramentas ficam num projeto só na OpenAI, com duas chaves (decisão da Ana). **Liberada em 2026-12-30** (#102, `7ddc653`) **e validada em 2026-12-31** com uma única geração real pela interface de produção, no Chaveiro Profissões, por US$ 0,000141 (método revisto pela Ana; §4.1, "A validação funcional").
+   - A Ana aprovou a integração, a interface e os controles de custo.
+   - **Limitação:** a qualidade comercial do texto. Ele é fiel aos dados, mas reproduz as regras do formulário de personalização em vez de apresentar o produto. O texto não foi salvo.
+   - Os outros cenários (poucos dados, produto novo, instruções, "Usar" e o salvamento) ficam para o uso normal, no preenchimento do catálogo.
+
+   **Nenhuma pendência técnica impede o encerramento da etapa.** O ajuste das instruções do modelo vai para a etapa 4, com alinhamento. **Pendentes com a Ana:** a cobrança oficial no painel da OpenAI e a revogação da chave da prova.
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
@@ -1365,3 +1370,11 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
 - **22:19:22:** o #101 por squash (`0db8cb1`), com o deploy às 22:20:04. A loja, as rotas e a linha de base foram conferidas.
 - **O projeto único na OpenAI** (decisão da Ana): duas chaves independentes, os dois modelos permitidos e o limite rígido compartilhado recomendado de US$ 3,50. As consequências estão registradas no §4.1.
 - **A liberação:** o PR com a trava da descrição liberada, e em seguida as 3 gerações de validação, feitas pela Ana no painel. |
+| 2026-12-31 | **Sugestão de descrição por IA: liberada e validada** (autorizados pela Ana: o merge e o deploy do #102, a documentação e uma geração paga; o método da validação foi revisto por ela).
+- **A liberação:** o #102 por squash (`7ddc653`) às 23:31:53 UTC de 2026-12-30, com o deploy às 23:32:16. As rotas, o registro, as fotos e a CI foram conferidos.
+- **A validação:** uma geração real no painel de produção, com o navegador automatizado e um perfil temporário. A Ana fez só o login e o segundo fator. Uma guarda de rede permitia uma geração e nenhuma gravação, e o roteiro foi ensaiado antes no app local.
+  - Chaveiro Profissões, sem instruções: `gpt-6-luna`, US$ 0,000141, 2,5 s no servidor, e a cota em 1 de 100.
+  - "Dados usados" é igual ao banco, e a interface e "Descartar" se comportaram como esperado.
+  - A linha de base mudou só na nova linha do registro; a linha das fotos e as descrições não mudaram.
+- **A avaliação da Ana:** integração, interface e custos aprovados. A qualidade comercial ainda pode melhorar: o texto deve apresentar o produto, e não as regras do formulário. O texto não foi salvo.
+- **Encerramento:** nenhuma pendência técnica impede o encerramento. O ajuste das instruções fica para a etapa 4. Os cenários que não foram validados com o modelo real estão listados no §4.1. |

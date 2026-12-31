@@ -27,14 +27,14 @@ export const metadata: Metadata = {
     template: "%s | Essência & Arte",
   },
   description:
-    "Transformamos ideias em lembranças únicas. Canetas, chaveiros, porta-alianças e lembranças personalizadas feitas com amor.",
+    "Peças artesanais personalizadas sob encomenda: canetas, chaveiros, letras e placas feitos à mão.",
   keywords: [
     "produtos personalizados",
     "artesanato",
     "canetas personalizadas",
     "chaveiros personalizados",
-    "lembranças personalizadas",
-    "porta-alianças",
+    "letras personalizadas",
+    "placas personalizadas",
     "presentes artesanais",
   ],
   authors: [{ name: "Essência & Arte" }],

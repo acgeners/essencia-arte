@@ -1,10 +1,10 @@
 import Link from "next/link"
-import { Heart, ArrowRight, Shield, MessageCircle, Truck, Star } from "lucide-react"
+import { Heart, ArrowRight, Shield, MessageCircle, Truck, HandHeart } from "lucide-react"
 import { getFullCatalog } from "@/server/queries/catalog"
 import { formatBRL } from "@/lib/format"
 import { PromoBanner } from "@/components/public/promo-banner"
-import { Testimonials } from "@/components/public/testimonials"
 import { ProductImageCarousel } from "@/components/public/product-image-carousel"
+import { menorPrecoPorCategoria } from "@/lib/vitrine"
 
 export default async function HomePage() {
   const catalog = await getFullCatalog()
@@ -14,10 +14,13 @@ export default async function HomePage() {
     products: catalog.products.filter(p => p.categorySlug === category.slug)
   })).filter(c => c.products.length > 0)
 
+  // O selo "A partir de" do banner: o menor preço publicado de cada categoria (COE-30).
+  const aPartirDe = menorPrecoPorCategoria(catalog.products)
+
   return (
     <>
       {/* 1. Banner promocional */}
-      <PromoBanner />
+      <PromoBanner aPartirDe={aPartirDe} />
 
       {/* 2. Catálogo de produtos */}
       <section className="py-14 md:py-20">
@@ -94,10 +97,10 @@ export default async function HomePage() {
                 <em className="italic text-primary">entregue com carinho.</em>
               </h2>
               <p className="mt-4 text-muted-foreground leading-relaxed">
-                Somos uma ateliê especializada em peças de resina artesanal, onde cada item é criado à mão com dedicação e atenção a cada detalhe. Acreditamos que um presente personalizado tem um valor sentimental que nenhuma loja de prateleira consegue oferecer.
+                Somos um ateliê de peças artesanais, feitas à mão e personalizadas sob encomenda. Acreditamos que um presente personalizado tem um valor sentimental que nenhuma loja de prateleira consegue oferecer.
               </p>
               <p className="mt-3 text-muted-foreground leading-relaxed">
-                De canetas a porta-alianças, tudo começa com a sua ideia e termina em uma peça única que conta a sua história.
+                Canetas, chaveiros, letras e placas: cada peça começa com as suas escolhas e termina feita à mão.
               </p>
               <div className="mt-8 flex items-center gap-6">
                 <div className="text-center">
@@ -159,18 +162,15 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 4. Depoimentos */}
-      <Testimonials />
-
-      {/* 5. Trust badges */}
+      {/* 4. Trust badges */}
       <section className="border-t border-border py-10">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {[
               { icon: Shield, label: "Compra segura", desc: "Dados protegidos" },
-              { icon: MessageCircle, label: "WhatsApp", desc: "Sempre disponível" },
+              { icon: MessageCircle, label: "WhatsApp", desc: "Tire dúvidas antes do pedido" },
               { icon: Truck, label: "Entrega", desc: "Todo o Brasil" },
-              { icon: Star, label: "Qualidade", desc: "Artesanal premium" },
+              { icon: HandHeart, label: "Feito à mão", desc: "Sob encomenda" },
             ].map((item) => (
               <div key={item.label} className="flex flex-col items-center gap-2 text-center">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
@@ -186,7 +186,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 6. Footer CTA */}
+      {/* 5. Footer CTA */}
       <section className="bg-primary py-20 text-center">
         <div className="mx-auto max-w-2xl px-4">
           <Heart className="mx-auto mb-5 h-8 w-8 text-white/40" />

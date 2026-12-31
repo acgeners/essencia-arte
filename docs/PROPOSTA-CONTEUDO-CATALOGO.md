@@ -15,6 +15,12 @@
 > - a seção 3.1 corrige o que eu disse sobre o modelo inicial: produtos novos não herdam a regra do tassel;
 > - a seção 5.4 passa a ter como critério a avaliação visual das fotos;
 > - as próximas decisões ficam nas regras comerciais e nas características dos produtos.
+>
+> **Terceira revisão (2026-12-31), no PR #108, com as regras do catálogo de demonstração:**
+> - a seção 3.7 avalia as regras propostas pela Ana, ensaiadas no banco local, e traz a comparação dos preços;
+> - pela regra das descrições, os fatos não confirmados ficam de fora (seção 2.4).
+>
+> **A aplicação (2026-12-31), autorizada pela Ana:** as regras da seção 3.7, com os três ajustes, foram aplicadas na produção pelo painel, e a vitrine (PR #108) foi publicada logo depois (seções 3.7 e 4.1).
 
 **Legenda:** [F] fato verificado · [I] inferência · [R] recomendação · [L] questão jurídica
 
@@ -122,6 +128,11 @@
 
 ### 2.4 O que depende da Ana (consolidado na revisão)
 
+> **Atualização de 2026-12-31:**
+> - **as regras (A)** foram decididas pela Ana (seção 3.7);
+> - **os fatos (B)** deixaram de ser necessários. Pela regra das descrições, o que não for confirmado fica de fora: nenhuma característica física, material, dimensão, acabamento ou acessório incluso é inventado. Eles continuam bem-vindos, como opcionais;
+> - **a resina (F1)** fica fora da vitrine e das descrições enquanto não for confirmada.
+
 Esta lista substitui as 11 perguntas da primeira versão e as separa em quatro grupos.
 - **As regras (A) e os fatos necessários (B) vêm numa rodada só,** porque as quatro regras dependem de um fato da peça.
 - **Os opcionais (C)** podem vir quando a Ana quiser.
@@ -206,7 +217,7 @@ Respostas curtas bastam. Eu as transformo em instruções da sugestão de descri
 - **O efeito:**
   - corrigidos os seis produtos e o padrão de Canetas, todo caminho do painel começa vazio ou já com a regra corrigida;
   - a regra antiga só voltaria por uma cópia de um produto ainda não corrigido. Por isso, [R] a correção cobre os seis produtos e o padrão de uma vez.
-- **O modelo fica como está** [R]. Hoje ele é só a referência do piso de reversão.
+- **O modelo fica como está** [R]. Hoje ele é só a referência do piso de reversão. A Ana concordou com esta conclusão e com a solução sem migration em 2026-12-31.
   - [F] O piso na produção é "O4", por causa do padrão e dos 2 produtos que o seguem. Há 2 configurações próprias, e corrigir os seis produtos não muda esse piso.
   - As alternativas, todas sem tocar nas migrations históricas, foram descartadas:
     1. uma migration nova que redefina `personalizacao_padrao()`: não teria efeito, porque ninguém a chama;
@@ -248,9 +259,130 @@ Respostas curtas bastam. Eu as transformo em instruções da sugestão de descri
 - **A autorização:** são alterações do catálogo de produção. A Ana as faz, ou eu as faço pelas mesmas funções do painel, como na 3a.
 - **A ordem:** cada mudança gera uma nova versão da personalização. As descrições vêm depois, porque dependem dela.
 
+### 3.7 As regras do catálogo de demonstração (decisão da Ana, 2026-12-31)
+
+A Ana decidiu tratar o catálogo atual como um catálogo de demonstração do portfólio:
+- regras comerciais coerentes;
+- as características conhecidas preservadas;
+- nenhuma informação física inventada.
+
+As regras abaixo são a proposta dela, avaliada aqui e ensaiada no banco local. **Aprovadas pela Ana, com os três ajustes, e aplicadas na produção em 2026-12-31** ("A aplicação na produção", abaixo).
+
+**As regras diante do sistema** [F, salvo marcação]:
+
+| Regra da Ana | O que o sistema exige | Avaliação |
+|---|---|---|
+| Preços base preservados | — | Sem mudança |
+| Glitter e tassel independentes | Só a condição da cor do tassel liga os dois | Resolvido pela regra da cor do tassel |
+| Tassel como adicional de R$ 2 | O adicional já custa R$ 2 | Sem mudança no preço |
+| Cor do tassel obrigatória e só com o adicional | A condição passa a ser "Adicionais inclui Tassel". O banco só aceita condição sobre um campo anterior, então a cor vai para depois de "Adicionais", com mínimo 1 | Compatível pelo editor. O painel não deixa desvincular o Tassel enquanto a condição existir (`podeDesvincular`) |
+| Chaveiro desvinculado e mantido na biblioteca | Na Angel e na Avião, pelo padrão, porque os seguidores não editam a própria personalização. Na Caneta Nome, no Chaveiro e na Letra, pelo editor de cada um. A Placa não o tem | Compatível. A opção continua ativa, sem produto |
+| Demais opções preservadas, se compatíveis | — | [I] A compatibilidade física não é conhecida: os vínculos vieram iguais para todos no cadastro de abril. [R] Manter todos até a Ana dizer o contrário. O ponto em aberto é a Letra Nome (Tassel, Pompom, Pingente e Folha de ouro) |
+| Caneta Nome: nome obrigatório e incluído | Já é assim | Só recebe a regra do tassel e perde o Chaveiro |
+| Chaveiro Profissões: profissão obrigatória, nome opcional | Já é assim, com o nome a R$ 2 | O acréscimo de R$ 2 fica, porque a regra não o muda |
+| Letra Nome: letra e nome, obrigatórios e incluídos | Um campo de texto novo, "Letra", obrigatório, com 1 caractere e sem acréscimo. O nome passa a obrigatório e sem acréscimo | Compatível. A loja corta a digitação no limite, e o motor conta uma letra acentuada como um caractere (NFC). [I] O campo aceita também um algarismo ou um símbolo |
+| Placa: texto obrigatório e incluído, 15 caracteres | O campo do nome passa a obrigatório e sem acréscimo | Compatível |
+
+**Três ajustes além das regras** [R]:
+1. **Na Placa, o rótulo "Texto da placa"** no lugar de "Nome personalizado". Ele serve para um nome e para qualquer outro texto, sem supor o que vai escrito.
+2. **Na Placa, retirar "Cor do tassel" e "Adicionais",** que não têm opção e não aparecem na loja.
+   - Sem isso, a Placa guardaria, invisível, a condição antiga do glitter.
+   - E o mínimo 1 não pode ser posto nela: com o glitter escolhido, o campo sem opção travaria a compra.
+3. **Na Letra, a ajuda "Uma letra."** no campo novo.
+
+**Alternativas consideradas e não recomendadas:**
+- **"Letra" como lista de A a Z:** garante uma letra, mas obriga a decidir se há acentos e Ç, o que seria supor o que a peça aceita. Fica o texto de 1 caractere, com a ajuda.
+- **Um campo único "Tassel",** com o preço nas cores (seção 3.1): mais mudanças, sem ganho para o cliente.
+- **A Caneta Nome seguindo o padrão:** seguir quer dizer ter a mesma configuração, e ela perderia o nome obrigatório.
+
+**Efeitos colaterais** [F]:
+- **As versões:** cada produto ganha uma versão nova da personalização, e o histórico guarda a anterior. A exportação feita em leitura para o ensaio também guarda a de hoje.
+- **A brecha some:** hoje, com glitter, o cliente escolhe a cor de um tassel sem pagar o adicional.
+- **As sacolas antigas:** uma sacola com essa combinação teria a cor retirada pelo motor. [I] No modo demonstração, isso não tem efeito.
+- **Os dados da sugestão de descrição** (conferidos no ensaio):
+  - a cor do tassel aparece como dependente do adicional;
+  - a letra e o nome aparecem como obrigatórios;
+  - a Placa aparece sem tassel e sem adicionais.
+- **Um detalhe de texto:** com o limite 1, o resumo do editor e os dados da IA dizem "até 1 caracteres". O cliente não vê, porque a loja corta a digitação. [R] Corrigir o plural numa próxima entrega de código, sem PR próprio.
+
+**A comparação:**
+
+| Produto e preço base | Hoje | Proposta |
+|---|---|---|
+| Caneta Angel e Caneta Avião (padrão de Canetas), R$ 12 | Cores (1 a 2), Glitter (0 a 1), Cor do tassel (0 a 1, só com glitter), Nome (opcional, +R$ 2) e Adicionais (5, com o Chaveiro) | Cores, Glitter e Nome sem mudança; Adicionais (4, sem o Chaveiro); Cor do tassel (obrigatória, só com o adicional Tassel), depois dos adicionais |
+| Caneta Nome, R$ 14 | O mesmo das canetas, com o nome obrigatório e incluído | O mesmo das canetas na proposta, com o nome obrigatório e incluído |
+| Chaveiro Profissões, R$ 12 | Profissão (obrigatória) e "Qual profissão?" (com "Outra"), mais os campos das canetas | Profissão e "Qual profissão?" sem mudança, mais os campos das canetas na proposta |
+| Letra Nome, R$ 12 | Os campos das canetas, com o nome opcional (+R$ 2) | Letra (obrigatória, 1 caractere, incluída), Cores, Glitter, Nome (obrigatório, incluído), Adicionais (4) e Cor do tassel (só com o Tassel) |
+| Placa personalizada, R$ 45 | Cores, Glitter, Nome (opcional, +R$ 2) e dois campos sem opção | Cores, Glitter e Texto da placa (obrigatório, incluído, 15 caracteres) |
+
+**O preço final** (hoje → proposta, em reais; ✓ quando conferido na loja do ensaio):
+
+| Produto | Mínimo | Com nome ou texto | Com o Tassel | Máximo (nome e todos os adicionais) |
+|---|---|---|---|---|
+| Angel e Avião | 12 → 12 ✓ | 14 → 14 | 14 → 14 ✓, com a cor exigida | 23,50 → 21,00 ✓ |
+| Caneta Nome | 14 → 14 ✓ (nome incluído) | 14 → 14 ✓ | 16 → 16 ✓ | 23,50 → 21,00 |
+| Chaveiro Profissões | 12 → 12 ✓ | 14 → 14 ✓ | 14 → 14 ✓ | 23,50 → 21,00 |
+| Letra Nome | 12 → 12 ✓ (agora com a letra e o nome) | 14 → 12 ✓ | 14 → 14 ✓ | 23,50 → 19,00 |
+| Placa | 45 → 45 ✓ (agora com o texto) | 47 → 45 ✓ | — | 47 → 45 ✓ |
+
+Com glitter, a cor do tassel sem o adicional custa R$ 12 hoje. Na proposta, essa combinação deixa de existir: com o Tassel, são R$ 14.
+
+**O ensaio local** [F]. O roteiro fica no scratchpad da sessão, fora do Git, porque depende de uma exportação da produção que envelhece com a aplicação.
+- **A réplica:**
+  - os seis produtos, com a configuração e os vínculos exportados da produção em leitura;
+  - o padrão de Canetas, criado pelo painel e seguido pela Angel e pela Avião.
+- **A loja antes:** a cor do tassel só aparece com glitter, e o Chaveiro é oferecido.
+- **A aplicação, só pelo painel:**
+  - o editor do padrão, com a confirmação "Salvar e aplicar", que lista o efeito nos dois seguidores;
+  - o editor de cada produto;
+  - sem migration e sem código.
+- **O banco:** a condição, a ordem, o mínimo, os vínculos, a propagação e as versões.
+- **A loja depois:** as condições, a obrigatoriedade e os preços acima, nos seis produtos.
+- **Os dados da IA:** conferidos na prévia de "Dados usados", sem gerar.
+- **O resultado:** 17 de 17 verificações. A réplica foi apagada no fim.
+
+**A aplicação na produção** (autorizada pela Ana em 2026-12-31) [F]. Foi feita pelo painel publicado, por automação do navegador. A Ana fez o login e o segundo fator. Sem migration, sem código e sem chamada paga.
+- **Antes:**
+  - um retrato em leitura dos seis produtos, do padrão e da biblioteca, igual à exportação usada no ensaio;
+  - a linha de base da produção;
+  - a loja como estava: a cor do tassel só com glitter, o Chaveiro oferecido e nenhum campo para a letra.
+- **A guarda:**
+  - a janela só deixava passar a leitura, a entrada e um salvamento por passo;
+  - cada envio só passava se fosse exatamente a configuração do retrato transformada pelas regras: os campos, a ordem, a condição, os vínculos, o alvo e a versão;
+  - o roteiro foi ensaiado antes no app local, numa réplica, com um controle negativo: um envio diferente do esperado foi bloqueado, e nada foi gravado.
+- **Os cinco salvamentos,** entre 23:31 e 23:32 UTC, na ordem do ensaio:
+  1. o padrão de Canetas. A confirmação listou só a Angel e a Avião: "a personalização muda; deixam de ser oferecidas Chaveiro";
+  2. a Caneta Nome;
+  3. o Chaveiro Profissões;
+  4. a Letra Nome;
+  5. a Placa.
+
+  Todos os envios conferiram, e nada foi bloqueado.
+- **O banco** (16 de 16, em leitura):
+  - cada produto ficou com a configuração esperada e ganhou uma versão nova: Angel v3, Avião v4, Caneta Nome v3, Chaveiro v3, Letra v2 e Placa v2;
+  - o padrão está na v2, com os mesmos dois seguidores;
+  - os vínculos passaram de 210 para 205, porque o Chaveiro saiu dos cinco produtos e do padrão. Ele continua ativo na biblioteca;
+  - ficaram intactos os preços base, os nomes, as descrições, as imagens, os prazos, a biblioteca de opções (37), os pedidos e as chamadas de IA;
+  - as versões anteriores ficam no histórico (`personalizacao_historico`, de 11 para 17 linhas). O padrão não tem histórico próprio: a configuração anterior dele é igual à versão 2 da Angel, que está no histórico dela.
+- **A linha de base:** só mudaram as tabelas do catálogo que as regras tocam:
+  - os produtos, os vínculos e o histórico;
+  - o padrão;
+  - as referências das condições, que passam a proteger o vínculo do Tassel.
+
+  O esquema, as migrations, o estoque, os pedidos, as contas e o Storage ficaram iguais.
+- **A loja** (7 de 7, sem login e só com leitura): os preços da tabela acima, nos seis produtos.
+- **Os dados da sugestão de descrição,** na prévia de "Dados usados", sem gerar: os seis acompanham as regras, e nenhuma descrição foi alterada.
+- **A vitrine** (PR #108) foi publicada logo depois, com o texto de Letras (seção 4.1).
+
+**As descrições futuras** (regra da Ana, 2026-12-31): o que não estiver confirmado fica de fora, sem características físicas, materiais, dimensões, acabamentos ou acessórios inclusos inventados.
+- [F] As instruções do modelo já proíbem inventar.
+- [I] O risco que resta é o nome: "Caneta Angel" e "Caneta Avião" podem levar o modelo a deduzir um tema ou uma decoração.
+- [R] Nessas gerações, entra a instrução da administração "Não descreva o que o nome sugere (tema, decoração ou forma); cite só o nome.". Não é preciso mudar código.
+- "Pode melhorar com" vai continuar a sugerir o material e o tamanho. É só uma dica para a administração.
+
 ## 4. A vitrine e os textos institucionais
 
-Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como "[em resina]", dependem de F1 (seÃ§Ã£o 2.4).
+Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como "[em resina]", ficam de fora enquanto F1 não for confirmada (regra da Ana de 2026-12-31, seção 3.7).
 
 | # | Onde | Hoje | Por que muda | Proposta |
 |---|---|---|---|---|
@@ -277,6 +409,57 @@ Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como
 
 **[I] A lista das categorias está escrita nos textos 1, 5 e 15.** Ela envelhece se o catálogo mudar. [R] Aceitar, porque o texto é curto e revisto junto com o catálogo. Gerar o texto pelas categorias seria complexidade sem ganho, com só quatro categorias.
 
+### 4.1 A implementação (PR #108, publicado em 2026-12-31)
+
+A Ana autorizou a implementação local dos itens aprovados que independem das decisões pendentes, com o PR para revisão e a identidade visual preservada. [F] Situação de cada item:
+
+| Itens | Situação |
+|---|---|
+| 1 a 7, 9 e 11 a 15 | Implementados, com as ressalvas abaixo |
+| 8, "Como funciona" | Mantido, como proposto |
+| 10, "Pagamento por PIX" | Não feito. Era opcional, e a Ana não o escolheu |
+| 11, o texto de Letras | "Com a letra e o nome que você escolher", que segue a regra da Letra Nome (seção 3.7). Foi ao ar logo depois da aplicação dessa regra |
+| A resina (itens 1 e 4) | Fica de fora. Pela regra da Ana de 2026-12-31, material não confirmado não entra na vitrine nem nas descrições. Os itens 11 e 14 já não a citavam na proposta, então a loja deixa de dizer "resina" |
+
+**As divergências da proposta, com evidência:**
+- **O slide 1 ficou mais curto:** "Canetas, chaveiros, letras e placas artesanais, personalizados sob encomenda.".
+  - [F] O texto aprovado ocupava três linhas no celular, num banner de altura fixa (280 px). O botão descia, e os indicadores de slide caíam sobre ele (capturas locais, antes e depois).
+  - O texto curto volta às duas linhas do original e mantém a lista das categorias. Saiu só "com as cores e os detalhes que você escolher", que os slides 2 e 3 já dizem.
+- **O selo "A partir de" é calculado,** e não retirado. A proposta deixava as duas opções.
+  - O cálculo mantém o visual e acompanha o preço do catálogo: é o menor preço base publicado da categoria (`menorPrecoPorCategoria`, em `src/lib/vitrine.ts`).
+  - Sem produto publicado, o selo some.
+- **Os ícones acompanham os rótulos:**
+  - no slide 1, a mão com coração no lugar do presente;
+  - no slide 3, a chave no lugar da etiqueta de preço;
+  - no selo "Feito à mão", a mão com coração no lugar da estrela.
+
+  As cores, a tipografia, os emojis e o arranjo ficam iguais.
+- **As entradas `porta-aliancas` dos mapas de emoji e de ícone saíram.** [F] Essa categoria não existe no banco de produção, e as entradas não tinham efeito.
+- **A fonte única** (item 11): `descricaoDaCategoria`, em `src/lib/vitrine.ts`, usada pelo cabeçalho e pelo assistente.
+
+**Encontrados na conferência e deixados para o acabamento (etapa 5)** [F], porque já existiam antes:
+- no celular, as setas do banner ficam sobre o texto dos slides, e os indicadores encostam no botão;
+- o botão flutuante do WhatsApp cobre o último selo do início quando a tela para ali.
+
+**Os testes:**
+- **unidade:** 798 de 798. O arquivo novo, `tests/unit/vitrine.test.ts`, tem 7 testes:
+  - o selo calculado;
+  - a fonte única;
+  - uma varredura do código da loja contra as promessas retiradas.
+- **navegador** (`pnpm test:vitrine`): 12 de 12, com 4 verificações novas, no computador e no celular:
+  - os três rótulos do banner, nenhuma promessa e nenhum depoimento;
+  - o selo pelo menor preço;
+  - o cabeçalho, o menu de coleções e os metadados.
+
+  Três delas falham com o código anterior. A do selo passa nos dois casos, porque o preço fixo antigo coincide com o banco local; por isso o cálculo tem teste de unidade.
+- **`pnpm test:montagem`:** 10 de 10.
+- **lint e typecheck** sem erros.
+- **Não rodados:**
+  - `test:hidratacao`, que exige parar o app local e fazer dois builds;
+  - `test:demonstracao`, que exige reiniciar o app no modo demonstração.
+
+  As mudanças não tocam no código específico desses dois casos.
+
 ## 5. As fotos
 
 ### 5.1 O que foi verificado [F]
@@ -301,7 +484,7 @@ Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como
 
 - **[I] O risco é baixo** pelo que dá para verificar sem olhar as fotos. Um primeiro nome numa peça de vitrine, ou num nome de arquivo, não identifica uma cliente sozinho. Ele só vira dado pessoal ligado a uma cliente quando vem com outro dado que a identifique: o nome completo, a data de um evento, um rosto, um contato ou um pedido.
 - **[I] Os metadados** revelam o aparelho e a data da foto. Não revelam a cliente nem o lugar.
-- **[L] Não presumo exposição.** A P1 decide (seÃ§Ã£o 2.4). Se alguma peça mostrar dado de cliente real, a foto sai ou é trocada por uma com nome fictício.
+- **[L] Não presumo exposição.** A P1 decide (seção 2.4). Se alguma peça mostrar dado de cliente real, a foto sai ou é trocada por uma com nome fictício.
 
 ### 5.3 A recomendação
 
@@ -412,17 +595,15 @@ A contagem de sugestões da versão anterior saiu, porque a decisão depende da 
 A sequência foi decidida pela Ana na revisão. A avaliação dela vem logo depois.
 
 1. ✅ **Os merges do #104 e deste documento (#105), com os deploys,** em 2026-12-31.
-2. **As respostas da Ana:**
-   - as regras (A) e os fatos necessários (B) da seção 2.4, numa rodada só;
-   - os opcionais (C), quando ela quiser.
-3. **As correções da personalização** (seção 3), pelo painel. São alterações do catálogo, com autorização, e vêm antes das descrições.
+2. ✅ **As respostas da Ana:** as regras do catálogo de demonstração (seção 3.7), em 2026-12-31. Os fatos não confirmados ficam de fora das descrições.
+3. ✅ **As regras da personalização** (seção 3.7): aplicadas na produção pelo painel em 2026-12-31, antes das descrições.
 4. **As seis descrições:**
-   - **primeiro um produto,** com os fatos nas instruções. Essa geração também valida o refinamento (§4.1 da proposta das ferramentas), sem uma geração só de teste;
+   - **primeiro um produto,** só com os fatos confirmados nas instruções e, na Angel e na Avião, a instrução de não descrever o que o nome sugere (seção 3.7). Essa geração também valida o refinamento (§4.1 da proposta das ferramentas), sem uma geração só de teste;
    - **se o texto cumprir os critérios,** vêm os outros cinco. Se não cumprir, as instruções são ajustadas num PR antes das demais gerações;
    - **o custo:** cerca de US$ 0,0002 por geração, ou US$ 0,0012 no total;
    - **a conferência:** eu confiro a fidelidade, e a Ana aprova. O salvamento é uma alteração do catálogo.
 5. **As fotos,** depois das regras e das características dos produtos (decisão da Ana), pela avaliação visual e na ordem da seção 5.4. Cada passo que altera o catálogo ou o armazenamento tem autorização própria, e a edição com IA também.
-6. **A vitrine** (seção 4): um PR de código com os textos aprovados. Depende de F1 e de F6, e o merge depende de autorização.
+6. ✅ **A vitrine** (seção 4): os textos aprovados, no PR #108 (seção 4.1). Publicada em 2026-12-31, logo depois do passo 3, por causa do texto de Letras.
 7. **A conferência final:**
    - as páginas dos produtos, as meta descrições e o modo demonstração;
    - a comparação com a linha de base;

@@ -2,23 +2,15 @@
 
 import { useWizardStore } from "@/stores/wizard-store"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
-import { ChevronRight, Pen, KeyRound, Gem, Gift, Sparkles } from "lucide-react"
+import { ChevronRight, Pen, KeyRound, Gift, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { descricaoDaCategoria } from "@/lib/vitrine"
 
 const categoryIcons: Record<string, React.ElementType> = {
   canetas: Pen,
   chaveiros: KeyRound,
-  "porta-aliancas": Gem,
   lembrancas: Gift,
   outros: Sparkles,
-}
-
-const categoryDesc: Record<string, string> = {
-  canetas: "Personalizadas com glitter e nome",
-  chaveiros: "Artesanais em resina colorida",
-  "porta-aliancas": "Perfeitos para casamentos",
-  lembrancas: "Kits e presentes especiais",
-  outros: "Peças exclusivas e artesanais",
 }
 
 export function StepProduct() {
@@ -69,7 +61,7 @@ export function StepProduct() {
                     {cat.name}
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    {categoryDesc[cat.slug] ?? "Peças exclusivas artesanais"}
+                    {descricaoDaCategoria(cat.slug)}
                   </span>
                 </span>
                 <ChevronRight

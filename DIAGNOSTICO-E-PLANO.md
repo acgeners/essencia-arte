@@ -38,6 +38,7 @@
 4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30). **Iniciada em 2026-12-31**, com duas atividades autorizadas pela Ana:
    - **A:** o refinamento das instruções da sugestão de descrição. ✅ Publicado em 2026-12-31 (#104, `7bf0e23`), sem geração paga;
    - **B:** a ficha dos seis produtos e a proposta da vitrine ([`docs/PROPOSTA-CONTEUDO-CATALOGO.md`](docs/PROPOSTA-CONTEUDO-CATALOGO.md)). ✅ Mesclada em 2026-12-31 (#105, `44bd5c5`) e revista no mesmo dia: as questões consolidadas (§2.4) e a decisão foto a foto (§5.4).
+   - **C:** a vitrine (§4 da proposta), autorizada pela Ana em 2026-12-31 nos itens que independem das decisões pendentes. ✅ Publicada em 2026-12-31 (PR #108), logo depois das regras (§4.1 da proposta).
 
    **As decisões da Ana:**
    - o conteúdo promocional é escrito diretamente, sem uma terceira ferramenta de IA;
@@ -51,7 +52,19 @@
    - sem geração só para validar o refinamento: a validação vem na primeira descrição;
    - as fotos são decididas uma a uma (manter, melhorar ou substituir) antes do reenvio.
 
-   **Aguardando:** as respostas da Ana às regras e aos fatos necessários (§2.4 da proposta), que são o foco agora. Depois vêm as fotos, decididas pela avaliação visual (§5.4), e as autorizações de cada passo (§6). O #106 foi mesclado em 2026-12-31 (`6b6559a`).
+   **As regras do catálogo de demonstração** foram decididas pela Ana em 2026-12-31 (§3.7 da proposta):
+   - o tassel vira um adicional independente do glitter, com a cor exigida;
+   - o Chaveiro sai dos produtos;
+   - a Letra Nome ganha a letra e o nome obrigatórios;
+   - a Placa ganha o texto obrigatório e incluído.
+
+   Elas foram ensaiadas no banco local pelo painel, com 17 de 17 verificações. ✅ **Aprovadas pela Ana e aplicadas na produção em 2026-12-31,** pelo painel e com os três ajustes recomendados (§3.7 da proposta): o banco com 16 de 16 verificações e a loja com 7 de 7, sem migration nem chamada paga. Pela regra das descrições, o que não estiver confirmado fica de fora.
+
+   **Próximo passo:**
+   - as seis descrições (§6 da proposta, passo 4), começando por um produto;
+   - depois, as fotos, decididas pela avaliação visual (§5.4), com as autorizações de cada passo (§6).
+
+   O #106 e o #107 foram mesclados em 2026-12-31 (`6b6559a` e `0265b72`). A Ana concordou com a conclusão sobre a configuração inicial dos produtos, sem migration (§3.1).
 5. **Acabamento visual e de UX.**
 6. **Documentação e apresentação do portfólio.**
 
@@ -63,7 +76,7 @@
 | Técnica, à parte | ✅ **Em produção desde 2026-12-21** (#89, `ec5b65c`): HIG-20, o modo demonstração seguro por padrão (opção B). Num build de produção, sem configuração válida, a demonstração fica ativa, e só `MODO_DEMONSTRACAO=0` habilita a loja; os testes locais do fluxo comercial continuam possíveis (`docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md` §7) | Etapa 1 |
 | Operacionais e de segurança | SEC-18 (sessões de administração): resolver **antes de habilitar chamadas reais de IA**. ✅ **Em produção desde 2026-12-22 (#92):** MFA (TOTP) em todo o painel e `is_admin()` aceitando só o token de uma sessão verificada (aal2) que ainda existe e está ligada a um fator verificado, de modo que o token de uma sessão encerrada ou rebaixada deixa de valer na hora; ativar o fator encerra as outras sessões da conta, e as sessões das duas contas são encerradas antes da publicação ([`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md`](docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md)). Autenticador ativado numa das duas contas; a outra fica pendente e, até ativar, não age como administração. Clone antigo com credenciais e backups de antes da anonimização: decisões da Ana, e nada é excluído nesta etapa | Antes da etapa 3 |
 | Requisitos do bloco de IA | ✅ **Em produção desde 2026-12-22 (#92):** descrição do produto (campo manual, loja e meta descrição); envio de imagens confiável (redução no navegador sem metadados, tipo pelos bytes e tamanho no servidor, limites no bucket, recusa do Storage na tela sem gravar o produto); o `REVOKE` de `handle_new_user` (SEC-12) na primeira migration; o catálogo de exemplo por script versionado (`pnpm catalogo:exemplo`, sem dados pessoais nem fotografias reais). Limites dos planos gratuitos avaliados na proposta. **Fotos reais só vão a provedores com autorização específica de cada foto** (desde 2026-12-27 a edição generativa é o caminho das imagens; o teste da Ana no ChatGPT não autoriza enviar o catálogo) | Etapa 3 |
-| Conteúdo | COE-30 (promessas da vitrine). Decidido em 2026-12-31: os textos são escritos diretamente e ficam no código, sem uma vitrine editável pelo painel. Os textos propostos estão em `docs/PROPOSTA-CONTEUDO-CATALOGO.md` (§4) | Etapa 4 (3b) |
+| Conteúdo | ✅ COE-30 (promessas da vitrine), em produção desde 2026-12-31 (PR #108): os textos são escritos diretamente e ficam no código, sem uma vitrine editável pelo painel. ✅ As regras do catálogo de demonstração, aplicadas em 2026-12-31. Faltam as seis descrições e as fotos (`docs/PROPOSTA-CONTEUDO-CATALOGO.md` §6) | Etapa 4 (3b) |
 | Acabamento | UI-13, LAY-4, LAY-5, LAY-7, LAY-8, as dicas do UI-7, o preço "30.00" no formulário de edição (onda 3, §8.7 das melhorias) e a medição do VF-16 | Etapa 5 |
 | Documentação | README para recrutadores, arquitetura, índice de `docs/` (`docs/PLANO-PORTFOLIO.md` §8) | Etapa 6 |
 | Baixa prioridade | EF-1, EF-3, EF-4, EF-6, EF-7, SEC-17, COE-27, COE-28, HIG-9, HIG-10, HIG-15, HIG-18, UI-12 | Sem data |
@@ -142,7 +155,7 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 | COE-24 | 🟢 | **O servidor aceita peça sem cor principal.** O wizard exige a cor, mas `validateItem` não confere. Sem efeito no preço (cor não custa). | [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts) | ✅ corrigido no item 38 (em produção desde 2026-12-13); regressão em `checkout.test.ts` |
 | COE-25 | 🟢 | **Adicional repetido no mesmo item dá erro genérico.** `order_item_extras` tem chave (item, adicional): uma sacola adulterada com o mesmo adicional duas vezes numa peça faz a função de criar pedido falhar (nada é gravado) com "Ocorreu um erro". `validateItem` não recusa a repetição antes. Achado ao escrever os testes do item 37. | [confirmacao/actions.ts](src/app/(public)/pedido/confirmacao/actions.ts) | ✅ corrigido no item 38 (em produção desde 2026-12-13): o servidor e o banco recusam com mensagem própria; regressão em `checkout.test.ts` e `checkout.sql` |
 | COE-29 | 🟡 | **Cancelar um pedido "em produção" ou "pronto" devolve ao estoque material que já pode ter sido usado.** Desde o item 37, todo cancelamento devolve exatamente o reservado (`estoque_reservado`), sem distinguir o material consumido: o estoque passa a mostrar unidades que não existem. Registrado na revisão de 2026-12-13. Até a 39c: evitar esse cancelamento ou, se for necessário, ajustar o estoque logo em seguida. | trigger `orders_status_guard` (item 37) | ✅ **resolvido na 39c-1 (PR #47); migration aplicada em produção em 2026-12-14 às 17:42:24 UTC**: em produção ou pronto, a administradora informa quanto de cada material volta; cancelamento, devolução e registro na mesma transação ([`docs/PROPOSTA-ITEM-39C.md`](docs/PROPOSTA-ITEM-39C.md) §7). |
-| COE-30 | 🟡 | **A vitrine promete o que não existe (Fase 0 da validação, 2026-12-14).** O banner do início tem "Dia das Mães" fixo no código (aparece em dezembro), "Promoção" nos chaveiros sem promoção, "Mais vendido" sem vendas e "Ver kits de presente" sem kits. "Nossa história" cita porta-alianças, fora do catálogo, e os depoimentos ilustrativos (UI-8) citam porta-alianças e kits. [L] Oferta e publicidade (CDC, arts. 30 e 37). | [promo-banner.tsx](src/components/public/promo-banner.tsx), [page.tsx](src/app/(public)/page.tsx), [testimonials.tsx](src/components/public/testimonials.tsx) | 🟨 decisões da Ana em 2026-12-31; textos propostos em `docs/PROPOSTA-CONTEUDO-CATALOGO.md` §4, aguardando aprovação (P1, antes de divulgar) |
+| COE-30 | 🟡 | **A vitrine promete o que não existe (Fase 0 da validação, 2026-12-14).** O banner do início tem "Dia das Mães" fixo no código (aparece em dezembro), "Promoção" nos chaveiros sem promoção, "Mais vendido" sem vendas e "Ver kits de presente" sem kits. "Nossa história" cita porta-alianças, fora do catálogo, e os depoimentos ilustrativos (UI-8) citam porta-alianças e kits. [L] Oferta e publicidade (CDC, arts. 30 e 37). | [promo-banner.tsx](src/components/public/promo-banner.tsx), [page.tsx](src/app/(public)/page.tsx), [testimonials.tsx](src/components/public/testimonials.tsx) | ✅ em produção desde 2026-12-31 (PR #108), logo depois da regra da Letra Nome. Decisões da Ana em 2026-12-31; textos em `docs/PROPOSTA-CONTEUDO-CATALOGO.md` §4. A resina fica de fora (regra da Ana: nada não confirmado). Os depoimentos (UI-8) saíram no mesmo PR |
 | COE-31 | 🟡 | **Excluir categoria apagaria os produtos dela** (revisão do VF-07, 2026-12-14). Na produção, `products.category_id` tem `ON DELETE CASCADE` [F]. Só a tela impede: ela recusa excluir categoria com produtos, mas conta os produtos quando a página carrega. O `deleteCategory` não confere nada, e o comentário dele diz que a chave "não tem cascade", o que está errado. Com a página desatualizada, por exemplo com um produto criado em outra aba, a exclusão apaga o produto sem aviso. Se o produto tiver pedido, o banco recusa (`order_items` sem cascata). Hoje: Chaveiros e Placas têm 1 produto cada, sem pedidos. | [categorias/actions.ts](src/app/(admin)/admin/categorias/actions.ts), [schema_inicial.sql](supabase/migrations/20260426000000_schema_inicial.sql) | ✅ **Correção necessária antes do lançamento** (reclassificada pelos revisores em 2026-12-14, pelo risco de exclusão acidental de produtos), tratada junto com o VF-07. [R] Uma migration troca a cascata por `RESTRICT`, e a ação passa a conferir no servidor, com mensagem e comentário corretos. A implementação e a aplicação em produção precisam de autorização. Até lá, não excluir categoria com produtos. **Reproduzido em 2026-12-15 [F]** (validação, §11.2 do plano): a exclusão pela aba desatualizada apagou a categoria e o produto dela, sem aviso. **Corrigido no local (2026-12-15, PR do catálogo; a migration em produção depende de autorização):** a migration `20261219000000` troca a cascata por `RESTRICT`, com o mesmo nome de restrição, e `deleteCategory` confere os produtos no servidor, com mensagem clara. Testes: banco 9/9; corridas incluir × excluir nas duas ordens 2/2 (quem chega depois espera e é recusado); `test:catalogo` pela aba desatualizada: recusado, com a categoria e o produto mantidos. **Em produção desde 2026-12-15:** migration aplicada às 22:55:45 UTC por script com trava (27 migrations, chave em `CASCADE`), ensaiado no local com controle negativo; registro com o md5 do arquivo; 6 produtos e 7 categorias iguais; linha de base só com as mudanças esperadas. App: #61 mesclado às 22:56:13 (`ccc4466`), deploy às 22:56:35 |
 | COE-32 | 🟢 | **Excluir produto com pedido mostra o erro bruto do banco** (validação, 2026-12-15). A exclusão é recusada (certo), mas a tela exibe "update or delete on table products violates foreign key constraint…", em inglês [F]. | [produtos/actions.ts](src/app/(admin)/admin/produtos/actions.ts) | ✅ P1 (acabamento): mensagem clara ("este produto tem pedidos; desative as opções ou mantenha-o"). **Corrigido no local (2026-12-15, PR do catálogo):** `mensagemDoCatalogo` traduz as recusas do banco em produtos, categorias, opções e estoque (chave estrangeira, nome repetido, prazo, permissão), sem o texto técnico; as restrições do banco ficam iguais. **Em produção desde 2026-12-15** (#61 mesclado às 22:56:13 UTC, `ccc4466`; deploy às 22:56:35). |
 | COE-33 | 🟢 | **Retirada passa por "enviado"** (validação, 2026-12-15). Na matriz de status, "pronto" só segue para "enviado", e só "enviado" segue para "entregue", inclusive na retirada [F]; a mensagem de "enviado" fala em envio. | `order_status_transitions`, [whatsapp.ts](src/lib/whatsapp.ts) | ⬜ P2, junto com o OPS-8 (decisão de produto) |
@@ -1441,3 +1454,65 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - uma página local de conferência;
   - uma pré-avaliação minha, com uma autorização específica para eu ver as fotos.
 - **O foco agora:** as regras comerciais e as características dos produtos (R1 a R4 e F1 a F7). |
+| 2026-12-31 | **Etapa 4: o #107 publicado e a vitrine implementada localmente** (autorizados pela Ana: o merge e o deploy do #107, só documentação, e a implementação local da vitrine, com o PR para revisão. Sem merge da vitrine, sem chamada paga, sem mudança no catálogo e sem exclusão de arquivos do armazenamento).
+- **O #107:** mesclado por squash (`0265b72`), com a verificação `segredos` verde. O deploy no Production terminou às 20:44:20 UTC. A Ana concordou com a conclusão sobre a configuração inicial dos produtos e com a solução sem migration.
+- **O PR #108, da vitrine (COE-30):** os itens aprovados da §4 que independem das decisões pendentes:
+  - o banner com "Feito à mão", "Destaque" e "Coleção", e o selo "A partir de" calculado pelo menor preço publicado;
+  - "Nossa história", os selos, o cabeçalho, a minha conta, a página do produto sem descrição e os metadados;
+  - os depoimentos removidos;
+  - uma fonte única para os textos das categorias.
+- **Ficam para as respostas da Ana:** a resina (F1), que sai dos textos novos até ela confirmar, e o texto de Letras (F6). O item opcional do PIX não foi feito.
+- **Divergências** (§4.1 da proposta):
+  - o slide 1 ficou mais curto, porque o texto aprovado empurrava o botão para baixo dos indicadores no celular;
+  - o selo foi calculado, e não retirado;
+  - os ícones acompanham os rótulos;
+  - as entradas da categoria `porta-aliancas`, que não existe na produção, saíram.
+- **Encontrados e deixados para a etapa 5:** no celular, as setas do banner sobre o texto e o botão do WhatsApp sobre o último selo. Os dois já existiam.
+- **Testes:**
+  - unidade: 798 de 798, com 7 novos;
+  - `test:vitrine`: 12 de 12, com 4 novos, que falham com o código anterior, exceto o do selo;
+  - `test:montagem`: 10 de 10;
+  - lint e typecheck sem erros;
+  - conferência visual com capturas locais, com as imagens de produto bloqueadas. |
+| 2026-12-31 | **Etapa 4: as regras do catálogo de demonstração, avaliadas e ensaiadas no banco local** (pedido da Ana. Sem alteração do catálogo de produção, sem migration e sem chamada paga. A documentação entra no PR #108, sem PR próprio).
+- **A decisão da Ana:** o catálogo atual é um catálogo de demonstração, com regras comerciais coerentes, as características conhecidas preservadas e nenhuma informação física inventada.
+- **As regras** (§3.7 da proposta):
+  - os preços base ficam;
+  - o tassel vira um adicional de R$ 2, independente do glitter, e a cor dele é exigida e só aparece com o adicional;
+  - o Chaveiro sai dos produtos e fica na biblioteca;
+  - a Caneta Nome não muda;
+  - o Chaveiro Profissões mantém a profissão obrigatória e o nome opcional;
+  - a Letra Nome ganha a letra e o nome, obrigatórios e incluídos;
+  - a Placa ganha o texto obrigatório e incluído, com 15 caracteres.
+- **A avaliação** [F]:
+  - todas as regras cabem no editor do painel, sem migration nem código;
+  - a cor do tassel passa para depois de "Adicionais", porque a condição só pode citar um campo anterior;
+  - a Angel e a Avião mudam pelo padrão de Canetas, e os outros produtos, pelo editor de cada um.
+- **Três ajustes recomendados na Placa e na Letra:**
+  - o rótulo "Texto da placa";
+  - a retirada dos dois campos sem opção da Placa, que travariam a compra com o mínimo 1;
+  - a ajuda "Uma letra.".
+- **O ensaio local** (réplica exportada da produção em leitura, aplicada pelo painel): 17 de 17 verificações. Ele conferiu a condição, a ordem, o mínimo, os vínculos, a propagação do padrão, as versões, os dados da sugestão de descrição e os preços na loja, nos seis produtos.
+- **O preço máximo:**
+  - nas canetas e no chaveiro, passa de R$ 23,50 para R$ 21,00;
+  - na Letra Nome, de R$ 23,50 para R$ 19,00;
+  - na Placa, de R$ 47 para R$ 45;
+  - os mínimos não mudam.
+- **As descrições:** o que não estiver confirmado fica de fora. Na Angel e na Avião, a instrução de não descrever o que o nome sugere.
+- **A vitrine (PR #108):** a resina fica de fora pela mesma regra. O texto de Letras, "Com a letra e o nome que você escolher", vai ao ar junto com a regra.
+- **Correção:** dois trechos da proposta mesclada no #106 tinham acentos codificados duas vezes, por uma substituição feita com perl. Foram corrigidos neste PR. |
+| 2026-12-31 | **Etapa 4: as regras aplicadas na produção e a vitrine publicada** (autorizados pela Ana: as regras e os três ajustes, pelo painel, nos seis produtos e no padrão de Canetas; o merge e o deploy do #108 depois da conferência. Sem migration, sem geração paga e sem exclusão de imagens).
+- **A sequência,** avaliada antes:
+  - um retrato da produção em leitura, igual à exportação do ensaio, e a linha de base;
+  - o roteiro da aplicação ensaiado no app local, numa réplica, com um controle negativo;
+  - a aplicação pelo painel, com a Ana fazendo o login e o segundo fator;
+  - a conferência no banco, na loja e nos dados da sugestão de descrição;
+  - este registro no #108, e depois o merge.
+- **A guarda:** a janela só deixava passar a leitura, a entrada e um salvamento por passo. Cada salvamento só passava se o envio fosse exatamente a configuração do retrato transformada pelas regras. Os cinco conferiram, entre 23:31 e 23:32 UTC, e nada foi bloqueado.
+- **O resultado** (§3.7 da proposta):
+  - **banco:** 16 de 16. Cada produto tem a configuração esperada e uma versão nova, e o padrão está na v2. Os vínculos passaram de 210 para 205, e o Chaveiro continua ativo na biblioteca. Ficaram intactos os preços base, as descrições, as imagens, os prazos, a biblioteca, os pedidos e as chamadas de IA;
+  - **linha de base:** só mudaram as tabelas do catálogo que as regras tocam;
+  - **loja:** 7 de 7, sem login e só com leitura;
+  - **dados da sugestão de descrição:** os seis acompanham as regras, na prévia, sem gerar.
+- **Um fato do esquema:** `padrao_versoes` guarda só a última versão de cada padrão, e não um histórico. A configuração anterior do padrão de Canetas é igual à versão 2 da Angel, que está no histórico dela.
+- **Antes do merge,** a conferência da vitrine na produção acusou a vitrine antiga (1 de 6 verificações), o que mostra que ela distingue a nova. |

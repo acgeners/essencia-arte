@@ -65,6 +65,50 @@ try {
     await ctx.close()
   }
 
+  // COE-30 (docs/PROPOSTA-CONTEUDO-CATALOGO.md §4): a vitrine sem promessas que o catálogo
+  // não cumpre. Lê os três slides do banner, o resto do início e os metadados.
+  {
+    const PROMESSAS = /dia das m[ãa]es|mais vendid|promo[çc][ãa]o|\bkits?\b|porta-alian|tempo real|sempre dispon|premium|depoimento/i
+    const minimo = c.um("SELECT coalesce(min(p.base_price)::text, '') FROM products p JOIN categories c ON c.id = p.category_id WHERE c.slug = 'canetas' AND p.situacao = 'publicado'")
+    for (const [perfil, opcoes] of [["computador", { viewport: { width: 1280, height: 860 } }], ["celular", { ...c.devices["iPhone 13"], defaultBrowserType: undefined }]]) {
+      const ctx = await c.contexto(opcoes)
+      const p = await c.aba(ctx)
+      await p.goto(APP + "/")
+      const slides = []
+      for (let i = 1; i <= 3; i++) {
+        await p.getByRole("button", { name: `Ir para slide ${i}` }).click()
+        await p.waitForTimeout(700)
+        slides.push(await p.locator("h2").first().locator("xpath=ancestor::div[contains(@class,'max-w-lg')][1]").innerText())
+      }
+      const rotulos = slides.map((s) => s.split("\n")[0].trim().toLowerCase())
+      const corpo = await p.locator("body").innerText()
+      const todo = slides.join("\n") + "\n" + corpo
+      const achadas = [...new Set((todo.match(new RegExp(PROMESSAS.source, "gi")) ?? []).map((t) => t.toLowerCase()))]
+      confere(B, `${perfil}: COE-30, o banner usa destaques editoriais e o início não tem promessas nem depoimentos`,
+        JSON.stringify(rotulos) === JSON.stringify(["feito à mão", "destaque", "coleção"]) && achadas.length === 0
+          && /Tire dúvidas antes do pedido/i.test(corpo) && /Sob encomenda/i.test(corpo) && /Somos um ateliê/.test(corpo),
+        `rótulos: ${rotulos.join(", ")}; promessas encontradas: ${achadas.join(", ") || "nenhuma"}`)
+      if (perfil === "computador") {
+        // O selo do slide 2 só aparece a partir da tela média. Vem do menor preço publicado.
+        const segundo = c.semNbsp(slides[1])
+        const esperado = minimo ? `A partir de ${c.reais(Number(minimo))}` : null
+        confere(B, "COE-30: o selo do banner sai do menor preço publicado das canetas (ou some sem produto)",
+          esperado ? segundo.includes(esperado) : !/A partir de/.test(segundo), `esperado: ${esperado ?? "sem selo"}; slide: ${segundo.replace(/\s+/g, " ").slice(0, 160)}`)
+        const cabecalho = c.semNbsp(await p.locator("header").innerText())
+        await p.getByRole("button", { name: "Coleções" }).click()
+        const colecoes = await p.locator("header").getByText("Nossas Coleções").locator("xpath=..").innerText()
+        const descricao = await p.locator('meta[name="description"]').getAttribute("content")
+        const palavras = (await p.locator('meta[name="keywords"]').getAttribute("content")) ?? ""
+        confere(B, "COE-30: cabeçalho sem \"tempo real\", menu de coleções com o texto novo e metadados sem porta-alianças",
+          /Acompanhamento\s+do pedido/i.test(cabecalho) && !PROMESSAS.test(cabecalho)
+            && /Com as suas cores, glitter e nome/.test(colecoes) && !PROMESSAS.test(colecoes)
+            && /^Peças artesanais personalizadas sob encomenda/.test(descricao ?? "") && !/porta-alian|lembranças/i.test(palavras + (descricao ?? "")),
+          `cabeçalho ok: ${/Acompanhamento\s+do pedido/i.test(cabecalho)}; coleções: ${colecoes.replace(/\s+/g, " ").slice(0, 120)}; descrição: ${descricao}`)
+      }
+      await ctx.close()
+    }
+  }
+
   // HIG-16: navegador com os dados do site bloqueados (ler localStorage lança).
   {
     const ctx = await c.contexto({ viewport: { width: 1280, height: 860 } })

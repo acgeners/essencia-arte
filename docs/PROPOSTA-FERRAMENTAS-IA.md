@@ -22,6 +22,8 @@ Duas funções, integradas primeiro à edição do produto no painel:
 
 A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação segue o fluxo normal do produto (`salvar_produto`, com a conferência de versão EA009).
 
+**Atualização de 2026-12-31:** o conteúdo promocional, que o planejamento previa como uma terceira ferramenta, saiu do escopo por decisão da Ana. Os textos da vitrine são escritos diretamente (`docs/PROPOSTA-CONTEUDO-CATALOGO.md`).
+
 ## 2. Decisões (2026-12-22)
 
 | Tema | Decisão da Ana |
@@ -63,7 +65,7 @@ A IA nunca grava nada: o resultado aprovado entra no formulário, e a gravação
 | Interface | No formulário do produto: selecionar a foto, escolher o modo e a paleta, gerar, comparar e usar, descartar ou gerar de novo. Simples e visual, com poucos controles, comparação ampliada e mensagens claras de falha e de cota. Sem parâmetros técnicos nem instruções avançadas |
 | Fidelidade | As mesmas regras em todos os modos. Nenhuma imagem é salva sozinha, substitui a original ou é publicada sem aprovação humana |
 | Validação | A estética é preliminar, e a fidelidade é definitiva. Os modos A e C e as novas paletas precisam de validação própria antes de ficarem disponíveis |
-| Fora do escopo | Referências de estilo enviadas pela administração, estilos personalizados ou por categoria, editor de pedidos, outros formatos, geração em lote, banners e conteúdo promocional. Continuam no planejamento evolutivo |
+| Fora do escopo | Referências de estilo enviadas pela administração, estilos personalizados ou por categoria, editor de pedidos, outros formatos, geração em lote, banners e conteúdo promocional. Continuam no planejamento evolutivo. *O conteúdo promocional saiu do planejamento em 2026-12-31 (seção 1)* |
 
 ## 3. Avaliação crítica registrada
 

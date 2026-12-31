@@ -206,7 +206,7 @@ Respostas curtas bastam. Eu as transformo em instruções da sugestão de descri
 - **O efeito:**
   - corrigidos os seis produtos e o padrão de Canetas, todo caminho do painel começa vazio ou já com a regra corrigida;
   - a regra antiga só voltaria por uma cópia de um produto ainda não corrigido. Por isso, [R] a correção cobre os seis produtos e o padrão de uma vez.
-- **O modelo fica como está** [R]. Hoje ele é só a referência do piso de reversão.
+- **O modelo fica como está** [R]. Hoje ele é só a referência do piso de reversão. A Ana concordou com esta conclusão e com a solução sem migration em 2026-12-31.
   - [F] O piso na produção é "O4", por causa do padrão e dos 2 produtos que o seguem. Há 2 configurações próprias, e corrigir os seis produtos não muda esse piso.
   - As alternativas, todas sem tocar nas migrations históricas, foram descartadas:
     1. uma migration nova que redefina `personalizacao_padrao()`: não teria efeito, porque ninguém a chama;
@@ -276,6 +276,57 @@ Os textos propostos usam só fatos verificados. Os trechos entre colchetes, como
 - os números de "Nossa história" (100% artesanal, à mão, único), que batem com os fatos da loja.
 
 **[I] A lista das categorias está escrita nos textos 1, 5 e 15.** Ela envelhece se o catálogo mudar. [R] Aceitar, porque o texto é curto e revisto junto com o catálogo. Gerar o texto pelas categorias seria complexidade sem ganho, com só quatro categorias.
+
+### 4.1 A implementação (PR #108, 2026-12-31, sem merge)
+
+A Ana autorizou a implementação local dos itens aprovados que independem das decisões pendentes, com o PR para revisão e a identidade visual preservada. [F] Situação de cada item:
+
+| Itens | Situação |
+|---|---|
+| 1 a 7, 9 e 11 a 15 | Implementados, com as ressalvas abaixo |
+| 8, "Como funciona" | Mantido, como proposto |
+| 10, "Pagamento por PIX" | Não feito. Era opcional, e a Ana não o escolheu |
+| 11, o texto de Letras | Fica o padrão ("Peças exclusivas artesanais") até F6 |
+| A resina (itens 1 e 4) | Fica de fora dos textos novos até F1. Os itens 11 e 14 já não a citavam na proposta, então a loja deixa de dizer "resina". Se a Ana confirmar F1, ela volta neste PR, antes do merge, e entra também nos fatos gerais da sugestão de descrição |
+
+**As divergências da proposta, com evidência:**
+- **O slide 1 ficou mais curto:** "Canetas, chaveiros, letras e placas artesanais, personalizados sob encomenda.".
+  - [F] O texto aprovado ocupava três linhas no celular, num banner de altura fixa (280 px). O botão descia, e os indicadores de slide caíam sobre ele (capturas locais, antes e depois).
+  - O texto curto volta às duas linhas do original e mantém a lista das categorias. Saiu só "com as cores e os detalhes que você escolher", que os slides 2 e 3 já dizem.
+- **O selo "A partir de" é calculado,** e não retirado. A proposta deixava as duas opções.
+  - O cálculo mantém o visual e acompanha o preço do catálogo: é o menor preço base publicado da categoria (`menorPrecoPorCategoria`, em `src/lib/vitrine.ts`).
+  - Sem produto publicado, o selo some.
+- **Os ícones acompanham os rótulos:**
+  - no slide 1, a mão com coração no lugar do presente;
+  - no slide 3, a chave no lugar da etiqueta de preço;
+  - no selo "Feito à mão", a mão com coração no lugar da estrela.
+
+  As cores, a tipografia, os emojis e o arranjo ficam iguais.
+- **As entradas `porta-aliancas` dos mapas de emoji e de ícone saíram.** [F] Essa categoria não existe no banco de produção, e as entradas não tinham efeito.
+- **A fonte única** (item 11): `descricaoDaCategoria`, em `src/lib/vitrine.ts`, usada pelo cabeçalho e pelo assistente.
+
+**Encontrados na conferência e deixados para o acabamento (etapa 5)** [F], porque já existiam antes:
+- no celular, as setas do banner ficam sobre o texto dos slides, e os indicadores encostam no botão;
+- o botão flutuante do WhatsApp cobre o último selo do início quando a tela para ali.
+
+**Os testes:**
+- **unidade:** 798 de 798. O arquivo novo, `tests/unit/vitrine.test.ts`, tem 7 testes:
+  - o selo calculado;
+  - a fonte única;
+  - uma varredura do código da loja contra as promessas retiradas.
+- **navegador** (`pnpm test:vitrine`): 12 de 12, com 4 verificações novas, no computador e no celular:
+  - os três rótulos do banner, nenhuma promessa e nenhum depoimento;
+  - o selo pelo menor preço;
+  - o cabeçalho, o menu de coleções e os metadados.
+
+  Três delas falham com o código anterior. A do selo passa nos dois casos, porque o preço fixo antigo coincide com o banco local; por isso o cálculo tem teste de unidade.
+- **`pnpm test:montagem`:** 10 de 10.
+- **lint e typecheck** sem erros.
+- **Não rodados:**
+  - `test:hidratacao`, que exige parar o app local e fazer dois builds;
+  - `test:demonstracao`, que exige reiniciar o app no modo demonstração.
+
+  As mudanças não tocam no código específico desses dois casos.
 
 ## 5. As fotos
 
@@ -422,7 +473,7 @@ A sequência foi decidida pela Ana na revisão. A avaliação dela vem logo depo
    - **o custo:** cerca de US$ 0,0002 por geração, ou US$ 0,0012 no total;
    - **a conferência:** eu confiro a fidelidade, e a Ana aprova. O salvamento é uma alteração do catálogo.
 5. **As fotos,** depois das regras e das características dos produtos (decisão da Ana), pela avaliação visual e na ordem da seção 5.4. Cada passo que altera o catálogo ou o armazenamento tem autorização própria, e a edição com IA também.
-6. **A vitrine** (seção 4): um PR de código com os textos aprovados. Depende de F1 e de F6, e o merge depende de autorização.
+6. **A vitrine** (seção 4): um PR de código com os textos aprovados. **Implementada localmente no PR #108, sem merge** (seção 4.1). Faltam só F1 e F6, e o merge depende de autorização.
 7. **A conferência final:**
    - as páginas dos produtos, as meta descrições e o modo demonstração;
    - a comparação com a linha de base;

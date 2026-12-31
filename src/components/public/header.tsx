@@ -24,12 +24,13 @@ import { createClient } from "@/lib/supabase/client"
 import { formatBRL } from "@/lib/format"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
 import { PAGINA_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
+import { descricaoDaCategoria } from "@/lib/vitrine"
 
 const WHATSAPP_URL = storeWhatsAppUrl("Olá! Vim pelo site e gostaria de tirar uma dúvida.")
 
 const TRUST_BADGES = [
   { icon: ShieldCheck, label: "Peça com", strong: "segurança" },
-  { icon: Clock, label: "Acompanhamento", strong: "em tempo real" },
+  { icon: Clock, label: "Acompanhamento", strong: "do pedido" },
   { icon: Lock, label: "Pagamento", strong: "seguro" },
   { icon: MessageCircle, label: "Atendimento", strong: "pelo WhatsApp" },
 ]
@@ -37,17 +38,8 @@ const TRUST_BADGES = [
 const EMOJI: Record<string, string> = {
   canetas: "✒️",
   chaveiros: "🗝️",
-  "porta-aliancas": "💍",
   lembrancas: "🎁",
   outros: "✨",
-}
-
-const DESC: Record<string, string> = {
-  canetas: "Personalizadas com glitter e nome",
-  chaveiros: "Artesanais em resina colorida",
-  "porta-aliancas": "Perfeitos para casamentos",
-  lembrancas: "Kits e presentes especiais",
-  outros: "Peças exclusivas e artesanais",
 }
 
 interface NavCategory {
@@ -58,7 +50,7 @@ interface NavCategory {
 
 export function Header({ categories }: { categories: NavCategory[] }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-  const [isBestsellerOpen, setIsBestsellerOpen] = useState(false)
+  const [isColecoesOpen, setIsColecoesOpen] = useState(false)
   const [firstName, setFirstName] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const router = useRouter()
@@ -88,7 +80,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsBestsellerOpen(false)
+        setIsColecoesOpen(false)
       }
     }
     document.addEventListener("mousedown", handler)
@@ -249,23 +241,23 @@ export function Header({ categories }: { categories: NavCategory[] }) {
         <div className="hidden border-t border-border md:block">
           <div className="mx-auto flex max-w-7xl items-center justify-center gap-8 h-12 px-4 sm:px-6 lg:px-8">
 
-            {/* Mais Vendidos — dropdown */}
+            {/* Coleções — dropdown */}
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
-                onClick={() => setIsBestsellerOpen((o) => !o)}
+                onClick={() => setIsColecoesOpen((o) => !o)}
                 className={cn(
                   "flex items-center gap-1 text-[11px] font-semibold uppercase tracking-widest transition-all hover:text-primary",
-                  isBestsellerOpen ? "text-primary" : "text-muted-foreground"
+                  isColecoesOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >
                 Coleções
                 <ChevronDown
-                  className={cn("h-3 w-3 transition-transform duration-200", isBestsellerOpen && "rotate-180")}
+                  className={cn("h-3 w-3 transition-transform duration-200", isColecoesOpen && "rotate-180")}
                 />
               </button>
 
-              {isBestsellerOpen && (
+              {isColecoesOpen && (
                 <div className="absolute left-1/2 top-full mt-3 w-80 -translate-x-1/2 rounded-[var(--radius-xl)] border border-border bg-card shadow-card">
                   {/* Arrow */}
                   <div className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-l border-t border-border bg-card" />
@@ -279,7 +271,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                         <Link
                           key={cat.slug}
                           href={`/#${cat.slug}`}
-                          onClick={() => setIsBestsellerOpen(false)}
+                          onClick={() => setIsColecoesOpen(false)}
                           className="group flex items-start gap-3 rounded-[var(--radius-lg)] p-3 transition-colors hover:bg-muted"
                         >
                           <span className="mt-0.5 text-xl leading-none">
@@ -290,7 +282,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                               {cat.name}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                              {DESC[cat.slug] ?? "Peças exclusivas artesanais"}
+                              {descricaoDaCategoria(cat.slug)}
                             </p>
                           </div>
                         </Link>
@@ -300,7 +292,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                     <div className="mt-3 border-t border-border pt-3">
                       <Link
                         href="/"
-                        onClick={() => setIsBestsellerOpen(false)}
+                        onClick={() => setIsColecoesOpen(false)}
                         className="flex items-center justify-center gap-1.5 rounded-[var(--radius-lg)] bg-primary/8 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
                       >
                         Ver todas as coleções
@@ -356,7 +348,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                   <div>
                     <p className="text-base font-semibold text-foreground">{cat.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {DESC[cat.slug] ?? "Peças exclusivas artesanais"}
+                      {descricaoDaCategoria(cat.slug)}
                     </p>
                   </div>
                 </Link>

@@ -3,20 +3,24 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import Link from "next/link"
 import { AnimatePresence, motion } from "framer-motion"
-import { ArrowRight, ChevronLeft, ChevronRight, Gift, Tag, Sparkles } from "lucide-react"
+import { ArrowRight, ChevronLeft, ChevronRight, HandHeart, KeyRound, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { formatBRL } from "@/lib/format"
 
 const AUTOPLAY_MS = 5000
 
+// COE-30 (docs/PROPOSTA-CONTEUDO-CATALOGO.md §4, itens 1 a 3): sem data comemorativa fixa,
+// sem alegação de venda, sem oferta e sem preço escrito no código. O selo "A partir de"
+// vem do menor preço publicado da categoria (`aPartirDe`) e some se ela não tiver produto.
 const slides = [
   {
-    id: "maes",
-    tag: { Icon: Gift, label: "Dia das Mães" },
+    id: "feito-a-mao",
+    tag: { Icon: HandHeart, label: "Feito à mão" },
     title: "Presentes únicos,",
     accent: "feitos à mão.",
     description:
-      "Surpreenda com uma peça exclusiva em resina artesanal. Cada detalhe personalizado com amor.",
-    cta: { label: "Ver kits de presente", href: "/pedido/novo" },
+      "Canetas, chaveiros, letras e placas artesanais, personalizados sob encomenda.",
+    cta: { label: "Personalizar uma peça", href: "/pedido/novo" },
     emoji: "💐",
     bg: "from-[#2A1810] via-[#3D2318] to-[#2A1810]",
     tagBg: "bg-primary/30 text-white/90",
@@ -26,13 +30,13 @@ const slides = [
   },
   {
     id: "canetas",
-    tag: { Icon: Sparkles, label: "Mais vendido" },
+    tag: { Icon: Sparkles, label: "Destaque" },
     title: "Canetas Artesanais",
     accent: "com o seu estilo.",
     description:
-      "Personalize com seu nome, cores favoritas e glitter. Uma caneta única, como você.",
+      "Escolha as cores e, se quiser, acrescente glitter e um nome. Cada caneta é feita sob encomenda.",
     cta: { label: "Personalizar agora", href: "/pedido/novo?category=canetas" },
-    badge: "✨ A partir de R$ 12,00",
+    aPartirDe: "canetas",
     emoji: "✒️",
     bg: "from-[#4a1942] via-[#6b2760] to-[#4a1942]",
     tagBg: "bg-white/20 text-white/90",
@@ -42,11 +46,11 @@ const slides = [
   },
   {
     id: "chaveiros",
-    tag: { Icon: Tag, label: "Promoção" },
-    title: "Chaveiros para toda",
-    accent: "ocasião.",
+    tag: { Icon: KeyRound, label: "Coleção" },
+    title: "Chaveiros com a sua",
+    accent: "profissão.",
     description:
-      "Do simples ao sofisticado: chaveiros artesanais personalizados para presentear ou usar.",
+      "Escolha a profissão e as cores, e acrescente um nome se quiser.",
     cta: { label: "Ver chaveiros", href: "/pedido/novo?category=chaveiros" },
     emoji: "🗝️",
     bg: "from-[#0f2b1f] via-[#1a4532] to-[#0f2b1f]",
@@ -74,7 +78,8 @@ const variants = {
   }),
 }
 
-export function PromoBanner() {
+/** `aPartirDe`: o menor preço publicado de cada categoria, pelo slug (página inicial). */
+export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<string, number>> }) {
   const [index, setIndex] = useState(0)
   const [dir, setDir] = useState(1)
   const [paused, setPaused] = useState(false)
@@ -100,6 +105,8 @@ export function PromoBanner() {
   }, [index, paused, next])
 
   const slide = slides[index] ?? slides[0]!
+  const menorPreco = slide.aPartirDe ? aPartirDe[slide.aPartirDe] : undefined
+  const badge = menorPreco === undefined ? null : `✨ A partir de ${formatBRL(menorPreco)}`
 
   return (
     <div
@@ -167,14 +174,14 @@ export function PromoBanner() {
                     {slide.cta.label}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
-                  {slide.badge && (
+                  {badge && (
                     <span
                       className={cn(
                         "hidden rounded-full px-3.5 py-1.5 text-xs font-medium sm:inline-block",
                         slide.badgeStyle
                       )}
                     >
-                      {slide.badge}
+                      {badge}
                     </span>
                   )}
                 </div>

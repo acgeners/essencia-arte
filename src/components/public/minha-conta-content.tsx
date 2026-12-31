@@ -249,7 +249,7 @@ export function MinhaContaContent() {
                 {[
                   'Acesse "Acompanhar Pedido" acima',
                   "Digite o código do pedido (começa com PED-)",
-                  "Veja o status atualizado em tempo real",
+                  "Veja a etapa atual do pedido",
                 ].map((step, i) => (
                   <li key={i} className="flex items-start gap-3 text-sm text-muted-foreground">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">

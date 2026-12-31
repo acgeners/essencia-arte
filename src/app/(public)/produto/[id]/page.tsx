@@ -127,9 +127,8 @@ export default async function ProductDetailPage({ params }: PageProps) {
               </p>
             ) : (
               <p>
-                Cada peça da Essência Arte é confeccionada artesanalmente em resina, com atenção a
-                cada detalhe. Você escolhe cores, glitter, nome e adicionais para criar uma versão
-                exclusiva, que reflete a sua história.
+                Cada peça da Essência &amp; Arte é feita à mão e personalizada sob encomenda, com as
+                opções disponíveis para este produto.
               </p>
             )}
             <p>

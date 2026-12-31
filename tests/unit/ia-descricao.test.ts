@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { DESCRICAO_MAXIMA } from "@/lib/catalogo/produto"
 import { cotaDoMes, type ResumoDoMes } from "@/lib/ia/fotos/custos"
 import { avisosDaSugestao } from "@/lib/ia/descricao/avisos"
-import { COTA_DAS_SUGESTOES, PRECOS_TEXTO, RESERVA_DA_SUGESTAO, custoDoUso, piorCasoDaSugestao } from "@/lib/ia/descricao/custos"
+import { BYTES_MAXIMOS_DO_PEDIDO, COTA_DAS_SUGESTOES, PRECOS_TEXTO, RESERVA_DA_SUGESTAO, custoDoUso, piorCasoDaSugestao } from "@/lib/ia/descricao/custos"
 import { FATOS_DA_LOJA, montarDados, type EntradaDosDados, type OpcaoDaBiblioteca } from "@/lib/ia/descricao/dados"
 import { CHAVES_DO_PEDIDO, INSTRUCOES_DO_MODELO, INSTRUCOES_VERSAO, MODELO_TEXTO, SAIDA_MAXIMA, corpoDoPedido, lerResposta } from "@/lib/ia/descricao/pedido"
 import { textoDaCota } from "@/lib/ia/descricao/mensagens"
@@ -135,9 +135,10 @@ describe("o pedido ao provedor", () => {
   it("as instruções do modelo: a fidelidade, a distinção das escolhas, o que não citar e as diretrizes da Ana", () => {
     for (const trecho of [
       "Não invente características, materiais, dimensões",
+      "ocasiões de uso, públicos nem opções",
       "nunca o apresente como incluído no produto",
       "Os adicionais são opcionais",
-      "possibilidade condicionada",
+      "O que depende de outra escolha nunca aparece como sempre disponível",
       "Não cite preço, valores, acréscimos, prazo, frete, entrega, promoção, desconto, estoque nem garantia",
       "acolhedora, profissional e natural",
       "nunca encha o texto",
@@ -146,6 +147,23 @@ describe("o pedido ao provedor", () => {
       "No máximo 900 caracteres",
       "exceto no que contrariar as regras de fidelidade",
     ]) expect(INSTRUCOES_DO_MODELO).toContain(trecho)
+  })
+  it("o refinamento de 2026-12-31: apresentar o produto sem explicar o formulário, e o que faltou com critério", () => {
+    expect(INSTRUCOES_VERSAO).toBe("2026-12-31")
+    for (const trecho of [
+      "A descrição não repete nem explica o formulário",
+      "Transforme as escolhas em características da peça",
+      "Não use termos de formulário",
+      "Uma quantidade só entra quando descreve a peça",
+      "Um texto que serviria igual para qualquer produto da loja não serve",
+      "fatos da peça que só a loja sabe",
+      "Não liste o que a página já mostra",
+      "Fica vazio só quando os dados já trazem os fatos principais da peça",
+    ]) expect(INSTRUCOES_DO_MODELO).toContain(trecho)
+    // A saída da validação de 2026-12-31 veio com "faltou" vazio: a saída fácil sai das instruções.
+    expect(INSTRUCOES_DO_MODELO).not.toContain("vazio se nada faltar")
+    // As instruções continuam pequenas diante do limite do pedido (sobram mais de 10 KB para os dados).
+    expect(Buffer.byteLength(INSTRUCOES_DO_MODELO, "utf8")).toBeLessThan(BYTES_MAXIMOS_DO_PEDIDO - 10_240)
   })
 })
 

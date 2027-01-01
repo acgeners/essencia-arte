@@ -5,6 +5,7 @@ import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { CamposDaPersonalizacao } from "@/components/public/wizard/campos-personalizacao"
 import { formatoConhecido } from "@/lib/montagem/motor"
 import { opcoesDoCatalogo, PRODUTO_INDISPONIVEL } from "@/lib/montagem/peca"
+import { useTentativa } from "@/components/public/wizard/tentativa-context"
 
 /**
  * Passo "Personalização" (bloco F): os campos vêm da configuração do produto
@@ -16,6 +17,7 @@ export function StepCustomization() {
   const catalog = useCatalog()
   const produto = catalog.products.find((p) => p.id === productId)
   const config = produto?.personalizacao
+  const tentou = useTentativa()
 
   return (
     <div className="space-y-8">
@@ -34,6 +36,7 @@ export function StepCustomization() {
           opcoes={opcoesDoCatalogo(catalog)}
           respostas={respostas ?? {}}
           onChange={setRespostas}
+          mostrarPendencias={tentou}
         />
       )}
     </div>

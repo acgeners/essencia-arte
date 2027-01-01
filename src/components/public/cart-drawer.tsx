@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import Image from "next/image"
 import { useRouter } from "next/navigation"
-import { AnimatePresence, motion } from "framer-motion"
+import { Dialog } from "@base-ui/react/dialog"
 import {
   X,
   ShoppingBag,
@@ -23,6 +23,7 @@ import {
   AlertTriangle,
   Clock,
   RefreshCw,
+  Undo2,
 } from "lucide-react"
 import { sincronizarAbas, useCartStore, type CartItem, type CartView } from "@/stores/cart-store"
 import {
@@ -73,6 +74,8 @@ import { storeWhatsAppUrl } from "@/lib/whatsapp"
 import { CLIENTE_DE_EXEMPLO, COMPRA_EM_DEMONSTRACAO, ENDERECO_DE_EXEMPLO, emDemonstracao } from "@/lib/demonstracao"
 import { PagamentoSimulado } from "@/components/public/checkout/pagamento-simulado"
 import { Separator } from "@/components/ui/separator"
+import { Sheet, SheetContent } from "@/components/ui/sheet"
+import { AVISO_EM_COMPRA } from "@/lib/montagem/edicao"
 
 type View = CartView
 type Pix = PedidoDaCompra["pix"]
@@ -155,7 +158,13 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
   const [copied, setCopied] = useState(false)
   /** Compra sem confirmação que a consulta não encontrou (passado o prazo): avisa, em vez de sumir calada. */
   const [descartada, setDescartada] = useState<string | null>(null)
+  /** Aviso da sacola que não é de compra (ex.: peça que não pode ser alterada agora). */
+  const [avisoDaSacola, setAvisoDaSacola] = useState<string | null>(null)
+  /** A última peça removida, para "Desfazer" (dentro da gaveta: fora dela, a página fica inerte). */
+  const [removida, setRemovida] = useState<{ item: CartItem; indice: number } | null>(null)
   const resolvendo = useRef(false)
+  const conteudoRef = useRef<HTMLDivElement>(null)
+  const tituloRef = useRef<HTMLHeadingElement>(null)
 
   // Compras deste aparelho: carrega, acompanha as outras abas e resolve as pendentes.
   useEffect(() => {
@@ -182,10 +191,25 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
         setView("items")
         setErrors({})
         setSubmitError(null)
+        setAvisoDaSacola(null)
+        setRemovida(null)
       }, 300)
       return () => clearTimeout(timer)
     }
   }, [isOpen, setView])
+
+  // UI-13: cada tela da gaveta (sacola, finalizar, pagamento) começa no topo, e o
+  // foco vai para o título dela (quem usa leitor de tela ouve a tela nova). A
+  // abertura fica com a janela (Base UI), que leva o foco para dentro sozinha.
+  const telaAnterior = useRef<string | null>(null)
+  useEffect(() => {
+    const tela = isOpen ? `${view}:${compraAtiva ?? ""}` : null
+    const mudou = telaAnterior.current !== null && tela !== null && telaAnterior.current !== tela
+    telaAnterior.current = tela
+    if (!tela) return
+    conteudoRef.current?.scrollTo({ top: 0 })
+    if (mudou) tituloRef.current?.focus({ preventScroll: true })
+  }, [isOpen, view, compraAtiva])
 
   useEffect(() => {
     const missingImageProductIds = items
@@ -332,6 +356,16 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     const deliveryError = deliveryProblem(delivery, shippingOptions)
     if (deliveryError) newErrors.delivery = deliveryError
     setErrors(newErrors)
+    // UI-17: o botão fica no fim de um formulário longo; o foco vai ao primeiro
+    // campo com erro, na ordem da tela (entrega, nome, telefone, e-mail).
+    const primeiro = (["delivery", "name", "phone", "email"] as const).find((k) => newErrors[k])
+    if (primeiro) {
+      const alvo = document.getElementById(primeiro === "delivery" ? "entrega-da-compra" : `cart-${primeiro}`)
+      requestAnimationFrame(() => {
+        alvo?.focus({ preventScroll: true })
+        alvo?.scrollIntoView({ block: "center", behavior: "auto" })
+      })
+    }
     return Object.keys(newErrors).length === 0
   }
 
@@ -482,7 +516,16 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     router.push("/")
   }
 
+  /**
+   * Alterar uma peça (UI-14): a montagem recebe a peça e a linha que ela vai
+   * substituir ao salvar. Peça numa compra enviada e ainda sem resposta não se
+   * altera: a versão nova ficaria fora da compra que talvez vire pedido.
+   */
   function handleReviewItem(item: CartItem) {
+    if (compras.some((c) => emAberto(c) && c.linhas.includes(item.id))) {
+      setAvisoDaSacola(AVISO_EM_COMPRA)
+      return
+    }
     const current = useWizardStore.getState()
     useWizardStore.setState({
       ...item.wizardState,
@@ -491,9 +534,22 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
       step: LAST_STEP,
       hasHydrated: current.hasHydrated,
       productDrafts: current.productDrafts,
+      edicao: { linha: item.id },
     })
     closeCart()
     router.push("/pedido/novo?fromCart=1")
+  }
+
+  function removerPeca(item: CartItem) {
+    const indice = useCartStore.getState().items.findIndex((i) => i.id === item.id)
+    removeItem(item.id)
+    setRemovida({ item, indice })
+  }
+
+  function desfazerRemocao() {
+    if (!removida) return
+    useCartStore.getState().restaurarItem(removida.item, removida.indice)
+    setRemovida(null)
   }
 
   const viewTitle: Record<View, string> = {
@@ -509,28 +565,16 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
     .filter((c, i, todas) => !c.pedido || todas.findIndex((x) => x.pedido?.codigo === c.pedido!.codigo) === i)
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          {/* Overlay */}
-          <motion.div
-            key="overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={closeCart}
-            className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
-          />
-
-          {/* Drawer */}
-          <motion.div
-            key="drawer"
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
-            transition={{ type: "spring", damping: 30, stiffness: 300 }}
-            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-background shadow-xl"
-          >
+    <Sheet open={isOpen} onOpenChange={(aberto) => { if (!aberto) closeCart() }}>
+      {/* A sacola é uma janela (UI-15): foco preso dentro, Esc fecha, a página não rola por trás e o foco volta de onde veio. */}
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        data-testid="sacola"
+        aria-modal="true"
+        overlayClassName="bg-black/40 supports-backdrop-filter:backdrop-blur-sm"
+        className="gap-0 bg-background text-base text-foreground shadow-xl data-[side=right]:w-full data-[side=right]:sm:max-w-md data-[side=right]:border-l-0 data-[side=right]:data-starting-style:translate-x-full data-[side=right]:data-ending-style:translate-x-full"
+      >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
               <div className="flex items-center gap-2">
@@ -538,15 +582,16 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
                   <button
                     type="button"
                     onClick={() => setView("items")}
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     title="Voltar à sacola"
+                    aria-label="Voltar à sacola"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
                 )}
-                <h2 className="font-display text-lg font-semibold text-foreground">
+                <Dialog.Title ref={tituloRef} tabIndex={-1} className="font-display text-lg font-semibold text-foreground outline-none">
                   {viewTitle[view]}
-                </h2>
+                </Dialog.Title>
                 {view === "items" && items.length > 0 && (
                   <span className="text-sm text-muted-foreground">
                     ({items.length} {items.length === 1 ? "item" : "itens"})
@@ -556,16 +601,27 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
               <button
                 type="button"
                 onClick={closeCart}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 title="Fechar"
+                aria-label="Fechar a sacola"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto">
+            <div ref={conteudoRef} className="flex-1 overflow-y-auto" data-testid="conteudo-da-sacola">
               {view !== "payment" && descartada && <Aviso texto={descartada} onFechar={() => setDescartada(null)} />}
+              {view === "items" && avisoDaSacola && <Aviso texto={avisoDaSacola} onFechar={() => setAvisoDaSacola(null)} />}
+              {view === "items" && removida && (
+                <div role="status" data-testid="peca-removida" className="flex items-center gap-3 border-b border-border bg-muted/60 px-6 py-3 text-sm text-foreground">
+                  <span className="flex-1">Peça removida: {removida.item.displayName}</span>
+                  <button type="button" onClick={desfazerRemocao} className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-md)] px-2 py-1.5 font-semibold text-primary underline-offset-2 hover:underline">
+                    <Undo2 className="h-4 w-4" aria-hidden />
+                    Desfazer
+                  </button>
+                </div>
+              )}
               {view === "items" && (
                 <>
                   <Pendencias compras={pendencias} onAbrir={abrirCompra} />
@@ -573,7 +629,7 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
                     items={items}
                     itemsSubtotal={itemsSubtotal}
                     productImages={productImages}
-                    onRemove={removeItem}
+                    onRemove={removerPeca}
                     onCheckout={handleCheckout}
                     onContinueShopping={handleContinueShopping}
                     onCustomize={handleCustomize}
@@ -640,10 +696,8 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
                 />
               )}
             </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+      </SheetContent>
+    </Sheet>
   )
 }
 
@@ -706,7 +760,7 @@ function ItemsView({
   items: CartItem[]
   itemsSubtotal: number
   productImages: Record<string, string | null>
-  onRemove: (id: string) => void
+  onRemove: (item: CartItem) => void
   onCheckout: () => void
   onContinueShopping: () => void
   onCustomize: () => void
@@ -769,6 +823,8 @@ function ItemsView({
                 type="button"
                 onClick={() => onReviewItem(item)}
                 className="block max-w-full truncate text-left text-sm font-medium text-foreground transition-colors hover:text-primary hover:underline"
+                aria-label={`Alterar ${item.displayName}`}
+                title="Alterar esta peça"
               >
                 {item.displayName}
               </button>
@@ -791,9 +847,10 @@ function ItemsView({
             </div>
             <button
               type="button"
-              onClick={() => onRemove(item.id)}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => onRemove(item)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
               title="Remover item"
+              aria-label={`Remover ${item.displayName} da sacola`}
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -916,9 +973,16 @@ function CheckoutView({
       </div>
 
       {/* Entrega: uma vez para a compra inteira (COE-13) */}
-      <div className="space-y-3">
-        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-          <Truck className="h-4 w-4" />
+      <div
+        id="entrega-da-compra"
+        role="group"
+        tabIndex={-1}
+        aria-labelledby="entrega-da-compra-titulo"
+        aria-describedby={errors.delivery ? "entrega-da-compra-erro" : undefined}
+        className="space-y-3 outline-none"
+      >
+        <p id="entrega-da-compra-titulo" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          <Truck className="h-4 w-4" aria-hidden />
           Entrega
         </p>
         <DeliveryForm
@@ -926,7 +990,7 @@ function CheckoutView({
           setDelivery={setDelivery}
           shippingOptions={shippingOptions}
         />
-        {errors.delivery && <p className="text-xs text-destructive">{errors.delivery}</p>}
+        {errors.delivery && <p id="entrega-da-compra-erro" className="text-xs text-destructive">{errors.delivery}</p>}
       </div>
 
       {/* Customer form */}
@@ -944,6 +1008,7 @@ function CheckoutView({
           id="cart-name"
           label="Nome completo"
           icon={<User className="h-4 w-4" />}
+          autoComplete="name"
           required
           value={customerData.name}
           readOnly={demonstracao}
@@ -955,6 +1020,9 @@ function CheckoutView({
           id="cart-phone"
           label="WhatsApp / Telefone"
           icon={<Phone className="h-4 w-4" />}
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel-national"
           required
           value={customerData.phone}
           readOnly={demonstracao}
@@ -971,6 +1039,8 @@ function CheckoutView({
           id="cart-email"
           label="E-mail (opcional)"
           icon={<Mail className="h-4 w-4" />}
+          type="email"
+          autoComplete="email"
           value={customerData.email}
           readOnly={demonstracao}
           onChange={(v) => setCustomerData((d) => ({ ...d, email: v }))}
@@ -1039,11 +1109,18 @@ function CheckoutView({
       {/* Pagamento */}
       <div className="flex items-start gap-2 rounded-[var(--radius-md)] border border-border bg-primary/5 px-3 py-2.5">
         <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-        <p className="text-xs text-muted-foreground">
-          Pagamento via <span className="font-semibold text-foreground">PIX</span> — o QR Code
-          e o copia-e-cola da entrada (50%) aparecem na próxima etapa. O prazo para pagar a entrada é de{" "}
-          {PRAZO_PAGAMENTO_HORAS} horas.
-        </p>
+        {demonstracao ? (
+          <p className="text-xs text-muted-foreground">
+            Na loja real, o pagamento é por <span className="font-semibold text-foreground">PIX</span>: a entrada (50%)
+            em até {PRAZO_PAGAMENTO_HORAS} horas. Na demonstração, a próxima etapa mostra como seria, sem gerar PIX.
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Pagamento via <span className="font-semibold text-foreground">PIX</span> — o QR Code
+            e o copia-e-cola da entrada (50%) aparecem na próxima etapa. O prazo para pagar a entrada é de{" "}
+            {PRAZO_PAGAMENTO_HORAS} horas.
+          </p>
+        )}
       </div>
 
       {semArmazenamento && (
@@ -1412,6 +1489,9 @@ function DrawerFormField({
   error,
   placeholder,
   readOnly,
+  type = "text",
+  inputMode,
+  autoComplete,
 }: {
   id: string
   label: string
@@ -1422,30 +1502,41 @@ function DrawerFormField({
   error?: string
   placeholder: string
   readOnly?: boolean
+  type?: "text" | "tel" | "email"
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
+  autoComplete?: string
 }) {
+  // UI-17: o erro fica ligado ao campo (o leitor de tela lê os dois juntos).
+  const idDoErro = error ? `${id}-erro` : undefined
   return (
     <div className="space-y-2">
       <label
         htmlFor={id}
         className="flex items-center gap-2 text-sm font-medium text-foreground"
       >
-        <span className="text-muted-foreground">{icon}</span>
+        <span className="text-muted-foreground" aria-hidden>{icon}</span>
         {label}
-        {required && <span className="text-destructive">*</span>}
+        {required && <span className="text-destructive" aria-hidden>*</span>}
       </label>
       <input
         id={id}
-        type="text"
+        type={type}
+        inputMode={inputMode}
+        autoComplete={autoComplete}
         value={value}
         readOnly={readOnly}
+        required={required}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={idDoErro}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={cn(
           "flex h-10 w-full rounded-[var(--radius-md)] border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          error ? "border-destructive" : "border-input"
+          error ? "border-destructive" : "border-input",
+          readOnly && "bg-muted/40"
         )}
       />
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p id={idDoErro} className="text-xs text-destructive">{error}</p>}
     </div>
   )
 }

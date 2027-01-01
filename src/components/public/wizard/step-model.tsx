@@ -5,6 +5,7 @@ import { Package } from "lucide-react"
 import { useWizardStore } from "@/stores/wizard-store"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { cn } from "@/lib/utils"
+import { formatBRL } from "@/lib/format"
 
 export function StepModel() {
   const { productId, categorySlug, setProductId } = useWizardStore()
@@ -28,11 +29,12 @@ export function StepModel() {
           Nenhum produto encontrado. Volte e selecione uma categoria.
         </p>
       ) : (
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-4 scroll-mt-48 sm:grid-cols-2" data-campo="modelo" role="group" aria-label="Modelos">
           {products.map((product) => (
             <button
               key={product.id}
               type="button"
+              aria-pressed={productId === product.id}
               onClick={() => setProductId(product.id)}
               className={cn(
                 "flex items-start gap-4 rounded-[var(--radius-xl)] border-2 p-5 text-left transition-all duration-200",
@@ -59,7 +61,7 @@ export function StepModel() {
                   {product.name}
                 </h3>
                 <p className="mt-1 text-sm font-medium text-primary">
-                  A partir de R$ {product.basePrice.toFixed(2).replace(".", ",")}
+                  A partir de {formatBRL(product.basePrice)}
                 </p>
               </div>
             </button>

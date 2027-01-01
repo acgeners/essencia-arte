@@ -40,7 +40,16 @@ interface CartState {
 
 interface CartActions {
   addItem: (item: Omit<CartItem, "id">) => void
+  /**
+   * Troca a linha `id` pela peça alterada, no mesmo lugar (UI-14). A peça alterada
+   * ganha um id novo: o id identifica a peça na compra (item 38), e a versão nova
+   * não é a mesma peça. Devolve false, sem mudar nada, se a linha não está mais na
+   * sacola (removida ou comprada, nesta ou em outra aba).
+   */
+  substituirItem: (id: string, item: Omit<CartItem, "id">) => boolean
   removeItem: (id: string) => void
+  /** Devolve uma linha removida ao lugar dela ("Desfazer"), se ainda não voltou. */
+  restaurarItem: (item: CartItem, indice: number) => void
   /** Tira da sacola as linhas que viraram pedido (e só elas). */
   removerLinhas: (ids: string[]) => void
   setDelivery: (data: Partial<Delivery>) => void
@@ -133,7 +142,7 @@ function lerGravado(): Persistido | null {
 
 export const useCartStore = create<CartState & CartActions>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       items: [],
       delivery: EMPTY_DELIVERY,
       isOpen: false,
@@ -144,6 +153,27 @@ export const useCartStore = create<CartState & CartActions>()(
         set((s) => {
           const g = lerGravado()
           return { items: [...(g?.items ?? s.items), { ...item, id: generateIdempotencyKey() }], delivery: g?.delivery ?? s.delivery }
+        }),
+
+      substituirItem: (id, item) => {
+        const g = lerGravado()
+        const atuais = g?.items ?? get().items
+        const i = atuais.findIndex((x) => x.id === id)
+        if (i < 0) return false
+        const items = [...atuais]
+        items[i] = { ...item, id: generateIdempotencyKey() }
+        set({ items, delivery: g?.delivery ?? get().delivery })
+        return true
+      },
+
+      restaurarItem: (item, indice) =>
+        set((s) => {
+          const g = lerGravado()
+          const atuais = g?.items ?? s.items
+          if (atuais.some((x) => x.id === item.id)) return { items: atuais, delivery: g?.delivery ?? s.delivery }
+          const items = [...atuais]
+          items.splice(Math.min(Math.max(indice, 0), items.length), 0, item)
+          return { items, delivery: g?.delivery ?? s.delivery }
         }),
 
       removeItem: (id) =>

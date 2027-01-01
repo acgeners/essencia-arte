@@ -1,6 +1,6 @@
 # Essência & Arte — Diagnóstico & Plano de Ação
 
-> Documento de acompanhamento. Última atualização: **2026-12-22** (preparação técnica do bloco de IA concluída e em produção, #92; §0 reescrito como retrato atual em 2026-12-21, e o anterior, de 2026-12-10, fica no histórico do Git).
+> Documento de acompanhamento. Última atualização: **2027-01-01** (etapa 4 encerrada pela Ana e etapa 5 iniciada: [`docs/PROPOSTA-ACABAMENTO-UX.md`](docs/PROPOSTA-ACABAMENTO-UX.md)).
 > Consolida a auditoria de consultoria (coerência, eficiência, UI, layout, navegação/renderização) **+** a decisão de **descartar a integração Asaas** e seguir **somente com PIX** (QR/copia-e-cola estático com valor e recebedor corretos).
 >
 > **Legenda de status:** ⬜ Pendente · 🟦 Em andamento · ✅ Feito · ➖ Removido do escopo
@@ -8,7 +8,7 @@
 
 ---
 
-## 0. Situação em 2026-12-31 (comece por aqui)
+## 0. Situação em 2027-01-01 (comece por aqui)
 
 > **Objetivo desde 2026-12-15: portfólio, sem operação comercial** ([`docs/PLANO-PORTFOLIO.md`](docs/PLANO-PORTFOLIO.md)). As funcionalidades comerciais ficam preservadas e reativáveis. O retrato anterior deste §0 (2026-12-10) fica no histórico do Git; as etapas, no log (§12).
 
@@ -35,7 +35,13 @@
    - Os outros cenários (poucos dados, produto novo, instruções, "Usar" e o salvamento) ficam para o uso normal, no preenchimento do catálogo.
 
    **Nenhuma pendência técnica impede o encerramento da etapa.** ✅ **Etapa encerrada pela Ana em 2026-12-31** (#103, `acedb96`). O ajuste das instruções do modelo foi publicado em 2026-12-31 (#104, `7bf0e23`). **Pendentes com a Ana:** a cobrança oficial no painel da OpenAI e a revogação da chave da prova.
-4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30). **Iniciada em 2026-12-31**, com duas atividades autorizadas pela Ana:
+4. **Conteúdo do catálogo** com as ferramentas (3b), inclusive os conteúdos promocionais (COE-30). ✅ **Encerrada pela Ana em 2027-01-01** ([`docs/PROPOSTA-CONTEUDO-CATALOGO.md`](docs/PROPOSTA-CONTEUDO-CATALOGO.md) §7):
+   - as seis descrições foram geradas (US$ 0,001278) e salvas em 2027-01-01, com os textos aprovados pela Ana;
+   - as regras da personalização e os textos da vitrine bastam para a demonstração;
+   - as fotos ficam como estão, sem geração paga, tratamento, substituição nem exclusão só para melhorar o catálogo atual. A versão com IA da Caneta Avião é a candidata a capa, trocada na próxima utilização do painel;
+   - as melhorias de apresentação das imagens seguem na etapa 5, como melhorias do sistema.
+
+   **O histórico da etapa:** iniciada em 2026-12-31, com duas atividades autorizadas pela Ana:
    - **A:** o refinamento das instruções da sugestão de descrição. ✅ Publicado em 2026-12-31 (#104, `7bf0e23`), sem geração paga;
    - **B:** a ficha dos seis produtos e a proposta da vitrine ([`docs/PROPOSTA-CONTEUDO-CATALOGO.md`](docs/PROPOSTA-CONTEUDO-CATALOGO.md)). ✅ Mesclada em 2026-12-31 (#105, `44bd5c5`) e revista no mesmo dia: as questões consolidadas (§2.4) e a decisão foto a foto (§5.4).
    - **C:** a vitrine (§4 da proposta), autorizada pela Ana em 2026-12-31 nos itens que independem das decisões pendentes. ✅ Publicada em 2026-12-31 (PR #108), logo depois das regras (§4.1 da proposta).
@@ -60,12 +66,16 @@
 
    Elas foram ensaiadas no banco local pelo painel, com 17 de 17 verificações. ✅ **Aprovadas pela Ana e aplicadas na produção em 2026-12-31,** pelo painel e com os três ajustes recomendados (§3.7 da proposta): o banco com 16 de 16 verificações e a loja com 7 de 7, sem migration nem chamada paga. Pela regra das descrições, o que não estiver confirmado fica de fora.
 
-   **Próximo passo:**
-   - as seis descrições (§6 da proposta, passo 4), começando por um produto;
-   - depois, as fotos, decididas pela avaliação visual (§5.4), com as autorizações de cada passo (§6).
+   **Os passos seguintes** (as descrições e as fotos) estão registrados na §7 da proposta.
 
    O #106 e o #107 foram mesclados em 2026-12-31 (`6b6559a` e `0265b72`). A Ana concordou com a conclusão sobre a configuração inicial dos produtos, sem migration (§3.1).
-5. **Acabamento visual e de UX.**
+5. **Acabamento visual e de UX.** 🟦 **Iniciada em 2027-01-01** ([`docs/PROPOSTA-ACABAMENTO-UX.md`](docs/PROPOSTA-ACABAMENTO-UX.md)). A Ana aprovou a avaliação e a direção, em quatro entregas:
+   1. sacola e montagem: **implementada no local, no PR da entrega 1, sem merge**;
+   2. vitrine, cartões e página do produto (a grade única com filtros e a foto inteira com ampliação);
+   3. base de acessibilidade, SEO e identidade (a cor, por comparação visual);
+   4. painel e ferramentas de IA.
+
+   As melhorias valem para qualquer catálogo; o aprimoramento individual dos seis produtos não é retomado.
 6. **Documentação e apresentação do portfólio.**
 
 **Pendências vigentes** (levantamento de 2026-12-21; cada ID tem o detalhe na sua seção):
@@ -76,8 +86,8 @@
 | Técnica, à parte | ✅ **Em produção desde 2026-12-21** (#89, `ec5b65c`): HIG-20, o modo demonstração seguro por padrão (opção B). Num build de produção, sem configuração válida, a demonstração fica ativa, e só `MODO_DEMONSTRACAO=0` habilita a loja; os testes locais do fluxo comercial continuam possíveis (`docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md` §7) | Etapa 1 |
 | Operacionais e de segurança | SEC-18 (sessões de administração): resolver **antes de habilitar chamadas reais de IA**. ✅ **Em produção desde 2026-12-22 (#92):** MFA (TOTP) em todo o painel e `is_admin()` aceitando só o token de uma sessão verificada (aal2) que ainda existe e está ligada a um fator verificado, de modo que o token de uma sessão encerrada ou rebaixada deixa de valer na hora; ativar o fator encerra as outras sessões da conta, e as sessões das duas contas são encerradas antes da publicação ([`docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md`](docs/PROCEDIMENTO-VERIFICACAO-EM-DUAS-ETAPAS.md)). Autenticador ativado numa das duas contas; a outra fica pendente e, até ativar, não age como administração. Clone antigo com credenciais e backups de antes da anonimização: decisões da Ana, e nada é excluído nesta etapa | Antes da etapa 3 |
 | Requisitos do bloco de IA | ✅ **Em produção desde 2026-12-22 (#92):** descrição do produto (campo manual, loja e meta descrição); envio de imagens confiável (redução no navegador sem metadados, tipo pelos bytes e tamanho no servidor, limites no bucket, recusa do Storage na tela sem gravar o produto); o `REVOKE` de `handle_new_user` (SEC-12) na primeira migration; o catálogo de exemplo por script versionado (`pnpm catalogo:exemplo`, sem dados pessoais nem fotografias reais). Limites dos planos gratuitos avaliados na proposta. **Fotos reais só vão a provedores com autorização específica de cada foto** (desde 2026-12-27 a edição generativa é o caminho das imagens; o teste da Ana no ChatGPT não autoriza enviar o catálogo) | Etapa 3 |
-| Conteúdo | ✅ COE-30 (promessas da vitrine), em produção desde 2026-12-31 (PR #108): os textos são escritos diretamente e ficam no código, sem uma vitrine editável pelo painel. ✅ As regras do catálogo de demonstração, aplicadas em 2026-12-31. Faltam as seis descrições e as fotos (`docs/PROPOSTA-CONTEUDO-CATALOGO.md` §6) | Etapa 4 (3b) |
-| Acabamento | UI-13, LAY-4, LAY-5, LAY-7, LAY-8, as dicas do UI-7, o preço "30.00" no formulário de edição (onda 3, §8.7 das melhorias) e a medição do VF-16 | Etapa 5 |
+| Conteúdo | ✅ **Etapa encerrada em 2027-01-01:** COE-30 (vitrine, #108), as regras do catálogo de demonstração e as seis descrições. As fotos ficam como estão (`docs/PROPOSTA-CONTEUDO-CATALOGO.md` §7) | Etapa 4 (3b) |
+| Acabamento | Em quatro entregas (`docs/PROPOSTA-ACABAMENTO-UX.md` §4). Entrega 1 no PR (UI-13 a UI-17). Depois: LAY-4, LAY-5, LAY-7 (o menu do celular já ganhou nome na entrega 1), as dicas do UI-7, o preço "30.00" no formulário de edição, o UI-9 reaberto (Estoque) e a avaliação geral do VF-16 (o `test:acessibilidade` tem a referência inicial). LAY-8 fica sem prioridade (o `noindex` evita a indexação) | Etapa 5 |
 | Documentação | README para recrutadores, arquitetura, índice de `docs/` (`docs/PLANO-PORTFOLIO.md` §8) | Etapa 6 |
 | Baixa prioridade | EF-1, EF-3, EF-4, EF-6, EF-7, SEC-17, COE-27, COE-28, HIG-9, HIG-10, HIG-15, HIG-18, UI-12 | Sem data |
 | Comerciais (portão D9, `docs/REVISAO-REQUISITOS.md` §6) | OPS-0 (Pro), OPS-8 e COE-33, OPS-9, OPS-10 (restante), OPS-11, OPS-12, OPS-13, EF-5, HIG-24, COE-38 (fase 2), item 40 ("meus pedidos"), SEC-5 e SEC-11 (desafio contra robôs) | Só numa reativação comercial |
@@ -199,11 +209,15 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 | UI-6 | 🟡 | **Nav "Mais Vendidos" rotula errado** — dropdown contém "Nossas Coleções"; "Outlet" leva a wizard sem outlet. | [header.tsx](src/components/public/header.tsx) | ✅ "Coleções"; "Outlet" removido |
 | UI-7 | 🟡 | **`Tooltip` existe e nunca é usado**; controles só-ícone dependem de `title=`. Botões "Mudar status" parecem estados, não ações; "Cancelar pedido" não confirma. | [tooltip.tsx](src/components/ui/tooltip.tsx), [status-actions.tsx:22](src/app/(admin)/admin/pedidos/[id]/status-actions.tsx#L22) | ✅ (PR #22, 2026-12-09): "Cancelar pedido" pede confirmação; tooltips adiados |
 | UI-8 | 🟡 | **Prova social fabricada como fato** ("+500 clientes", depoimentos 5★ "de clientes reais") — risco de credibilidade/legal. | [page.tsx:103](src/app/(public)/page.tsx#L103), [testimonials.tsx](src/components/public/testimonials.tsx) | ✅ depoimentos ilustrativos; stats honestos |
-| UI-9 | 🟢 | Labels crípticos: "Cor P."/"Cor S.", enum cru `tassel_color`, "Quantidade Físico". | [pedidos/[id]/page.tsx:91](src/app/(admin)/admin/pedidos/[id]/page.tsx#L91) | ✅ (PR #22, 2026-12-09): rótulos em português no pedido, em Opções e em Estoque |
+| UI-9 | 🟢 | Labels crípticos: "Cor P."/"Cor S.", enum cru `tassel_color`, "Quantidade Físico". | [pedidos/[id]/page.tsx:91](src/app/(admin)/admin/pedidos/[id]/page.tsx#L91) | ✅ (PR #22, 2026-12-09): rótulos em português no pedido, em Opções e em Estoque **Reaberto em 2027-01-01 (Estoque):** a lista do Estoque ainda mostra o tipo cru ("tassel_color", "extra") [F] (`inventory-list.tsx`); entrega 4 da etapa 5 |
 | UI-10 | 🟡 | **Datas do painel 3 horas adiantadas.** A lista e a página do pedido formatavam a data no servidor (Vercel, em UTC) sem fuso: o pedido de teste das 17:10 aparecia às 20:10. Achado na Fase 3B. | [format.ts](src/lib/format.ts), [pedidos/page.tsx](src/app/(admin)/admin/pedidos/page.tsx) | ✅ (PR #21, 2026-12-09): `formatDateTime` no fuso de São Paulo, usado no painel |
 | UI-11 | 🔴 | **Nenhuma mensagem (`toast`) aparecia.** Nove telas chamam `toast()` do `sonner`, mas o `<Toaster>` nunca foi montado (não existe no histórico do git): no painel, sucesso e erro de status, estoque, produtos, opções e categorias eram mudos; em "Minha conta", também. Achado no teste de ponta a ponta do item 37. | [admin/layout.tsx](src/app/(admin)/admin/layout.tsx), [minha-conta-content.tsx](src/components/public/minha-conta-content.tsx) | ✅ painel (PR #30, no ar desde 2026-12-10); "Minha conta": **corrigido no local (2026-12-15, PR do painel e da loja):** `<Toaster>` no layout da loja, um só por página; `test:conta` confere a mensagem de sucesso ("Nome atualizado!"), a de erro e que não há mensagens repetidas. **Em produção desde 2026-12-15** (#62 mesclado às 22:57:22 UTC, `e52ae0a`; deploy às 22:57:55). Na produção, a loja tem um lugar de mensagens |
 | UI-12 | 🟢 | **Sem recuperação de senha** (Fase 0, 2026-12-14). Cliente que esquece a senha não tem como recuperá-la pelo site. A conta é opcional (a compra não exige conta). | [minha-conta](src/app/(public)/minha-conta) | ⬜ item 40, com SEC-5 e SEC-15 |
-| UI-13 | 🟢 | **A tela de pagamento abre rolada para o meio** (publicação, 2026-12-15). A sacola guarda a rolagem do checkout, e o topo ("Pedido simulado" ou "Pedido criado!", aviso e código) fica fora da tela no celular. [I] Acontece também no fluxo comercial. | [cart-drawer.tsx](src/components/public/cart-drawer.tsx) | ⬜ P1 (acabamento): voltar ao topo ao trocar de tela |
+| UI-13 | 🟢 | **A tela de pagamento abre rolada para o meio** (publicação, 2026-12-15). A sacola guarda a rolagem do checkout, e o topo ("Pedido simulado" ou "Pedido criado!", aviso e código) fica fora da tela no celular. [I] Acontece também no fluxo comercial. | [cart-drawer.tsx](src/components/public/cart-drawer.tsx) | 🟦 **Corrigido no local (entrega 1 da etapa 5, PR sem merge):** cada tela da sacola começa no topo e o foco vai ao título; `test:sacola` |
+| UI-14 | 🔴 | **Revisar uma peça da sacola criava outra peça** (avaliação da etapa 5, 2027-01-01). "Revisar" levava a peça para a montagem, e salvar acrescentava uma linha: a original ficava. Depois de uma recusa do servidor, a linha recusada continuava na sacola [F, reproduzido na produção só no navegador]. | [cart-drawer.tsx](src/components/public/cart-drawer.tsx), [wizard-shell.tsx](src/components/public/wizard/wizard-shell.tsx) | 🟦 **Corrigido no local (entrega 1, PR sem merge):** a montagem guarda a linha em alteração e salvar a troca no mesmo lugar, com id novo; cancelar, linha sumida em outra aba e compra sem resposta tratados ([`edicao.ts`](src/lib/montagem/edicao.ts)); `test:sacola` e `tests/unit/sacola-edicao.test.ts` |
+| UI-15 | 🟡 | **A sacola e o menu do celular não eram janelas** (2027-01-01): sem Esc, sem foco preso, sem devolver o foco, e a página rolava e era lida por trás [F, medido na produção]. | [cart-drawer.tsx](src/components/public/cart-drawer.tsx), [header.tsx](src/components/public/header.tsx) | 🟦 **Corrigido no local (entrega 1):** `Sheet` do Base UI; o botão do menu ganhou nome |
+| UI-16 | 🟡 | **Montagem: passos e pendências** (2027-01-01). Só o celular voltava ao topo, o foco não acompanhava a troca de passo, o "Continuar" desabilitado não dizia onde estava o problema e, no celular, o valor ficava abaixo dos botões [F]. | [wizard-shell.tsx](src/components/public/wizard/wizard-shell.tsx) | 🟦 **Corrigido no local (entrega 1):** "Continuar" que leva ao primeiro campo pendente e não avança com pendência (aprovado pela Ana); foco no título; barra fixa no celular |
+| UI-17 | 🟡 | **Formulário da compra** (2027-01-01): erros sem ligação com os campos, sem foco no primeiro erro, sem `autocomplete`; o CEP sem rótulo associado [F]. | [cart-drawer.tsx](src/components/public/cart-drawer.tsx), [delivery-form.tsx](src/components/public/checkout/delivery-form.tsx) | 🟦 **Corrigido no local (entrega 1)** |
 
 ---
 
@@ -219,7 +233,7 @@ A parte difícil já existe. PIX estático é problema de **fiação**, não de 
 | LAY-4 | 🟢 | **`text-[10px]` uppercase por toda parte** — difícil de ler no mobile. | [page.tsx:51](src/app/(public)/page.tsx#L51) | ⬜ |
 | LAY-5 | 🟢 | Shells de página inconsistentes (padding duplicado, headings divergentes). | [admin/layout.tsx:36](src/app/(admin)/admin/layout.tsx#L36) | ⬜ |
 | LAY-6 | 🟢 | Campo de estado é texto livre (`maxLength={2}`, aceita "XX") em vez de select de UF. | [minha-conta-content.tsx:765](src/components/public/minha-conta-content.tsx#L765) | ✅ (PR #22, 2026-12-09): lista de UFs e validação no servidor |
-| LAY-7 | 🟢 | **Acessibilidade e SEO da vitrine (Fase 0, 2026-12-14).** Sem `h1` no início, na busca e na montagem; título com a marca duplicada ("Busca \| Essência & Arte \| Essência & Arte"); pontos do carrossel com 6×6 px; botão de mostrar senha sem nome acessível; no celular, o botão do WhatsApp cobre parte do conteúdo e as setas do banner ficam sobre o texto; sitemap sem as páginas de produto. | [promo-banner.tsx](src/components/public/promo-banner.tsx), [account-auth.tsx](src/components/public/account-auth.tsx), [sitemap.ts](src/app/sitemap.ts) | ⬜ P2 (VF-16), com LAY-4 e LAY-5. Acréscimo (2026-12-15, `test:vitrine`) [F]: o botão de menu do celular também não tem nome acessível |
+| LAY-7 | 🟢 | **Acessibilidade e SEO da vitrine (Fase 0, 2026-12-14).** Sem `h1` no início, na busca e na montagem; título com a marca duplicada ("Busca \| Essência & Arte \| Essência & Arte"); pontos do carrossel com 6×6 px; botão de mostrar senha sem nome acessível; no celular, o botão do WhatsApp cobre parte do conteúdo e as setas do banner ficam sobre o texto; sitemap sem as páginas de produto. | [promo-banner.tsx](src/components/public/promo-banner.tsx), [account-auth.tsx](src/components/public/account-auth.tsx), [sitemap.ts](src/app/sitemap.ts) | ⬜ P2 (VF-16), com LAY-4 e LAY-5. Acréscimo (2026-12-15, `test:vitrine`) [F]: o botão de menu do celular também não tem nome acessível **Entrega 1 da etapa 5 (2027-01-01, no local):** o botão do menu do celular ganhou nome, e o menu virou janela (UI-15); o resto fica para a entrega 3 |
 | LAY-8 | 🟢 | **Página inexistente responde HTTP 200** (validação, 2026-12-15). Um produto inexistente ou excluído mostra "Página não encontrada", com `noindex`, mas o status é 200, no local e na produção [F]. O carregamento progressivo (`loading.tsx` da loja) envia o status antes do `notFound()`. | [produto/[id]/page.tsx](src/app/(public)/produto/[id]/page.tsx), `(public)/loading.tsx` | ⬜ P2 (o `noindex` evita a indexação), com o LAY-7 |
 
 ---
@@ -1516,3 +1530,13 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - **dados da sugestão de descrição:** os seis acompanham as regras, na prévia, sem gerar.
 - **Um fato do esquema:** `padrao_versoes` guarda só a última versão de cada padrão, e não um histórico. A configuração anterior do padrão de Canetas é igual à versão 2 da Angel, que está no histórico dela.
 - **Antes do merge,** a conferência da vitrine na produção acusou a vitrine antiga (1 de 6 verificações), o que mostra que ela distingue a nova. |
+| 2027-01-01 | **Etapa 4: as seis descrições salvas e a etapa encerrada** (autorizados pela Ana: as seis gerações, uma por produto, e o salvamento dos textos aprovados por ela. Sem alteração de código, migration nem mudança nas fotos). O registro completo está na §7 de `docs/PROPOSTA-CONTEUDO-CATALOGO.md`.
+- **As gerações:** registros 3 a 8 de `ia_chamadas`, entre 00:14 e 00:15 UTC, por US$ 0,001278 (estimativa de US$ 0,0012), com a Caneta Angel avaliada antes das outras.
+- **O salvamento:** pelo painel, com a Ana no login e no segundo fator, das 00:32:52 às 00:33:07 UTC. Banco 14 de 14, loja 6 de 6 e montagem 7 de 7; a linha de base mudou só onde o salvamento mexe.
+- **As fotos:** avaliadas visualmente pela Ana, com o apoio do ChatGPT, numa página local de comparação (fora do Git). Ficam como estão; a versão com IA da Caneta Avião é a candidata a capa, na próxima utilização do painel.
+- **O encerramento,** decidido pela Ana: descrições, regras e vitrine bastam para a demonstração. As limitações das fotos (o recorte e sete fotos abaixo da resolução 2×) ficam registradas, e a apresentação das imagens segue na etapa 5 como melhoria do sistema. |
+| 2027-01-01 | **Etapa 5: avaliação aprovada e entrega 1 implementada no local** (autorizados pela Ana: a investigação e, depois da aprovação, a implementação local da entrega 1, com o PR para revisão. Sem merge, deploy, migration, chamada paga ou alteração do catálogo de produção). Proposta em `docs/PROPOSTA-ACABAMENTO-UX.md`.
+- **A avaliação:** o código da loja, do checkout, do painel e das ferramentas de IA, e medições na produção só de leitura, com as imagens trocadas por imagens sintéticas. Confirmou as duas hipóteses da avaliação das fotos (o recorte e o espaço vazio da vitrine) e encontrou o UI-14 (revisar uma peça criava outra), reproduzido na produção só no navegador.
+- **As decisões da Ana:** a direção e a sequência das quatro entregas; a grade única com filtros; a foto inteira com ampliação na página do produto; o "Continuar" que orienta; o `@axe-core/playwright`; e os alinhamentos da §2 da proposta.
+- **A entrega 1:** UI-13 a UI-17, o `test:sacola`, o `test:acessibilidade` (com a referência inicial por modo) e o registro do encerramento da etapa 4. Os resultados dos testes estão na §5 da proposta e no PR. |
+

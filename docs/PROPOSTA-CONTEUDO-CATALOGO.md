@@ -21,6 +21,8 @@
 > - pela regra das descrições, os fatos não confirmados ficam de fora (seção 2.4).
 >
 > **A aplicação (2026-12-31), autorizada pela Ana:** as regras da seção 3.7, com os três ajustes, foram aplicadas na produção pelo painel, e a vitrine (PR #108) foi publicada logo depois (seções 3.7 e 4.1).
+>
+> **Etapa encerrada pela Ana em 2027-01-01** (seção 7): as seis descrições foram salvas, e as fotos ficam como estão. As melhorias de apresentação das imagens seguem na etapa 5, como melhorias do sistema ([`PROPOSTA-ACABAMENTO-UX.md`](PROPOSTA-ACABAMENTO-UX.md)).
 
 **Legenda:** [F] fato verificado · [I] inferência · [R] recomendação · [L] questão jurídica
 
@@ -597,17 +599,14 @@ A sequência foi decidida pela Ana na revisão. A avaliação dela vem logo depo
 1. ✅ **Os merges do #104 e deste documento (#105), com os deploys,** em 2026-12-31.
 2. ✅ **As respostas da Ana:** as regras do catálogo de demonstração (seção 3.7), em 2026-12-31. Os fatos não confirmados ficam de fora das descrições.
 3. ✅ **As regras da personalização** (seção 3.7): aplicadas na produção pelo painel em 2026-12-31, antes das descrições.
-4. **As seis descrições:**
+4. ✅ **As seis descrições:** geradas e salvas em 2027-01-01 (seção 7.2).
    - **primeiro um produto,** só com os fatos confirmados nas instruções e, na Angel e na Avião, a instrução de não descrever o que o nome sugere (seção 3.7). Essa geração também valida o refinamento (§4.1 da proposta das ferramentas), sem uma geração só de teste;
    - **se o texto cumprir os critérios,** vêm os outros cinco. Se não cumprir, as instruções são ajustadas num PR antes das demais gerações;
    - **o custo:** cerca de US$ 0,0002 por geração, ou US$ 0,0012 no total;
    - **a conferência:** eu confiro a fidelidade, e a Ana aprova. O salvamento é uma alteração do catálogo.
-5. **As fotos,** depois das regras e das características dos produtos (decisão da Ana), pela avaliação visual e na ordem da seção 5.4. Cada passo que altera o catálogo ou o armazenamento tem autorização própria, e a edição com IA também.
+5. ✅ **As fotos:** avaliadas visualmente pela Ana, e encerradas sem alteração em 2027-01-01 (seção 7.3).
 6. ✅ **A vitrine** (seção 4): os textos aprovados, no PR #108 (seção 4.1). Publicada em 2026-12-31, logo depois do passo 3, por causa do texto de Letras.
-7. **A conferência final:**
-   - as páginas dos produtos, as meta descrições e o modo demonstração;
-   - a comparação com a linha de base;
-   - o registro.
+7. ✅ **A conferência final:** feita no salvamento das descrições, com as páginas, as meta descrições e a linha de base (seção 7.2). O registro é a seção 7.
 
 **As gerações pagas previstas:** seis de descrição, por cerca de US$ 0,0012, além das fotos que a Ana autorizar.
 
@@ -629,3 +628,41 @@ A sequência foi decidida pela Ana na revisão. A avaliação dela vem logo depo
 - **Uma alternativa considerada e descartada:** mostrar as fotos inteiras na loja (`object-contain`), em vez do corte quadrado.
   - Resolveria o corte sem mexer nas fotos.
   - Mas as fotos verticais ocupariam menos da metade do quadro e destoariam da foto quadrada da Caneta Avião.
+  - **Revisto em 2027-01-01:** na etapa 5, a Ana aprovou a foto inteira, com ampliação, só na página do produto. Os cartões mantêm o corte quadrado ([`PROPOSTA-ACABAMENTO-UX.md`](PROPOSTA-ACABAMENTO-UX.md), entrega 2).
+
+## 7. O encerramento da etapa (2027-01-01)
+
+### 7.1 A decisão da Ana
+
+O objetivo do projeto é demonstrar a qualidade de um software de comércio eletrônico de produtos personalizados, como portfólio, e não preparar um catálogo para operação comercial. Por isso:
+- as seis descrições, as regras da personalização e os textos da vitrine bastam para a demonstração;
+- as ferramentas de IA estão validadas em produção: a edição de fotos (etapa 8) e a sugestão de descrição, usada nas seis descrições;
+- não haverá geração paga, tratamento, substituição nem exclusão de fotos só para melhorar o catálogo atual;
+- a versão com IA da Caneta Avião é a candidata preferencial a capa. A troca fica para a próxima utilização do painel, sem uma sessão de administração só para isso;
+- o registro vai na próxima entrega pertinente (a entrega 1 da etapa 5), sem PR nem deploy só de documentação.
+
+### 7.2 As seis descrições (registro)
+
+- **As gerações,** autorizadas pela Ana em 2026-12-31:
+  - uma por produto, com a Caneta Angel primeiro, avaliada antes das outras;
+  - registros 3 a 8 de `ia_chamadas`, em 2027-01-01, entre 00:14 e 00:15 UTC;
+  - custo real de US$ 0,001278, contra US$ 0,0012 estimados (a Avião custou US$ 0,000392).
+- **As instruções da administração,** por produto: o nome não autoriza deduzir tema, forma ou uso; nada de tinta, argola, material nem tamanho; uma ênfase diferente em cada um.
+- **Uma lição:** a instrução da Avião ("Comece pelo nome…") conflitou com a regra do modelo para a primeira frase e deu uma abertura torta. Nas instruções, não mandar começar por outra coisa que não o produto.
+- **A revisão:** eu fiz os ajustes editoriais sem nova chamada; depois, a Ana reescreveu os seis textos e os aprovou. Conferi a fidelidade: nenhuma inconsistência factual. Duas observações sem erro: a Letra Nome lista os complementos como lista fechada, sem o pingente; a Avião e a Placa têm a mesma estrutura de frase.
+- **O salvamento:** pelo painel, com a Ana fazendo o login e o segundo fator, das 00:32:52 às 00:33:07 UTC de 2027-01-01. Uma só autenticação serviu para gerar e salvar.
+- **A conferência:**
+  - banco: 14 de 14. Só a descrição mudou; a versão da personalização sobe 1 a cada salvamento, como em todo salvamento pelo formulário, o histórico foi de 17 para 23 linhas, e as referências das condições foram regravadas com o mesmo conteúdo;
+  - loja: 6 de 6 (texto, meta descrição e título). A meta descrição é cortada com "…" acima de 160 caracteres, em 4 dos 6 produtos;
+  - montagem: 7 de 7;
+  - linha de base: mudaram só os produtos, o histórico, as referências, `ia_chamadas` e o contador do catálogo.
+
+### 7.3 As fotos (registro e limitações)
+
+- **A avaliação:** feita pela Ana, com o apoio do ChatGPT, numa página local de comparação (fora do Git, sem incorporar ao aplicativo). A página mostrava a vitrine simulada, as 15 fotos inteiras contra o recorte e os números de cada uma. As fotos foram lidas pelos endereços públicos, sem envio a serviços de IA.
+- **O resultado:** há oportunidades de melhorar a apresentação, mas não se justifica aprimorar cada produto.
+- **As limitações que ficam** [F]:
+  - a loja recorta todas as fotos no quadrado central, em todos os lugares. 14 das 15 não são quadradas, e o recorte mostra de 46% a 56% de cada uma;
+  - sete fotos têm resolução abaixo do que a foto principal pede em tela 2× (1.168 px): Avião 1 e 3 (720 px), a versão com IA da Avião (1.024 px), Chaveiro 1 e 2 (851 px) e Placa 1 e 2 (704 px).
+- **O que segue como melhoria do sistema** (etapa 5, entrega 2): a foto inteira com ampliação na página do produto. No painel (entrega 4): o aviso de foto não quadrada no envio e o botão "Tornar capa".
+

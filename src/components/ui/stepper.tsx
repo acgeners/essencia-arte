@@ -17,15 +17,15 @@ export function Stepper({ steps, currentStep, className, onStepClick }: StepperP
   return (
     <>
       {/* Desktop: horizontal */}
-      <div className={cn("hidden lg:block", className)}>
-        <div className="flex items-center">
+      <nav aria-label="Etapas" className={cn("hidden lg:block", className)}>
+        <ol className="flex items-center">
           {steps.map((step, index) => {
             const isCompleted = index < currentStep
             const isCurrent = index === currentStep
             const stepNumber = index + 1
 
             return (
-              <div key={step.label} className="flex flex-1 items-center">
+              <li key={step.label} className="flex flex-1 items-center" aria-current={isCurrent ? "step" : undefined}>
                 <div className="flex flex-col items-center gap-1.5">
                   {isCompleted && onStepClick ? (
                     <button
@@ -33,6 +33,7 @@ export function Stepper({ steps, currentStep, className, onStepClick }: StepperP
                       onClick={() => onStepClick(index)}
                       className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground transition-all duration-300 hover:scale-110 hover:ring-4 hover:ring-primary/20"
                       title={`Voltar para ${step.label}`}
+                      aria-label={`Voltar para a etapa ${stepNumber}, ${step.label} (concluída)`}
                     >
                       <Check className="h-4 w-4" />
                     </button>
@@ -51,6 +52,7 @@ export function Stepper({ steps, currentStep, className, onStepClick }: StepperP
                     </div>
                   )}
                   <span
+                    aria-hidden={isCompleted && onStepClick ? true : undefined}
                     className={cn(
                       "whitespace-nowrap text-xs font-medium",
                       isCurrent
@@ -78,11 +80,11 @@ export function Stepper({ steps, currentStep, className, onStepClick }: StepperP
                     />
                   </div>
                 )}
-              </div>
+              </li>
             )
           })}
-        </div>
-      </div>
+        </ol>
+      </nav>
 
       {/* Mobile: compact bar */}
       <div className={cn("lg:hidden", className)}>

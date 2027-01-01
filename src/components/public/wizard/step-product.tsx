@@ -26,7 +26,7 @@ export function StepProduct() {
         Escolha a categoria do produto
       </p>
 
-      <ul className="mt-6 space-y-2">
+      <ul className="mt-6 space-y-2 scroll-mt-48" data-campo="categoria" aria-label="Categorias">
         {catalog.categories.map((cat) => {
           const Icon = categoryIcons[cat.slug] ?? Sparkles
           const isSelected = categorySlug === cat.slug
@@ -35,6 +35,7 @@ export function StepProduct() {
             <li key={cat.slug}>
               <button
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => setCategorySlug(cat.slug)}
                 className={cn(
                   "flex w-full items-center gap-4 rounded-[var(--radius-lg)] border-2 px-4 py-3.5 text-left transition-all duration-200",

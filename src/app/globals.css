@@ -179,6 +179,12 @@
   }
 }
 
+/* Âncoras abaixo do cabeçalho fixo (etapa 5, entrega 3): a altura real vem de
+   --altura-cabecalho (AlturaDoCabecalho, na loja); sem ela, nenhum recuo. */
+html {
+  scroll-padding-top: calc(var(--altura-cabecalho, 0px) + 0.75rem);
+}
+
 /* Smooth scrolling (when not reduced motion) */
 @media (prefers-reduced-motion: no-preference) {
   html {

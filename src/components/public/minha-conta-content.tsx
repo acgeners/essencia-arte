@@ -25,6 +25,7 @@ import { createClient } from "@/lib/supabase/client"
 import { useCartStore } from "@/stores/cart-store"
 import { cn } from "@/lib/utils"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
+import { emDemonstracao } from "@/lib/demonstracao"
 import { toast } from "sonner"
 import { useConfirmacao } from "@/components/ui/confirmacao"
 import {
@@ -197,7 +198,7 @@ export function MinhaContaContent() {
                       Minha Sacola
                     </p>
                     {cartCount > 0 && (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                         {cartCount > 9 ? "9+" : cartCount}
                       </span>
                     )}
@@ -211,6 +212,8 @@ export function MinhaContaContent() {
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </button>
 
+              {/* Na demonstração, sem o atalho para um WhatsApp que não abre conversa (etapa 5, entrega 3). */}
+              {!emDemonstracao() && (
               <a
                 href={storeWhatsAppUrl()}
                 target="_blank"
@@ -230,6 +233,7 @@ export function MinhaContaContent() {
                 </div>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </a>
+              )}
 
               <AccountCard
                 href="/pedido/novo"
@@ -252,7 +256,7 @@ export function MinhaContaContent() {
                   "Veja a etapa atual do pedido",
                 ].map((step, i) => (
                   <li key={i} className="flex items-start gap-3 text-sm text-muted-foreground">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-bold text-primary">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                       {i + 1}
                     </span>
                     {step}
@@ -587,7 +591,7 @@ function AddressesTab() {
                         </span>
                       )}
                       {addr.is_default && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                           <Star className="h-2.5 w-2.5" /> Padrão
                         </span>
                       )}

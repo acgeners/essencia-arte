@@ -4,7 +4,7 @@ import { getFullCatalog } from "@/server/queries/catalog"
 import { FavoritesGrid } from "./favorites-grid"
 
 export const metadata: Metadata = {
-  title: "Favoritos | Essência & Arte",
+  title: "Favoritos",
   description: "Seus produtos favoritos da Essência & Arte.",
 }
 

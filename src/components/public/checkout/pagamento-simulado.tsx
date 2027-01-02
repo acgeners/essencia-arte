@@ -87,7 +87,7 @@ export function PagamentoSimulado({ pedido, onFinish }: { pedido: PedidoDaCompra
             className="flex h-[174px] w-[174px] flex-col items-center justify-center gap-2 rounded-[var(--radius-md)] border-2 border-dashed border-border bg-muted/40 p-3 text-center"
           >
             <QrCode className="h-10 w-10 text-muted-foreground/60" />
-            <span className="text-[11px] font-medium text-muted-foreground">QR Code desativado na demonstração</span>
+            <span className="text-xs font-medium text-muted-foreground">QR Code desativado na demonstração</span>
           </div>
         </div>
         <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-dashed border-border bg-muted/40 px-3 py-2">
@@ -104,7 +104,7 @@ export function PagamentoSimulado({ pedido, onFinish }: { pedido: PedidoDaCompra
           <MessageCircle className="h-4 w-4" />
           Enviar comprovante no WhatsApp
         </button>
-        <p className="-mt-1 text-center text-[11px] text-muted-foreground">
+        <p className="-mt-1 text-center text-xs text-muted-foreground">
           Envio desativado na demonstração.{" "}
           <Link href={PAGINA_DEMONSTRACAO} onClick={onFinish} className="underline underline-offset-2">
             Como funciona a loja real

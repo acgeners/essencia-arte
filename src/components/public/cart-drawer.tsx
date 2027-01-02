@@ -1439,7 +1439,7 @@ function PaymentView({
                     {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
                   </button>
                 </div>
-                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <QrCode className="h-3.5 w-3.5 shrink-0" />
                   Escaneie o QR Code ou use o copia-e-cola no app do seu banco.
                 </p>
@@ -1473,7 +1473,7 @@ function PaymentView({
           Voltar à loja
         </button>
         {status === "pending_payment" && (
-          <p className="text-center text-[11px] text-muted-foreground">
+          <p className="text-center text-xs text-muted-foreground">
             O pagamento continua disponível aqui na sacola até ser confirmado.
           </p>
         )}

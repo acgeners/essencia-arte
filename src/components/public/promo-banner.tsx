@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from "react"
 import Link from "next/link"
-import { AnimatePresence, motion } from "framer-motion"
-import { ArrowRight, ChevronLeft, ChevronRight, HandHeart, KeyRound, Sparkles } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { ArrowRight, ChevronLeft, ChevronRight, HandHeart, KeyRound, Pause, Play, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatBRL } from "@/lib/format"
 
@@ -78,11 +78,25 @@ const variants = {
   }),
 }
 
-/** `aPartirDe`: o menor preço publicado de cada categoria, pelo slug (página inicial). */
+/**
+ * `aPartirDe`: o menor preço publicado de cada categoria, pelo slug (página inicial).
+ *
+ * Acessibilidade (etapa 5, entrega 3; WCAG 2.2.2): a passagem automática tem botão de
+ * pausa e para sozinha com o mouse em cima, com o foco dentro do banner (antes, quem
+ * navegava por teclado perdia o foco a cada 5 s) e com a preferência por menos
+ * movimento. Pontos com área de toque de 24 px; no celular, as setas ficam na barra de
+ * controles, e não sobre o texto.
+ */
 export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<string, number>> }) {
   const [index, setIndex] = useState(0)
   const [dir, setDir] = useState(1)
-  const [paused, setPaused] = useState(false)
+  const [sobre, setSobre] = useState(false)
+  // A escolha do cliente: "auto" segue a preferência de movimento; o foco de teclado no
+  // banner para de vez (padrão de carrossel do WAI-ARIA), até o cliente retomar.
+  const [escolha, setEscolha] = useState<"auto" | "parado" | "passando">("auto")
+  const menosMovimento = useReducedMotion() ?? false
+  const rodando = escolha === "passando" || (escolha === "auto" && !menosMovimento)
+  const passando = rodando && !sobre
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const go = useCallback(
@@ -97,25 +111,32 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
   const next = useCallback(() => go(index + 1, 1), [index, go])
 
   useEffect(() => {
-    if (paused) return
+    if (!passando) return
     timer.current = setTimeout(next, AUTOPLAY_MS)
     return () => {
       if (timer.current) clearTimeout(timer.current)
     }
-  }, [index, paused, next])
+  }, [index, passando, next])
 
   const slide = slides[index] ?? slides[0]!
   const menorPreco = slide.aPartirDe ? aPartirDe[slide.aPartirDe] : undefined
   const badge = menorPreco === undefined ? null : `✨ A partir de ${formatBRL(menorPreco)}`
 
   return (
-    <div
+    <section
       className="relative overflow-hidden"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      aria-roledescription="carrossel"
+      aria-label="Destaques"
+      data-testid="banner"
+      onMouseEnter={() => setSobre(true)}
+      onMouseLeave={() => setSobre(false)}
+      onFocus={(e) => {
+        // O botão de pausa decide sozinho; qualquer outro foco dentro do banner para a passagem.
+        if (rodando && !(e.target as HTMLElement).closest('[data-testid="pausa-do-banner"]')) setEscolha("parado")
+      }}
     >
-      {/* Slides */}
-      <div className="relative h-[280px] sm:h-[330px] lg:h-[370px]">
+      {/* Slides: parado, o slide novo é anunciado; passando sozinho, não (seria ruído). */}
+      <div className="relative h-[330px] sm:h-[330px] lg:h-[370px]" aria-live={passando ? "off" : "polite"}>
         <AnimatePresence custom={dir} initial={false}>
           <motion.div
             key={slide.id}
@@ -128,13 +149,16 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
               "absolute inset-0 bg-gradient-to-r",
               slide.bg
             )}
+            role="group"
+            aria-roledescription="slide"
+            aria-label={`${index + 1} de ${slides.length}`}
           >
             {/* Decorative blobs */}
             <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-white/5 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-white/5 blur-3xl" />
 
             {/* Content */}
-            <div className="relative mx-auto flex h-full max-w-7xl items-center justify-between px-6 sm:px-10 lg:px-16">
+            <div className="relative mx-auto flex h-full max-w-7xl items-center justify-between px-6 pb-12 sm:px-16 sm:pb-8 lg:px-20">
               {/* Left — text */}
               <div className="flex max-w-lg flex-col">
                 {/* Tag */}
@@ -196,7 +220,7 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
             </div>
 
             {/* Progress bar */}
-            {!paused && (
+            {passando && (
               <motion.div
                 key={`bar-${slide.id}`}
                 className="absolute bottom-0 left-0 h-0.5 bg-white/40"
@@ -209,41 +233,59 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
         </AnimatePresence>
       </div>
 
-      {/* Arrow — prev */}
+      {/* Setas nas laterais (a partir do tablet) */}
       <button
         type="button"
         onClick={prev}
-        className="absolute left-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 sm:left-5"
+        className="absolute left-3 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 sm:flex"
         aria-label="Slide anterior"
       >
-        <ChevronLeft className="h-5 w-5" />
+        <ChevronLeft className="h-5 w-5" aria-hidden />
       </button>
-
-      {/* Arrow — next */}
       <button
         type="button"
         onClick={next}
-        className="absolute right-3 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 sm:right-5"
+        className="absolute right-3 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 sm:flex"
         aria-label="Próximo slide"
       >
-        <ChevronRight className="h-5 w-5" />
+        <ChevronRight className="h-5 w-5" aria-hidden />
       </button>
 
-      {/* Dot indicators */}
-      <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 gap-2">
+      {/* Barra de controles: pausa, pontos e, no celular, as setas */}
+      <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/25 px-1.5 py-0.5 backdrop-blur-sm" data-testid="controles-do-banner">
+        <button type="button" onClick={prev} className="flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15 sm:hidden" aria-label="Slide anterior">
+          <ChevronLeft className="h-4 w-4" aria-hidden />
+        </button>
         {slides.map((s, i) => (
           <button
             key={s.id}
             type="button"
             onClick={() => go(i, i > index ? 1 : -1)}
-            aria-label={`Ir para slide ${i + 1}`}
-            className={cn(
-              "h-1.5 rounded-full transition-all duration-300",
-              i === index ? "w-6 bg-white" : "w-1.5 bg-white/40 hover:bg-white/60"
-            )}
-          />
+            aria-label={`Ir para o slide ${i + 1}`}
+            aria-current={i === index ? "true" : undefined}
+            className="group flex h-8 min-w-8 items-center justify-center rounded-full"
+          >
+            <span
+              className={cn(
+                "block h-2 rounded-full transition-all duration-300",
+                i === index ? "w-6 bg-white" : "w-2 bg-white/50 group-hover:bg-white/75"
+              )}
+            />
+          </button>
         ))}
+        <button type="button" onClick={next} className="flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15 sm:hidden" aria-label="Próximo slide">
+          <ChevronRight className="h-4 w-4" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={() => setEscolha(rodando ? "parado" : "passando")}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15"
+          aria-label={rodando ? "Pausar a passagem dos slides" : "Retomar a passagem dos slides"}
+          data-testid="pausa-do-banner"
+        >
+          {rodando ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+        </button>
       </div>
-    </div>
+    </section>
   )
 }

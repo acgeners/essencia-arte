@@ -12,9 +12,13 @@ export default async function NovoPedidoPage() {
   const catalog = await getFullCatalog()
 
   return (
-    <Suspense fallback={<WizardLoading />}>
-      <WizardShell catalog={catalog} />
-    </Suspense>
+    <>
+      {/* O título da página (etapa 5, entrega 3); cada passo tem o seu h2. */}
+      <h1 className="sr-only">Monte a sua peça</h1>
+      <Suspense fallback={<WizardLoading />}>
+        <WizardShell catalog={catalog} />
+      </Suspense>
+    </>
   )
 }
 

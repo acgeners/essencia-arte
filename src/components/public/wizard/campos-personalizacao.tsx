@@ -94,7 +94,7 @@ export function CamposDaPersonalizacao({
         return (
           <section
             key={c.campo.id}
-            className={cn(i > 0 && "border-t border-border pt-8", "scroll-mt-48")}
+            className={cn(i > 0 && "border-t border-border pt-8")}
             data-testid="campo-personalizacao"
             data-campo={c.campo.id}
           >
@@ -233,13 +233,13 @@ function CampoDeEscolha({
                 onClick={() => (e.disponivel || escolhidas.includes(e.id)) && alternar(e.id)}
               />
               {ordem(e.id) > 0 && (
-                <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">
+                <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground">
                   {ordem(e.id)}ª
                 </span>
               )}
-              <span className="text-[10px] text-muted-foreground">{e.rotulo}</span>
-              {e.precoCentavos > 0 && <span className="text-[9px] text-primary">+{reais(e.precoCentavos)}</span>}
-              {!e.disponivel && <span className="text-[9px] font-medium text-destructive">Sem estoque</span>}
+              <span className="text-xs text-muted-foreground">{e.rotulo}</span>
+              {e.precoCentavos > 0 && <span className="text-xs text-primary">+{reais(e.precoCentavos)}</span>}
+              {!e.disponivel && <span className="text-xs font-medium text-destructive">Sem estoque</span>}
             </div>
           ))}
         </div>
@@ -296,7 +296,7 @@ function Botao({
           </span>
         )}
         {rotulo}
-        {esgotado && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive">Sem estoque</span>}
+        {esgotado && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">Sem estoque</span>}
       </span>
       {preco > 0 && <span className="text-sm font-semibold text-primary">+{reais(preco)}</span>}
     </button>

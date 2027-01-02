@@ -473,7 +473,7 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
           {/* Desktop: sticky sidebar */}
           {!isLastStep && (
             <div className="hidden w-80 shrink-0 lg:block">
-              <div className="sticky top-24">
+              <div className="sticky top-[calc(var(--altura-cabecalho,6rem)+1rem)]">
                 <OrderSummaryPanel pricing={pricing} productionLabel={summaryProductionLabel} />
               </div>
             </div>

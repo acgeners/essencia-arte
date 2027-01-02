@@ -13,7 +13,7 @@ import { OrderFilters } from "./order-filters"
 import { ProtecaoCompras } from "./protecao-compras"
 
 export const metadata = {
-  title: "Pedidos | Essência & Arte",
+  title: "Pedidos",
 }
 
 /** Idade e situação do prazo de um pedido aguardando pagamento (item 39a); nada para os outros status. */

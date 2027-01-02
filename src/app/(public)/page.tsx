@@ -4,6 +4,7 @@ import { getFullCatalog } from "@/server/queries/catalog"
 import { PromoBanner } from "@/components/public/promo-banner"
 import { VitrineComFiltros } from "@/components/public/vitrine-com-filtros"
 import { menorPrecoPorCategoria } from "@/lib/vitrine"
+import { emDemonstracao } from "@/lib/demonstracao"
 
 export default async function HomePage() {
   const catalog = await getFullCatalog()
@@ -24,6 +25,8 @@ export default async function HomePage() {
 
   return (
     <>
+      {/* O título da página (etapa 5, entrega 3): o banner troca de slide, e o h1 fica estável. */}
+      <h1 className="sr-only">Essência & Arte: canetas, chaveiros, letras e placas artesanais, personalizados sob encomenda</h1>
       {/* 1. Banner promocional */}
       <PromoBanner aPartirDe={aPartirDe} />
 
@@ -31,7 +34,7 @@ export default async function HomePage() {
       <VitrineComFiltros categorias={categorias} produtos={produtos} />
 
       {/* 3. Como funciona + brand story */}
-      <section id="como-funciona" className="scroll-mt-36 bg-muted/30 py-20 md:py-28">
+      <section id="como-funciona" className="bg-muted/30 py-20 md:py-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-16 lg:grid-cols-2 lg:gap-24 lg:items-start">
 
@@ -87,7 +90,7 @@ export default async function HomePage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-primary/50">{item.step}</span>
+                        <span className="text-xs font-black uppercase tracking-widest text-muted-foreground">{item.step}</span>
                         <h3 className="font-display text-base font-semibold text-foreground">{item.title}</h3>
                       </div>
                       <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{item.desc}</p>
@@ -114,7 +117,10 @@ export default async function HomePage() {
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             {[
               { icon: Shield, label: "Compra segura", desc: "Dados protegidos" },
-              { icon: MessageCircle, label: "WhatsApp", desc: "Tire dúvidas antes do pedido" },
+              // Na demonstração, sem convite a um WhatsApp que não abre conversa (etapa 5, entrega 3).
+              emDemonstracao()
+                ? { icon: MessageCircle, label: "Atendimento", desc: "Pelo WhatsApp, na loja real" }
+                : { icon: MessageCircle, label: "WhatsApp", desc: "Tire dúvidas antes do pedido" },
               { icon: Truck, label: "Entrega", desc: "Todo o Brasil" },
               { icon: HandHeart, label: "Feito à mão", desc: "Sob encomenda" },
             ].map((item) => (

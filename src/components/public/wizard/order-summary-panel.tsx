@@ -57,7 +57,7 @@ export function OrderSummaryPanel({ pricing, productionLabel }: OrderSummaryPane
             )}
           </div>
           <div className="mt-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Produto
             </p>
             <p className="mt-0.5 line-clamp-2 text-base font-bold leading-snug text-foreground">
@@ -88,7 +88,7 @@ export function OrderSummaryPanel({ pricing, productionLabel }: OrderSummaryPane
                 {item.value > 0 ? (
                   <span className="font-medium text-foreground">+ {formatBRL(item.value)}</span>
                 ) : (
-                  <span className="text-[11px] font-medium text-muted-foreground">Incluso</span>
+                  <span className="text-xs font-medium text-muted-foreground">Incluso</span>
                 )}
               </div>
             </div>
@@ -106,14 +106,14 @@ export function OrderSummaryPanel({ pricing, productionLabel }: OrderSummaryPane
 
           <div className="mt-4 grid grid-cols-2 gap-2">
             <div className="rounded-[var(--radius-md)] border border-border bg-muted/30 p-2.5">
-              <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <Package className="h-3 w-3" />
                 Prazo de produção
               </div>
               <p className="mt-1 text-xs font-semibold text-foreground">{productionLabel}</p>
             </div>
             <div className="rounded-[var(--radius-md)] border border-border bg-muted/30 p-2.5">
-              <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <Truck className="h-3 w-3" />
                 Entrega
               </div>
@@ -128,7 +128,7 @@ export function OrderSummaryPanel({ pricing, productionLabel }: OrderSummaryPane
       )}
 
       <div className="mt-4 text-center">
-        <p className="text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Feito com <Heart className="inline h-2.5 w-2.5 fill-primary text-primary" /> por Essência & Arte
         </p>
       </div>

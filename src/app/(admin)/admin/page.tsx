@@ -15,7 +15,7 @@ import { getResumoFinanceiro } from "@/server/queries/pagamentos"
 import { diaEmSaoPaulo } from "@/lib/pagamentos/livro"
 
 export const metadata = {
-  title: "Home Admin | Essência & Arte",
+  title: "Home Admin",
 }
 
 export default async function AdminHomePage() {

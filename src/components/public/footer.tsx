@@ -1,21 +1,24 @@
 import { Heart } from "lucide-react"
 import Link from "next/link"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
-
-const footerLinks = {
-  loja: [
-    { label: "Produtos", href: "/#catalogo", external: false },
-    { label: "Como funciona", href: "/#como-funciona", external: false },
-    { label: "Acompanhar pedido", href: "/pedido/acompanhar", external: false },
-  ],
-  atendimento: [
-    { label: "Fale no WhatsApp", href: storeWhatsAppUrl(), external: true },
-    { label: "Minha conta", href: "/minha-conta", external: false },
-  ],
-}
+import { PAGINA_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 
 export function Footer() {
   const currentYear = new Date().getFullYear()
+  // Na demonstração, no lugar do WhatsApp (que não abre conversa), a página que explica a demonstração.
+  const footerLinks = {
+    loja: [
+      { label: "Produtos", href: "/#catalogo", external: false },
+      { label: "Como funciona", href: "/#como-funciona", external: false },
+      { label: "Acompanhar pedido", href: "/pedido/acompanhar", external: false },
+    ],
+    atendimento: [
+      emDemonstracao()
+        ? { label: "Sobre a demonstração", href: PAGINA_DEMONSTRACAO, external: false }
+        : { label: "Fale no WhatsApp", href: storeWhatsAppUrl(), external: true },
+      { label: "Minha conta", href: "/minha-conta", external: false },
+    ],
+  }
 
   return (
     <footer className="border-t border-border bg-card">
@@ -36,8 +39,8 @@ export function Footer() {
           </div>
 
           {/* Links da Loja */}
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">Loja</h3>
+          <nav aria-labelledby="rodape-loja">
+            <h3 id="rodape-loja" className="text-sm font-semibold text-foreground">Loja</h3>
             <ul className="mt-3 space-y-2">
               {footerLinks.loja.map((link) => (
                 <li key={link.label}>
@@ -53,11 +56,11 @@ export function Footer() {
                 </li>
               ))}
             </ul>
-          </div>
+          </nav>
 
           {/* Atendimento */}
-          <div>
-            <h3 className="text-sm font-semibold text-foreground">
+          <nav aria-labelledby="rodape-atendimento">
+            <h3 id="rodape-atendimento" className="text-sm font-semibold text-foreground">
               Atendimento
             </h3>
             <ul className="mt-3 space-y-2">
@@ -75,7 +78,7 @@ export function Footer() {
                 </li>
               ))}
             </ul>
-          </div>
+          </nav>
         </div>
 
         {/* Rodapé inferior */}

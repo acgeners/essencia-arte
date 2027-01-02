@@ -30,6 +30,7 @@ import {
   aguardandoPagamento,
   atualizarPedido,
   carregarCompras,
+  comprasDoAparelho,
   emAberto,
   marcarCriado,
   marcarIncerto,
@@ -75,7 +76,7 @@ import { CLIENTE_DE_EXEMPLO, COMPRA_EM_DEMONSTRACAO, ENDERECO_DE_EXEMPLO, emDemo
 import { PagamentoSimulado } from "@/components/public/checkout/pagamento-simulado"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
-import { AVISO_EM_COMPRA } from "@/lib/montagem/edicao"
+import { AVISO_EM_COMPRA, AVISO_JA_EM_PEDIDO } from "@/lib/montagem/edicao"
 
 type View = CartView
 type Pix = PedidoDaCompra["pix"]
@@ -522,7 +523,7 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
    * altera: a versão nova ficaria fora da compra que talvez vire pedido.
    */
   function handleReviewItem(item: CartItem) {
-    if (compras.some((c) => emAberto(c) && c.linhas.includes(item.id))) {
+    if (comprasDoAparelho().some((c) => emAberto(c) && c.linhas.includes(item.id))) {
       setAvisoDaSacola(AVISO_EM_COMPRA)
       return
     }
@@ -548,8 +549,12 @@ export function CartDrawer({ shippingOptions }: { shippingOptions: ShippingOptio
 
   function desfazerRemocao() {
     if (!removida) return
-    useCartStore.getState().restaurarItem(removida.item, removida.indice)
+    // A peça pode ter virado pedido em outra aba depois da remoção (a compra dela já
+    // estava em andamento): uma peça que é pedido não volta para a sacola.
+    const jaEmPedido = comprasDoAparelho().some((c) => c.estado === "criado" && c.linhas.includes(removida.item.id))
     setRemovida(null)
+    if (jaEmPedido) return setAvisoDaSacola(AVISO_JA_EM_PEDIDO)
+    useCartStore.getState().restaurarItem(removida.item, removida.indice)
   }
 
   const viewTitle: Record<View, string> = {

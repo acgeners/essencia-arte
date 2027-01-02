@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { useCartStore, type CartItem } from "@/stores/cart-store"
 import { useWizardStore } from "@/stores/wizard-store"
 import { AVISO_EM_COMPRA, pecaDaMontagem, situacaoDaEdicao } from "@/lib/montagem/edicao"
+import { CHAVE_COMPRAS, comprasDoAparelho, useComprasStore, type Compra } from "@/stores/compras-store"
 import { peca } from "../fixtures/catalogo"
 
 const CHAVE_SACOLA = "essencia-arte-cart"
@@ -36,6 +37,7 @@ function tresPecas() {
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
+  useComprasStore.setState({ compras: [], persistente: true })
   useCartStore.setState({ items: [], isOpen: false, view: "items", compraAtiva: null })
   useWizardStore.getState().reset()
 })
@@ -161,3 +163,23 @@ describe("fim do estado de alteração na montagem", () => {
     expect(useWizardStore.getState().edicao ?? null).toBeNull()
   })
 })
+
+describe("compras do aparelho na hora de decidir (concorrência entre abas)", () => {
+  const compra = (linha: string, estado: Compra["estado"]): Compra => ({
+    id: `c:${linha}`, linhas: [linha], estado, criadaEm: Date.now(), ultimoEnvioEm: Date.now(), incertoDesde: null, envio: null,
+    resumo: { itens: [{ linha, nome: "Peça" }], entrega: "Retirada" }, pedido: null, consultadoEm: null, aviso: null,
+  })
+
+  it("vê a compra que outra aba acabou de gravar, antes do evento storage, e atualiza esta aba", () => {
+    localStorage.setItem(CHAVE_COMPRAS, JSON.stringify({ versao: 1, compras: [compra("l1", "enviando")] }))
+    expect(useComprasStore.getState().compras).toHaveLength(0)
+    expect(comprasDoAparelho().map((c) => c.linhas)).toEqual([["l1"]])
+    expect(useComprasStore.getState().compras).toHaveLength(1)
+  })
+
+  it("segue a regra de juntar: um pedido criado que só esta aba conhece nunca se perde; o resto sumido do disco foi resolvido", () => {
+    useComprasStore.setState({ compras: [compra("l2", "criado"), compra("l3", "enviando")] })
+    expect(comprasDoAparelho().map((c) => c.linhas)).toEqual([["l2"]])
+  })
+})
+

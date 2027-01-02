@@ -25,6 +25,8 @@ export type SituacaoDaEdicao =
 
 export const AVISO_EM_COMPRA =
   "Esta peça está numa compra que ainda espera a resposta da loja. Aguarde a resposta antes de alterá-la."
+export const AVISO_JA_EM_PEDIDO =
+  "Esta peça já virou pedido (em outra aba ou janela), por isso não voltou para a sacola. O pedido aparece no aviso acima."
 export const AVISO_LINHA_AUSENTE =
   "A peça original não está mais na sacola: foi removida ou comprada (nesta ou em outra aba). Você pode adicionar esta versão como uma peça nova ou descartar as alterações."
 

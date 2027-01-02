@@ -182,6 +182,21 @@ export function podar(compras: Compra[], agora: number): Compra[] {
   return lista
 }
 
+/**
+ * As compras como estão no aparelho agora: as gravadas, juntas com as desta aba. É
+ * para decisões que não podem esperar o evento storage de outra aba (alterar uma peça
+ * da sacola ou desfazer uma remoção, UI-14): outra aba pode ter acabado de gravar uma
+ * compra, e o aviso dela ainda não chegou. Atualiza esta aba com o que leu.
+ */
+export function comprasDoAparelho(): Compra[] {
+  const memoria = useComprasStore.getState().compras
+  const gravado = lerGravado()
+  if (!gravado) return memoria
+  const juntas = podar(juntar(gravado, memoria), Date.now())
+  if (JSON.stringify(juntas) !== JSON.stringify(memoria)) useComprasStore.setState({ compras: juntas })
+  return juntas
+}
+
 /** Lê o que está gravado (ao abrir a página). */
 export function carregarCompras(): void {
   useComprasStore.setState({ compras: podar(lerGravado() ?? [], Date.now()), persistente: armazenamentoFunciona() })

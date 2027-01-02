@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { LAST_STEP, useWizardStore } from "@/stores/wizard-store"
 import { useCartStore, type CartItem } from "@/stores/cart-store"
-import { emAberto, useComprasStore } from "@/stores/compras-store"
+import { comprasDoAparelho, emAberto, useComprasStore } from "@/stores/compras-store"
 import { CatalogProvider } from "@/components/public/wizard/catalog-context"
 import { TentativaProvider } from "@/components/public/wizard/tentativa-context"
 import { avaliarPeca } from "@/lib/montagem/peca"
@@ -298,7 +298,9 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
     tentarAvancar(() => {
       const edicao = useWizardStore.getState().edicao
       if (!edicao) return
-      const emCompra = useComprasStore.getState().compras.some((c) => emAberto(c) && c.linhas.includes(edicao.linha))
+      // Lê o que está gravado, e não só a memória: outra aba pode ter acabado de registrar
+      // a compra desta peça (a compra é gravada antes do envio), sem o aviso ter chegado.
+      const emCompra = comprasDoAparelho().some((c) => emAberto(c) && c.linhas.includes(edicao.linha))
       if (emCompra) return mostrarAvisoDaEdicao()
       if (!useCartStore.getState().substituirItem(edicao.linha, montarItem())) {
         // A linha saiu da sacola (outra aba, ou virou pedido): a tela passa a oferecer

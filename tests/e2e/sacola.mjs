@@ -8,6 +8,9 @@
 //      cliente escolhe "adicionar como nova" ou "descartar";
 //   D. peça numa compra enviada e sem resposta não se altera;
 //   E. remover e desfazer;
+//   J. concorrência: outra aba começou a comprar a peça e esta aba ainda não recebeu o
+//      aviso (evento storage) quando salva a alteração: a alteração é recusada;
+//   K. concorrência: a peça removida virou pedido em outra aba: "Desfazer" não a devolve;
 //   F. a sacola é uma janela (UI-15) e cada tela começa no topo (UI-13);
 //   G. o menu do celular é uma janela;
 //   H. a montagem leva ao que falta, não avança com pendência e, ao mudar de passo,
@@ -132,6 +135,61 @@ try {
     JSON.stringify(semMeio) === JSON.stringify([i1.id, i3.id]) && JSON.stringify(voltou) === JSON.stringify([i1.id, i2.id, i3.id]))
   await p.keyboard.press("Escape")
   // Fecha de vez (a trava de rolagem só sai depois da animação de fechamento).
+  await p.getByRole("dialog").waitFor({ state: "detached" })
+  await p.waitForFunction(() => getComputedStyle(document.body).overflow !== "hidden")
+
+  // J. Concorrência: outra aba registrou a compra da peça (a compra é gravada no aparelho
+  // ANTES do envio) e esta aba ainda não recebeu o evento storage quando salva a alteração.
+  // A escrita na própria aba não dispara o evento nela: grava e clica na mesma tarefa.
+  await c.prepararSacola(p, [i1, i2])
+  await abrirSacola(p)
+  await p.getByRole("button", { name: /^Alterar / }).nth(1).click()
+  await p.getByTestId("edicao-da-sacola").waitFor()
+  await p.getByRole("button", { name: "Salvar alterações" }).waitFor()
+  await p.evaluate((linha) => {
+    const agora = Date.now()
+    localStorage.setItem("essencia-arte-compras", JSON.stringify({ versao: 1, compras: [{ id: `c:${linha}`, linhas: [linha], estado: "enviando", criadaEm: agora, ultimoEnvioEm: agora,
+      incertoDesde: null, envio: null, resumo: { itens: [{ linha, nome: "Peça" }], entrega: "Retirada" }, pedido: null, consultadoEm: null, aviso: null }] }))
+    ;[...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Salvar alterações")?.click()
+  }, i2.id)
+  await p.waitForTimeout(800)
+  const depoisJ = await gravada(p)
+  const situacaoJ = await p.getByTestId("edicao-da-sacola").getAttribute("data-situacao").catch(() => null)
+  confere(B, "J. concorrência: outra aba já começou a comprar a peça (sem o aviso chegar): salvar a alteração é recusado e a peça original fica",
+    depoisJ.length === 2 && depoisJ[1].id === i2.id && situacaoJ === "em_compra",
+    `linhas: ${depoisJ.map((i) => (i.id === i1.id ? "i1" : i.id === i2.id ? "i2" : "NOVA")).join(", ")}; situação ${situacaoJ}`)
+  await p.evaluate(() => localStorage.removeItem("essencia-arte-compras"))
+  if (await p.getByRole("button", { name: "Cancelar edição" }).count()) {
+    await p.getByRole("button", { name: "Cancelar edição" }).click()
+    await saiuDaAlteracao(p)
+  }
+  await p.goto(APP + "/")
+
+  // K. Concorrência: a peça removida virou pedido em outra aba (a compra dela já estava em
+  // andamento); "Desfazer" não pode devolver à sacola uma peça que já é pedido.
+  await c.prepararSacola(p, [i1, i2, i3])
+  await abrirSacola(p)
+  await p.getByRole("button", { name: /da sacola$/ }).nth(1).click()
+  await p.getByTestId("peca-removida").waitFor()
+  const outraK = await c.aba(desk)
+  await outraK.goto(APP + "/demonstracao")
+  await outraK.evaluate((linha) => {
+    const agora = Date.now()
+    localStorage.setItem("essencia-arte-compras", JSON.stringify({ versao: 1, compras: [{ id: `c:${linha}`, linhas: [linha], estado: "criado", criadaEm: agora, ultimoEnvioEm: agora,
+      incertoDesde: null, envio: null, resumo: { itens: [{ linha, nome: "Peça" }], entrega: "Retirada" },
+      pedido: { codigo: "EA-TESTE-K", status: "pending_payment", valores: { subtotal: 1200, frete: 0, total: 1200, entrada: 600, saldo: 600 }, linhas: [{ linha, precoCentavos: 1200 }], pecas: 1, pagarAte: null },
+      consultadoEm: agora, aviso: null }] }))
+  }, i2.id)
+  await outraK.close()
+  await p.waitForTimeout(500)
+  await p.getByTestId("peca-removida").getByRole("button", { name: "Desfazer" }).click()
+  await p.waitForTimeout(500)
+  const depoisK = (await gravada(p)).map((i) => i.id)
+  const avisoK = await p.locator('[data-testid="sacola"] [role="status"]').filter({ hasText: /virou pedido/i }).first().innerText().catch(() => "")
+  confere(B, "K. concorrência: a peça removida já virou pedido em outra aba: \"Desfazer\" não a devolve à sacola e avisa",
+    JSON.stringify(depoisK) === JSON.stringify([i1.id, i3.id]) && !!avisoK, `linhas ${depoisK.length}; aviso "${avisoK.slice(0, 60)}"`)
+  await p.evaluate(() => localStorage.removeItem("essencia-arte-compras"))
+  await p.keyboard.press("Escape")
   await p.getByRole("dialog").waitFor({ state: "detached" })
   await p.waitForFunction(() => getComputedStyle(document.body).overflow !== "hidden")
 

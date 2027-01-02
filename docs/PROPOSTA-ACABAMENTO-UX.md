@@ -148,15 +148,15 @@ Um tom como #9E6158 daria 4,88:1 e 4,55:1. É decisão de identidade visual.
 
 | Bateria | Resultado |
 |---|---|
-| Unidade (`pnpm test`) | 811 de 811, com 13 novos em `tests/unit/sacola-edicao.test.ts` |
+| Unidade (`pnpm test`) | 813 de 813, com 15 novos em `tests/unit/sacola-edicao.test.ts` |
 | Lint e tipos | Sem erros |
-| `test:sacola` (novo) | Demonstração: 11 de 11. Comum: 12 de 12 (inclui o formulário da compra) |
+| `test:sacola` (novo) | Comum: 14 de 14, com o formulário da compra e os dois casos de concorrência (§5.3). Demonstração: 11 de 11 antes dos casos de concorrência |
 | `test:acessibilidade` (novo) | 12 de 12 nos dois modos, com a referência inicial gravada para cada um |
 | `test:montagem` | 10 de 10 nos dois modos, com as verificações do "Continuar" ajustadas ao comportamento aprovado |
 | `test:demonstracao` e `test:vitrine` | 16 de 16 e 12 de 12 |
 | `test:checkout`, `test:limites` e `test:conta` | 21 de 21, 11 de 11 e 7 de 7 |
 | `test:fluxos`, `test:situacao`, `test:padroes` e `test:janelas` | 10 de 10, 16 de 16, 14 de 14 e 18 de 18 |
-| `test:personalizacao` | 15 de 16, com a verificação da loja ajustada ao "Continuar" novo. A que falha é do ambiente: os 4 rascunhos da avaliação da IA, mantidos no banco local a pedido da Ana, levam o piso calculado pelos dados a O3 (o teste espera F2b). Esta entrega não mexe em banco nem no painel |
+| `test:personalizacao` | 15 de 16, com a verificação da loja ajustada ao "Continuar" novo. A que falha é do ambiente: os 4 rascunhos da avaliação da IA, mantidos no banco local a pedido da Ana, levam o piso calculado pelos dados a O3 (o teste espera F2b). **Confirmado na `main` anterior (`14039a8`), com o mesmo banco: a mesma verificação falha ("piso O3\|O3"), 15 de 16.** Não é regressão |
 | `test:hidratacao` (dois builds de produção) | 19 de 19 |
 
 **Evidências visuais:** as capturas de antes e depois estão em [`docs/capturas/acabamento-entrega-1/`](capturas/acabamento-entrega-1/), tiradas no app local, no modo demonstração, com toda foto trocada por imagem sintética.
@@ -167,7 +167,26 @@ Um tom como #9E6158 daria 4,88:1 e 4,55:1. É decisão de identidade visual.
 - o menu não era uma janela;
 - "Continuar" sem a cor não fazia nada, e o foco ficava na página.
 
-### 5.3 Riscos remanescentes
+### 5.3 Concorrência entre abas (verificação pedida na revisão, 2027-01-01)
+
+A sacola e o registro das compras são do aparelho (`localStorage`) e valem para todas as abas; cada aba fica sabendo das mudanças das outras pelo evento `storage`, que chega alguns milissegundos depois. As proteções que já existiam:
+- toda mudança na sacola parte do que está gravado (item 38);
+- a compra é gravada no aparelho antes do envio;
+- o servidor nunca transforma a mesma linha em dois pedidos: uma compra com uma linha que já está num pedido recebe "já comprado", com o pedido existente, e a sacola tira as linhas dele.
+
+**Começar uma compra enquanto outra aba salva a alteração da mesma peça:**
+- **Falha reproduzida (cenário J do `test:sacola`):** outra aba registrou a compra da peça, e esta aba, sem o aviso ainda, salvava a alteração. A trava "peça numa compra sem resposta" olhava só a memória da aba. A compra virava pedido com a versão antiga, e a versão alterada ficava na sacola como outra linha. Não havia pedido duplicado da mesma linha (o servidor protege), mas a trava falhava dentro da janela.
+- **Correção mínima:** na hora de salvar (e de começar a alteração), as compras são lidas do que está gravado, juntas com as da aba (`comprasDoAparelho`, em `compras-store`). É o mesmo princípio da sacola. O cenário J falha no código anterior e passa com a correção.
+- **O caso inverso, sem mudança** [R]: a alteração é salva e outra aba confirma a compra antes do aviso. Nesse caso, a compra sai com a versão que aquela aba mostrava no momento da confirmação. A versão alterada tem id novo, continua na sacola e só vira pedido se o cliente a confirmar. Nada se duplica nem se perde. Detectar a divergência antes do envio mudaria o checkout, o fluxo mais sensível, sem um dano demonstrado.
+- **A troca do id ajuda aqui:** se a versão alterada mantivesse o id, a compra dela seria respondida com o pedido antigo, e a alteração seria descartada sem aviso.
+
+**"Desfazer" depois que a linha removida virou pedido em outra aba:**
+- **Falha reproduzida (cenário K):** a peça voltava para a sacola. Uma nova confirmação receberia "já comprado" (sem segundo pedido), mas a sacola ficava incoerente.
+- **Correção mínima:** o "Desfazer" confere as compras gravadas. Uma peça que já é pedido não volta, e a sacola avisa. O cenário K falha no código anterior e passa com a correção.
+
+Nenhum mecanismo novo de sincronização foi introduzido.
+
+### 5.4 Riscos remanescentes
 
 - A sacola e o menu trocaram a animação do framer-motion pela do Base UI. O deslizar continua, a janela agora também esmaece, e a mola virou uma transição de 200 ms.
 - O botão do WhatsApp sobe na rota da montagem inteira, também no último passo, onde não há barra. O tratamento dele fica para a entrega 3.

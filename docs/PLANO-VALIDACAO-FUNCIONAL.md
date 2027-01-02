@@ -502,7 +502,7 @@ Até lá, a disciplina atual continua: nada sensível no Git.
 | VF-13 aplicação de valor | **Atendido no local** | `test:fluxos` "aplicação" (consentimento, titulares diferentes, os dois lados gravados, destino coberto sem recebimento novo) e corridas de `fluxos.mjs`. Em produção, só no primeiro caso real, que não acontece enquanto for portfólio |
 | VF-14 entrega com saldo | **Atendido no local** | `test:fluxos` "confirmar entrega": sem justificativa não passa; com ela, saldo pendente, declaração registrada e visível. Em produção, como no VF-13 |
 | VF-15 limites contra abuso | **Atendido no local** | `test:limites` 11/11 e 3/3 sem o segredo; corridas dos limites 8/8; compatibilidade da 39b 6/6. Em produção, a rotina de limpeza (VF-03: 43 execuções, 0 falhas); os contadores não foram lidos à parte |
-| VF-16 desempenho, acessibilidade e SEO | **Não executado** | O plano pede medir antes de propor. Achados já registrados: LAY-7 (acessibilidade e SEO da vitrine) e LAY-8 (404 com HTTP 200). [R] Medir junto com a revisão de requisitos ou com o README de portfólio |
+| VF-16 desempenho, acessibilidade e SEO | ✅ **Executado em 2027-01-02**, como avaliação final da etapa 5 ([`PROPOSTA-ACABAMENTO-UX.md`](PROPOSTA-ACABAMENTO-UX.md) §10): o axe, o teclado, 320 px e os tempos na produção; os estados com interação e o painel no local. Cinco defeitos corrigidos com testes; o LCP no celular com limitação forte fica registrado (EF-1). O SEO entrou na entrega 3 (LAY-7 e o sitemap); o LAY-8 segue sem prioridade |
 | Modo demonstração | **Atendido** | `test:demonstracao` 14/14 e 3/3 (trava do banco); `test:hidratacao` 13/13 |
 
 #### 11.5.3 Próxima etapa

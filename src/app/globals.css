@@ -195,12 +195,15 @@
    alvos (scroll-margin), e não no <html> (scroll-padding): com este, o Chrome rolava a
    página ao levar o foco para as janelas fixas (sacola, menu), que ficam fora do <main>.
    O próprio <main> entra na regra: é o alvo do "Pular para o conteúdo", e sem o recuo o
-   começo da página ficava atrás do cabeçalho (o foco ia, mas o conteúdo não aparecia). */
-html:has([data-cabecalho-fixo]) :is(main, main :is([id], [data-campo])) {
+   começo da página ficava atrás do cabeçalho (o foco ia, mas o conteúdo não aparecia).
+   Os elementos focáveis também (avaliação final da etapa 5, WCAG 2.4.11): com Shift+Tab,
+   o navegador alinhava ao topo da tela o elemento que recebia o foco, e ele ficava inteiro
+   atrás do cabeçalho. */
+html:has([data-cabecalho-fixo]) :is(main, main :is([id], [data-campo], a[href], button, input, select, textarea, summary, [tabindex])) {
   scroll-margin-top: calc(var(--altura-cabecalho, 8rem) + 0.75rem);
 }
 @media (min-width: 768px) {
-  html:has([data-cabecalho-fixo]) :is(main, main :is([id], [data-campo])) {
+  html:has([data-cabecalho-fixo]) :is(main, main :is([id], [data-campo], a[href], button, input, select, textarea, summary, [tabindex])) {
     scroll-margin-top: calc(var(--altura-cabecalho, 12rem) + 0.75rem);
   }
 }

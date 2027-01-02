@@ -8,6 +8,9 @@
 //      Também o contorno e o foco dos campos de texto (3:1 contra o fundo de fora; entrega
 //      4): cabeçalho, montagem, finalizar, endereço (CEP simulado), conta, acompanhamento e
 //      menu do celular.
+//      No computador, o teclado (avaliação final): Tab e Shift+Tab em seis páginas, com o
+//      indicador de foco de 3:1 e nada escondido atrás do cabeçalho fixo (2.4.11); e as
+//      páginas sem rolagem horizontal em 320 px (1.4.10).
 //   2. Referência inicial: as páginas gerais da loja, comparadas com
 //      tests/fixtures/acessibilidade-referencia.json (por modo). Falha se aparecer uma regra
 //      que a referência não tem naquela página; a contagem de elementos só é informada
@@ -19,6 +22,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import * as c from "../helpers/painel-local.mjs"
 import { falhasDosCampos, medirCampos } from "../helpers/contraste-dos-campos.mjs"
+import { percorrerComTeclado } from "../helpers/foco-pelo-teclado.mjs"
 const require = createRequire(new URL("../../package.json", import.meta.url).pathname)
 const { AxeBuilder } = require("@axe-core/playwright")
 const { APP, confere } = c
@@ -108,6 +112,21 @@ try {
     }
     confere(B, `${perfil}: campos de texto com contorno e foco de 3:1 contra o fundo (${campos.medidos} medidos)`,
       campos.medidos >= 8 && campos.falhas.length === 0, campos.falhas.join("; ") || `${campos.medidos} campos`)
+    if (perfil === "computador") {
+      const teclado = { paradas: 0, fracos: new Set(), escondidos: new Set() }
+      for (const rota of ["/", "/busca?q=caneta", "/favoritos", "/pedido/acompanhar", "/minha-conta", `/produto/${c.PRODUTO}`]) {
+        await p.goto(APP + rota, { waitUntil: "networkidle" })
+        await p.waitForTimeout(300)
+        const paradas = await percorrerComTeclado(p)
+        teclado.paradas += paradas.length
+        // o banner fica sobre um degradê, que esta medida não lê: ele tem a própria verificação
+        for (const f of paradas) if (!f.noBanner && f.indicador < 3) teclado.fracos.add(`${rota} ${f.el} ${f.tipo} ${f.indicador}`)
+        for (const f of paradas) if (f.escondido) teclado.escondidos.add(`${rota} ${f.el} (${f.tecla})`)
+      }
+      confere(B, `${perfil}: teclado em 6 páginas, ida e volta (${teclado.paradas} paradas): indicador de foco de 3:1 e nada escondido atrás do cabeçalho fixo`,
+        teclado.paradas > 60 && teclado.fracos.size === 0 && teclado.escondidos.size === 0,
+        [...teclado.fracos].map((f) => `fraco: ${f}`).concat([...teclado.escondidos].map((f) => `escondido: ${f}`)).join("; ") || `${teclado.paradas} paradas`)
+    }
     for (const [nome, violacoes] of alvos) {
       confere(B, `${perfil}: ${nome} sem violações do axe`,
         violacoes.length === 0, violacoes.map((v) => `${v.id} (${v.impact}, ${v.nodes.length}): ${v.nodes[0]?.target.join(" ")}`).join("; "))
@@ -125,6 +144,22 @@ try {
       if (!GRAVAR) console.log(`       ${perfil} ${rota}: ${resumir(r).join("; ") || "sem violações"}`)
     }
     await ctx.close()
+  }
+
+  // Reorganização: nenhuma rolagem horizontal em 320 px de largura (o equivalente a 1280 px com 400% de zoom).
+  {
+    const ctx = await c.contexto({ viewport: { width: 320, height: 640 }, reducedMotion: "reduce" })
+    const p = await c.aba(ctx)
+    const largas = []
+    const rotas = ["/", `/produto/${c.PRODUTO}`, "/busca?q=caneta", "/favoritos", "/pedido/novo", `/pedido/novo?product=${c.PRODUTO}`, "/pedido/acompanhar", "/demonstracao", "/minha-conta", "/login"]
+    for (const rota of rotas) {
+      await p.goto(APP + rota, { waitUntil: "networkidle" })
+      await p.waitForTimeout(300)
+      const largura = await p.evaluate(() => document.documentElement.scrollWidth)
+      if (largura > 320) largas.push(`${rota}: ${largura} px`)
+    }
+    await ctx.close()
+    confere(B, `320 px: nenhuma das ${rotas.length} páginas rola na horizontal`, largas.length === 0, largas.join("; "))
   }
 
   if (GRAVAR) {

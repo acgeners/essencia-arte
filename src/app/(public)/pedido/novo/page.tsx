@@ -22,9 +22,12 @@ export default async function NovoPedidoPage() {
   )
 }
 
+// A espera ocupa pelo menos a altura da tela: mais curta que o esqueleto geral da loja e que
+// a montagem, ela trazia o rodapé para a tela e o empurrava de novo ao carregar (CLS de 0,35
+// na produção; avaliação final da etapa 5).
 function WizardLoading() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto min-h-dvh max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-8 h-10 animate-pulse rounded-[var(--radius-lg)] bg-muted" />
       <div className="flex gap-6">
         <div className="flex-1">

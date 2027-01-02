@@ -101,7 +101,7 @@ try {
   const focoNoBotao = (await foco(pa)).rotulo
   confere(B, "lista (computador): coluna \"Personalização\" com botão de texto e a contagem; \"Sem campos\" no produto vazio; alcançável pelo teclado",
     /PERSONALIZAÇÃO/i.test(cabecalho) && textoP === "Personalização 5 campos" && textoV === "Personalização Sem campos" &&
-      nomeAcessivel === `Personalização de ${NOME_P}: 5 campos` && focoNoBotao === nomeAcessivel,
+      nomeAcessivel === `Personalização 5 campos, de ${NOME_P}` && focoNoBotao === nomeAcessivel,
     `${textoP} | ${textoV} | ${nomeAcessivel}`)
 
   const celular = await c.contexto({ ...c.devices["iPhone 13"], defaultBrowserType: undefined })
@@ -388,7 +388,8 @@ try {
   await confirmacao(pc).getByRole("button", { name: "Sair sem salvar" }).click()
   await pc.waitForURL(`${APP}/admin/pedidos`)
   await pc.waitForTimeout(400)
-  const gavetaFechada = await pc.getByRole("button", { name: "Fechar menu" }).evaluate((b) => b.closest("aside").getBoundingClientRect().right <= 0)
+  // A gaveta é uma janela desde a etapa 5 (entrega 4): fechada, sai do documento.
+  const gavetaFechada = (await pc.getByTestId("menu-do-painel").count()) === 0
   confere(B, "celular: sair do editor pela gaveta do menu pergunta; confirmando, troca de página e a gaveta fecha", gavetaFechada)
   await celular.close()
 

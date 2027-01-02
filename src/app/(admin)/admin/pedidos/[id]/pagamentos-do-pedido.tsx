@@ -332,7 +332,7 @@ export function PagamentosDoPedido({
                           {m.meio && ` · ${ROTULO_MEIO[m.meio]}`}
                         </p>
                       )}
-                      {m.id_transacao && <p className="truncate font-mono text-[11px] text-muted-foreground">{m.id_transacao}</p>}
+                      {m.id_transacao && <p className="truncate font-mono text-xs text-muted-foreground">{m.id_transacao}</p>}
                       {m.observacao && <p className="text-xs text-muted-foreground">{m.observacao}</p>}
                     </div>
                     <span

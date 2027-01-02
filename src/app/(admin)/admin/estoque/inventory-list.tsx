@@ -1,5 +1,6 @@
 "use client"
 
+import { nomeDoTipo } from "@/lib/opcoes/tipos"
 import { useEffect, useRef, useState } from "react"
 import { updateInventory } from "./actions"
 import { toast } from "sonner"
@@ -95,13 +96,6 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
 
   return (
     <div className="min-w-0 space-y-6">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-bold text-foreground">Controle de Estoque</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Ajuste as quantidades dos itens físicos (tangíveis). Com quantidade 0, o item aparece como esgotado na montagem e o pedido é recusado. Se um pedido reservar ou devolver material enquanto você edita, salvar é recusado e o campo volta para o número atual.
-        </p>
-      </div>
-
       <div className="rounded-md border border-border bg-card overflow-hidden">
         <div className="grid gap-3 p-3 md:hidden">
           {itemsList.map((item) => {
@@ -118,10 +112,10 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                   <div className="min-w-0">
                     <h2 className="truncate text-sm font-semibold text-foreground">{item.name}</h2>
                     <span className="mt-2 inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                      {item.type}
+                      {nomeDoTipo(item.type)}
                     </span>
                   </div>
-                  {isLowStock && <span className="shrink-0 text-[10px] font-bold uppercase text-destructive">Atenção</span>}
+                  {isLowStock && <span className="shrink-0 text-xs font-bold uppercase text-destructive">Atenção</span>}
                 </div>
                 <div className="mt-4 flex items-end gap-2">
                   <label className="min-w-0 flex-1">
@@ -146,7 +140,7 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                   </button>
                 </div>
                 {realTimeQty !== base && (
-                  <p className="mt-2 text-[10px] italic text-muted-foreground">No banco agora: {realTimeQty} (mudou desde que a edição começou)</p>
+                  <p className="mt-2 text-xs italic text-muted-foreground">No banco agora: {realTimeQty} (mudou desde que a edição começou)</p>
                 )}
               </article>
             )
@@ -183,7 +177,7 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                   </td>
                   <td className="px-6 py-4">
                     <span className="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                      {item.type}
+                      {nomeDoTipo(item.type)}
                     </span>
                   </td>
                   <td className="px-6 py-4">
@@ -197,9 +191,9 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                         onChange={(e) => setQuantities({ ...quantities, [item.id]: e.target.value })}
                         className={`w-24 rounded-md border ${isLowStock ? 'border-destructive/40 focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2`}
                       />
-                      {isLowStock && <span className="text-[10px] font-bold text-destructive uppercase">Atenção</span>}
+                      {isLowStock && <span className="text-xs font-bold text-destructive uppercase">Atenção</span>}
                       {realTimeQty !== base && (
-                        <span className="text-[10px] text-muted-foreground italic">(No banco agora: {realTimeQty}; mudou desde que a edição começou)</span>
+                        <span className="text-xs text-muted-foreground italic">(No banco agora: {realTimeQty}; mudou desde que a edição começou)</span>
                       )}
                     </div>
                   </td>

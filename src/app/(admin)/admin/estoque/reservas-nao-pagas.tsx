@@ -10,7 +10,7 @@ import type { ReservaNaoPaga } from "@/server/queries/admin/inventory"
  */
 export function ReservasNaoPagas({ reservas }: { reservas: ReservaNaoPaga[] }) {
   return (
-    <section data-testid="reservas-nao-pagas" className="mb-6 rounded-md border border-border bg-card">
+    <section data-testid="reservas-nao-pagas" className="rounded-md border border-border bg-card">
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
         <Clock className="h-4 w-4 text-warning" />
         <h2 className="text-sm font-semibold text-foreground">Reservado por pedidos aguardando pagamento</h2>

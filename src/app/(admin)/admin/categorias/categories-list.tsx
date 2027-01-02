@@ -1,5 +1,6 @@
 "use client"
 
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import { useState } from "react"
 import { Pencil, Trash2, Plus } from "lucide-react"
 import { deleteCategory } from "./actions"
@@ -62,16 +63,18 @@ export function CategoriesList({ categories }: { categories: Category[] }) {
 
   return (
     <div className="min-w-0 space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold text-foreground">Gerenciar Categorias</h1>
-        <button
-          onClick={handleAddNew}
-          className="flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
-        >
-          <Plus className="h-4 w-4" />
-          Nova Categoria
-        </button>
-      </div>
+      <CabecalhoDaPagina
+        titulo="Categorias"
+        acoes={
+          <button
+            onClick={handleAddNew}
+            className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover sm:w-auto"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Nova Categoria
+          </button>
+        }
+      />
 
       <div className="grid gap-3 md:hidden">
         {categories.map((cat) => (

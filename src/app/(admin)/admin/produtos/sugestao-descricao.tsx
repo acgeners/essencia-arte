@@ -9,7 +9,10 @@
  *   - "Gerar sugestão": o resultado num campo editável, com os avisos (refeitos a cada
  *     edição) e "Pode melhorar com";
  *   - "Usar esta descrição" troca o texto do campo (e "Desfazer" devolve o anterior);
- *     "Descartar" fecha o painel sem tocar no campo.
+ *     "Descartar" apaga a sugestão e fecha o painel sem tocar no campo;
+ *   - o X do canto só recolhe (etapa 5, entrega 4): a sugestão, as instruções e um pedido
+ *     em andamento continuam guardados para quando o painel for reaberto. Antes, o X
+ *     descartava sem perguntar uma sugestão que já tinha contado na cota.
  *
  * Nada é salvo aqui: o texto só vai ao banco pelo "Salvar" do produto. Uma resposta
  * atrasada nunca é aplicada: cada pedido tem um número, só o último vale, e o pedido
@@ -223,6 +226,13 @@ export function SugestaoDeDescricao({
     else setEstadoDoCampo("A descrição anterior voltou ao campo.")
   }
 
+  function recolher() {
+    setAberto(false)
+    dadosAbertos.current = false
+    if (gerando) setEstadoDoCampo("A sugestão continua sendo gerada. Abra de novo para ver.")
+    else if (sugestao) setEstadoDoCampo("A sugestão ficou guardada. Abra de novo para ver.")
+  }
+
   function descartar() {
     pedidoAtual.current++
     controlador.current?.abort()
@@ -280,15 +290,15 @@ export function SugestaoDeDescricao({
               <h3 ref={titulo} tabIndex={-1} id="titulo-sugestao" className="flex items-center gap-1.5 text-sm font-semibold text-foreground focus:outline-none">
                 <Sparkles className="size-4 text-primary" aria-hidden /> Sugestão de descrição
                 {cota?.ok && cota.disponivel && cota.simulado && (
-                  <span data-testid="selo-simulado-descricao" className="rounded-full bg-warning/15 px-2 py-px text-[11px] font-semibold text-[#8a5a2b]">simulado</span>
+                  <span data-testid="selo-simulado-descricao" className="rounded-full bg-warning/15 px-2 py-px text-xs font-semibold text-warning">simulado</span>
                 )}
               </h3>
               <span data-testid="cota-sugestao" className="text-xs text-muted-foreground">
-                {cotaLida ? (() => { const t = textoDaCota(cotaLida); return <>{t.usadas}{t.motivo && <strong className="font-semibold text-[#8a5a2b]"> — {t.motivo}</strong>}</> })()
+                {cotaLida ? (() => { const t = textoDaCota(cotaLida); return <>{t.usadas}{t.motivo && <strong className="font-semibold text-warning"> — {t.motivo}</strong>}</> })()
                   : cota && !cota.ok ? cota.mensagem : cota?.ok && !cota.disponivel ? "Indisponível" : "Lendo a cota…"}
               </span>
             </div>
-            <button type="button" onClick={descartar} aria-label="Fechar a sugestão" className="grid size-7 flex-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">
+            <button type="button" onClick={recolher} aria-label="Recolher a sugestão" title="Recolher (a sugestão fica guardada)" data-testid="recolher-sugestao" className="grid size-7 flex-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">
               <X className="size-4" aria-hidden />
             </button>
           </div>
@@ -311,7 +321,7 @@ export function SugestaoDeDescricao({
               {previa?.estado === "pronta" ? (
                 <>
                   <pre data-testid="texto-dados-usados" aria-busy={previa.atualizando ? true : undefined} className={cn("max-h-56 overflow-auto font-sans text-xs whitespace-pre-wrap text-foreground/90", previa.atualizando && "opacity-60")}>{previa.texto}</pre>
-                  {previa.atualizando && <p className="mt-1 text-[11px] text-muted-foreground">Atualizando com as mudanças do formulário…</p>}
+                  {previa.atualizando && <p className="mt-1 text-xs text-muted-foreground">Atualizando com as mudanças do formulário…</p>}
                 </>
               ) : previa?.estado === "erro" ? (
                 <p className="text-xs text-destructive">{previa.mensagem}</p>
@@ -337,7 +347,7 @@ export function SugestaoDeDescricao({
               placeholder="Ex.: tom mais delicado; texto curto; a peça é de resina e mede cerca de 14 cm."
               className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
             />
-            <p className="mt-0.5 text-[11px] text-muted-foreground">Tom, extensão, estilo ou fatos da peça. {NOTA_DE_PRIVACIDADE_DA_DESCRICAO}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Tom, extensão, estilo ou fatos da peça. {NOTA_DE_PRIVACIDADE_DA_DESCRICAO}</p>
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -360,7 +370,7 @@ export function SugestaoDeDescricao({
                 Cancelar
               </button>
             )}
-            {sugestao && !gerando && <span className="text-[11px] text-muted-foreground">Cada sugestão conta na cota.</span>}
+            {sugestao && !gerando && <span className="text-xs text-muted-foreground">Cada sugestão conta na cota.</span>}
           </div>
 
           <div aria-live="polite">
@@ -390,7 +400,7 @@ export function SugestaoDeDescricao({
                 className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
               />
               {avisos.length > 0 && (
-                <ul data-testid="avisos-sugestao" className="mt-1.5 space-y-0.5 text-xs text-[#8a5a2b]">
+                <ul data-testid="avisos-sugestao" className="mt-1.5 space-y-0.5 text-xs text-warning">
                   {avisos.map((a) => <li key={a.id} data-aviso={a.id}>⚠ {a.texto}</li>)}
                 </ul>
               )}

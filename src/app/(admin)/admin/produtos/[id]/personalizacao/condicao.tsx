@@ -49,7 +49,7 @@ export function EditorDeCondicao({
 }) {
   const id = useId()
   if (anteriores.length === 0) {
-    return <p className="text-[11px] text-muted-foreground">Condição: só dá para depender de um campo que vem antes. Este é o primeiro.</p>
+    return <p className="text-xs text-muted-foreground">Condição: só dá para depender de um campo que vem antes. Este é o primeiro.</p>
   }
   const ref = valor ? anteriores.find((c) => c.id === valor.campo) : undefined
   const operadores = ref?.tipo === "texto" ? OPERADORES_DE_TEXTO : OPERADORES_DE_ESCOLHA
@@ -68,7 +68,7 @@ export function EditorDeCondicao({
         />
         <label htmlFor={id} className="text-sm text-foreground">
           Mostrar {quem} só quando outro campo tiver uma resposta
-          <span className="block text-[11px] text-muted-foreground">Sem isso, aparece sempre.</span>
+          <span className="block text-xs text-muted-foreground">Sem isso, aparece sempre.</span>
         </label>
       </div>
       {valor && (
@@ -99,9 +99,9 @@ export function EditorDeCondicao({
           </select>
           {precisaDeOpcoes && (
             <fieldset className="sm:col-span-2">
-              <legend className="mb-1 text-[11px] text-muted-foreground">Opções:</legend>
+              <legend className="mb-1 text-xs text-muted-foreground">Opções:</legend>
               {citaveis.length === 0 ? (
-                <p className="text-[11px] text-destructive">Este campo não tem opções marcadas para o produto.</p>
+                <p className="text-xs text-destructive">Este campo não tem opções marcadas para o produto.</p>
               ) : (
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {citaveis.map((o) => (

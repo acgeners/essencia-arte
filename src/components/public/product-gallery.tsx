@@ -69,6 +69,10 @@ export function ProductGallery({ productName, images }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
+      {/* O contador ("1/3") fica fora do botão (etapa 5, entrega 4): dentro dele, era texto
+          visível que não estava no nome acessível (WCAG 2.5.3; o axe acusou na produção,
+          nos produtos com mais de uma foto). O nome já diz "foto 1 de 3". */}
+      <div className="relative">
       <button
         type="button"
         onClick={() => {
@@ -90,12 +94,13 @@ export function ProductGallery({ productName, images }: Props) {
           <Maximize2 className="h-3.5 w-3.5" aria-hidden />
           Ampliar
         </span>
+      </button>
         {total > 1 && (
           <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white" aria-hidden>
             {index + 1}/{total}
           </span>
         )}
-      </button>
+      </div>
 
       {total > 1 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label={`Fotos de ${productName}`}>

@@ -1,5 +1,6 @@
 "use client"
 
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 /**
  * Editor da personalização de um produto (bloco F, F3; docs/PROPOSTA-PERSONALIZACAO.md
  * §7.1). Lista ordenada de campos, cada um com o resumo e a edição; pré-visualização
@@ -335,30 +336,29 @@ export function EditorDaPersonalizacao({ dados, alvo = { tipo: "produto" } }: { 
   }
 
   return (
-    <div className={cn("mx-auto max-w-7xl space-y-5 p-0 sm:p-6", !telaLarga && "pb-24")}>
+    <div className={cn("mx-auto max-w-7xl space-y-5", !telaLarga && "pb-24")}>
       <div>
-        <Link href={ehPadrao ? "/admin/categorias" : "/admin/produtos"} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-3.5 w-3.5" /> {ehPadrao ? "Categorias" : "Produtos"}
-        </Link>
-        {alvo.tipo === "padrao" ? (
-          <>
-            <h1 className="mt-1 text-2xl font-bold text-foreground">Padrão de personalização: {alvo.categoria.name}</h1>
-            <p className="mt-1 text-sm text-muted-foreground" data-testid="explicacao-padrao">
-              Os produtos da categoria que seguem o padrão recebem estes campos e estas opções, inclusive rascunhos e arquivados.{" "}
-              {padraoExiste
-                ? `Seguem agora: ${alvo.seguidores.length} de ${plural(alvo.produtosDaCategoria, "produto", "produtos")}.`
-                : "O padrão é criado quando você salvar; nenhum produto passa a segui-lo sozinho."}{" "}
-              A prévia mostra só o preço da personalização (cada produto tem o seu preço).
-            </p>
-          </>
-        ) : (
-          <>
-            <h1 className="mt-1 text-2xl font-bold text-foreground">Personalização: {produto.name}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Os campos que o cliente preenche ao montar a peça, na ordem em que aparecem. Preço do produto: {formatBRL(produto.base_price)}.
-            </p>
-          </>
-        )}
+        <CabecalhoDaPagina
+          acima={
+            <Link href={ehPadrao ? "/admin/categorias" : "/admin/produtos"} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> {ehPadrao ? "Categorias" : "Produtos"}
+            </Link>
+          }
+          titulo={alvo.tipo === "padrao" ? `Padrão de personalização: ${alvo.categoria.name}` : `Personalização: ${produto.name}`}
+          descricao={
+            alvo.tipo === "padrao" ? (
+              <p data-testid="explicacao-padrao">
+                Os produtos da categoria que seguem o padrão recebem estes campos e estas opções, inclusive rascunhos e arquivados.{" "}
+                {padraoExiste
+                  ? `Seguem agora: ${alvo.seguidores.length} de ${plural(alvo.produtosDaCategoria, "produto", "produtos")}.`
+                  : "O padrão é criado quando você salvar; nenhum produto passa a segui-lo sozinho."}{" "}
+                A prévia mostra só o preço da personalização (cada produto tem o seu preço).
+              </p>
+            ) : (
+              <p>Os campos que o cliente preenche ao montar a peça, na ordem em que aparecem. Preço do produto: {formatBRL(produto.base_price)}.</p>
+            )
+          }
+        />
         {/* Onda 4: seguidor (só leitura) ou independente numa categoria com padrão. */}
         {somenteLeitura && heranca.categoria && (
           <div className="mt-3 space-y-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm text-foreground" data-testid="aviso-segue-padrao">
@@ -514,7 +514,7 @@ export function EditorDaPersonalizacao({ dados, alvo = { tipo: "produto" } }: { 
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur lg:left-64" data-testid="barra-previa">
             <div className="mx-auto flex max-w-7xl items-center gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] text-muted-foreground">Prévia na loja · preço da peça</p>
+                <p className="text-xs text-muted-foreground">Prévia na loja · preço da peça</p>
                 <p className="text-base font-bold text-foreground" data-testid="preco-barra-previa">
                   {problemas.length === 0 ? formatBRL(precoDaPrevia) : "corrija os pontos em vermelho"}
                 </p>

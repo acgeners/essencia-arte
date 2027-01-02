@@ -63,7 +63,7 @@ export function RecentOrdersPanel({ orders }: { orders: RecentOrder[] }) {
               <div className="min-w-0">
                 <p className="font-mono text-sm font-semibold text-foreground">{o.code}</p>
                 <p className="truncate text-xs text-muted-foreground">{o.customerName}</p>
-                <p className="text-[10px] text-muted-foreground">{o.date}</p>
+                <p className="text-xs text-muted-foreground">{o.date}</p>
               </div>
               <StatusBadge status={o.status} size="sm" className="shrink-0" />
             </Link>

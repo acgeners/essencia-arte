@@ -141,6 +141,15 @@ try {
   const reaberto = { instrucoes: await painel.getByTestId("instrucoes-sugestao").inputValue(), sugestao: await painel.getByTestId("texto-sugestao").inputValue() }
   confere(B, "reabrir o painel: as instruções e a última sugestão continuam", reaberto.instrucoes === "Tom delicado e texto curto." && reaberto.sugestao === sug1, JSON.stringify(reaberto).slice(0, 200))
   const sug2 = await gerarEEsperar()
+  // Etapa 5, entrega 4: o X do canto só recolhe. A sugestão (que já contou na cota) fica
+  // guardada e volta ao reabrir; só "Descartar" a apaga.
+  await painel.getByTestId("recolher-sugestao").click()
+  const recolhido = { painel: await painel.count(), aviso: await pa.getByTestId("estado-da-descricao").innerText(), foco: await focado(), campo: await campo.inputValue() }
+  await abrirPainel()
+  const depoisDeRecolher = await painel.getByTestId("texto-sugestao").inputValue()
+  confere(B, "o X recolhe sem descartar: o painel fecha, o aviso diz que a sugestão ficou guardada, o foco volta ao botão e, ao reabrir, a sugestão continua",
+    recolhido.painel === 0 && recolhido.aviso.includes("ficou guardada") && recolhido.foco === "sugerir-descricao" && recolhido.campo === ORIGINAL && depoisDeRecolher === sug2,
+    `${JSON.stringify(recolhido)} | ${depoisDeRecolher.slice(0, 40)}`)
   await painel.getByTestId("descartar-sugestao").click()
   const focoAoFechar = await focado()
   confere(B, "gerar outra substitui a sugestão; descartar fecha o painel sem tocar no campo e devolve o foco ao botão", sug2 !== sug1 && (await painel.count()) === 0 && (await campo.inputValue()) === ORIGINAL && focoAoFechar === "sugerir-descricao", `${sug2.slice(0, 60)} | ${await campo.inputValue()} | ${focoAoFechar}`)

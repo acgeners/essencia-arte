@@ -1,7 +1,8 @@
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import { Settings, User, Bell, Shield, Palette, Database } from "lucide-react"
 
 export const metadata = {
-  title: "Configurações | Admin",
+  title: "Configurações",
 }
 
 // As seções ainda não têm tela (LAY-3). Antes eram botões que não faziam nada;
@@ -38,12 +39,7 @@ const sections = [
 export default function AdminSettingsPage() {
   return (
     <div className="mx-auto min-w-0 max-w-7xl space-y-8">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Configurações</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          As telas de configuração ainda não existem. Abaixo, o que já dá para ajustar e onde.
-        </p>
-      </div>
+      <CabecalhoDaPagina titulo="Configurações" descricao="As telas de configuração ainda não existem. Abaixo, o que já dá para ajustar e onde." />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {sections.map((section) => (
@@ -57,7 +53,7 @@ export default function AdminSettingsPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-semibold text-foreground">{section.label}</h2>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold uppercase text-muted-foreground">
                   Em breve
                 </span>
               </div>

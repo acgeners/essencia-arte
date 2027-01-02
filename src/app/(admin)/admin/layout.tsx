@@ -1,8 +1,15 @@
+import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { lerAdministracao } from "@/server/auth"
 import { rotaPendente } from "@/lib/auth/segundo-fator"
 import { Toaster } from "sonner"
 import { AdminSidebar } from "@/components/admin/sidebar"
+
+// Títulos das abas do painel num padrão só (etapa 5, entrega 4): "Pedidos · Painel | Essência & Arte".
+// Antes havia "Home Admin", "Clientes | Admin" e "Gerenciar Produtos | Admin".
+export const metadata: Metadata = {
+  title: { template: "%s · Painel | Essência & Arte", default: "Painel | Essência & Arte" },
+}
 
 export default async function AdminLayout({
   children,

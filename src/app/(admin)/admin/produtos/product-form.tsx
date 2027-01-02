@@ -160,6 +160,13 @@ export function ProductForm({
     setAlterado(true)
   }, [])
   const saiDoPadrao = product?.heranca === "padrao" && !!selectedCategoryId && selectedCategoryId !== product.category_id
+  /**
+   * A proporção de cada imagem (largura ÷ altura), lida da própria prévia ao carregar
+   * (etapa 5, entrega 4): o cartão da vitrine é quadrado e recorta o centro da foto; a
+   * página do produto a mostra inteira. Vale para as novas e para as já salvas.
+   */
+  const [proporcoes, setProporcoes] = useState<Record<string, number>>({})
+  const naoQuadradas = previews.flatMap((p, i) => (proporcoes[p.id] !== undefined && Math.abs(proporcoes[p.id]! - 1) > 0.02 ? [i + 1] : []))
 
   function mostrarErros(novos: Erros) {
     setErros(novos)
@@ -217,6 +224,13 @@ export function ProductForm({
   function removePreview(index: number) {
     setAlterado(true)
     setPreviews((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  /** "Tornar capa" (etapa 5, entrega 4): a imagem vai para o primeiro lugar num clique; a ordem das outras se mantém. */
+  function tornarCapa(index: number) {
+    if (index <= 0) return
+    setAlterado(true)
+    setPreviews((prev) => [prev[index]!, ...prev.slice(0, index), ...prev.slice(index + 1)])
   }
 
   function movePreview(index: number, direction: -1 | 1) {
@@ -387,7 +401,7 @@ export function ProductForm({
                   inputMode="decimal"
                   id="basePrice"
                   name="basePrice"
-                  defaultValue={product?.base_price != null ? product.base_price.toFixed(2) : ""}
+                  defaultValue={product?.base_price != null ? product.base_price.toFixed(2).replace(".", ",") : ""}
                   placeholder="0,00"
                   {...acessivel("preco", erros)}
                   pattern={PADRAO_PRECO}
@@ -452,7 +466,7 @@ export function ProductForm({
                   </span>
                   {previews.length > 0 && (
                     <span className="ml-2 text-xs text-muted-foreground font-normal">
-                      — primeira imagem é a capa
+                      — a primeira é a capa (“Capa” numa imagem a leva para o primeiro lugar)
                     </span>
                   )}
                 </p>
@@ -466,16 +480,20 @@ export function ProductForm({
                           src={p.src}
                           alt={`Imagem ${i + 1}`}
                           className="aspect-square w-full object-cover rounded-lg border border-input"
+                          onLoad={(e) => {
+                            const { naturalWidth: w, naturalHeight: h } = e.currentTarget
+                            if (w > 0 && h > 0) setProporcoes((atual) => (atual[p.id] === w / h ? atual : { ...atual, [p.id]: w / h }))
+                          }}
                         />
                         {/* Indicador de capa */}
                         {i === 0 && (
-                          <span className="absolute bottom-1 left-1 flex items-center gap-0.5 bg-primary/90 text-primary-foreground text-[9px] font-bold px-1.5 py-0.5 rounded">
+                          <span className="absolute bottom-1 left-1 flex items-center gap-0.5 bg-primary text-primary-foreground text-xs font-bold px-1.5 py-0.5 rounded">
                             <Star className="h-2.5 w-2.5" /> Capa
                           </span>
                         )}
                         {/* Edição com IA: o selo das geradas; o botão só nas fotos reais (a edição parte sempre da original). */}
                         {(p.isExisting ? ehImagemGerada(p.src) : p.gerada) ? (
-                          <span className="absolute top-1 left-1 flex items-center gap-0.5 rounded bg-foreground/80 px-1.5 py-0.5 text-[9px] font-bold text-white" data-testid="selo-ia">
+                          <span className="absolute top-1 left-1 flex items-center gap-0.5 rounded bg-foreground/80 px-1.5 py-0.5 text-xs font-bold text-white" data-testid="selo-ia">
                             <Sparkles className="h-2.5 w-2.5" /> {p.isExisting ? "IA" : "IA · nova"}
                           </span>
                         ) : iaFotos && (
@@ -484,7 +502,7 @@ export function ProductForm({
                             onClick={() => setEditorIA(p.id)}
                             aria-label={`Editar a imagem ${i + 1} com IA`}
                             data-testid="editar-com-ia"
-                            className="absolute right-1 bottom-1 z-[1] flex items-center gap-0.5 rounded-full border border-primary/35 bg-white/95 py-0.5 pr-2 pl-1.5 text-[11px] font-bold text-primary-hover shadow-sm hover:border-primary hover:bg-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                            className="absolute right-1 bottom-1 z-[1] flex items-center gap-0.5 rounded-full border border-primary/35 bg-white/95 py-0.5 pr-2 pl-1.5 text-xs font-bold text-primary-hover shadow-sm hover:border-primary hover:bg-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
                           >
                             <Sparkles className="h-3 w-3" /> IA
                           </button>
@@ -500,6 +518,18 @@ export function ProductForm({
                           >
                             <ChevronLeft className="h-3.5 w-3.5" />
                           </button>
+                          {i > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => tornarCapa(i)}
+                              aria-label={`Tornar a imagem ${i + 1} a capa`}
+                              title="Tornar esta imagem a capa do produto"
+                              data-testid="tornar-capa"
+                              className="pointer-events-auto flex h-6 items-center gap-0.5 rounded-full bg-black/70 px-2 text-xs font-semibold text-white hover:bg-black/85"
+                            >
+                              <Star className="h-3 w-3" aria-hidden /> Capa
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => movePreview(i, 1)}
@@ -521,6 +551,13 @@ export function ProductForm({
                       </div>
                     ))}
                   </div>
+                )}
+
+                {naoQuadradas.length > 0 && (
+                  <p className="mb-2 text-xs text-muted-foreground" data-testid="aviso-nao-quadrada">
+                    {naoQuadradas.length === 1 ? `A imagem ${naoQuadradas[0]} não é quadrada` : `As imagens ${naoQuadradas.slice(0, -1).join(", ")} e ${naoQuadradas.at(-1)} não são quadradas`}:
+                    no cartão da vitrine (e na prévia acima), aparecem recortadas no centro; na página do produto, inteiras.
+                  </p>
                 )}
 
                 {previews.some((p) => !p.isExisting && p.gerada) && (

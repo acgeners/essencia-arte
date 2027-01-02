@@ -1,3 +1,4 @@
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import Link from "next/link"
 import { ArrowDownRight, ArrowUpRight, Repeat, Scale } from "lucide-react"
 import { formatBRL } from "@/lib/format"
@@ -6,7 +7,7 @@ import { getResumoFinanceiro } from "@/server/queries/pagamentos"
 import { ROTULO_MEIO, ROTULO_SITUACAO, diaEmSaoPaulo, type Meio, type Situacao } from "@/lib/pagamentos/livro"
 
 export const metadata = {
-  title: "Financeiro | Admin",
+  title: "Financeiro",
 }
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/
@@ -53,11 +54,10 @@ export default async function AdminFinancePage({ searchParams }: { searchParams:
   return (
     <div className="mx-auto min-w-0 max-w-7xl space-y-8">
       <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Financeiro</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Pelo livro financeiro: o caixa é o que foi registrado como recebido ou devolvido; o valor dos pedidos aparece à parte e não é
-          dinheiro recebido. Lucro não é calculado (o sistema não conhece os custos).
-        </p>
+        <CabecalhoDaPagina
+          titulo="Financeiro"
+          descricao="Pelo livro financeiro: o caixa é o que foi registrado como recebido ou devolvido; o valor dos pedidos aparece à parte e não é dinheiro recebido. Lucro não é calculado (o sistema não conhece os custos)."
+        />
         <form className="mt-3 flex flex-wrap items-end gap-3 text-sm" method="get">
           <label className="space-y-1">
             <span className="block text-xs text-muted-foreground">De</span>
@@ -121,7 +121,7 @@ export default async function AdminFinancePage({ searchParams }: { searchParams:
           ))}
         </ul>
         <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-6">
-          A lista de cada situação está em <Link href="/admin/pagamentos" className="text-primary hover:underline">Pagamentos</Link>.
+          A lista de cada situação está em <Link href="/admin/pagamentos" className="text-primary underline underline-offset-2 hover:text-primary-hover">Pagamentos</Link>.
         </p>
       </section>
 

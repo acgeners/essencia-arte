@@ -1,6 +1,6 @@
 # Etapa 5: acabamento visual e de UX
 
-> **Situação em 2027-01-02.** A avaliação e a proposta foram aprovadas pela Ana, junto com os alinhamentos da §2. As **entregas 1 e 2** estão **em produção** desde 2027-01-02 (#109, §5.5; #110, §6.6). A **entrega 3** (acessibilidade, SEO e identidade visual) está implementada no local, num PR para revisão, sem merge (§7). A entrega 4 aguarda autorização própria.
+> **Situação em 2027-01-02.** A avaliação e a proposta foram aprovadas pela Ana, junto com os alinhamentos da §2. As **entregas 1, 2 e 3** estão **em produção** desde 2027-01-02 (#109, §5.5; #110, §6.6; #111, §7.8). A **entrega 4** (painel e ferramentas de IA) está implementada no local, num PR para revisão, sem merge (§8).
 >
 > **Objetivo** (decisão da Ana, 2027-01-01): demonstrar a qualidade de um software de comércio eletrônico de produtos personalizados, como portfólio. As melhorias devem beneficiar o sistema **independentemente dos produtos cadastrados**. O aprimoramento individual do catálogo não é retomado (etapa 4 encerrada: [`PROPOSTA-CONTEUDO-CATALOGO.md`](PROPOSTA-CONTEUDO-CATALOGO.md), §7).
 
@@ -296,7 +296,7 @@ Nenhum mecanismo novo de sincronização foi introduzido.
   - O axe no início mostrou só o que aguardava a entrega 3.
   - A linha de base ficou sem mudança.
 
-## 7. Entrega 3: acessibilidade, SEO e identidade visual (implementada no local)
+## 7. Entrega 3: acessibilidade, SEO e identidade visual (em produção desde 2027-01-02)
 
 ### 7.1 A paleta acessível
 
@@ -436,12 +436,132 @@ Na demonstração, um "WhatsApp" que não abre conversa dava a impressão de um 
 - **Geração:** como a consulta lê a sessão, o sitemap é gerado a cada acesso, e não congelado no build. Um produto publicado depois do deploy entra sem novo deploy.
 - **Sem mudança necessária.**
 
-## 8. Sequência
+### 7.8 Publicação
+
+- **Merge:** PR #111 por squash (`e59ffc8`), às 03:49:34 UTC de 2027-01-02, depois da revisão da §7.7 e com a `segredos` verde no último commit. A produção respondeu com a versão nova às 03:50:11.
+- **Verificações na produção** (só leitura, imagens sintéticas, nenhuma ação do servidor): 8 de 10.
+  - Passaram:
+    - o sitemap (domínio de produção, as 4 páginas fixas e os 6 produtos publicados, nada do painel, do login, da API, da busca, dos favoritos nem da conta; o robots aponta para ele);
+    - um `h1` por página e os títulos sem a marca repetida, nas 7 páginas, no computador e no celular;
+    - nenhum acesso ao WhatsApp na demonstração;
+    - o "Pular para o conteúdo" com o conteúdo abaixo do cabeçalho;
+    - o botão do produto e o do slide 3 escurecendo com o mouse;
+    - o contorno branco no banner.
+  - **As 2 falhas**, iguais no computador e no celular: o axe acusou `label-content-name-mismatch` na página de um produto com várias fotos. O contador "1/3" ficava dentro do botão da foto principal, como texto visível fora do nome acessível (WCAG 2.5.3). Isso vem da entrega 2. O local não pegou porque a página avaliada era a de um produto com uma foto só, sem contador: é o limite já registrado do resultado do axe, que vale para as telas, os estados e os dados avaliados. A correção entrou na entrega 4 (§8.4), com uma verificação no `test:produtos` num produto de três fotos.
+- **Banco de produção:** a linha de base, antes (`03-49-00`) e depois (`03-52-12`), difere só no horário da própria gravação.
+
+## 8. Entrega 4: painel e ferramentas de IA (implementada no local)
+
+Autorizada pela Ana em 2027-01-02, junto com o merge da entrega 3. O pedido: considerar o efeito dos novos tokens no painel (navegação lateral, selos e formulários), priorizar a consistência visual, a produtividade e a correção dos problemas já identificados (§3 e §4), sem funções novas fora do escopo.
+
+### 8.1 O que a avaliação do painel encontrou
+
+Medido no painel local, no computador e no celular, com as 16 páginas, um pedido de apoio e imagens sintéticas [F]:
+- **Menu lateral:**
+  - no computador, subia com a página;
+  - no celular, a gaveta fechada só saía da tela: os links continuavam no Tab e no leitor de tela, sem foco preso nem Esc;
+  - os rótulos "Principal", "Catálogo" e "Gestão" tinham 10 px e a cor a 80%, com 3,96:1. Era a violação do axe em todas as páginas.
+- **Títulos:**
+  - dois padrões de `h1` (a fonte da marca em 30 px e a Inter em negrito, 24 px), com nomes que não batiam com o menu ("Gerenciar Produtos", "Controle de Estoque", "Gestão de Clientes");
+  - títulos de aba em quatro formatos ("Home Admin", "Pedidos | Essência & Arte", "Clientes | Admin | Essência & Arte");
+  - a página do pedido sem título próprio;
+  - no Estoque, o título abaixo do quadro de reservas.
+- **Valores:**
+  - "30.00" no campo de preço ao abrir um produto;
+  - o tipo cru no Estoque ("packaging", "extra");
+  - "R$" montado à mão na lista de pedidos;
+  - o caminho `docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md` no aviso de demonstração.
+- **Texto abaixo de 12 px:** 48 ocorrências no painel, mais os rótulos do gráfico de vendas. Esses rótulos encolhiam com a tela, e chegavam a cerca de 4 px no celular.
+- **axe, além do menu:**
+  - na lista de produtos, o botão de personalização com nome que não começava pelo texto visível (5) e o filtro de categoria sem nome (que também tirava o contorno do foco);
+  - no pedido, o telefone do cliente como um link dentro de um botão e o verde do WhatsApp com 2,88:1;
+  - no Financeiro, um link só distinguido pela cor (1,16:1).
+- **Achados da §3 confirmados:**
+  - nenhuma foto nas listas;
+  - a capa só mudava pelas setas;
+  - o X da sugestão de descrição descartava uma sugestão que já tinha contado na cota;
+  - o erro do login não era anunciado, e o foco se perdia porque os campos ficam desabilitados durante o envio;
+  - "Em breve" em Integrações, Configurações e no "Exportar" dos Relatórios.
+
+### 8.2 Consistência e navegação
+
+- **Cabeçalho comum** ([`cabecalho-da-pagina.tsx`](../src/components/admin/cabecalho-da-pagina.tsx)):
+  - todas as páginas abrem com o mesmo título (a fonte da marca), a descrição e as ações à direita;
+  - os nomes seguem o menu: Produtos, Categorias, Opções, Estoque, Clientes e "Início" no lugar de "Home";
+  - o pedido mostra o botão de voltar e a situação ao lado do título;
+  - o padding duplicado de Clientes, Estoque e da personalização saiu (LAY-5).
+- **Títulos de aba:** um padrão só, pelo `title.template` do layout: "Pedidos · Painel | Essência & Arte". O pedido mostra o código ("Pedido #PED-…").
+- **Menu lateral:**
+  - fixo ao rolar no computador;
+  - no celular, a gaveta virou o `Sheet` do Base UI, como o menu da loja na entrega 1: foco preso, Esc, o resto da página inerte e o foco de volta ao botão. Fechada, ela sai do documento, e fecha sozinha se a tela passar ao tamanho do computador;
+  - rótulos de 12 px na cor secundária inteira, e o item atual com `aria-current`;
+  - **Integrações e Configurações saíram do menu** (alinhamento da §2: as duas só tinham funções "Em breve"; as páginas continuam no endereço, sem link). O "Exportar" dos Relatórios saiu.
+- **Texto mínimo de 12 px** em todo o painel (LAY-4). O gráfico de vendas passou a desenhar na largura real do contêiner, com rótulos de 12 px; com pouco espaço, mostra uma data sim, outra não.
+
+### 8.3 Produtos e ferramentas de IA
+
+- **Miniaturas:** a capa de cada produto na lista, no computador e no celular; sem imagem, um quadro neutro ao lado do selo "Sem imagem".
+- **"Tornar capa":** cada imagem que não é a capa ganhou "Capa", entre as setas, que a leva para o primeiro lugar num clique. A ordem das outras se mantém.
+- **Aviso de foto não quadrada:** o formulário lê a proporção de cada prévia (as enviadas agora e as já salvas) e lista as que não são quadradas: "no cartão da vitrine, aparecem recortadas no centro; na página do produto, inteiras".
+- **"30,00"** no campo de preço ao abrir um produto (o leitor de preço já aceitava a vírgula).
+- **Sugestão de descrição:** o X do canto só recolhe. A sugestão, as instruções e um pedido em andamento ficam guardados e voltam ao reabrir, e o aviso ao lado do campo diz isso. Só "Descartar" apaga.
+- **Editor de fotos e sugestão:** textos de 12 px, e o selo "simulado" passou ao token `warning`, sem a cor fixa.
+- **Tipos em português** no Estoque e nas Opções, por um mapa único ([`tipos.ts`](../src/lib/opcoes/tipos.ts)). O UI-9 estava marcado como resolvido, mas o Estoque ainda mostrava o nome interno.
+
+### 8.4 Efeitos da paleta no painel e outras correções
+
+| Onde | Antes | Depois |
+|---|---|---|
+| Rótulos do menu | 10 px, cor secundária a 80%: 3,96:1 | 12 px, cor inteira: 6,3:1 |
+| Item atual do menu | rosé sobre rosé a 10% | igual, com `aria-current` (4,7:1) |
+| Selo "Em produção" | cor principal sobre ela mesma a 15%: 4,27:1 sobre o fundo creme | `primary-hover`: 5,6:1 ou mais |
+| Verde do WhatsApp no pedido (texto) | #1da851 sobre verde claro: 2,88:1 | #0C6535: 6,2:1 ou mais |
+| "Enviar mensagem no WhatsApp" | branco sobre #25D366: 1,98:1 | branco sobre #0F7A40: 5,41:1 (com o mouse, #0C6535) |
+| Link no texto do Financeiro | só a cor: 1,16:1 contra o texto | sublinhado |
+| Filtro de categoria dos produtos | sem nome e sem contorno do foco | "Filtrar por categoria" e o anel do foco no quadro |
+| Telefone do cliente no pedido | link dentro de um botão | um link só, com "Conversar no WhatsApp" para o leitor de tela |
+| Erro do login | só visual; o foco se perdia | `role="alert"`, os campos apontam para ele e o foco volta à senha |
+
+**Da entrega 2, na loja:** o contador "1/3" da foto principal saiu de dentro do botão (§7.8).
+
+### 8.5 Borda dos campos: proposta para decisão, num commit separado
+
+[F] A borda dos campos (`--input`, #E5D2CA) mede 1,46:1 sobre o branco do cartão e 1,36:1 sobre o creme de dentro dos campos. O contorno que identifica um campo precisa de 3:1 (WCAG 1.4.11). Isso vem de antes da paleta (o `--input` não mudou na entrega 3) e vale para a loja e para o painel. O axe não mede isso.
+
+[R] Trocar só esse token por #A08A84, um cinza-rosado da família da marca: 3,25:1 sobre o cartão e 3,03:1 sobre o creme. Os campos do painel que usavam a borda decorativa (`border-border`) passam ao mesmo token.
+- **Comparação visual:** [`docs/capturas/acabamento-entrega-4/campos-comparacao.png`](capturas/acabamento-entrega-4/campos-comparacao.png). Mostra a mesma folha de formulário nas duas versões, com o foco e o erro.
+- **Reversível:** a troca fica num commit separado, fácil de reverter se não for aprovada, como foi a paleta.
+
+### 8.6 Testes
+
+| Bateria | Resultado (modo comum, app e banco locais) |
+|---|---|
+| `test:painel-base` (novo) | 8 de 8: cabeçalho comum e títulos de aba nas 14 páginas do menu; nenhum texto abaixo de 12 px, valor cru, caminho interno nem "Em breve"; o axe sem violações detectadas nas 14 páginas, no estado inicial; o menu fixo; a gaveta como janela; miniaturas, "Tornar capa" e o aviso de foto não quadrada; o erro do login anunciado |
+| `test:ia-descricao` | 20 de 20, com a verificação nova: o X recolhe sem descartar, e a sugestão volta ao reabrir |
+| `test:produtos` | 12 de 12, com o axe na página de um produto com três fotos (a falha da §7.8) |
+| `test:janelas` | 18 de 18 (a gaveta do celular conferida como janela) |
+| `test:personalizacao` | 15 de 16. A falha é o piso "O3\|O3", do ambiente: vem dos rascunhos locais da avaliação da IA e já acontecia na `main` anterior |
+| Demais baterias do painel | catálogo 15/15, situação 16/16, melhorias 7/7, padrões 14/14, imagens 17/17, fotos com IA 23/23, status 7/7, pagamentos 8/8, fluxos 10/10, revisão 11/11, devolução 8/8, instantâneo 5/5, segundo fator 37/37 |
+| Loja | `test:vitrine` 12/12 e `test:base` 9/9 |
+| Unidade, lint e tipos | 817 de 817; sem erros |
+
+Duas falhas da primeira rodada foram corrigidas e refeitas:
+- **O foco do login:** o foco dado logo depois do erro às vezes chegava antes de o React reabilitar os campos. Ele passou para um efeito, que roda depois da atualização.
+- **Um seletor de teste:** `getByLabel("Categoria")` passou a achar também o filtro "Filtrar por categoria". A busca foi restrita à janela do formulário.
+
+### 8.7 Riscos remanescentes
+
+- **Integrações e Configurações** continuam no endereço, sem link. Elas são informativas, e apagá-las seria implementar uma decisão que não foi pedida.
+- **A gaveta do celular fecha ao passar para a tela do computador:** o comportamento antigo a deixava aberta fora da tela.
+- **O título do início (`h1` "Início") é visível:** antes era "Home".
+- **O gráfico de vendas mede a largura no navegador:** até a medição, usa a largura de referência, a mesma do servidor, então a hidratação não diverge.
+
+## 9. Sequência
 
 1. Entrega 1: ✅ em produção desde 2027-01-02 (#109).
 2. Entrega 2: ✅ em produção desde 2027-01-02 (#110).
-3. Entrega 3: paleta e direção aprovadas em 2027-01-02; merge depois da revisão da §7.7.
-4. Entrega 4.
+3. Entrega 3: ✅ em produção desde 2027-01-02 (#111).
+4. Entrega 4: PR para revisão.
 5. Avaliação geral de acessibilidade (axe em todas as páginas) e medição dos tempos.
 6. Etapa 6, com as capturas do README tiradas depois do acabamento.
 

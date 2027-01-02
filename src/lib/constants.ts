@@ -25,7 +25,7 @@ export const ORDER_STATUS_GROUPS = {
 export const ORDER_STATUS_COLORS: Record<OrderStatus, string> = {
   pending_payment: "bg-warning/15 text-warning",
   payment_confirmed: "bg-success/15 text-success",
-  in_production: "bg-primary/15 text-primary",
+  in_production: "bg-primary/15 text-primary-hover",
   ready: "bg-accent/30 text-foreground",
   shipped: "bg-blue-100 text-blue-700",
   delivered: "bg-success/15 text-success",

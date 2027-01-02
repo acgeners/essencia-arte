@@ -1,7 +1,8 @@
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import { Zap, MessageSquare, Send, Globe, Share2 } from "lucide-react"
 
 export const metadata = {
-  title: "Integrações | Admin",
+  title: "Integrações",
 }
 
 // Nenhuma integração está ligada (LAY-3). Antes, a página mostrava status
@@ -27,12 +28,7 @@ const apps = [
 export default function AdminIntegrationsPage() {
   return (
     <div className="mx-auto min-w-0 max-w-7xl space-y-8">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Integrações</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Nenhuma integração externa está ligada ainda.
-        </p>
-      </div>
+      <CabecalhoDaPagina titulo="Integrações" descricao="Nenhuma integração externa está ligada ainda." />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {apps.map((app) => (
@@ -52,8 +48,8 @@ export default function AdminIntegrationsPage() {
             <span
               className={
                 app.status === "Manual"
-                  ? "shrink-0 rounded-full bg-primary/10 px-2 py-1 text-[10px] font-bold uppercase text-primary"
-                  : "shrink-0 rounded-full bg-muted px-2 py-1 text-[10px] font-bold uppercase text-muted-foreground"
+                  ? "shrink-0 rounded-full bg-primary/10 px-2 py-1 text-xs font-bold uppercase text-primary"
+                  : "shrink-0 rounded-full bg-muted px-2 py-1 text-xs font-bold uppercase text-muted-foreground"
               }
             >
               {app.status}

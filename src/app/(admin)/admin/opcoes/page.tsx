@@ -2,7 +2,7 @@ import { getAdminOptions, getBasicProducts, getUsosDasOpcoes } from "@/server/qu
 import { OptionsList } from "./options-list"
 
 export const metadata = {
-  title: "Gerenciar Opções | Admin",
+  title: "Opções",
 }
 
 export default async function AdminOptionsPage() {

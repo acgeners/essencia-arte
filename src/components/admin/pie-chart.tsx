@@ -85,7 +85,7 @@ export function PieChart({ data, unit = "pedidos", className }: PieChartProps) {
           x="80"
           y="94"
           textAnchor="middle"
-          className="fill-muted-foreground text-[10px]"
+          className="fill-muted-foreground text-xs"
         >
           {unit}
         </text>

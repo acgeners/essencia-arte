@@ -35,6 +35,7 @@
     "test:acessibilidade": "node tests/e2e/acessibilidade.mjs",
     "test:vitrine": "node tests/e2e/loja-vitrine.mjs",
     "test:produtos": "node tests/e2e/loja-produtos.mjs",
+    "test:base": "node tests/e2e/loja-base.mjs",
     "test:backup-registros": "node tests/compat/backup-registros.mjs",
     "backup:dados": "node scripts/backup-dados.mjs",
     "backup:completo": "node scripts/backup-completo.mjs",

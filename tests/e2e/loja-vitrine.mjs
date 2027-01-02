@@ -74,9 +74,10 @@ try {
       const ctx = await c.contexto(opcoes)
       const p = await c.aba(ctx)
       await p.goto(APP + "/")
+      const demonstracao = (await p.evaluate(() => document.documentElement.getAttribute("data-modo-demonstracao"))) === "1"
       const slides = []
       for (let i = 1; i <= 3; i++) {
-        await p.getByRole("button", { name: `Ir para slide ${i}` }).click()
+        await p.getByRole("button", { name: `Ir para o slide ${i}` }).click()
         await p.waitForTimeout(700)
         slides.push(await p.locator("h2").first().locator("xpath=ancestor::div[contains(@class,'max-w-lg')][1]").innerText())
       }
@@ -86,7 +87,8 @@ try {
       const achadas = [...new Set((todo.match(new RegExp(PROMESSAS.source, "gi")) ?? []).map((t) => t.toLowerCase()))]
       confere(B, `${perfil}: COE-30, o banner usa destaques editoriais e o início não tem promessas nem depoimentos`,
         JSON.stringify(rotulos) === JSON.stringify(["feito à mão", "destaque", "coleção"]) && achadas.length === 0
-          && /Tire dúvidas antes do pedido/i.test(corpo) && /Sob encomenda/i.test(corpo) && /Somos um ateliê/.test(corpo),
+          // Na demonstração, o selo do WhatsApp não convida a uma conversa que não existe (etapa 5, entrega 3).
+          && (demonstracao ? /na loja real/i.test(corpo) : /Tire dúvidas antes do pedido/i.test(corpo)) && /Sob encomenda/i.test(corpo) && /Somos um ateliê/.test(corpo),
         `rótulos: ${rotulos.join(", ")}; promessas encontradas: ${achadas.join(", ") || "nenhuma"}`)
       if (perfil === "computador") {
         // O selo do slide 2 só aparece a partir da tela média. Vem do menor preço publicado.

@@ -23,6 +23,10 @@ export function AlturaDoCabecalho() {
     if (!cabecalho) return
     const medir = () => document.documentElement.style.setProperty("--altura-cabecalho", `${Math.round(cabecalho.getBoundingClientRect().height)}px`)
     medir()
+    // Abriu com âncora (ex.: /#catalogo): o navegador rolou antes da medição; com a altura
+    // real, rola de novo até ela.
+    const alvo = window.location.hash ? document.getElementById(decodeURIComponent(window.location.hash.slice(1))) : null
+    if (alvo) requestAnimationFrame(() => alvo.scrollIntoView())
     const observador = new ResizeObserver(medir)
     observador.observe(cabecalho)
     return () => observador.disconnect()

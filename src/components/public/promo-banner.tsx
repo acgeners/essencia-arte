@@ -1,8 +1,8 @@
 "use client"
 
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react"
 import Link from "next/link"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
 import { ArrowRight, ChevronLeft, ChevronRight, HandHeart, KeyRound, Pause, Play, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatBRL } from "@/lib/format"
@@ -79,6 +79,24 @@ const variants = {
 }
 
 /**
+ * A preferência do sistema por menos movimento. Na hidratação vale a do servidor (não
+ * conhece a preferência: false), e logo depois a do navegador; lida direto na primeira
+ * renderização, ela fazia o HTML do servidor divergir do navegador.
+ */
+const CONSULTA_MOVIMENTO = "(prefers-reduced-motion: reduce)"
+function usePrefereMenosMovimento(): boolean {
+  return useSyncExternalStore(
+    (avisar) => {
+      const m = window.matchMedia(CONSULTA_MOVIMENTO)
+      m.addEventListener("change", avisar)
+      return () => m.removeEventListener("change", avisar)
+    },
+    () => window.matchMedia(CONSULTA_MOVIMENTO).matches,
+    () => false
+  )
+}
+
+/**
  * `aPartirDe`: o menor preço publicado de cada categoria, pelo slug (página inicial).
  *
  * Acessibilidade (etapa 5, entrega 3; WCAG 2.2.2): a passagem automática tem botão de
@@ -94,7 +112,7 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
   // A escolha do cliente: "auto" segue a preferência de movimento; o foco de teclado no
   // banner para de vez (padrão de carrossel do WAI-ARIA), até o cliente retomar.
   const [escolha, setEscolha] = useState<"auto" | "parado" | "passando">("auto")
-  const menosMovimento = useReducedMotion() ?? false
+  const menosMovimento = usePrefereMenosMovimento()
   const rodando = escolha === "passando" || (escolha === "auto" && !menosMovimento)
   const passando = rodando && !sobre
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -135,8 +153,12 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
         if (rodando && !(e.target as HTMLElement).closest('[data-testid="pausa-do-banner"]')) setEscolha("parado")
       }}
     >
-      {/* Slides: parado, o slide novo é anunciado; passando sozinho, não (seria ruído). */}
-      <div className="relative h-[330px] sm:h-[330px] lg:h-[370px]" aria-live={passando ? "off" : "polite"}>
+      {/* Parado, o slide novo é anunciado; passando sozinho, não (seria ruído). O aviso fica
+          fora do conteúdo: uma região de aviso continua acessível com uma janela aberta. */}
+      <p className="sr-only" aria-live="polite">
+        {passando ? "" : `Slide ${index + 1} de ${slides.length}: ${slide.title} ${slide.accent}`}
+      </p>
+      <div className="relative h-[330px] sm:h-[330px] lg:h-[370px]">
         <AnimatePresence custom={dir} initial={false}>
           <motion.div
             key={slide.id}

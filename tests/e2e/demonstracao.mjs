@@ -266,9 +266,16 @@ try {
       semWhatsApp.push(...(await linksDeWhatsApp(p)).map((h) => `${caminho}: ${h}`))
     }
     await p.goto(APP + "/")
-    const fab = await p.locator('a[href^="/demonstracao#whatsapp"]').count()
-    confere("WhatsApp: nenhum link abre conversa; os botões levam à explicação da demonstração",
-      semWhatsApp.length === 0 && fab > 0, semWhatsApp.join("; ") || `${fab} links para /demonstracao#whatsapp no início`)
+    // Etapa 5, entrega 3: nenhum acesso ao WhatsApp na demonstração (nem o botão flutuante,
+    // nem o do cabeçalho, nem o do rodapé); no lugar, uma indicação discreta que leva à
+    // página da demonstração, na mesma aba.
+    const acessos = await p.locator('a[href*="#whatsapp"], a[aria-label="Fale conosco pelo WhatsApp"]').count()
+    const rodape = await p.locator("footer").getByRole("link", { name: "Sobre a demonstração" }).getAttribute("href").catch(() => null)
+    const cabecalho = await p.getByTestId("indicacao-demonstracao").getAttribute("href").catch(() => null)
+    const mesmaAba = await p.getByTestId("indicacao-demonstracao").getAttribute("target").catch(() => "erro")
+    confere("WhatsApp: nenhum link abre conversa e não há acesso ao WhatsApp; cabeçalho e rodapé indicam a demonstração, na mesma aba",
+      semWhatsApp.length === 0 && acessos === 0 && rodape === "/demonstracao" && cabecalho === "/demonstracao" && mesmaAba === null,
+      semWhatsApp.join("; ") || `acessos ${acessos}; rodapé ${rodape}; cabeçalho ${cabecalho}`)
 
     // 4. Página da demonstração e cadastro desativado
     const resposta = await p.goto(APP + "/demonstracao")

@@ -5,6 +5,9 @@
 //   1. Verificações direcionadas: montagem, sacola, finalizar, menu do celular e cabeçalho,
 //      no computador e no celular. Precisam estar limpas, inclusive o contraste, desde a
 //      paleta acessível (entrega 3).
+//      Também o contorno e o foco dos campos de texto (3:1 contra o fundo de fora; entrega
+//      4): cabeçalho, montagem, finalizar, endereço (CEP simulado), conta, acompanhamento e
+//      menu do celular.
 //   2. Referência inicial: as páginas gerais da loja, comparadas com
 //      tests/fixtures/acessibilidade-referencia.json (por modo). Falha se aparecer uma regra
 //      que a referência não tem naquela página; a contagem de elementos só é informada
@@ -15,6 +18,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import * as c from "../helpers/painel-local.mjs"
+import { falhasDosCampos, medirCampos } from "../helpers/contraste-dos-campos.mjs"
 const require = createRequire(new URL("../../package.json", import.meta.url).pathname)
 const { AxeBuilder } = require("@axe-core/playwright")
 const { APP, confere } = c
@@ -51,12 +55,20 @@ try {
       const r = await analisar(p, onde)
       alvos.push([nome, r.violations])
     }
+    const campos = { medidos: 0, falhas: [] }
+    const medir = async (nome, onde) => {
+      const m = await medirCampos(p, onde)
+      campos.medidos += m.length
+      campos.falhas.push(...falhasDosCampos(nome, m))
+    }
     await alvo("cabeçalho", "header")
+    await medir("cabeçalho", "header")
     await p.goto(`${APP}/pedido/novo?product=${c.PRODUTO}`)
     await p.getByRole("group", { name: "Cores", exact: true }).waitFor()
     await p.getByRole("button", { name: "Continuar" }).click()
     await p.getByTestId("problema-campo").first().waitFor()
     await alvo("montagem com pendência", "main")
+    await medir("montagem", "main")
     await p.getByRole("group", { name: "Cores", exact: true }).getByRole("button", { name: /^Cor: / }).first().click()
     await p.getByRole("button", { name: "Continuar" }).click()
     await p.getByRole("button", { name: "Adicionar à sacola" }).waitFor()
@@ -69,14 +81,33 @@ try {
     await p.getByRole("button", { name: "Finalizar Pedido" }).click()
     await p.getByRole("heading", { name: "Finalizar Pedido" }).waitFor()
     await alvo("finalizar", '[data-testid="sacola"]')
+    await medir("finalizar", '[data-testid="sacola"]')
+    // O endereço (Correios), com o CEP respondido aqui: o número obrigatório vazio fica marcado.
+    await p.route("https://viacep.com.br/**", (r) => r.fulfill({ json: { cep: "01001-000", logradouro: "Praça da Sé", complemento: "", bairro: "Sé", localidade: "São Paulo", uf: "SP" } }))
+    await p.getByRole("group", { name: "Forma de entrega" }).getByRole("button", { name: "Correios" }).click()
+    if (modo === "comum") await p.getByTestId("cep-entrega").fill("01001000")
+    await p.getByText("Endereço de entrega").waitFor()
+    await medir("endereço de entrega", '[data-testid="sacola"]')
+    await p.unroute("https://viacep.com.br/**")
     await p.keyboard.press("Escape")
+    for (const rota of ["/minha-conta", "/pedido/acompanhar"]) {
+      await p.goto(APP + rota, { waitUntil: "networkidle" })
+      await medir(rota, "main")
+    }
+    await p.goto(APP + "/minha-conta", { waitUntil: "networkidle" })
+    await p.getByRole("button", { name: "Cadastre-se" }).click()
+    await p.getByRole("button", { name: "Criar conta" }).waitFor()
+    await medir("criar conta", "main")
     if (perfil === "celular") {
       await p.goto(APP + "/")
       await p.getByRole("button", { name: "Abrir menu" }).click()
       await p.getByRole("dialog", { name: "Menu" }).waitFor()
       await alvo("menu do celular", '[data-testid="menu-celular"]')
+      await medir("menu do celular", '[data-testid="menu-celular"]')
       await p.keyboard.press("Escape")
     }
+    confere(B, `${perfil}: campos de texto com contorno e foco de 3:1 contra o fundo (${campos.medidos} medidos)`,
+      campos.medidos >= 8 && campos.falhas.length === 0, campos.falhas.join("; ") || `${campos.medidos} campos`)
     for (const [nome, violacoes] of alvos) {
       confere(B, `${perfil}: ${nome} sem violações do axe`,
         violacoes.length === 0, violacoes.map((v) => `${v.id} (${v.impact}, ${v.nodes.length}): ${v.nodes[0]?.target.join(" ")}`).join("; "))

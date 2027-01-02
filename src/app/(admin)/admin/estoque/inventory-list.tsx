@@ -127,7 +127,7 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                       aria-label={`Quantidade de ${item.name}`}
                       value={texto}
                       onChange={(e) => setQuantities({ ...quantities, [item.id]: e.target.value })}
-                      className={`mt-1 h-10 w-full rounded-md border ${isLowStock ? 'border-destructive/40 focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 text-sm focus:outline-none focus:ring-2`}
+                      className={`mt-1 h-10 w-full rounded-md border ${isLowStock ? 'border-destructive focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 text-sm focus:outline-none focus:ring-2`}
                     />
                   </label>
                   <button
@@ -189,7 +189,7 @@ export function InventoryList({ items: initialItems }: { items: InventoryItem[] 
                         aria-label={`Quantidade de ${item.name}`}
                         value={texto}
                         onChange={(e) => setQuantities({ ...quantities, [item.id]: e.target.value })}
-                        className={`w-24 rounded-md border ${isLowStock ? 'border-destructive/40 focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2`}
+                        className={`w-24 rounded-md border ${isLowStock ? 'border-destructive focus:ring-destructive' : 'border-input focus:ring-primary'} bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2`}
                       />
                       {isLowStock && <span className="text-xs font-bold text-destructive uppercase">Atenção</span>}
                       {realTimeQty !== base && (

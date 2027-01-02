@@ -81,7 +81,7 @@ export function AplicativosDaConta({ fatores }: { fatores: Fator[] }) {
         <button
           type="button"
           onClick={() => setAdicionando(true)}
-          className="rounded-md border border-input px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+          className="rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
         >
           Adicionar outro aplicativo
         </button>

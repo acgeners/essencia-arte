@@ -291,7 +291,7 @@ export function StatusActions({
                       aria-label={`Quanto de ${m.nome} volta ao estoque (0 a ${m.reservado})`}
                       value={valores[m.id] ?? ""}
                       onChange={(e) => setValores((v) => ({ ...v, [m.id]: e.target.value }))}
-                      className="w-20 rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1 text-right text-sm"
+                      className="w-20 rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1 text-right text-sm"
                     />
                   )}
                 </label>

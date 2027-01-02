@@ -524,20 +524,22 @@ Medido no painel local, no computador e no celular, com as 16 páginas, um pedid
 
 **Da entrega 2, na loja:** o contador "1/3" da foto principal saiu de dentro do botão (§7.8).
 
-### 8.5 Borda dos campos: proposta para decisão, num commit separado
+### 8.5 Borda dos campos (aprovada pela Ana em 2027-01-02)
 
 [F] A borda dos campos (`--input`, #E5D2CA) mede 1,46:1 sobre o branco do cartão e 1,36:1 sobre o creme de dentro dos campos. O contorno que identifica um campo precisa de 3:1 (WCAG 1.4.11). Isso vem de antes da paleta (o `--input` não mudou na entrega 3) e vale para a loja e para o painel. O axe não mede isso.
 
 [R] Trocar só esse token por #A08A84, um cinza-rosado da família da marca: 3,25:1 sobre o cartão e 3,03:1 sobre o creme. Os campos do painel que usavam a borda decorativa (`border-border`) passam ao mesmo token.
 - **Comparação visual:** [`docs/capturas/acabamento-entrega-4/campos-comparacao.png`](capturas/acabamento-entrega-4/campos-comparacao.png). Mostra a mesma folha de formulário nas duas versões, com o foco e o erro.
 - **Reversível:** a troca fica num commit separado, fácil de reverter se não for aprovada, como foi a paleta.
+- **Decisão:** a Ana aprovou o #A08A84. A revisão seguinte conferiu os campos restantes e os fundos diferentes (§8.8).
 
 ### 8.6 Testes
 
 | Bateria | Resultado (modo comum, app e banco locais) |
 |---|---|
-| `test:painel-base` (novo) | 8 de 8: cabeçalho comum e títulos de aba nas 14 páginas do menu; nenhum texto abaixo de 12 px, valor cru, caminho interno nem "Em breve"; o axe sem violações detectadas nas 14 páginas, no estado inicial; o menu fixo; a gaveta como janela; miniaturas, "Tornar capa" e o aviso de foto não quadrada; o erro do login anunciado |
-| `test:ia-descricao` | 20 de 20, com a verificação nova: o X recolhe sem descartar, e a sugestão volta ao reabrir |
+| `test:painel-base` (novo) | 10 de 10: cabeçalho comum e títulos de aba nas 14 páginas do menu; nenhum texto abaixo de 12 px, valor cru, caminho interno nem "Em breve"; o axe sem violações detectadas nas 14 páginas, no estado inicial; o menu fixo; a gaveta como janela; miniaturas, "Tornar capa" e o aviso de foto não quadrada; o erro do login anunciado; o login sem comunicação (§8.8); o contorno e o foco dos campos (§8.8) |
+| `test:ia-descricao` | 22 de 22, com as verificações novas: o X recolhe sem descartar, e a sugestão volta ao reabrir; recolher durante uma geração que termina bem e durante uma que falha (§8.8) |
+| `test:acessibilidade` | 14 de 14, com a verificação nova do contorno e do foco dos campos da loja nos dois aparelhos (§8.8) |
 | `test:produtos` | 12 de 12, com o axe na página de um produto com três fotos (a falha da §7.8) |
 | `test:janelas` | 18 de 18 (a gaveta do celular conferida como janela) |
 | `test:personalizacao` | 15 de 16. A falha é o piso "O3\|O3", do ambiente: vem dos rascunhos locais da avaliação da IA e já acontecia na `main` anterior |
@@ -555,6 +557,47 @@ Duas falhas da primeira rodada foram corrigidas e refeitas:
 - **A gaveta do celular fecha ao passar para a tela do computador:** o comportamento antigo a deixava aberta fora da tela.
 - **O título do início (`h1` "Início") é visível:** antes era "Home".
 - **O gráfico de vendas mede a largura no navegador:** até a medição, usa a largura de referência, a mesma do servidor, então a hidratação não diverge.
+
+### 8.8 Revisão antes do merge (pedido da Ana, a partir da revisão do ChatGPT)
+
+**1. O login preso em "Entrando...".**
+- **Confirmado [F].** O `catch` da chamada ao login descartava qualquer erro. O redirecionamento da action chega ao navegador como um erro do Next.js, e por isso o `catch` existia. Mas uma falha de comunicação (sem conexão, o servidor fora do ar, a action trocada por uma publicação) também caía ali, e o botão ficava em "Entrando..." com os campos desabilitados.
+- **A correção:** o `catch` separa os dois casos com `unstable_rethrow`, a função pública do Next para reconhecer os próprios erros.
+  - **O redirecionamento:** segue como antes. O roteador já está navegando, e o botão fica em "Entrando..." até a página trocar. Relançar o erro faria o Next navegar de novo, e por isso ele não é relançado.
+  - **Qualquer outro erro:** reabilita o formulário e mostra "Não foi possível falar com o servidor. Confira a conexão e tente de novo; se continuar, recarregue a página.", com o foco na senha.
+- **Teste:** o `test:painel-base` derruba o envio na rede e confere o aviso, o botão "Entrar", os campos habilitados e o foco. Com o código anterior, a bateria falhou nesse ponto. Todas as baterias do painel entram pelo formulário real (login, código, painel), então o redirecionamento normal segue coberto por elas.
+
+**2. A sugestão de descrição recolhida durante uma geração.**
+- **Confirmado [F]:**
+  - recolhido o painel, o aviso "continua sendo gerada" não mudava quando o pedido terminava;
+  - ao reabrir, `abrir()` apagava a falha, e um erro vindo com o painel recolhido nunca aparecia.
+- **A correção:**
+  - recolhido, o aviso ao lado do botão segue o estado atual: "continua sendo gerada", "ficou pronta e guardada", ou "não foi gerada (o motivo)";
+  - reabrir não apaga mais a falha, que some ao gerar de novo, ao usar ou ao descartar;
+  - reabrir só lê a cota, sem gerar de novo nem contar na cota.
+- **Teste:** o `test:ia-descricao`, com o provedor simulado, retém o pedido na rota. Ele confere os dois casos (uma geração que termina bem e uma que falha), ambos com o painel recolhido, e que reabrir não manda pedido novo.
+
+**3. As bordas dos controles que dependem delas.**
+- **Como foi medido:** uma medida no navegador, do contorno e do foco de cada campo de texto, contra o fundo real de **fora** do campo. É o que o W3C faz nos exemplos do critério 1.4.11 ("the 'adjacent color' to the component would be the white external background"). Ela passou a fazer parte dos testes (`tests/helpers/contraste-dos-campos.mjs`).
+- **Cobertura:**
+  - na loja: cabeçalho, montagem, finalizar, endereço (com o CEP simulado), entrar e criar conta, acompanhamento e menu do celular;
+  - no painel: as 14 páginas, o formulário do produto, a sugestão aberta e os formulários de um pedido de apoio (confirmar pagamento, registrar recebimento);
+  - o campo de quantidade da devolução ao estoque ficou de fora da medição no navegador, porque precisaria de material reservado. Seu valor foi calculado.
+- **Confirmados e corrigidos [F]:**
+
+| Campo | Antes | Depois |
+|---|---|---|
+| "Instruções adicionais" e o texto da sugestão (painel) | `border-border`: 1,38:1 | `border-input`: 3,08:1 |
+| Busca do cabeçalho, no computador e no menu do celular (loja) | `border-border`: 1,45 e 1,36:1 | `border-input`: 3,24 e 3,03:1 |
+| Entrar e criar conta (loja) | `border-border`: 1,36:1 | `border-input`: 3,03:1 |
+| Quantidade que volta ao estoque no cancelamento (painel) | `border-border`: cerca de 1,4:1 (calculado) | `border-input`: 3,02:1 (calculado, sobre `destructive/5` no cartão branco) |
+| Quantidade com estoque baixo (painel) | `destructive/40`: 1,91:1 | `destructive`: 6,37:1. O texto "Atenção" continua indicando o estado |
+| Campo obrigatório vazio no endereço (loja) | `primary/50`, mais clara que a normal: 2,1:1 (calculado) | `primary`: 5,2 a 5,6:1 (passa na medição do teste) |
+| Foco da busca e dos campos da conta (loja) | a borda clareava e o anel era `primary/20`: 2,07 a 2,12:1 | o anel do token de foco, como nos outros campos: 5,2 a 5,6:1 |
+
+- **Os fundos diferentes:** sobre os tons tingidos (`muted`, `primary/5`, `destructive/5`), o #A08A84 cai para 2,7 a 3,04:1. Na medição, todo campo nesses tons fica num cartão branco e passa com 3,02 a 3,08:1. A folga é pequena. [R] Um campo novo sobre `bg-muted` ou sobre o creme tingido precisaria de um tom mais escuro, por exemplo #977F78, com 3,1:1 sobre `muted`. O teste acusa esse caso.
+- **Bordas decorativas:** a única que o token novo tinha escurecido sem necessidade era a do botão "Adicionar outro aplicativo" (Segurança), que tem texto. Ela voltou à borda decorativa. Continuam com o token, por serem o limite do controle: a moldura do filtro de categoria, a área de envio de fotos e o círculo de seleção do editor de fotos.
+- **Resultado:** 23 campos no painel e 21 por aparelho na loja, todos com contorno e foco de 3:1 ou mais. É o que foi medido nessas telas e nesses estados: não é uma certificação de conformidade.
 
 ## 9. Sequência
 

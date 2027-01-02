@@ -4,7 +4,19 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { Eye, EyeOff, Heart } from "lucide-react"
 
+import { unstable_rethrow } from "next/navigation"
+
 import { login } from "./actions"
+
+/** O redirect (e os outros desvios do Next.js) chega ao cliente como um erro próprio. */
+function ehErroDoNext(erro: unknown) {
+  try {
+    unstable_rethrow(erro)
+    return false
+  } catch {
+    return true
+  }
+}
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
@@ -24,13 +36,21 @@ export default function LoginPage() {
     setError(null)
 
     const formData = new FormData(e.currentTarget)
-    
-    // Server actions com redirect jogam um erro interno do Next.js.
-    // Vamos chamar a action e lidar com o resultado de erro (se houver).
-    const result = await login(formData).catch(() => {
-      // O Next.js usa throw error para o redirect, então isso é normal.
-      // Se não for redirect, nós tratamos o erro visual no UI.
-    })
+
+    let result: Awaited<ReturnType<typeof login>> | undefined
+    try {
+      result = await login(formData)
+    } catch (erro) {
+      // O redirect da action chega aqui como um erro do Next.js, e o roteador já está
+      // navegando para o destino: o botão continua em "Entrando..." até a página trocar.
+      // Relançá-lo faria o Next navegar de novo. Qualquer outro erro (sem conexão, o
+      // servidor fora do ar, a action que mudou depois de uma publicação) é uma falha:
+      // o formulário volta a aceitar o envio, com o aviso (etapa 5, entrega 4).
+      if (ehErroDoNext(erro)) return
+      setError("Não foi possível falar com o servidor. Confira a conexão e tente de novo; se continuar, recarregue a página.")
+      setIsLoading(false)
+      return
+    }
 
     if (result && "error" in result) {
       setError(result.error as string)

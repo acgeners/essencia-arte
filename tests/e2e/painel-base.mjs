@@ -10,7 +10,10 @@
 //      gaveta é uma janela (fechada, os links não estão no Tab; Esc fecha e devolve o foco);
 //   E. produtos: a capa na lista; no formulário, "Capa" numa imagem a leva para o primeiro
 //      lugar num clique e o aviso lista as fotos que não são quadradas;
-//   F. login: o erro é anunciado (role="alert"), ligado aos campos, e o foco volta à senha.
+//   F. login: o erro é anunciado (role="alert"), ligado aos campos, e o foco volta à senha;
+//      sem comunicação com o servidor, o formulário não fica preso em "Entrando...";
+//   G. os campos de texto: contorno e foco com 3:1 contra o fundo de fora, nas páginas, no
+//      formulário do produto e na sugestão de descrição aberta (só lê a cota).
 // Cria um pedido de apoio e um admin fictícios e apaga os dois no fim. Nada é salvo no
 // formulário do produto (ele fecha sem salvar). Imagens do Storage viram SVG sintético.
 //
@@ -19,6 +22,7 @@ import { randomBytes } from "node:crypto"
 import { createRequire } from "node:module"
 import * as c from "../helpers/painel-local.mjs"
 import { apagarPedidos, sqlPedidoDeApoio } from "../helpers/compra-sql.mjs"
+import { falhasDosCampos, medirCampos } from "../helpers/contraste-dos-campos.mjs"
 
 const { APP, confere, sql, um } = c
 const { AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright")
@@ -59,6 +63,12 @@ let celular = null
 try {
   // --- A, B e C: página por página ----------------------------------------------
   const cabecalho = [], pequenos = [], crus = [], axe = []
+  const campos = { medidos: 0, falhas: [] }
+  const medir = async (onde, raiz) => {
+    const m = await medirCampos(pa, raiz)
+    campos.medidos += m.length
+    campos.falhas.push(...falhasDosCampos(onde, m))
+  }
   for (const [rota, h1, aba] of PAGINAS) {
     await pa.goto(APP + rota, { waitUntil: "networkidle" })
     await pa.waitForTimeout(300)
@@ -92,6 +102,7 @@ try {
     if (d.crus.length || d.emBreve) crus.push(`${rota}: ${d.crus.join(", ")}${d.emBreve ? " \"Em breve\"" : ""}`)
     const v = (await new AxeBuilder({ page: pa }).withTags(TAGS).analyze()).violations
     if (v.length) axe.push(`${rota}: ${v.map((x) => `${x.id}(${x.nodes.length})`).join(", ")}`)
+    await medir(rota, "main")
   }
   confere(B, `cabeçalho comum: um h1 por página, igual ao menu, e a aba no padrão "Página${SUFIXO}" (${PAGINAS.length} páginas)`, cabecalho.length === 0, cabecalho.join("; "))
   confere(B, "nenhum texto abaixo de 12 px no conteúdo e no menu", pequenos.length === 0, pequenos.join("; "))
@@ -153,6 +164,10 @@ try {
     input.files = dt.files
     input.dispatchEvent(new Event("change", { bubbles: true }))
   })
+  await medir("formulário do produto", '[role="dialog"]')
+  await janela.getByTestId("sugerir-descricao").click()
+  await janela.getByTestId("painel-sugestao").getByTestId("instrucoes-sugestao").waitFor()
+  await medir("sugestão de descrição", '[data-testid="painel-sugestao"]')
   const imagens = janela.getByTestId("imagem-do-formulario")
   await imagens.nth(1).waitFor()
   const aviso = janela.getByTestId("aviso-nao-quadrada")
@@ -185,9 +200,33 @@ try {
   await erro.waitFor()
   await pl.waitForTimeout(300)
   const login = await pl.evaluate(() => ({ papel: document.querySelector('[data-testid="erro-login"]')?.getAttribute("role"), foco: document.activeElement?.id, descrito: document.getElementById("password")?.getAttribute("aria-describedby"), invalido: document.getElementById("password")?.getAttribute("aria-invalid") }))
-  await anonimo.close()
   confere(B, "login: o erro é anunciado (role=\"alert\"), os campos apontam para ele e o foco volta à senha",
     login.papel === "alert" && login.foco === "password" && login.descrito === "erro-login" && login.invalido === "true", JSON.stringify(login))
+
+  // --- F. Login sem comunicação: o envio da action falha na rede -------------------------
+  await pl.goto(`${APP}/login`, { waitUntil: "networkidle" })
+  await pl.route(`${APP}/login`, (r) => (r.request().method() === "POST" ? r.abort("internetdisconnected") : r.continue()))
+  await pl.getByLabel("E-mail").fill(`ninguem-${randomBytes(3).toString("hex")}@teste.invalid`)
+  await pl.getByLabel("Senha", { exact: true }).fill("senha-de-ensaio")
+  await pl.getByRole("button", { name: "Entrar" }).click()
+  await erro.waitFor()
+  await pl.waitForTimeout(300)
+  const semRede = await pl.evaluate(() => ({
+    aviso: document.querySelector('[data-testid="erro-login"]')?.textContent ?? "",
+    botao: document.querySelector('button[type="submit"]')?.textContent ?? "",
+    habilitado: !document.querySelector('button[type="submit"]')?.disabled && !document.getElementById("password")?.disabled,
+    foco: document.activeElement?.id,
+    url: location.pathname,
+  }))
+  await pl.unroute(`${APP}/login`)
+  await anonimo.close()
+  confere(B, "login sem comunicação: o aviso aparece, o botão volta a \"Entrar\" (não fica preso em \"Entrando...\"), os campos voltam a aceitar o envio e o foco vai à senha",
+    /Não foi possível falar com o servidor/.test(semRede.aviso) && semRede.botao === "Entrar" && semRede.habilitado && semRede.foco === "password" && semRede.url === "/login",
+    JSON.stringify(semRede))
+
+  // --- G. Os campos de texto ------------------------------------------------------------
+  confere(B, `campos de texto: contorno e foco com 3:1 contra o fundo, nas ${PAGINAS.length} páginas, no formulário do produto e na sugestão (${campos.medidos} medidos)`,
+    campos.medidos >= 20 && campos.falhas.length === 0, campos.falhas.join("; ") || `${campos.medidos} campos`)
 } catch (e) {
   confere(B, "roteiro do navegador", false, e instanceof Error ? e.message.split("\n").slice(0, 4).join(" / ") : String(e))
 } finally {

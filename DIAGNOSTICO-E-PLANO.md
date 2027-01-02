@@ -1578,4 +1578,16 @@ Conferências sem escrita 12/12. Produtos, configurações, vínculos (210), est
   - os efeitos da paleta no painel (o selo "Em produção", o verde do WhatsApp e um link só pela cor);
   - o `test:painel-base` é novo.
 - **Para decisão da Ana:** a borda dos campos, de 1,46:1 para 3,25:1 (WCAG 1.4.11), num commit separado, com a comparação visual. |
+| 2027-01-02 | **Etapa 5: a revisão da entrega 4 antes do merge** (a Ana aprovou a borda dos campos, #A08A84, e a direção da entrega, e pediu três conferências a partir da revisão do ChatGPT). Detalhes na §8.8 de `docs/PROPOSTA-ACABAMENTO-UX.md`.
+- **Login:** confirmado. Uma falha de comunicação deixava o formulário preso em "Entrando...". O `catch` passou a separar o redirecionamento (que segue como antes) de uma falha real (o formulário volta, com o aviso e o foco na senha).
+- **Sugestão de descrição:** confirmado. Recolhido o painel, o aviso não acompanhava o fim do pedido, e reabrir apagava a falha. O aviso passou a seguir o estado (gerando, pronta ou com falha), e reabrir mostra o resultado ou a falha, sem gerar de novo.
+- **Bordas:** medidas no navegador, contra o fundo de fora do campo, na loja e no painel. Corrigidos sete casos abaixo de 3:1:
+  - as duas áreas de texto da sugestão;
+  - a busca da loja;
+  - entrar e criar conta;
+  - a quantidade da devolução ao estoque;
+  - a quantidade com estoque baixo;
+  - o campo obrigatório vazio do endereço;
+  - o foco da busca e dos campos da conta.
+- **Bordas decorativas e testes:** uma borda decorativa voltou ao tom anterior, e a medida entrou nos testes (`test:painel-base` e `test:acessibilidade`). |
 

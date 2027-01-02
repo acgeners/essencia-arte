@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { cn } from "@/lib/utils"
+import { formatBRL } from "@/lib/format"
 import { calculateCorreiosFreight } from "@/lib/pricing/freight"
 import { ADDRESS_MAX } from "@/lib/address"
 import type { Delivery, ShippingOption } from "@/lib/delivery"
@@ -213,11 +214,12 @@ export function DeliveryForm({
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="Forma de entrega">
         {deliveryTypes.map((dt) => (
           <button
             key={dt.type}
             type="button"
+            aria-pressed={delivery.type === dt.type}
             onClick={() => {
               if (dt.type === "pickup") {
                 setDelivery({ type: "pickup", shippingOptionId: pickupOption?.id ?? null, shippingQuote: null })
@@ -236,7 +238,7 @@ export function DeliveryForm({
                 : "border-border hover:border-primary/30"
             )}
           >
-            <dt.icon className={cn("h-5 w-5", delivery.type === dt.type ? "text-primary" : "text-muted-foreground")} />
+            <dt.icon aria-hidden className={cn("h-5 w-5", delivery.type === dt.type ? "text-primary" : "text-muted-foreground")} />
             <span className="text-xs font-semibold leading-tight text-foreground">{dt.label}</span>
           </button>
         ))}
@@ -254,12 +256,16 @@ export function DeliveryForm({
       {delivery.type === "correios" && (
         <div className="mt-4 space-y-5">
           <div>
-            <label className="mb-2 block text-sm font-medium text-foreground">CEP de entrega</label>
+            <label htmlFor="cep-entrega" className="mb-2 block text-sm font-medium text-foreground">CEP de entrega</label>
             <div className="flex items-center gap-3">
               <div className="relative">
                 <input
+                  id="cep-entrega"
                   type="text"
                   inputMode="numeric"
+                  autoComplete="postal-code"
+                  aria-invalid={cepError ? true : undefined}
+                  aria-describedby={cepError ? "cep-entrega-erro" : undefined}
                   value={formatCep(delivery.cep)}
                   placeholder="00000-000"
                   readOnly={demonstracao}
@@ -282,8 +288,8 @@ export function DeliveryForm({
               )}
             </div>
             {cepError && (
-              <p className="mt-2 flex items-center gap-1.5 text-xs text-destructive">
-                <AlertCircle className="h-3.5 w-3.5" />
+              <p id="cep-entrega-erro" className="mt-2 flex items-center gap-1.5 text-xs text-destructive">
+                <AlertCircle className="h-3.5 w-3.5" aria-hidden />
                 {cepError}
               </p>
             )}
@@ -301,8 +307,8 @@ export function DeliveryForm({
           </div>
 
           {correiosOptions.length > 0 && (
-            <div className="space-y-3">
-              <p className="text-sm font-medium text-foreground">Modalidade</p>
+            <div className="space-y-3" role="group" aria-labelledby="modalidade-de-entrega">
+              <p id="modalidade-de-entrega" className="text-sm font-medium text-foreground">Modalidade</p>
               {correiosOptions.map((opt) => {
                 const freight =
                   cepResult && delivery.cep.length === 8
@@ -315,6 +321,7 @@ export function DeliveryForm({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={delivery.shippingOptionId === opt.id}
                     onClick={() => selectCorreiosOption(opt.id)}
                     disabled={!dynamicQuote}
                     className={cn(
@@ -334,7 +341,7 @@ export function DeliveryForm({
                       </p>
                     </div>
                     <span className="text-sm font-semibold text-primary">
-                      {dynamicQuote ? `R$ ${dynamicQuote.price.toFixed(2).replace(".", ",")}` : "Calcular"}
+                      {dynamicQuote ? formatBRL(dynamicQuote.price) : "Calcular"}
                     </span>
                   </button>
                 )

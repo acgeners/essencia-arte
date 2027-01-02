@@ -18,7 +18,18 @@ export interface WizardState {
   respostas: Respostas
   idempotencyKey: string
   productDrafts: Record<string, WizardDraft>
+  /**
+   * Alteração de uma peça da sacola (UI-14): a linha que a peça em montagem vai
+   * substituir ao salvar. null (ou ausente, nos estados gravados antes) = peça nova.
+   * Termina ao salvar, ao cancelar e ao começar outra peça por um link.
+   */
+  edicao?: EdicaoDaSacola | null
   hasHydrated: boolean
+}
+
+export interface EdicaoDaSacola {
+  /** Id da linha da sacola que a peça substitui. */
+  linha: string
 }
 
 interface WizardActions {
@@ -36,7 +47,7 @@ interface WizardActions {
   reset: () => void
 }
 
-type WizardDraft = Omit<WizardState, "productDrafts" | "hasHydrated">
+type WizardDraft = Omit<WizardState, "productDrafts" | "hasHydrated" | "edicao">
 
 /**
  * Passos: 0 Produto, 1 Modelo, 2 Personalização, 3 Resumo. A entrega saiu do
@@ -52,20 +63,24 @@ const initialState: WizardState = {
   respostas: {},
   idempotencyKey: generateIdempotencyKey(),
   productDrafts: {},
+  edicao: null,
   hasHydrated: false,
 }
 
 function saveCurrentDraft(state: WizardState): Record<string, WizardDraft> {
   const currentDrafts = state.productDrafts ?? {}
-  if (!state.productId || state.step <= 0) return currentDrafts
+  // A alteração de uma peça da sacola não vira rascunho do produto (UI-14).
+  if (!state.productId || state.step <= 0 || state.edicao) return currentDrafts
 
   const {
     productDrafts: _productDrafts,
     hasHydrated: _hasHydrated,
+    edicao: _edicao,
     ...draft
   } = state
   void _productDrafts
   void _hasHydrated
+  void _edicao
   return {
     ...currentDrafts,
     [state.productId]: draft,
@@ -117,6 +132,7 @@ export const useWizardStore = create<WizardState & WizardActions>()(
               ...draft,
               step: Math.min(draft.step, LAST_STEP),
               productDrafts,
+              edicao: null,
               hasHydrated: s.hasHydrated,
             }
           }

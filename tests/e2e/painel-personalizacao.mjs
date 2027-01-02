@@ -176,14 +176,20 @@ try {
   const lg = (r) => loja.getByRole("group", { name: r, exact: true })
   await lg("Profissão").waitFor()
   const continuar = loja.getByRole("button", { name: "Continuar" })
+  // UI-16 (etapa 5, entrega 1): o "Continuar" fica habilitado; com pendência, não avança
+  // e leva o foco ao campo. "Travada" = clicar e seguir no mesmo passo, com o foco na Profissão.
+  const semPendencias = async () => (await loja.getByTestId("pendencias-da-peca").count()) === 0
   await lg("Cores").getByRole("button", { name: `Cor: ${NOME_COR1}`, exact: true }).click()
-  const travadaSemProfissao = await continuar.isDisabled()
+  await continuar.click()
+  await loja.waitForFunction(() => !!document.activeElement?.closest("[data-campo]"), null, { timeout: 5000 }).catch(() => null)
+  const travadaSemProfissao = (await lg("Profissão").evaluate((g) => g.closest("[data-campo]")?.contains(document.activeElement) ?? false)) &&
+    (await loja.getByRole("heading", { name: "Personalização" }).isVisible())
   await lg("Profissão").getByRole("button", { name: "Professora" }).click()
-  const pedeFrase = (await loja.getByLabel("Frase da professora").count()) === 1 && (await continuar.isDisabled())
+  const pedeFrase = (await loja.getByLabel("Frase da professora").count()) === 1 && !(await semPendencias())
   await loja.getByLabel("Frase da professora").fill("Ao mestre")
   const precoLoja = semNbsp((await loja.getByTestId("preco-montagem").first().innerText()).trim())
   confere(B, "loja: \"Profissão\" obrigatória, \"Frase\" só com \"Professora\" e exigida; preço igual ao da prévia",
-    travadaSemProfissao && pedeFrase && (await continuar.isEnabled()) && precoLoja === reais(23), precoLoja)
+    travadaSemProfissao && pedeFrase && (await semPendencias()) && precoLoja === reais(23), precoLoja)
   await loja.close()
 
   // --- J. Biblioteca: Material com estoque, usado numa opção de lista --------

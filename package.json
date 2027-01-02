@@ -31,6 +31,8 @@
     "test:catalogo": "node tests/e2e/painel-catalogo.mjs",
     "test:conta": "node tests/e2e/loja-conta.mjs",
     "test:montagem": "node tests/e2e/montagem.mjs",
+    "test:sacola": "node tests/e2e/sacola.mjs",
+    "test:acessibilidade": "node tests/e2e/acessibilidade.mjs",
     "test:vitrine": "node tests/e2e/loja-vitrine.mjs",
     "test:backup-registros": "node tests/compat/backup-registros.mjs",
     "backup:dados": "node scripts/backup-dados.mjs",
@@ -82,6 +84,7 @@
     }
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.59.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",

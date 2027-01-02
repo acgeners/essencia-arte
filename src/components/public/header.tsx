@@ -6,7 +6,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   Menu,
-  X,
   ShoppingBag,
   Search,
   User,
@@ -25,6 +24,7 @@ import { formatBRL } from "@/lib/format"
 import { storeWhatsAppUrl } from "@/lib/whatsapp"
 import { PAGINA_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao"
 import { descricaoDaCategoria } from "@/lib/vitrine"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 
 const WHATSAPP_URL = storeWhatsAppUrl("Olá! Vim pelo site e gostaria de tirar uma dúvida.")
 
@@ -58,6 +58,8 @@ export function Header({ categories }: { categories: NavCategory[] }) {
   const cartCount = items.length
   const cartTotal = items.reduce((sum, i) => sum + i.totalPrice, 0)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  // O menu abre com o foco no título, e não na busca: no celular, focar o campo abriria o teclado sozinho.
+  const tituloDoMenuRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
     const supabase = createClient()
@@ -117,10 +119,13 @@ export function Header({ categories }: { categories: NavCategory[] }) {
           {/* Mobile Menu Toggle */}
           <button
             type="button"
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            onClick={() => setIsMobileMenuOpen(true)}
+            aria-label="Abrir menu"
+            aria-haspopup="dialog"
+            aria-expanded={isMobileMenuOpen}
             className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
           >
-            {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            <Menu className="h-6 w-6" aria-hidden />
           </button>
 
           {/* Logo */}
@@ -206,8 +211,11 @@ export function Header({ categories }: { categories: NavCategory[] }) {
               onClick={openCart}
               className="group relative flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-left transition-all hover:border-primary/40 hover:bg-primary/5"
               title="Minha Sacola"
+              aria-haspopup="dialog"
             >
-              <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
+              {/* O nome do botão começa pelo texto visível (WCAG 2.5.3) e diz quantas peças há. */}
+              <span className="sr-only sm:hidden">Meu pedido</span>
+              <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-primary/10" aria-hidden>
                 <ShoppingBag className="h-4 w-4 text-primary" />
                 {cartCount > 0 && (
                   <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
@@ -219,6 +227,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                 <span className="text-[10px] text-muted-foreground">Meu pedido</span>
                 <span className="font-semibold text-foreground">{formatBRL(cartTotal)}</span>
               </span>
+              <span className="sr-only">({cartCount} {cartCount === 1 ? "peça" : "peças"} na sacola)</span>
             </button>
           </div>
         </div>
@@ -318,15 +327,23 @@ export function Header({ categories }: { categories: NavCategory[] }) {
         </div>
       </header>
 
-      {/* Mobile Menu */}
-      {isMobileMenuOpen && (
-        <div className="fixed inset-0 top-[calc(16px+96px+48px)] z-50 bg-background md:hidden overflow-y-auto">
+      {/* Menu do celular: uma janela (UI-15), com foco preso dentro, Esc e o foco de volta ao botão. */}
+      <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+        <SheetContent
+          side="left"
+          data-testid="menu-celular"
+          aria-modal="true"
+          initialFocus={tituloDoMenuRef}
+          className="gap-0 overflow-y-auto bg-background text-base data-[side=left]:w-[85%] md:hidden"
+        >
+          <SheetTitle ref={tituloDoMenuRef} tabIndex={-1} className="px-4 pb-0 pt-5 font-display text-lg font-semibold outline-none">Menu</SheetTitle>
           <div className="px-4 py-6 space-y-8">
             {/* Mobile Search */}
             <form onSubmit={handleSearch} className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <input
                 type="search"
+                aria-label="Buscar produtos"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="O que você está procurando?"
@@ -395,8 +412,8 @@ export function Header({ categories }: { categories: NavCategory[] }) {
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

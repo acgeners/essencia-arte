@@ -1,7 +1,7 @@
 "use client"
 
 import Image from "next/image"
-import { Heart, Sparkles, Award, Gift, Package, Truck, Check } from "lucide-react"
+import { Heart, Sparkles, Award, Gift, Package, Truck, Check, AlertTriangle, Info } from "lucide-react"
 import { useCatalog } from "@/components/public/wizard/catalog-context"
 import { calculatePrice } from "@/lib/pricing/calculate"
 import { productionDays } from "@/lib/pricing/deadlines"
@@ -30,10 +30,12 @@ export function StepReview() {
   const ficha = avaliacao.ok ? linhasDoResumo(avaliacao) : []
   const textos = avaliacao.ok ? ficha.filter((l) => avaliacao.config.campos.find((c) => c.id === l.campo)?.tipo === "texto") : []
   const pendencias = avaliacao.ok ? avaliacao.problemas : []
-  const checklist = [
-    ...(textos.length > 0 ? [{ label: "Texto escrito corretamente", ok: true }] : []),
-    { label: "Personalização completa", ok: avaliacao.ok && pendencias.length === 0 },
-    { label: "Valor da peça", ok: pricing.total > 0 },
+  // O sistema não confere a escrita: com texto, a lista lembra de conferir, sem marcar
+  // como feito. Pendente tem outro ícone, e não só outra cor.
+  const checklist: { label: string; estado: "ok" | "pendente" | "lembrete" }[] = [
+    ...(textos.length > 0 ? [{ label: "Confira a escrita dos textos", estado: "lembrete" as const }] : []),
+    { label: avaliacao.ok && pendencias.length === 0 ? "Personalização completa" : "Personalização incompleta", estado: avaliacao.ok && pendencias.length === 0 ? "ok" : "pendente" },
+    { label: "Valor da peça", estado: pricing.total > 0 ? "ok" : "pendente" },
   ]
 
   return (
@@ -126,15 +128,18 @@ export function StepReview() {
         </h3>
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">
           {checklist.map((c) => (
-            <li key={c.label} className="flex items-center gap-2 text-sm">
+            <li key={c.label} className="flex items-center gap-2 text-sm" data-estado={c.estado}>
               <span
+                aria-hidden
                 className={
-                  c.ok
+                  c.estado === "ok"
                     ? "flex h-5 w-5 items-center justify-center rounded-full bg-success/15 text-success"
-                    : "flex h-5 w-5 items-center justify-center rounded-full bg-warning/20 text-warning"
+                    : c.estado === "pendente"
+                    ? "flex h-5 w-5 items-center justify-center rounded-full bg-warning/20 text-warning"
+                    : "flex h-5 w-5 items-center justify-center rounded-full bg-primary/10 text-primary"
                 }
               >
-                <Check className="h-3 w-3" />
+                {c.estado === "ok" ? <Check className="h-3 w-3" /> : c.estado === "pendente" ? <AlertTriangle className="h-3 w-3" /> : <Info className="h-3 w-3" />}
               </span>
               <span className="text-foreground">{c.label}</span>
             </li>

@@ -35,17 +35,24 @@ export function CamposDaPersonalizacao({
   opcoes,
   respostas,
   onChange,
+  mostrarPendencias = false,
 }: {
   config: Configuracao
   produtoId: string
   opcoes: ReadonlyMap<string, OpcaoDoCatalogo>
   respostas: Respostas
   onChange: (respostas: Respostas) => void
+  /**
+   * Depois de uma tentativa de avançar (UI-16): o obrigatório ainda vazio também
+   * mostra o que falta, ao lado do campo. Antes, só os outros problemas aparecem.
+   */
+  mostrarPendencias?: boolean
 }) {
   const [aviso, setAviso] = useState<string | null>(null)
   const { campos } = resolver(config, produtoId, opcoes, respostas)
   const problemas = problemasDaPeca(config, produtoId, opcoes, respostas, { conferirEstoque: true })
-  const problemaDe = (id: string) => problemas.find((p) => p.campo === id && p.codigo !== "obrigatorio" && p.codigo !== "poucas")
+  const problemaDe = (id: string) =>
+    problemas.find((p) => p.campo === id && (mostrarPendencias || (p.codigo !== "obrigatorio" && p.codigo !== "poucas")))
 
   /** Aplica uma mudança e retira o que deixou de se aplicar, avisando. */
   function mudar(id: string, valor: Respostas[string] | undefined) {
@@ -81,26 +88,37 @@ export function CamposDaPersonalizacao({
           {aviso}
         </p>
       )}
-      {campos.filter((c) => c.aplicavel).map((c, i) => (
-        <section key={c.campo.id} className={cn(i > 0 && "border-t border-border pt-8")} data-testid="campo-personalizacao">
-          {c.campo.tipo === "texto" ? (
-            <CampoDeTexto
-              c={c}
-              valor={respostas[c.campo.id]?.texto ?? ""}
-              onChange={(t) => mudar(c.campo.id, t === "" ? undefined : { texto: t })}
-            />
-          ) : (
-            <CampoDeEscolha
-              c={c}
-              escolhidas={respostas[c.campo.id]?.escolhas ?? []}
-              onChange={(lista) => mudar(c.campo.id, lista.length ? { escolhas: lista } : undefined)}
-            />
-          )}
-          {problemaDe(c.campo.id) && (
-            <p className="mt-2 text-xs font-medium text-destructive" data-testid="problema-campo">{problemaDe(c.campo.id)!.mensagem}</p>
-          )}
-        </section>
-      ))}
+      {campos.filter((c) => c.aplicavel).map((c, i) => {
+        const problema = problemaDe(c.campo.id)
+        const idDoProblema = problema ? `problema-${c.campo.id}` : undefined
+        return (
+          <section
+            key={c.campo.id}
+            className={cn(i > 0 && "border-t border-border pt-8", "scroll-mt-48")}
+            data-testid="campo-personalizacao"
+            data-campo={c.campo.id}
+          >
+            {c.campo.tipo === "texto" ? (
+              <CampoDeTexto
+                c={c}
+                valor={respostas[c.campo.id]?.texto ?? ""}
+                onChange={(t) => mudar(c.campo.id, t === "" ? undefined : { texto: t })}
+                idDoProblema={idDoProblema}
+              />
+            ) : (
+              <CampoDeEscolha
+                c={c}
+                escolhidas={respostas[c.campo.id]?.escolhas ?? []}
+                onChange={(lista) => mudar(c.campo.id, lista.length ? { escolhas: lista } : undefined)}
+                idDoProblema={idDoProblema}
+              />
+            )}
+            {problema && (
+              <p id={idDoProblema} className="mt-2 text-xs font-medium text-destructive" data-testid="problema-campo">{problema.mensagem}</p>
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }
@@ -119,7 +137,7 @@ function Rotulo({ c, htmlFor, detalhe }: { c: CampoResolvido; htmlFor?: string; 
   )
 }
 
-function CampoDeTexto({ c, valor, onChange }: { c: CampoResolvido; valor: string; onChange: (t: string) => void }) {
+function CampoDeTexto({ c, valor, onChange, idDoProblema }: { c: CampoResolvido; valor: string; onChange: (t: string) => void; idDoProblema?: string }) {
   if (c.campo.tipo !== "texto") return null
   const { limite, preco } = c.campo
   const id = `campo-${c.campo.id}`
@@ -131,6 +149,8 @@ function CampoDeTexto({ c, valor, onChange }: { c: CampoResolvido; valor: string
           id={id}
           type="text"
           value={valor}
+          aria-invalid={idDoProblema ? true : undefined}
+          aria-describedby={idDoProblema}
           onChange={(e) => {
             // Uma linha: quebras e controles não entram; o limite conta caracteres (D6).
             // Colado acima do limite: fica até o limite (como ao digitar).
@@ -153,7 +173,9 @@ function CampoDeTexto({ c, valor, onChange }: { c: CampoResolvido; valor: string
   )
 }
 
-function CampoDeEscolha({ c, escolhidas, onChange }: { c: CampoResolvido; escolhidas: string[]; onChange: (lista: string[]) => void }) {
+function CampoDeEscolha({
+  c, escolhidas, onChange, idDoProblema,
+}: { c: CampoResolvido; escolhidas: string[]; onChange: (lista: string[]) => void; idDoProblema?: string }) {
   if (c.campo.tipo !== "escolha") return null
   const { min, max } = c.campo
   const unica = max === 1
@@ -179,6 +201,8 @@ function CampoDeEscolha({ c, escolhidas, onChange }: { c: CampoResolvido; escolh
         <select
           id={id}
           value={escolhidas[0] ?? ""}
+          aria-invalid={idDoProblema ? true : undefined}
+          aria-describedby={idDoProblema}
           onChange={(e) => onChange(e.target.value ? [e.target.value] : [])}
           className="flex h-11 w-full rounded-[var(--radius-md)] border border-input bg-background px-3 text-sm text-foreground"
         >
@@ -194,7 +218,7 @@ function CampoDeEscolha({ c, escolhidas, onChange }: { c: CampoResolvido; escolh
   }
 
   return (
-    <div role="group" aria-label={c.campo.rotulo}>
+    <div role="group" aria-label={c.campo.rotulo} aria-describedby={idDoProblema}>
       <Rotulo c={c} detalhe={detalhe} />
       {c.amostras ? (
         <div className="flex flex-wrap gap-2">

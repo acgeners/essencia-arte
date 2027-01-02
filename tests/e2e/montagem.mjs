@@ -61,6 +61,15 @@ try {
   const continuar = p.getByRole("button", { name: "Continuar" })
   const preco = async () => semNbsp((await p.getByTestId("preco-montagem").first().innerText().catch(() => "")).trim())
   const grupo = (rotulo) => p.getByRole("group", { name: rotulo, exact: true })
+  // UI-16 (entrega 1 do acabamento): o "Continuar" fica habilitado; com pendência, não
+  // avança e leva o foco ao campo pendente. "Travado" = clicar e continuar no mesmo passo.
+  const semPendencias = async () => (await p.getByTestId("pendencias-da-peca").count()) === 0
+  const naoAvanca = async (rotuloDoCampo) => {
+    await continuar.click()
+    await p.waitForFunction(() => !!document.activeElement?.closest("[data-campo]"), null, { timeout: 5000 }).catch(() => null)
+    const noCampo = await grupo(rotuloDoCampo).evaluate((g) => g.closest("[data-campo]")?.contains(document.activeElement) ?? false).catch(() => false)
+    return noCampo && (await p.getByRole("heading", { name: "Personalização" }).isVisible())
+  }
 
   // Passos 1 e 2: categoria e produto.
   await p.getByRole("button").filter({ hasText: CATEGORIA }).first().click()
@@ -70,11 +79,11 @@ try {
 
   // Passo 3: personalização (configuração inicial).
   await grupo("Cores").waitFor()
-  const semCor = (await continuar.isDisabled()) && (await p.getByTestId("pendencias-da-peca").innerText()).includes("Escolha Cores")
+  const semCor = (await p.getByTestId("pendencias-da-peca").innerText()).includes("Escolha Cores") && (await naoAvanca("Cores"))
   await grupo("Cores").getByRole("button", { name: `Cor: ${nome(COR)}`, exact: true }).click()
-  const comCor = await continuar.isEnabled()
+  const comCor = await semPendencias()
   const precoBase = await preco()
-  confere(B, "personalização: sem cor não avança (e diz o que falta); com uma cor, avança, e o painel mostra o preço base",
+  confere(B, "personalização: sem cor não avança (diz o que falta e leva o foco ao campo); com uma cor, nada falta, e o painel mostra o preço base",
     semCor && comCor && precoBase === reais(c.PRECO), `preço: ${precoBase} (esperado ${reais(c.PRECO)})`)
 
   const esgotada = grupo("Cores").getByRole("button", { name: `Cor: ${nome(COR_FISICA)} (sem estoque)`, exact: true })
@@ -150,17 +159,17 @@ try {
   await p.goto(`${APP}/pedido/novo?product=${PROD_B}`)
   await grupo("Profissão").waitFor()
   const semCoresB = (await grupo("Cores").count()) === 0 && (await grupo("Glitter").count()) === 0
-  const travado = await continuar.isDisabled()
+  const travado = await naoAvanca("Profissão")
   await grupo("Profissão").getByRole("button", { name: "Enfermeira" }).click()
-  const semFrase = (await p.getByLabel("Frase da professora").count()) === 0 && (await continuar.isEnabled())
+  const semFrase = (await p.getByLabel("Frase da professora").count()) === 0 && (await semPendencias())
   await grupo("Profissão").getByRole("button", { name: "Professora" }).click()
-  const pedeFrase = (await p.getByLabel("Frase da professora").count()) === 1 && (await continuar.isDisabled())
+  const pedeFrase = (await p.getByLabel("Frase da professora").count()) === 1 && !(await semPendencias())
   await p.getByLabel("Frase da professora").fill("Ao mestre com carinho")
   const fraseDigitada = await p.getByLabel("Frase da professora").inputValue()
   await grupo("Acabamento").getByRole("button", { name: /Verniz/ }).click()
   const precoB = await preco()
   confere(B, "produto com outra configuração: só os campos dele; lista obrigatória; texto condicionado aparece e é exigido só com a escolha; preço com texto e escolha pagos",
-    semCoresB && travado && semFrase && pedeFrase && (await continuar.isEnabled()) && fraseDigitada.length === 20 && precoB === reais(20 + 3 + 1.5),
+    semCoresB && travado && semFrase && pedeFrase && (await semPendencias()) && fraseDigitada.length === 20 && precoB === reais(20 + 3 + 1.5),
     `cores/glitter ausentes: ${semCoresB}; travado sem profissão: ${travado}; sem frase com Enfermeira: ${semFrase}; pede frase: ${pedeFrase}; "${fraseDigitada}"; preço ${precoB}`)
 
   // Campo obrigatório sem opções (revisão dos PRs #71 a #73, achado 1): a lista
@@ -182,12 +191,12 @@ try {
   const pendenciasB = await p.getByTestId("pendencias-da-peca").innerText().catch(() => "")
   const semOpcaoOk =
     (await grupo("Profissão").count()) === 1 && (await grupo("Profissão").getByRole("button").count()) === 0 &&
-    (await grupo("Glitter do chaveiro").count()) === 0 && (await continuar.isDisabled()) &&
+    (await grupo("Glitter do chaveiro").count()) === 0 && (await naoAvanca("Profissão")) &&
     problemasB.includes("Nenhuma opção de Profissão está disponível no momento.") &&
     problemasB.includes("Nenhuma opção de Cor do chaveiro está disponível no momento.") &&
     pendenciasB.includes("Nenhuma opção de Profissão") && pendenciasB.includes("Nenhuma opção de Cor do chaveiro")
   confere(B, "obrigatório sem opções (lista toda inativa; biblioteca sem vínculo): aparece, diz que não há opção e não avança; o opcional sem opções fica oculto",
-    semOpcaoOk, `problemas: ${JSON.stringify(problemasB)}; continuar desabilitado: ${await continuar.isDisabled()}`)
+    semOpcaoOk, `problemas: ${JSON.stringify(problemasB)}; pendências: ${JSON.stringify(pendenciasB)}`)
   await ctx.close()
   codigo = c.resumo()
 } catch (e) {

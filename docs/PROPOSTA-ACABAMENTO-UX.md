@@ -1,6 +1,6 @@
 # Etapa 5: acabamento visual e de UX
 
-> **Situação em 2027-01-01.** A avaliação e a proposta foram aprovadas pela Ana, junto com os alinhamentos da §2. A **entrega 1** (sacola e montagem) está implementada no local, num PR para revisão, sem merge (§5). As entregas 2 a 4 aguardam autorização própria.
+> **Situação em 2027-01-02.** A avaliação e a proposta foram aprovadas pela Ana, junto com os alinhamentos da §2. A **entrega 1** (sacola e montagem) está **em produção** desde 2027-01-02 (#109, §5.5). A **entrega 2** (vitrine, cartões e página do produto) está implementada no local, num PR para revisão, sem merge (§6). As entregas 3 e 4 aguardam autorização própria.
 >
 > **Objetivo** (decisão da Ana, 2027-01-01): demonstrar a qualidade de um software de comércio eletrônico de produtos personalizados, como portfólio. As melhorias devem beneficiar o sistema **independentemente dos produtos cadastrados**. O aprimoramento individual do catálogo não é retomado (etapa 4 encerrada: [`PROPOSTA-CONTEUDO-CATALOGO.md`](PROPOSTA-CONTEUDO-CATALOGO.md), §7).
 
@@ -101,7 +101,7 @@ Um tom como #9E6158 daria 4,88:1 e 4,55:1. É decisão de identidade visual.
 - ponto focal por foto;
 - ajustes só cosméticos.
 
-## 5. Entrega 1: sacola e montagem (implementada no local)
+## 5. Entrega 1: sacola e montagem (em produção desde 2027-01-02)
 
 ### 5.1 O que mudou
 
@@ -192,10 +192,83 @@ Nenhum mecanismo novo de sincronização foi introduzido.
 - O botão do WhatsApp sobe na rota da montagem inteira, também no último passo, onde não há barra. O tratamento dele fica para a entrega 3.
 - O contraste das áreas tocadas continua abaixo de AA até a decisão da cor (entrega 3).
 
-## 6. Sequência
+### 5.5 A publicação (2027-01-02)
 
-1. Entrega 1 (este PR).
-2. Entrega 2.
+- **As verificações pedidas na revisão,** antes do merge: a do `test:personalizacao` na `main` anterior e a concorrência entre abas (§5.3), as duas satisfatórias.
+- **O merge e o deploy,** autorizados pela Ana depois das verificações: #109 por squash (`779c178`), às 00:49:38 UTC. O deploy de produção terminou às 00:50:08, com a CI verde no último commit (qualidade, segredos e a prévia da Vercel).
+- **As verificações pós-publicação,** na produção (modo demonstração):
+  - só leitura, com a compra simulada da demonstração (`simularCompra`, que não grava) e as imagens trocadas por imagens sintéticas;
+  - 11 de 12 no roteiro: a montagem que orienta, a sacola como janela, alterar sem duplicar, cancelar, remover e desfazer, o axe na sacola, o menu do celular, a barra do celular e a compra simulada com a tela de pagamento no topo;
+  - a que falhou era a expectativa do roteiro: a sacola tinha sido aberta sozinha depois de "Cancelar edição", um botão que deixa de existir, e o foco foi para um ponto lógico da página. Aberta pelo botão do cabeçalho, ela devolve o foco a ele (conferido à parte);
+  - a guarda só deixou passar a compra simulada, e nada foi bloqueado;
+  - linha de base antes e depois, sem mudança.
+
+## 6. Entrega 2: vitrine, cartões e página do produto (implementada no local)
+
+### 6.1 O que mudou
+
+**A vitrine do início** ([`vitrine-com-filtros.tsx`](../src/components/public/vitrine-com-filtros.tsx)):
+- uma grade só, com filtros por categoria ("Todas" e as categorias com produto na loja, cada uma com a quantidade), no lugar das seções por categoria;
+- o filtro vai para o endereço (`?categoria=`), e os links de categoria do cabeçalho, do menu do celular e da página do produto passaram a usá-lo;
+- os links antigos (`/#canetas`) continuam funcionando;
+- o HTML traz todos os produtos, e o filtro só esconde os outros; uma região de aviso anuncia a quantidade ao filtrar;
+- o "Ver todos", que levava à montagem, saiu;
+- [F, medido no app local com 7 produtos em 4 categorias] a distância entre o primeiro e o último cartão caiu de 1.813 para 452 px no computador e de 1.815 para 1.022 px no celular.
+
+**O cartão único** ([`product-card.tsx`](../src/components/public/product-card.tsx)), no início, na busca, nos favoritos e nos relacionados:
+- **sem elementos interativos aninhados** (alinhamento da Ana): o link principal é o nome, esticado sobre o cartão inteiro, e leva ao produto também pelo clique na foto. É um link de verdade, que abre em outra aba;
+- "Personalizar" (que abre a montagem já no produto) e o favorito são irmãos do link, por cima dele;
+- o nome da categoria aparece no cartão, útil agora que a grade é uma só;
+- com mais de uma foto, um indicador sempre visível ("3 fotos"), no lugar das setas e dos pontos que só apareciam com o mouse e não funcionavam no toque;
+- o favorito ganhou nome acessível com o produto e estado (`aria-pressed`).
+
+**Favoritos:** o cartão leva ao produto (antes, nada levava), "Personalizar" abre a montagem no produto (antes, recomeçava do zero), a categoria aparece pelo nome (antes, pelo slug), e a lista vazia leva ao catálogo.
+
+**Busca:** o mesmo cartão, com o nome da categoria.
+
+**A página do produto** ([`product-gallery.tsx`](../src/components/public/product-gallery.tsx)):
+- a foto principal aparece **inteira** (`object-contain`), e não recortada no quadrado; os cartões mantêm o recorte, como qualquer vitrine;
+- um toque ou clique **amplia** a foto em tela cheia, com setas, teclado (← e →), deslizar no toque, contador e Esc;
+- no toque, deslizar a foto principal também troca de foto;
+- as miniaturas expõem a selecionada (`aria-pressed`).
+
+**Relacionados:** o mesmo cartão, só da mesma categoria. Uma categoria com um produto não ganha a seção, sem preencher a lista com outros produtos (alinhamento da Ana).
+
+**Removido:** o carrossel de fotos dos cartões (`product-image-carousel.tsx`), que só a vitrine usava.
+
+### 6.2 Decisões técnicas
+
+- **O filtro muda o endereço com `history.replaceState`:** não refaz a página no servidor, e a lista vem inteira no HTML. Um link para `/?categoria=` refaz a página, que já chega filtrada, sem piscar.
+- **As setas do teclado na ampliação são ouvidas na fase de captura:** o Base UI interrompe a propagação das teclas dentro da janela (visto numa sonda), e antes disso as setas não funcionavam.
+- **A região de aviso da vitrine fica fora do ocultamento da janela da sacola:** o Base UI mantém acessíveis as regiões de aviso e os ancestrais delas, para os anúncios continuarem; o conteúdo da página continua oculto. O `test:sacola` passou a conferir o conteúdo, e não a tag `main` inteira.
+
+### 6.3 Testes
+
+| Bateria | Resultado |
+|---|---|
+| Unidade | 813 de 813 |
+| Lint e tipos | Sem erros |
+| `test:produtos` (novo) | 10 de 10 nos dois modos: a grade e os filtros, o cartão, os favoritos, a foto inteira e a ampliação (teclado e toque) e os relacionados |
+| `test:vitrine` | 12 de 12 nos dois modos |
+| `test:sacola` | Comum: 14 de 14. Demonstração: 13 de 13 |
+| `test:montagem` | 10 de 10 |
+| `test:acessibilidade` | 12 de 12 nos dois modos, sem regra nova nas páginas gerais |
+| `test:conta` | 7 de 7 |
+| `test:demonstracao` | 16 de 16 |
+| `test:hidratacao` (dois builds de produção) | 19 de 19 |
+
+**Capturas:** em [`docs/capturas/acabamento-entrega-2/`](capturas/acabamento-entrega-2/), tiradas no app local, no modo demonstração. Três produtos de ensaio, um por categoria como na produção, tinham fotos sintéticas nas proporções das fotos reais (verticais de 0,46 a 0,56, uma horizontal e uma quadrada) e foram apagados no fim. O "antes" foi tirado no código da `main` publicada. O catálogo local de exemplo tem um produto com nome de personagem de terceiros, que ficou arquivado durante as capturas e voltou a publicado no fim, pelas transições permitidas.
+
+### 6.4 Riscos remanescentes
+
+- **Foto inteira com fotos muito verticais:** ela ocupa cerca de metade da largura do quadro, com faixas laterais. É o preço de mostrar a peça inteira (decisão aprovada).
+- **Botões de filtro no celular:** com nomes longos de categoria, eles quebram em mais linhas. Com as quatro categorias da produção, cabem em duas.
+- **O banner, o contraste e o botão do WhatsApp** continuam para a entrega 3.
+
+## 7. Sequência
+
+1. Entrega 1: ✅ em produção desde 2027-01-02 (#109).
+2. Entrega 2: PR para revisão.
 3. Entrega 3.
 4. Entrega 4.
 5. Avaliação geral de acessibilidade (axe em todas as páginas) e medição dos tempos.

@@ -10,7 +10,9 @@
 //   F. nenhum texto menor que 12 px nas telas da compra;
 //   G. o botão de mostrar a senha com nome e no Tab;
 //   H. o WhatsApp: na demonstração, nenhum acesso (indicação discreta no cabeçalho e no
-//      rodapé); no modo comum, os acessos continuam.
+//      rodapé); no modo comum, os acessos continuam;
+//   I. a montagem abre sem deslocar o layout (avaliação final: o rodapé entrava na tela e
+//      era empurrado de novo, com CLS de 0,35 na produção), no computador e no celular.
 // Funciona nos dois modos.
 //
 // Uso: pnpm db:local; pnpm dev:local (ou MODO_DEMONSTRACAO=1 pnpm dev:local); pnpm test:base
@@ -174,6 +176,28 @@ try {
   confere(B, "celular com menos movimento: o banner não passa sozinho (\"Retomar\") e os controles não cobrem o texto nem o botão",
     s1 === s2 && /^Retomar/.test(rotulo ?? "") && sobreposto === "", `${s1} → ${s2}; ${rotulo}; sobrepostos: ${sobreposto || "nenhum"}`)
   await cel.close()
+
+  // I. a montagem sem deslocamento de layout ao abrir (CLS, somado por janelas como no Core Web Vitals)
+  const cls = {}
+  for (const [perfil, op] of [["computador", { viewport: { width: 1366, height: 900 } }], ["celular", { ...c.devices["iPhone 13"], defaultBrowserType: undefined }]]) {
+    const ctx = await c.contexto(op)
+    await ctx.addInitScript(() => {
+      window.__cls = 0
+      let s = { v: 0, i: 0, u: 0 }
+      new PerformanceObserver((l) => { for (const e of l.getEntries()) { if (e.hadRecentInput) continue; if (e.startTime - s.u > 1000 || e.startTime - s.i > 5000) s = { v: 0, i: e.startTime, u: e.startTime }; s.v += e.value; s.u = e.startTime; window.__cls = Math.max(window.__cls, s.v) } }).observe({ type: "layout-shift", buffered: true })
+    })
+    const p = await c.aba(ctx)
+    const valores = []
+    for (const rota of [`/pedido/novo?product=${c.PRODUTO}`, "/pedido/novo"]) {
+      await p.goto(APP + rota, { waitUntil: "networkidle" })
+      await p.waitForTimeout(1500)
+      valores.push(await p.evaluate(() => window.__cls))
+    }
+    cls[perfil] = valores.map((v) => Math.round(v * 1000) / 1000)
+    await ctx.close()
+  }
+  confere(B, "a montagem abre sem deslocar o layout (CLS abaixo de 0,1), com e sem produto, no computador e no celular",
+    Object.values(cls).flat().every((v) => v < 0.1), JSON.stringify(cls))
   codigo = c.resumo()
 } catch (e) {
   confere(B, "roteiro do navegador", false, e instanceof Error ? e.message.split("\n").slice(0, 3).join(" / ") : String(e))

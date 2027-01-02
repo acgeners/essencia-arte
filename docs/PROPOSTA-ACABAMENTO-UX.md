@@ -1,6 +1,6 @@
 # Etapa 5: acabamento visual e de UX
 
-> **Situação em 2027-01-02.** A avaliação e a proposta foram aprovadas pela Ana, junto com os alinhamentos da §2. As **entregas 1, 2 e 3** estão **em produção** desde 2027-01-02 (#109, §5.5; #110, §6.6; #111, §7.8). A **entrega 4** (painel e ferramentas de IA) está implementada no local, num PR para revisão, sem merge (§8).
+> **Situação em 2027-01-02: etapa encerrada.** A avaliação e a proposta foram aprovadas pela Ana, junto com os alinhamentos da §2. As **quatro entregas** estão **em produção** desde 2027-01-02 (#109, §5.5; #110, §6.6; #111, §7.8; #112, §8.9). A **avaliação final** de acessibilidade e desempenho (§10) encontrou cinco defeitos, corrigidos no PR da avaliação e cobertos por testes. A etapa se encerra com a publicação dessas correções (§10.6).
 >
 > **Objetivo** (decisão da Ana, 2027-01-01): demonstrar a qualidade de um software de comércio eletrônico de produtos personalizados, como portfólio. As melhorias devem beneficiar o sistema **independentemente dos produtos cadastrados**. O aprimoramento individual do catálogo não é retomado (etapa 4 encerrada: [`PROPOSTA-CONTEUDO-CATALOGO.md`](PROPOSTA-CONTEUDO-CATALOGO.md), §7).
 
@@ -450,7 +450,7 @@ Na demonstração, um "WhatsApp" que não abre conversa dava a impressão de um 
   - **As 2 falhas**, iguais no computador e no celular: o axe acusou `label-content-name-mismatch` na página de um produto com várias fotos. O contador "1/3" ficava dentro do botão da foto principal, como texto visível fora do nome acessível (WCAG 2.5.3). Isso vem da entrega 2. O local não pegou porque a página avaliada era a de um produto com uma foto só, sem contador: é o limite já registrado do resultado do axe, que vale para as telas, os estados e os dados avaliados. A correção entrou na entrega 4 (§8.4), com uma verificação no `test:produtos` num produto de três fotos.
 - **Banco de produção:** a linha de base, antes (`03-49-00`) e depois (`03-52-12`), difere só no horário da própria gravação.
 
-## 8. Entrega 4: painel e ferramentas de IA (implementada no local)
+## 8. Entrega 4: painel e ferramentas de IA (em produção desde 2027-01-02)
 
 Autorizada pela Ana em 2027-01-02, junto com o merge da entrega 3. O pedido: considerar o efeito dos novos tokens no painel (navegação lateral, selos e formulários), priorizar a consistência visual, a produtividade e a correção dos problemas já identificados (§3 e §4), sem funções novas fora do escopo.
 
@@ -599,13 +599,133 @@ Duas falhas da primeira rodada foram corrigidas e refeitas:
 - **Bordas decorativas:** a única que o token novo tinha escurecido sem necessidade era a do botão "Adicionar outro aplicativo" (Segurança), que tem texto. Ela voltou à borda decorativa. Continuam com o token, por serem o limite do controle: a moldura do filtro de categoria, a área de envio de fotos e o círculo de seleção do editor de fotos.
 - **Resultado:** 23 campos no painel e 21 por aparelho na loja, todos com contorno e foco de 3:1 ou mais. É o que foi medido nessas telas e nesses estados: não é uma certificação de conformidade.
 
+### 8.9 Publicação
+
+- **Merge:** PR #112 por squash (`0635ebf`), às 06:44:19 UTC de 2027-01-02, depois da revisão da §8.8, com os testes e a CI verdes e a `segredos` verde no último commit (autorizado pela Ana sem nova rodada). A produção respondeu com a versão nova às 06:44:59.
+- **Verificações na produção** (só leitura, imagens sintéticas, nenhuma ação do servidor): 10 de 10, no computador e no celular.
+  - **A galeria:** nos 6 produtos publicados, todos com várias fotos, o contador "1/N" fica fora do botão da foto, e o axe não detecta violações nessas páginas. São as 2 falhas da §7.8, resolvidas.
+  - **Os campos da loja:** contorno e foco de 3:1 no cabeçalho, no menu do celular, em entrar, em criar conta e no acompanhamento.
+  - **O login sem comunicação:** com o envio bloqueado no navegador, o aviso aparece, o botão volta a "Entrar" e o foco vai à senha. Nenhum pedido chegou ao servidor.
+  - **O painel sem sessão** leva ao login.
+- **Banco de produção:** a linha de base, antes (`06-43-46`) e depois (`06-46-27`), difere só no horário da própria gravação.
+
 ## 9. Sequência
 
 1. Entrega 1: ✅ em produção desde 2027-01-02 (#109).
 2. Entrega 2: ✅ em produção desde 2027-01-02 (#110).
 3. Entrega 3: ✅ em produção desde 2027-01-02 (#111).
-4. Entrega 4: PR para revisão.
-5. Avaliação geral de acessibilidade (axe em todas as páginas) e medição dos tempos.
-6. Etapa 6, com as capturas do README tiradas depois do acabamento.
+4. Entrega 4: ✅ em produção desde 2027-01-02 (#112).
+5. Avaliação final de acessibilidade e desempenho: ✅ feita em 2027-01-02 (§10), com as correções no PR da avaliação.
+6. Etapa 6 (documentação e apresentação do portfólio), com as capturas do README tiradas depois do acabamento: proposta apresentada à Ana em 2027-01-02.
 
 Cada entrega é um PR, com a documentação dentro, e o merge depende de aprovação.
+
+## 10. Avaliação final de acessibilidade e desempenho (2027-01-02)
+
+Prevista na §9 e no VF-16 (`docs/PLANO-VALIDACAO-FUNCIONAL.md`). Feita na produção, só leitura, logo depois da publicação da entrega 4 (`0635ebf`). Os estados que pedem interação foram avaliados no local. Os números são medidos [F]; as leituras estão marcadas.
+
+### 10.1 Acessibilidade: cobertura
+
+- **Produção, no Chromium:** computador (1366×900) e celular (iPhone 13), com menos movimento e imagens sintéticas. Só passaram leituras, e nenhuma ação do servidor.
+  - **As 17 páginas públicas:** início, busca (com e sem resultado), os 6 produtos publicados, favoritos, montagem (com e sem produto), acompanhamento, demonstração, conta, login e a página de erro.
+  - **O axe,** com as regras da WCAG 2.2 A e AA, nas 34 telas (17 páginas nos dois aparelhos).
+  - **O teclado,** no computador: Tab do topo até voltar ao começo e Shift+Tab de volta, em cada página, com 447 paradas. Em cada parada, o indicador de foco contra o fundo de fora (1.4.11) e se o elemento focado ficou inteiro atrás do cabeçalho fixo (2.4.11).
+  - **A reorganização:** as 17 páginas em 320 px de largura, o equivalente a 1280 px com 400% de zoom (1.4.10).
+- **No local, modo comum:** os estados que uma leitura da produção não alcança.
+  - **Na loja,** pelo `test:acessibilidade`: a montagem com pendência e o resumo, a sacola com "Desfazer", o finalizar, o endereço (com o CEP simulado), o menu do celular, entrar e criar conta.
+  - **No painel,** pelo `test:painel-base`: as 14 páginas do menu, o formulário do produto, a sugestão de descrição e os formulários de um pedido de apoio, além das baterias do painel.
+
+### 10.2 Acessibilidade: resultados
+
+| Verificação | Na produção, antes das correções | Depois |
+|---|---|---|
+| axe, 34 telas | nenhuma violação detectada | igual |
+| Contraste que o axe não decide ("incompleto") | 69 elementos, texto sobre degradê ou imagem (o banner) | o banner foi medido à parte na entrega 3, sem falhas (§7.7) |
+| Foco escondido pelo cabeçalho fixo (2.4.11), com Shift+Tab | 3 elementos inteiros atrás do cabeçalho: o favorito de um cartão na busca, "Ver produtos" nos favoritos e um filtro do acompanhamento. A navegação do topo do produto ficava parcialmente coberta, o que o nível AA aceita | nenhum |
+| Indicador de foco (1.4.11) | o botão base, em "Entrar" e "Criar conta": anel a 50%, com 2,07:1; "Criar minha peça agora", no fim do início: contorno na cor da própria seção, com 1:1 | 5,2 a 5,6:1; contorno branco |
+| 320 px (1.4.10) | 16 de 17 páginas. O início rolava na horizontal (346 px): a linha de números da "Nossa história" não quebrava | as 17 |
+| Contorno e foco dos campos (1.4.11) | conferidos na revisão da entrega 4 (§8.8) | 21 campos por aparelho na loja e 23 no painel |
+
+O indicador do botão "Criar minha peça agora" não depende do degradê: a seção é da cor principal, sólida, e o contorno padrão usa essa mesma cor. No Chrome sobrava um halo branco, mas a visibilidade não pode depender do navegador (§7.7).
+
+### 10.3 Desempenho: cobertura e resultados
+
+- **Como foi medido:**
+  - na produção, a partir desta máquina;
+  - 4 páginas: início, um produto, busca e montagem com produto;
+  - 3 carregamentos sem cache por página, contando a mediana.
+- **Perfis:**
+  - **celular:** iPhone 13, com a rede "4G lento" (150 ms de latência e 1,6 Mbps de descida) e a CPU 4× mais lenta, que é o perfil móvel do Lighthouse;
+  - **computador:** sem limitação.
+- **Fotos:** as reais carregaram, porque o LCP depende delas, sem captura nem gravação. Nenhum envio além de leituras.
+
+| Página | Celular: FCP | Celular: LCP | Celular: CLS | Celular: transferido (JS) | Computador: FCP | Computador: LCP | Computador: CLS |
+|---|---|---|---|---|---|---|---|
+| Início | 2,66 s | 2,96 s (texto do banner) | 0,002 | 772 KB (353 KB) | 0,37 s | 0,74 s | 0 |
+| Produto | 2,27 s | 3,97 s (foto principal) | 0,002 | 716 KB (308 KB) | 0,32 s | 0,64 s | 0 |
+| Busca | 2,20 s | 2,96 s (foto de um cartão) | 0,003 | 630 KB (307 KB) | 0,34 s | 0,46 s | 0 |
+| Montagem | 2,26 s | 2,26 s | **0,353** | 664 KB (318 KB) | 0,36 s | 0,70 s | **0,363** |
+
+- **O bloqueio do processamento** (TBT) ficou abaixo de 30 ms em todas as medições.
+- **O tempo até o primeiro byte da resposta final,** medido com o `curl` (5 vezes por página), ficou entre 200 e 250 ms.
+  - Uma função que partiu a frio levou cerca de 1,07 s num dos carregamentos.
+  - O navegador informa cerca de 40 ms porque conta a primeira resposta, as Early Hints (103) que a Vercel manda da borda.
+- **O CLS da montagem:** a montagem desenhava primeiro um cartão curto (a preparação da entrada), e o rodapé entrava na tela. Cerca de 40 ms depois, a montagem o empurrava de novo. É a faixa ruim do Core Web Vitals (acima de 0,25). Com a montagem ocupando pelo menos a altura da tela, o CLS foi a 0 no local, nos dois aparelhos.
+
+**Leitura [I]:**
+- **No computador:** tudo fica dentro dos limites bons do Core Web Vitals (LCP até 2,5 s, CLS até 0,1), com a montagem corrigida.
+- **No celular, com a limitação forte:**
+  - o LCP fica entre 2,3 e 4,0 s, na faixa "precisa melhorar" no produto, no início e na busca;
+  - o primeiro desenho passa de 2 s por causa do JavaScript (307 a 353 KB comprimidos) na rede lenta;
+  - o processamento é baixo, então o custo é de transferência;
+  - a foto principal do produto já é pré-carregada (`preload`).
+
+**[R]** O desempenho no celular não bloqueia a apresentação do portfólio. Uma melhoria seria uma frente própria, fora desta etapa:
+- o EF-1: a loja inteira é renderizada a cada acesso, e um cache das páginas do catálogo reduziria o tempo do servidor;
+- a redução do JavaScript da loja.
+
+### 10.4 Limitações reais das medições
+
+- **Ferramentas e navegador:**
+  - só automática e no Chromium;
+  - sem leitor de tela real (VoiceOver, TalkBack, NVDA);
+  - sem Safari nem Firefox;
+  - sem aparelhos reais (o VF-08 segue com a Ana).
+- **Critérios avaliados:** o axe detecta só parte dos critérios da WCAG. As medidas próprias cobrem o contorno e o foco (1.4.11), o foco escondido (2.4.11) e a reorganização (1.4.10), nas telas avaliadas. Não foram avaliados:
+  - o texto ampliado a 200% (1.4.4);
+  - o espaçamento do texto (1.4.12);
+  - a ordem e a estrutura lidas por um leitor de tela;
+  - a compreensão dos textos.
+- **Contraste sobre degradê:** fica fora da medida automática; o banner foi medido à parte na entrega 3.
+- **A produção está em modo demonstração:** o checkout comercial foi avaliado no local.
+- **O painel** foi avaliado no local, nas 14 páginas e nos formulários principais. O painel da produção pede o login da Ana e não foi avaliado aqui.
+- **Desempenho:**
+  - é medição de laboratório, a partir de uma máquina e de um lugar, com 3 carregamentos por página;
+  - não são dados de campo, de pessoas reais;
+  - o perfil do celular simula a rede e a CPU, e não um aparelho.
+- **Não é certificação:** o resultado vale para as telas, os estados e os dados avaliados, e não é uma certificação de conformidade com a WCAG.
+
+### 10.5 Correções (PR da avaliação final)
+
+| Defeito | Correção | Teste |
+|---|---|---|
+| Foco escondido pelo cabeçalho (2.4.11) | o recuo das âncoras (`scroll-margin-top`) vale também para os links, botões, campos e elementos com `tabindex` do `main`. As janelas fixas (sacola e menu) ficam fora dele, como antes, então o motivo de não usar o `scroll-padding` no `<html>` continua valendo | `test:acessibilidade`: teclado em 6 páginas, ida e volta, nada escondido |
+| Anel de foco do botão base (2,07:1) | a cor inteira do token, com 2 px de afastamento do botão | o mesmo, com o indicador de 3:1 |
+| "Criar minha peça agora" (1:1) | contorno branco explícito, afastado do botão | o mesmo |
+| Início em 320 px | o espaço entre os números da "Nossa história" passa a 12 px abaixo de 375 px de largura (24 px a partir daí, como antes) | `test:acessibilidade`: 10 páginas em 320 px |
+| CLS da montagem (0,35) | a montagem e a espera dela ocupam pelo menos a altura da tela | `test:base`: CLS abaixo de 0,1, com e sem produto, nos dois aparelhos. Com o código anterior, ele acusou 0,378 e 0,18 |
+
+O auxiliar novo `tests/helpers/foco-pelo-teclado.mjs` percorre a página com Tab e Shift+Tab e mede cada parada.
+
+### 10.6 Encerramento
+
+- **Critérios [F]:**
+  - os critérios de aceite das quatro entregas (§4) foram atendidos e publicados, com as verificações na produção;
+  - a avaliação final foi feita, com a cobertura e as limitações registradas;
+  - os defeitos encontrados foram corrigidos e cobertos por testes, no PR da avaliação.
+- **A etapa 5 se encerra** com a publicação desse PR e as verificações habituais na produção.
+- **Sem migration, chamada paga nem alteração do catálogo** em toda a etapa.
+- **Ficam registrados, sem bloquear:**
+  - o LCP no celular com a limitação forte (§10.3) e o EF-1;
+  - a folga pequena da borda dos campos nos fundos tingidos (§8.8);
+  - as validações que dependem da Ana: aparelhos reais (VF-08) e o painel publicado.

@@ -337,7 +337,10 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
   return (
     <CatalogProvider catalog={catalog}>
       <TentativaProvider value={tentou}>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* Pelo menos a altura da tela: a preparação da entrada (um cartão curto) trazia o
+          rodapé para a tela, e a montagem o empurrava de novo ao aparecer (CLS de 0,35 na
+          produção; avaliação final da etapa 5). */}
+      <div className="mx-auto min-h-dvh max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {isPreparingEntry ? (
           <div className="rounded-[var(--radius-xl)] border border-border bg-card p-6 shadow-soft">
             <div className="h-8 w-56 animate-pulse rounded-[var(--radius-md)] bg-muted" />

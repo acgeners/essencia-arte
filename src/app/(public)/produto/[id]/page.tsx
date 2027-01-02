@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import Image from "next/image"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft, ArrowRight, Clock, Sparkles } from "lucide-react"
@@ -7,6 +6,7 @@ import { getFullCatalog } from "@/server/queries/catalog"
 import { formatBRL } from "@/lib/format"
 import { ProductGallery } from "@/components/public/product-gallery"
 import { FavoriteButton } from "@/components/public/favorite-button"
+import { ProductCard } from "@/components/public/product-card"
 import { ScrollToTop } from "@/components/public/scroll-to-top"
 import { descricaoParaBuscadores } from "@/lib/catalogo/descricao"
 
@@ -61,7 +61,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
           <>
             <span className="text-muted-foreground/50">/</span>
             <Link
-              href={`/#${category.slug}`}
+              href={`/?categoria=${category.slug}#catalogo`}
               className="transition-colors hover:text-foreground"
             >
               {category.name}
@@ -74,7 +74,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
         {/* Gallery */}
         <div className="relative">
           <ProductGallery productName={product.name} images={product.images} />
-          <FavoriteButton productId={product.id} className="absolute right-3 top-3 z-10" />
+          <FavoriteButton productId={product.id} nome={product.name} className="absolute right-3 top-3 z-10" />
         </div>
 
         {/* Info */}
@@ -155,35 +155,14 @@ export default async function ProductDetailPage({ params }: PageProps) {
           <h2 className="font-display text-2xl font-semibold text-foreground">
             Você também pode gostar
           </h2>
-          <div className="mt-6 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
+          {/* Só os da mesma categoria: nada de completar a lista só para ocupar espaço. */}
+          <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 lg:grid-cols-4">
             {relatedProducts.map((p) => (
-              <Link
-                key={p.id}
-                href={`/produto/${p.id}`}
-                className="group flex flex-col"
-              >
-                <div className="relative aspect-square overflow-hidden rounded-[var(--radius-xl)] bg-muted">
-                  {p.images?.[0] ? (
-                    <Image
-                      src={p.images[0]}
-                      alt={p.name}
-                      fill
-                      sizes="(max-width: 640px) 50vw, 25vw"
-                      className="object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : null}
-                </div>
-                <div className="mt-3 flex flex-col gap-1 px-0.5">
-                  <h3 className="text-sm font-semibold leading-snug text-foreground line-clamp-2">
-                    {p.name}
-                  </h3>
-                  <p className="text-base font-bold text-foreground">
-                    {formatBRL(p.basePrice)}
-                  </p>
-                </div>
-              </Link>
+              <li key={p.id}>
+                <ProductCard produto={p} mostrarPersonalizar={false} mostrarFavorito={false} sizes="(max-width: 1024px) 50vw, 300px" />
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
     </div>

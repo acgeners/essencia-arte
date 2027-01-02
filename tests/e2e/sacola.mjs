@@ -205,8 +205,20 @@ try {
   const dialogo = p.getByRole("dialog", { name: "Minha Sacola" })
   await dialogo.waitFor()
   await p.waitForTimeout(400) // a animação de abertura termina
-  const modal = (await dialogo.getAttribute("aria-modal")) === "true" &&
-    (await p.evaluate(() => ["header", "main", "footer"].every((t) => document.querySelector(t)?.closest("[aria-hidden=true]"))))
+  const atributoModal = await dialogo.getAttribute("aria-modal")
+  // O Base UI deixa de fora as regiões de aviso (aria-live) e os ancestrais delas, para os
+  // anúncios continuarem: o que conta é o conteúdo da página estar oculto.
+  const regioes = await p.evaluate(() => {
+    const oculto = (e) => !!e?.closest("[aria-hidden=true]")
+    const main = document.querySelector("main")
+    const conteudo = [...(main?.querySelectorAll("a[href], button, h2, img") ?? [])]
+    return [
+      `header:${oculto(document.querySelector("header")) ? "oculto" : "VISÍVEL"}`,
+      `footer:${oculto(document.querySelector("footer")) ? "oculto" : "VISÍVEL"}`,
+      `conteúdo de main:${conteudo.length && conteudo.every(oculto) ? "oculto" : `VISÍVEL (${conteudo.filter((e) => !oculto(e)).map((e) => e.tagName.toLowerCase() + ":" + (e.textContent || "").trim().slice(0, 20)).slice(0, 3).join(", ")})`}`,
+    ]
+  })
+  const modal = atributoModal === "true" && regioes.every((r) => r.endsWith(":oculto"))
   const focoAoAbrir = await foco(p)
   const tabs = []
   // As "guardas" de foco do Base UI devolvem o foco para dentro num instante seguinte ao Tab.
@@ -223,7 +235,7 @@ try {
   const focoAoFechar = await foco(p)
   confere(B, "F. sacola como janela: nome e aria-modal (o resto da página escondido do leitor de tela); o foco entra, não sai com Tab e volta ao botão; a página não rola por trás; Esc fecha",
     modal && focoAoAbrir.naSacola && tabs.every(Boolean) && posAberta === posAntes && posComRoda === posAntes && yDepois === yAntes && /Meu pedido/.test(focoAoFechar.texto),
-    `aria-modal ${modal}; foco ao abrir ${JSON.stringify(focoAoAbrir)}; Tab dentro ${tabs.filter(Boolean).length}/12; conteúdo ${posAntes}→${posAberta}→${posComRoda} (roda do mouse); rolagem ${yAntes}→${yDepois} ao fechar; foco ao fechar "${focoAoFechar.texto}"`)
+    `aria-modal ${atributoModal}; ${regioes.join(" ")}; foco ao abrir ${JSON.stringify(focoAoAbrir)}; Tab dentro ${tabs.filter(Boolean).length}/12; conteúdo ${posAntes}→${posAberta}→${posComRoda} (roda do mouse); rolagem ${yAntes}→${yDepois} ao fechar; foco ao fechar "${focoAoFechar.texto}"`)
 
   const cel = await c.contexto({ ...c.devices["iPhone 13"], defaultBrowserType: undefined })
   const m = await c.aba(cel)

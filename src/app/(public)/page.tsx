@@ -1,18 +1,23 @@
 import Link from "next/link"
 import { Heart, ArrowRight, Shield, MessageCircle, Truck, HandHeart } from "lucide-react"
 import { getFullCatalog } from "@/server/queries/catalog"
-import { formatBRL } from "@/lib/format"
 import { PromoBanner } from "@/components/public/promo-banner"
-import { ProductImageCarousel } from "@/components/public/product-image-carousel"
+import { VitrineComFiltros } from "@/components/public/vitrine-com-filtros"
 import { menorPrecoPorCategoria } from "@/lib/vitrine"
 
 export default async function HomePage() {
   const catalog = await getFullCatalog()
 
-  const productsByCategory = catalog.categories.map(category => ({
-    ...category,
-    products: catalog.products.filter(p => p.categorySlug === category.slug)
-  })).filter(c => c.products.length > 0)
+  // Só as categorias com produto na loja, na ordem do catálogo. O filtro (?categoria=) a
+  // vitrine lê do endereço, no servidor e no navegador.
+  const categorias = catalog.categories
+    .filter((c) => catalog.products.some((p) => p.categorySlug === c.slug))
+    .map((c) => ({ slug: c.slug, name: c.name }))
+  // A ordem da grade segue a das categorias (como nas seções de antes).
+  const ordem = new Map(categorias.map((c, i) => [c.slug, i]))
+  const produtos = [...catalog.products]
+    .sort((a, b) => (ordem.get(a.categorySlug) ?? 99) - (ordem.get(b.categorySlug) ?? 99))
+    .map((p) => ({ id: p.id, name: p.name, basePrice: p.basePrice, images: p.images, categorySlug: p.categorySlug }))
 
   // O selo "A partir de" do banner: o menor preço publicado de cada categoria (COE-30).
   const aPartirDe = menorPrecoPorCategoria(catalog.products)
@@ -22,67 +27,8 @@ export default async function HomePage() {
       {/* 1. Banner promocional */}
       <PromoBanner aPartirDe={aPartirDe} />
 
-      {/* 2. Catálogo de produtos */}
-      <section className="py-14 md:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          {productsByCategory.map((category, categoryIndex) => (
-            <div key={category.id} id={category.slug} className="mb-16 last:mb-0 scroll-mt-36">
-              <div className="mb-6 flex items-end justify-between">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-widest text-primary">Coleção</p>
-                  <h2 className="mt-1 font-display text-2xl font-semibold text-foreground sm:text-3xl">
-                    {category.name}
-                  </h2>
-                </div>
-                <Link
-                  href={`/pedido/novo?category=${category.slug}`}
-                  className="flex items-center gap-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  Ver todos <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
-	                {category.products.map((product, productIndex) => (
-	                  <div key={product.id} className="group flex flex-col">
-	                    <ProductImageCarousel
-	                      productId={product.id}
-	                      productName={product.name}
-	                      images={product.images}
-	                      eager={categoryIndex === 0 && productIndex < 4}
-	                    />
-                    <div className="mt-3 flex flex-col gap-1 px-0.5">
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                        {category.name}
-                      </p>
-                      <h3 className="text-sm font-semibold leading-snug text-foreground line-clamp-2">
-                        {product.name}
-                      </h3>
-                      <p className="text-base font-bold text-foreground">
-                        {formatBRL(product.basePrice)}
-                      </p>
-                      <div className="mt-2 flex flex-col gap-2">
-                        <Link
-                          href={`/produto/${product.id}`}
-                          className="flex h-9 items-center justify-center rounded-full border border-foreground bg-white text-xs font-bold uppercase tracking-widest text-foreground transition-all hover:bg-foreground hover:text-white"
-                        >
-                          Ver produto
-                        </Link>
-                        <Link
-                          href={`/pedido/novo?category=${category.slug}&product=${product.id}`}
-                          className="flex h-9 items-center justify-center rounded-full bg-primary text-xs font-bold uppercase tracking-widest text-primary-foreground transition-all hover:bg-primary/90"
-                        >
-                          Personalizar
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* 2. Catálogo de produtos: uma grade, com filtros por categoria (etapa 5, entrega 2) */}
+      <VitrineComFiltros categorias={categorias} produtos={produtos} />
 
       {/* 3. Como funciona + brand story */}
       <section id="como-funciona" className="scroll-mt-36 bg-muted/30 py-20 md:py-28">

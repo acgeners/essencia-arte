@@ -279,7 +279,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                       {categories.map((cat) => (
                         <Link
                           key={cat.slug}
-                          href={`/#${cat.slug}`}
+                          href={`/?categoria=${cat.slug}#catalogo`}
                           onClick={() => setIsColecoesOpen(false)}
                           className="group flex items-start gap-3 rounded-[var(--radius-lg)] p-3 transition-colors hover:bg-muted"
                         >
@@ -317,7 +317,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
             {categories.map((cat) => (
               <Link
                 key={cat.slug}
-                href={`/#${cat.slug}`}
+                href={`/?categoria=${cat.slug}#catalogo`}
                 className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground transition-all hover:text-primary"
               >
                 {cat.name}
@@ -357,7 +357,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
               {categories.map((cat) => (
                 <Link
                   key={cat.slug}
-                  href={`/#${cat.slug}`}
+                  href={`/?categoria=${cat.slug}#catalogo`}
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="flex items-center gap-3 rounded-[var(--radius-lg)] px-3 py-3 transition-colors hover:bg-muted"
                 >

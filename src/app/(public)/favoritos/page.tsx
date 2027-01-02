@@ -25,7 +25,10 @@ export default async function FavoritosPage() {
           </div>
         </div>
 
-        <FavoritesGrid products={catalog.products} />
+        <FavoritesGrid
+          products={catalog.products.map((p) => ({ id: p.id, name: p.name, basePrice: p.basePrice, images: p.images, categorySlug: p.categorySlug }))}
+          categorias={Object.fromEntries(catalog.categories.map((c) => [c.slug, c.name]))}
+        />
 
       </div>
     </div>

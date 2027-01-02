@@ -4,7 +4,7 @@ import { storeWhatsAppUrl } from "@/lib/whatsapp"
 
 const footerLinks = {
   loja: [
-    { label: "Produtos", href: "/", external: false },
+    { label: "Produtos", href: "/#catalogo", external: false },
     { label: "Como funciona", href: "/#como-funciona", external: false },
     { label: "Acompanhar pedido", href: "/pedido/acompanhar", external: false },
   ],

@@ -145,9 +145,9 @@ export default async function HomePage() {
           <h2 className="font-display text-3xl font-semibold text-white sm:text-4xl">
             Transformamos ideias em
             <br />
-            <em className="italic text-white/80">lembranças únicas.</em>
+            <em className="italic text-white/90">lembranças únicas.</em>
           </h2>
-          <p className="mt-4 text-white/70">Cada detalhe, feito com amor. ❤️</p>
+          <p className="mt-4 text-white/90">Cada detalhe, feito com amor. ❤️</p>
           <Link
             href="/pedido/novo"
             className="mt-8 inline-flex items-center gap-2 rounded-full bg-white px-8 py-3.5 text-sm font-bold text-primary shadow-elevated transition-all hover:bg-white/90"

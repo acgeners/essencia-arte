@@ -24,7 +24,7 @@ const slides = [
     emoji: "💐",
     bg: "from-[#2A1810] via-[#3D2318] to-[#2A1810]",
     tagBg: "bg-primary/30 text-white/90",
-    accentColor: "text-primary",
+    accentColor: "text-primary-claro",
     ctaBg: "bg-primary hover:bg-primary/90 text-white",
     badgeStyle: "bg-white/10 text-white/70",
   },
@@ -56,7 +56,7 @@ const slides = [
     bg: "from-[#0f2b1f] via-[#1a4532] to-[#0f2b1f]",
     tagBg: "bg-emerald-400/20 text-emerald-300",
     accentColor: "text-emerald-400",
-    ctaBg: "bg-emerald-500 hover:bg-emerald-400 text-white",
+    ctaBg: "bg-emerald-700 hover:bg-emerald-600 text-white",
     badgeStyle: "bg-white/10 text-white/70",
   },
 ]

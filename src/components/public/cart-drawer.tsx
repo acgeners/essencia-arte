@@ -1459,7 +1459,7 @@ function PaymentView({
           <button
             type="button"
             onClick={onWhatsApp}
-            className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-lg)] bg-[#25D366] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#1da851]"
+            className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-lg)] bg-[#0F7A40] px-6 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#0C6535]"
           >
             <MessageCircle className="h-4 w-4" />
             Enviar comprovante no WhatsApp

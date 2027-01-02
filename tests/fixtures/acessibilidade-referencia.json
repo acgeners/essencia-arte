@@ -1,6 +1,6 @@
 {
   "demonstracao": {
-    "gravadaEm": "2027-01-01",
+    "gravadaEm": "2027-01-02",
     "regras": [
       "wcag2a",
       "wcag2aa",
@@ -9,102 +9,24 @@
       "wcag22aa"
     ],
     "paginas": {
-      "computador /": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 27
-        },
-        "target-size": {
-          "impacto": "serious",
-          "elementos": 3
-        }
-      },
-      "computador /produto/[id]": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 2
-        }
-      },
-      "computador /busca": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 5
-        }
-      },
-      "computador /favoritos": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "computador /pedido/novo": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 3
-        }
-      },
-      "computador /pedido/acompanhar": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "computador /demonstracao": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 2
-        }
-      },
-      "celular /": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 26
-        },
-        "target-size": {
-          "impacto": "serious",
-          "elementos": 3
-        }
-      },
-      "celular /produto/[id]": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 2
-        }
-      },
-      "celular /busca": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 5
-        }
-      },
-      "celular /favoritos": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "celular /pedido/novo": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 3
-        }
-      },
-      "celular /pedido/acompanhar": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "celular /demonstracao": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 2
-        }
-      }
+      "computador /": {},
+      "computador /produto/[id]": {},
+      "computador /busca": {},
+      "computador /favoritos": {},
+      "computador /pedido/novo": {},
+      "computador /pedido/acompanhar": {},
+      "computador /demonstracao": {},
+      "celular /": {},
+      "celular /produto/[id]": {},
+      "celular /busca": {},
+      "celular /favoritos": {},
+      "celular /pedido/novo": {},
+      "celular /pedido/acompanhar": {},
+      "celular /demonstracao": {}
     }
   },
   "comum": {
-    "gravadaEm": "2027-01-01",
+    "gravadaEm": "2027-01-02",
     "regras": [
       "wcag2a",
       "wcag2aa",
@@ -113,98 +35,20 @@
       "wcag22aa"
     ],
     "paginas": {
-      "computador /": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 27
-        },
-        "target-size": {
-          "impacto": "serious",
-          "elementos": 3
-        }
-      },
-      "computador /produto/[id]": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 2
-        }
-      },
-      "computador /busca": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 5
-        }
-      },
-      "computador /favoritos": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "computador /pedido/novo": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 3
-        }
-      },
-      "computador /pedido/acompanhar": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "computador /demonstracao": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "celular /": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 26
-        },
-        "target-size": {
-          "impacto": "serious",
-          "elementos": 3
-        }
-      },
-      "celular /produto/[id]": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 2
-        }
-      },
-      "celular /busca": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 5
-        }
-      },
-      "celular /favoritos": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "celular /pedido/novo": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 3
-        }
-      },
-      "celular /pedido/acompanhar": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      },
-      "celular /demonstracao": {
-        "color-contrast": {
-          "impacto": "serious",
-          "elementos": 1
-        }
-      }
+      "computador /": {},
+      "computador /produto/[id]": {},
+      "computador /busca": {},
+      "computador /favoritos": {},
+      "computador /pedido/novo": {},
+      "computador /pedido/acompanhar": {},
+      "computador /demonstracao": {},
+      "celular /": {},
+      "celular /produto/[id]": {},
+      "celular /busca": {},
+      "celular /favoritos": {},
+      "celular /pedido/novo": {},
+      "celular /pedido/acompanhar": {},
+      "celular /demonstracao": {}
     }
   }
 }

@@ -45,7 +45,7 @@ export default async function SearchPage({
           </p>
           <Link
             href="/#catalogo"
-            className="mt-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90"
+            className="mt-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary-hover"
           >
             Ver coleções
           </Link>

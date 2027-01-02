@@ -349,7 +349,7 @@ export function SugestaoDeDescricao({
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none",
                 // Antes da primeira sugestão, gerar é a ação principal; depois, é "Usar esta descrição".
-                sugestao ? "border border-border bg-background text-foreground hover:bg-muted" : "bg-primary text-primary-foreground hover:bg-primary/90",
+                sugestao ? "border border-border bg-background text-foreground hover:bg-muted" : "bg-primary text-primary-foreground hover:bg-primary-hover",
               )}
             >
               {gerando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : sugestao ? <RefreshCw className="size-4" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
@@ -412,7 +412,7 @@ export function SugestaoDeDescricao({
                   disabled={!sugestao.texto.trim() || tamanhoDaSugestao > DESCRICAO_MAXIMA}
                   aria-describedby={tamanhoDaSugestao > DESCRICAO_MAXIMA ? "limite-sugestao" : undefined}
                   data-testid="usar-sugestao"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
                 >
                   <Check className="size-4" aria-hidden /> Usar esta descrição
                 </button>

@@ -140,7 +140,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
           <div className="mt-10 flex flex-col gap-3 sm:flex-row">
             <Link
               href={`/pedido/novo?category=${product.categorySlug}&product=${product.id}`}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-[var(--radius-xl)] bg-primary px-8 py-3.5 text-sm font-bold uppercase tracking-widest text-primary-foreground shadow-md transition-all hover:bg-primary/85 hover:shadow-lg active:scale-[0.98]"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-[var(--radius-xl)] bg-primary px-8 py-3.5 text-sm font-bold uppercase tracking-widest text-primary-foreground shadow-md transition-all hover:bg-primary-hover hover:shadow-lg active:scale-[0.98]"
             >
               Personalizar
               <ArrowRight className="h-4 w-4" />

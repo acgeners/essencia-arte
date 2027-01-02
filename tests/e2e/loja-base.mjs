@@ -62,9 +62,27 @@ try {
   await p.keyboard.press("Enter")
   await p.waitForTimeout(200)
   const noConteudo = await p.evaluate(() => document.activeElement?.id)
-  confere(B, "navegação marcada (cabeçalho e rodapé) e o primeiro Tab é \"Pular para o conteúdo\", que leva ao conteúdo",
-    navs.includes("Categorias") && navs.includes("rodape-loja") && primeiro === "Pular para o conteúdo" && noConteudo === "conteudo",
-    `navs ${navs.join(", ")}; primeiro Tab "${primeiro}"; foco ${noConteudo}`)
+  // Revisão antes do merge: além do foco, o conteúdo tem de aparecer abaixo do cabeçalho fixo
+  // (antes, o <main> ia para o topo da tela, atrás dele). Na busca, com a página rolada, o
+  // título visível ("Busca") é o começo do conteúdo.
+  const posicao = async () => p.evaluate(() => {
+    const cab = Math.round(document.querySelector("[data-cabecalho-fixo]").getBoundingClientRect().bottom)
+    const h1 = [...document.querySelectorAll("main h1")].find((h) => !h.classList.contains("sr-only"))
+    return { cab, main: Math.round(document.querySelector("main").getBoundingClientRect().top), h1: h1 ? Math.round(h1.getBoundingClientRect().top) : null }
+  })
+  const noInicio = await posicao()
+  await p.goto(APP + "/busca?q=caneta", { waitUntil: "networkidle" })
+  await p.evaluate(() => scrollTo({ top: 500, behavior: "instant" }))
+  await p.evaluate(() => { const a = document.createElement("span"); a.tabIndex = -1; document.body.prepend(a); a.focus({ preventScroll: true }); a.remove() })
+  await p.keyboard.press("Tab")
+  await p.keyboard.press("Enter")
+  // Sem a preferência por menos movimento, a rolagem é suave: espera ela parar.
+  await p.evaluate(() => new Promise((fim) => { let antes = -1, iguais = 0; const passo = () => { if (scrollY === antes && ++iguais > 5) return fim(); if (scrollY !== antes) iguais = 0; antes = scrollY; requestAnimationFrame(passo) }; passo() }))
+  const naBusca = await posicao()
+  const visivel = noInicio.main >= noInicio.cab - 1 && naBusca.main >= naBusca.cab - 1 && naBusca.h1 !== null && naBusca.h1 >= naBusca.cab
+  confere(B, "navegação marcada (cabeçalho e rodapé) e o primeiro Tab é \"Pular para o conteúdo\", que leva o foco ao conteúdo e o deixa visível abaixo do cabeçalho",
+    navs.includes("Categorias") && navs.includes("rodape-loja") && primeiro === "Pular para o conteúdo" && noConteudo === "conteudo" && visivel,
+    `navs ${navs.join(", ")}; primeiro Tab "${primeiro}"; foco ${noConteudo}; início ${JSON.stringify(noInicio)}; busca rolada ${JSON.stringify(naBusca)}`)
 
   // C. sitemap
   const sitemap = await (await fetch(APP + "/sitemap.xml")).text()

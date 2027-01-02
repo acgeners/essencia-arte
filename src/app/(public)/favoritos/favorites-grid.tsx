@@ -39,7 +39,7 @@ export function FavoritesGrid({ products, categorias }: Props) {
         </div>
         <Link
           href="/#catalogo"
-          className="mt-2 rounded-[var(--radius-xl)] bg-primary px-8 py-3 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:bg-primary/85 hover:shadow-lg"
+          className="mt-2 rounded-[var(--radius-xl)] bg-primary px-8 py-3 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:bg-primary-hover hover:shadow-lg"
         >
           Ver produtos
         </Link>

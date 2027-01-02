@@ -8,6 +8,11 @@ import { cn } from "@/lib/utils"
 import { formatBRL } from "@/lib/format"
 
 const AUTOPLAY_MS = 5000
+// Foco de teclado sobre o fundo escuro: contorno branco explícito. O contorno padrão da loja
+// usa a cor principal, que sobre estes fundos fica fraca nos navegadores que não desenham o
+// anel branco por fora (o Chrome desenha; a garantia não pode depender disso).
+const FOCO_NO_ESCURO = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+const FOCO_NA_BARRA = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white"
 
 // COE-30 (docs/PROPOSTA-CONTEUDO-CATALOGO.md §4, itens 1 a 3): sem data comemorativa fixa,
 // sem alegação de venda, sem oferta e sem preço escrito no código. O selo "A partir de"
@@ -25,8 +30,8 @@ const slides = [
     bg: "from-[#2A1810] via-[#3D2318] to-[#2A1810]",
     tagBg: "bg-primary/30 text-white/90",
     accentColor: "text-primary-claro",
-    ctaBg: "bg-primary hover:bg-primary/90 text-white",
-    badgeStyle: "bg-white/10 text-white/70",
+    ctaBg: "bg-primary hover:bg-primary-hover text-white",
+    badgeStyle: "bg-white/10 text-white/90",
   },
   {
     id: "canetas",
@@ -42,7 +47,7 @@ const slides = [
     tagBg: "bg-white/20 text-white/90",
     accentColor: "text-pink-300",
     ctaBg: "bg-white hover:bg-white/90 text-[#4a1942]",
-    badgeStyle: "bg-white/10 text-white/70",
+    badgeStyle: "bg-white/10 text-white/90",
   },
   {
     id: "chaveiros",
@@ -54,10 +59,10 @@ const slides = [
     cta: { label: "Ver chaveiros", href: "/pedido/novo?category=chaveiros" },
     emoji: "🗝️",
     bg: "from-[#0f2b1f] via-[#1a4532] to-[#0f2b1f]",
-    tagBg: "bg-emerald-400/20 text-emerald-300",
+    tagBg: "bg-emerald-400/20 text-emerald-200",
     accentColor: "text-emerald-400",
-    ctaBg: "bg-emerald-700 hover:bg-emerald-600 text-white",
-    badgeStyle: "bg-white/10 text-white/70",
+    ctaBg: "bg-emerald-700 hover:bg-emerald-800 text-white",
+    badgeStyle: "bg-white/10 text-white/90",
   },
 ]
 
@@ -214,6 +219,7 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
                     href={slide.cta.href}
                     className={cn(
                       "inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-bold shadow-md transition-all active:scale-95",
+                      FOCO_NO_ESCURO,
                       slide.ctaBg
                     )}
                   >
@@ -259,7 +265,7 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
       <button
         type="button"
         onClick={prev}
-        className="absolute left-3 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 sm:flex"
+        className={cn("absolute left-3 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 sm:flex", FOCO_NO_ESCURO)}
         aria-label="Slide anterior"
       >
         <ChevronLeft className="h-5 w-5" aria-hidden />
@@ -267,7 +273,7 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
       <button
         type="button"
         onClick={next}
-        className="absolute right-3 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 sm:flex"
+        className={cn("absolute right-3 top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50 sm:flex", FOCO_NO_ESCURO)}
         aria-label="Próximo slide"
       >
         <ChevronRight className="h-5 w-5" aria-hidden />
@@ -275,7 +281,7 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
 
       {/* Barra de controles: pausa, pontos e, no celular, as setas */}
       <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/25 px-1.5 py-0.5 backdrop-blur-sm" data-testid="controles-do-banner">
-        <button type="button" onClick={prev} className="flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15 sm:hidden" aria-label="Slide anterior">
+        <button type="button" onClick={prev} className={cn("flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15 sm:hidden", FOCO_NA_BARRA)} aria-label="Slide anterior">
           <ChevronLeft className="h-4 w-4" aria-hidden />
         </button>
         {slides.map((s, i) => (
@@ -285,7 +291,7 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
             onClick={() => go(i, i > index ? 1 : -1)}
             aria-label={`Ir para o slide ${i + 1}`}
             aria-current={i === index ? "true" : undefined}
-            className="group flex h-8 min-w-8 items-center justify-center rounded-full"
+            className={cn("group flex h-8 min-w-8 items-center justify-center rounded-full", FOCO_NA_BARRA)}
           >
             <span
               className={cn(
@@ -295,13 +301,13 @@ export function PromoBanner({ aPartirDe = {} }: { aPartirDe?: Readonly<Record<st
             />
           </button>
         ))}
-        <button type="button" onClick={next} className="flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15 sm:hidden" aria-label="Próximo slide">
+        <button type="button" onClick={next} className={cn("flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15 sm:hidden", FOCO_NA_BARRA)} aria-label="Próximo slide">
           <ChevronRight className="h-4 w-4" aria-hidden />
         </button>
         <button
           type="button"
           onClick={() => setEscolha(rodando ? "parado" : "passando")}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15"
+          className={cn("flex h-8 w-8 items-center justify-center rounded-full text-white hover:bg-white/15", FOCO_NA_BARRA)}
           aria-label={rodando ? "Pausar a passagem dos slides" : "Retomar a passagem dos slides"}
           data-testid="pausa-do-banner"
         >

@@ -13,7 +13,7 @@ export function MovimentoDaLoja({ children }: { children: React.ReactNode }) {
 
 /**
  * A altura real do cabeçalho fixo vira a variável --altura-cabecalho no <html>, usada
- * no recuo das âncoras (scroll-padding-top, em globals.css) e nos elementos que
+ * no recuo das âncoras e do conteúdo (scroll-margin-top, em globals.css) e nos elementos que
  * grudam abaixo dele. Antes, cada lugar tinha um número fixo (144 ou 192 px) que não
  * batia com o cabeçalho, e o título da seção ficava escondido atrás dele.
  */

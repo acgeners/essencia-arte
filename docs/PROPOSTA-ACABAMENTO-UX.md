@@ -316,7 +316,12 @@ Nenhum mecanismo novo de sincronização foi introduzido.
 - o botão do slide 3 do banner passou a ter contraste suficiente;
 - os verdes do WhatsApp no modo comum (o botão de enviar o comprovante e o botão flutuante) ficaram com contraste suficiente para o texto e o ícone.
 
-**Resultado** [F, axe]: nenhuma violação nas 9 páginas da loja e no finalizar, no computador e no celular, já contando o contraste e o tamanho dos alvos (WCAG 2.2 AA). Antes eram de 1 a 27 violações de contraste por página. Como decidido, a cor fica num commit separado do PR, fácil de reverter se a comparação visual não for aprovada.
+**Resultado** [F, axe]: o axe não detectou violações nas telas e estados avaliados: as 9 páginas da loja e o finalizar, no computador e no celular, no estado inicial de cada página, com as regras de WCAG 2.0 a 2.2 nível AA, inclusive contraste e tamanho dos alvos. Antes eram de 1 a 27 violações de contraste por página. Isso não é uma certificação de conformidade integral com a WCAG:
+- o axe não avalia estados de mouse e foco;
+- ele deixa como "incompleto", sem medir, o texto sobre degradê, como o do banner;
+- ele não substitui a avaliação com leitor de tela.
+
+Esses pontos foram medidos à parte na revisão antes do merge (§7.7). A paleta foi aprovada em 2027-01-02 e fica no commit `dc6a0d9` do PR.
 
 ### 7.2 Acessibilidade e SEO
 
@@ -375,18 +380,67 @@ Na demonstração, um "WhatsApp" que não abre conversa dava a impressão de um 
 | `test:demonstracao` | 16 de 16, com a verificação do WhatsApp atualizada (nenhum acesso; a indicação no cabeçalho e no rodapé) |
 | `test:vitrine`, `test:produtos`, `test:sacola`, `test:montagem` | 12 de 12, 12 de 12, 13 de 13 e 10 de 10 no modo demonstração |
 | `test:hidratacao` (dois builds de produção) | 19 de 19 |
+| Unidade | 815 de 815; depois da revisão (§7.7), com o teste novo dos estados da cor principal: 817 de 817 |
+| Depois da revisão, no modo comum | `test:base` 9 de 9, agora exigindo também que o conteúdo fique visível abaixo do cabeçalho; acessibilidade 12 de 12; sacola 14 de 14; checkout 21 de 21; vitrine 12 de 12; produtos 12 de 12; montagem 10 de 10. Lint e tipos sem erros |
 
 ### 7.6 Riscos remanescentes
 
 - **A cor muda a aparência da loja inteira:** mesmo matiz, mais escuro. A decisão é da Ana, pela comparação visual, e a reversão é um commit.
+- **O contorno do foco mais forte vale para a loja e para o painel:** é a mesma cor da marca, sem transparência; só fica mais visível.
 - **O `h1` do início e o da montagem são só para leitores de tela:** o banner troca de slide, e cada passo tem o seu título visível.
 - **O selo "Atendimento pelo WhatsApp" da faixa do cabeçalho** continua na demonstração. É descrição da loja real e não um acesso, e a faixa do topo já diz que é uma demonstração.
+
+### 7.7 Revisão antes do merge (pedido da Ana, a partir da revisão do ChatGPT)
+
+**1. Estados de mouse na cor principal.**
+- **O problema:** a comparação visual mostrava o token `primary-hover` (#7E4740), mas vários botões ainda usavam a cor principal translúcida com o mouse em cima. O texto branco ficava com:
+
+| Estado | Contraste | Onde |
+|---|---|---|
+| `/85` | 4,1:1 | produto, montagem e favoritos |
+| `/80` | 3,7:1 | componentes base de botão e selo, quando são links |
+| `/90` | 4,5 a 4,6:1, no limite | banner, cartão, início, busca e a sugestão de descrição do painel |
+
+- **A correção:** todos passaram a `primary-hover`, que dá 7,3:1. Um teste de unidade novo (`estados-da-cor-principal`) recusa a cor principal translúcida, de /20 para cima, em qualquer estado interativo. Os tons bem claros (/5 a /15), usados como fundo de destaque com texto na cor principal, continuam permitidos: medem 4,56:1 ou mais sobre o branco.
+- **O contorno padrão do foco:** era a cor do `--ring` a 50%, com 2,0 a 2,1:1 sobre os fundos claros. Isso vem de antes da paleta; com a cor antiga era ainda mais fraco. Passou à cor inteira, com 5,2 a 5,6:1, sem mudar a paleta.
+
+**2. Os três slides do banner.**
+- **Por que a avaliação anterior não bastava:**
+  - com menos movimento, o banner fica parado no primeiro slide, então só ele era avaliado;
+  - em todos os slides, o axe deixa o texto sobre degradê como "incompleto", sem medir.
+- **Como foi medido:** uma sonda mediu cada slide no computador e no celular, no pior ponto do degradê (o tom mais claro, com o brilho branco de 5% por cima). Ela cobriu o selo, o título, o destaque, a descrição, o selo "A partir de", o botão (normal, com o mouse em cima e com foco) e o contorno do foco.
+
+| Slide | Elemento | Antes | Depois |
+|---|---|---|---|
+| 2 | Selo "A partir de" (branco a 70%) | 4,24:1 | branco a 90% |
+| 3 | Selo do topo (`emerald-300`) | 4,35:1 | `emerald-200` |
+| 3 | Botão com o mouse em cima (`emerald-600`) | 3,65:1 | `emerald-800`, que escurece em vez de clarear |
+
+- **O foco:** o botão e os controles (pontos, pausa e setas) ganharam contorno branco explícito. O Chrome já desenhava um anel branco por fora do contorno padrão, mas a visibilidade não pode depender do navegador.
+- **Resultado:** nenhuma falha nos três slides, nos dois aparelhos.
+
+**3. "Pular para o conteúdo".**
+- **O problema:** o link levava o foco ao `main`, mas o navegador o alinhava ao topo da tela, atrás do cabeçalho fixo (191 px no computador e 125 px no celular). O começo da página ficava escondido em 9 de 10 casos, nas 5 páginas medidas, abertas do topo ou já roladas. O recuo das âncoras valia para os alvos dentro do `main`, e não para ele.
+- **A correção:** o `main` entrou na regra de recuo. Agora o conteúdo começa logo abaixo do cabeçalho nos 20 casos, e o foco continua no `main`.
+
+**4. Sitemap.**
+- **Domínio:** [F] o de produção é `https://essencia-arte.vercel.app`. Ele vem da variável `NEXT_PUBLIC_SITE_URL`, a mesma do robots e do `metadataBase`; o sitemap atual da produção já sai com esse domínio.
+- **Conteúdo:** só páginas públicas indexáveis:
+  - o início;
+  - a montagem;
+  - o acompanhamento;
+  - a demonstração;
+  - os produtos publicados, porque a consulta filtra a situação e rascunhos e arquivados ficam de fora.
+- **O que fica fora:** o painel, o login, a API, a conta, a busca e os favoritos.
+- **Verificação local:** os 9 endereços responderam 200 com `index, follow`.
+- **Geração:** como a consulta lê a sessão, o sitemap é gerado a cada acesso, e não congelado no build. Um produto publicado depois do deploy entra sem novo deploy.
+- **Sem mudança necessária.**
 
 ## 8. Sequência
 
 1. Entrega 1: ✅ em produção desde 2027-01-02 (#109).
 2. Entrega 2: ✅ em produção desde 2027-01-02 (#110).
-3. Entrega 3: PR para revisão.
+3. Entrega 3: paleta e direção aprovadas em 2027-01-02; merge depois da revisão da §7.7.
 4. Entrega 4.
 5. Avaliação geral de acessibilidade (axe em todas as páginas) e medição dos tempos.
 6. Etapa 6, com as capturas do README tiradas depois do acabamento.

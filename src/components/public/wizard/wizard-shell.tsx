@@ -331,7 +331,7 @@ export function WizardShell({ catalog }: { catalog: FullCatalog }) {
   const faltando = (step >= 2 && state.productId) || tentou ? pendencias.map((p) => p.mensagem) : []
   const isPreparingEntry = !state.hasHydrated
 
-  const botaoPrincipal = "flex items-center justify-center gap-2 rounded-[var(--radius-xl)] bg-primary px-8 py-3 text-base font-semibold text-primary-foreground shadow-md transition-all duration-200 hover:bg-primary/85 hover:shadow-lg active:scale-[0.98]"
+  const botaoPrincipal = "flex items-center justify-center gap-2 rounded-[var(--radius-xl)] bg-primary px-8 py-3 text-base font-semibold text-primary-foreground shadow-md transition-all duration-200 hover:bg-primary-hover hover:shadow-lg active:scale-[0.98]"
   const botaoSecundario = "flex items-center justify-center gap-2 rounded-[var(--radius-xl)] border-2 border-primary bg-card px-6 py-3 text-base font-semibold text-primary transition-all hover:bg-primary/5 active:scale-[0.98]"
 
   return (

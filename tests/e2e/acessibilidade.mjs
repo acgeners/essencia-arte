@@ -2,9 +2,9 @@
 // Acessibilidade automatizada com o axe (VF-16; docs/PROPOSTA-ACABAMENTO-UX.md), contra o
 // app e o banco LOCAIS, sem gravar nada no banco. Duas partes:
 //
-//   1. Verificações direcionadas (entrega 1): montagem, sacola, finalizar, menu do celular
-//      e cabeçalho, no computador e no celular. Precisam estar limpas, menos o contraste
-//      (color-contrast), que depende da decisão sobre a cor da marca (entrega 3).
+//   1. Verificações direcionadas: montagem, sacola, finalizar, menu do celular e cabeçalho,
+//      no computador e no celular. Precisam estar limpas, inclusive o contraste, desde a
+//      paleta acessível (entrega 3).
 //   2. Referência inicial: as páginas gerais da loja, comparadas com
 //      tests/fixtures/acessibilidade-referencia.json (por modo). Falha se aparecer uma regra
 //      que a referência não tem naquela página; a contagem de elementos só é informada
@@ -45,11 +45,11 @@ try {
     await c.prepararSacola(p, [c.item(true), c.item(false)])
     modo ??= (await p.evaluate(() => document.documentElement.getAttribute("data-modo-demonstracao"))) === "1" ? "demonstracao" : "comum"
 
-    // 1. Verificações direcionadas (sem o contraste, que aguarda a decisão da cor).
+    // 1. Verificações direcionadas (com o contraste, desde a paleta acessível).
     const alvos = []
     const alvo = async (nome, onde) => {
       const r = await analisar(p, onde)
-      alvos.push([nome, r.violations.filter((v) => v.id !== "color-contrast")])
+      alvos.push([nome, r.violations])
     }
     await alvo("cabeçalho", "header")
     await p.goto(`${APP}/pedido/novo?product=${c.PRODUTO}`)
@@ -78,7 +78,7 @@ try {
       await p.keyboard.press("Escape")
     }
     for (const [nome, violacoes] of alvos) {
-      confere(B, `${perfil}: ${nome} sem violações do axe (menos contraste, que aguarda a decisão da cor)`,
+      confere(B, `${perfil}: ${nome} sem violações do axe`,
         violacoes.length === 0, violacoes.map((v) => `${v.id} (${v.impact}, ${v.nodes.length}): ${v.nodes[0]?.target.join(" ")}`).join("; "))
     }
 

@@ -22,13 +22,15 @@ function PasswordInput({ id, name }: { id: string; name: string }) {
         placeholder="••••••••"
         className="h-11 w-full rounded-lg border border-border bg-muted/40 px-4 pr-11 text-sm transition-all focus:border-primary/50 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
       />
+      {/* LAY-7: com nome e alcançável pelo teclado (antes, sem nome e fora da ordem do Tab). */}
       <button
         type="button"
         onClick={() => setShow((v) => !v)}
-        tabIndex={-1}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        aria-label={show ? "Ocultar a senha" : "Mostrar a senha"}
+        aria-pressed={show}
+        className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        {show ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
       </button>
     </div>
   )

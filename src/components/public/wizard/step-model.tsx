@@ -29,7 +29,7 @@ export function StepModel() {
           Nenhum produto encontrado. Volte e selecione uma categoria.
         </p>
       ) : (
-        <div className="mt-6 grid grid-cols-1 gap-4 scroll-mt-48 sm:grid-cols-2" data-campo="modelo" role="group" aria-label="Modelos">
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2" data-campo="modelo" role="group" aria-label="Modelos">
           {products.map((product) => (
             <button
               key={product.id}

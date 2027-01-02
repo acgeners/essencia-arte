@@ -56,7 +56,7 @@ export function StepReview() {
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10">
                 <item.icon className="h-4 w-4 text-primary" />
               </span>
-              <span className="text-[10px] leading-tight text-muted-foreground">
+              <span className="text-xs leading-tight text-muted-foreground">
                 {item.label}
                 <br />
                 <span className="font-semibold text-foreground">{item.strong}</span>
@@ -95,7 +95,7 @@ export function StepReview() {
               ))}
             </dl>
           </div>
-          <p className="mt-3 text-[10px] italic text-muted-foreground">
+          <p className="mt-3 text-xs italic text-muted-foreground">
             *Imagem ilustrativa. Pode haver pequenas variações.
           </p>
         </section>

@@ -57,7 +57,7 @@ export default function DemonstracaoPage() {
         </ul>
       </section>
 
-      <section id="whatsapp" className="mt-10 scroll-mt-48 space-y-3">
+      <section id="whatsapp" className="mt-10 space-y-3">
         <h2 className="font-display text-xl font-semibold text-foreground">WhatsApp</h2>
         <p className="text-sm text-foreground">
           Na loja real, estes botões abrem uma conversa com a loja (ou, no painel, com o cliente), já com a mensagem pronta.

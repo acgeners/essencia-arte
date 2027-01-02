@@ -26,7 +26,7 @@ export function StepProduct() {
         Escolha a categoria do produto
       </p>
 
-      <ul className="mt-6 space-y-2 scroll-mt-48" data-campo="categoria" aria-label="Categorias">
+      <ul className="mt-6 space-y-2" data-campo="categoria" aria-label="Categorias">
         {catalog.categories.map((cat) => {
           const Icon = categoryIcons[cat.slug] ?? Sparkles
           const isSelected = categorySlug === cat.slug

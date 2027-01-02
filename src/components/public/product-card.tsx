@@ -84,7 +84,7 @@ export function ProductCard({
           <div className="mt-auto pt-2">
             <Link
               href={personalizar}
-              className="relative z-10 flex h-10 items-center justify-center rounded-full bg-primary text-xs font-bold uppercase tracking-widest text-primary-foreground transition-colors hover:bg-primary/90"
+              className="relative z-10 flex h-10 items-center justify-center rounded-full bg-primary text-xs font-bold uppercase tracking-widest text-primary-foreground transition-colors hover:bg-primary-hover"
             >
               Personalizar<span className="sr-only"> {produto.name}</span>
             </Link>

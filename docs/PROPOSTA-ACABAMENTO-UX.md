@@ -1,6 +1,6 @@
 # Etapa 5: acabamento visual e de UX
 
-> **Situação em 2027-01-02.** A avaliação e a proposta foram aprovadas pela Ana, junto com os alinhamentos da §2. A **entrega 1** (sacola e montagem) está **em produção** desde 2027-01-02 (#109, §5.5). A **entrega 2** (vitrine, cartões e página do produto) está implementada no local, num PR para revisão, sem merge (§6). As entregas 3 e 4 aguardam autorização própria.
+> **Situação em 2027-01-02.** A avaliação e a proposta foram aprovadas pela Ana, junto com os alinhamentos da §2. As **entregas 1 e 2** estão **em produção** desde 2027-01-02 (#109, §5.5; #110, §6.6). A **entrega 3** (acessibilidade, SEO e identidade visual) está implementada no local, num PR para revisão, sem merge (§7). A entrega 4 aguarda autorização própria.
 >
 > **Objetivo** (decisão da Ana, 2027-01-01): demonstrar a qualidade de um software de comércio eletrônico de produtos personalizados, como portfólio. As melhorias devem beneficiar o sistema **independentemente dos produtos cadastrados**. O aprimoramento individual do catálogo não é retomado (etapa 4 encerrada: [`PROPOSTA-CONTEUDO-CATALOGO.md`](PROPOSTA-CONTEUDO-CATALOGO.md), §7).
 
@@ -205,7 +205,7 @@ Nenhum mecanismo novo de sincronização foi introduzido.
   - a guarda só deixou passar a compra simulada, e nada foi bloqueado;
   - linha de base antes e depois, sem mudança.
 
-## 6. Entrega 2: vitrine, cartões e página do produto (implementada no local)
+## 6. Entrega 2: vitrine, cartões e página do produto (em produção desde 2027-01-02)
 
 ### 6.1 O que mudou
 
@@ -283,11 +283,164 @@ Nenhum mecanismo novo de sincronização foi introduzido.
 - **Botões de filtro no celular:** com nomes longos de categoria, eles quebram em mais linhas. Com as quatro categorias da produção, cabem em duas.
 - **O banner, o contraste e o botão do WhatsApp** continuam para a entrega 3.
 
-## 7. Sequência
+### 6.6 A publicação (2027-01-02)
+
+- **A verificação pedida na revisão:** a sincronização do filtro com o endereço (§6.4), com a falha reproduzida e corrigida antes do merge.
+- **O merge e o deploy,** autorizados pela Ana: #110 por squash (`4f3647b`), às 01:38:45 UTC. O deploy de produção terminou às 01:39:10, com a CI verde no último commit.
+- **As verificações pós-publicação** na produção, só leitura (nenhuma ação do servidor liberada, imagens sintéticas): 6 de 6.
+  - A vitrine tem 6 produtos e 5 botões de filtro, nenhum elemento interativo aninhado e o indicador de fotos.
+  - O filtro acompanha o endereço pelo botão, pelo cabeçalho, pelo voltar do navegador, pelo rodapé e pela âncora antiga (com a página aberta e no acesso direto).
+  - A página do produto mostra a foto inteira, com ampliação pelo teclado e o Esc. Os relacionados são só da mesma categoria.
+  - Os favoritos levam ao produto.
+  - No celular, os filtros cabem em duas linhas e deslizar troca a foto.
+  - O axe no início mostrou só o que aguardava a entrega 3.
+  - A linha de base ficou sem mudança.
+
+## 7. Entrega 3: acessibilidade, SEO e identidade visual (implementada no local)
+
+### 7.1 A paleta acessível
+
+**Mesma identidade, mais legível:** o rosé cobre da marca, mais escuro onde vira texto ou fundo de texto. A comparação visual está em [`docs/capturas/acabamento-entrega-3/paleta-comparacao.png`](capturas/acabamento-entrega-3/paleta-comparacao.png). Ela mostra a mesma folha de componentes nas duas paletas: botões (normal, passar o mouse, foco e desabilitado), textos, links, selos e filtros, com o contraste de cada par. As telas reais de antes e depois estão na mesma pasta.
+
+| Papel | Atual | Proposta | Contraste (mínimo AA: 4,5:1 para texto; 3:1 para texto grande e contornos) |
+|---|---|---|---|
+| Primária (botões, links, destaques) | #BA7A72 | #95574F | branco sobre ela: 3,43 → 5,59; ela sobre o fundo: 3,20 → 5,22; sobre o fundo cinza-rosado: 2,85 → 4,64 |
+| Passar o mouse | #A6685F | #7E4740 | 4,41 → 7,34 |
+| Texto secundário | #8A6860 | #76564E | sobre o fundo cinza-rosado: 4,12 → 5,43 |
+| Sucesso, aviso e erro (texto) | #6B9080, #C9884A, #B85050 | #3B6554, #8A5622, #A23E3E | nos selos (texto sobre o tom claro da própria cor): 2,84, 2,41 e 3,75 → 4,98, 4,63 e 4,76 |
+| Rosado sobre o banner escuro | #BA7A72 | #D9A49B (novo: `--primary-claro`) | 4,94 → 7,87 |
+| Decoração | — | #BA7A72 (`--brand`) | o rosé original, para o que é só decoração |
+
+**Outros ajustes de cor:**
+- o texto da faixa final do início passou de 70% para 90% de branco;
+- o botão do slide 3 do banner passou a ter contraste suficiente;
+- os verdes do WhatsApp no modo comum (o botão de enviar o comprovante e o botão flutuante) ficaram com contraste suficiente para o texto e o ícone.
+
+**Resultado** [F, axe]: o axe não detectou violações nas telas e estados avaliados: as 9 páginas da loja e o finalizar, no computador e no celular, no estado inicial de cada página, com as regras de WCAG 2.0 a 2.2 nível AA, inclusive contraste e tamanho dos alvos. Antes eram de 1 a 27 violações de contraste por página. Isso não é uma certificação de conformidade integral com a WCAG:
+- o axe não avalia estados de mouse e foco;
+- ele deixa como "incompleto", sem medir, o texto sobre degradê, como o do banner;
+- ele não substitui a avaliação com leitor de tela.
+
+Esses pontos foram medidos à parte na revisão antes do merge (§7.7). A paleta foi aprovada em 2027-01-02 e fica no commit `dc6a0d9` do PR.
+
+### 7.2 Acessibilidade e SEO
+
+- **Títulos e estrutura:**
+  - um `h1` por página (no início e na montagem, só para leitores de tela; na busca, visível);
+  - títulos sem a marca repetida;
+  - `nav` no cabeçalho ("Categorias") e nos grupos de links do rodapé;
+  - "Pular para o conteúdo" como primeiro Tab.
+- **Sitemap:** com as páginas dos produtos publicados e a da demonstração.
+- **Banner (WCAG 2.2.2):**
+  - botão de pausa;
+  - a passagem para com o mouse em cima; o foco de teclado a para até o cliente retomar (padrão de carrossel do WAI-ARIA); com a preferência por menos movimento, não passa sozinha;
+  - pontos com 32 px de área;
+  - semântica de carrossel e um aviso só para leitores de tela quando está parado;
+  - no celular, as setas saíram de cima do texto e foram para a barra de controles.
+- **Menos movimento:** as animações do framer-motion (banner, janelas) seguem a preferência do sistema (`MotionConfig`).
+- **Âncoras abaixo do cabeçalho fixo:** a altura real do cabeçalho vira a variável `--altura-cabecalho` e o recuo das âncoras do conteúdo (`scroll-margin-top`). O resumo da montagem também gruda abaixo dele.
+- **Texto mínimo de 12 px** onde ele informa, na loja. O painel fica para a entrega 4. Casos corrigidos:
+  - os nomes das cores;
+  - o acréscimo e o "Sem estoque";
+  - a faixa da demonstração;
+  - o menu de categorias;
+  - os selos de confiança;
+  - o "Meu pedido".
+- **Botões e campos:**
+  - o botão de mostrar a senha ganhou nome e estado e entrou no Tab (LAY-7);
+  - a busca do cabeçalho ganhou rótulo;
+  - "Coleções" ganhou `aria-expanded` e fecha com Esc.
+
+### 7.3 O WhatsApp na demonstração (todos os acessos)
+
+Na demonstração, um "WhatsApp" que não abre conversa dava a impressão de um canal que não existe. O modo comum fica como estava.
+
+| Acesso | Na demonstração |
+|---|---|
+| Botão flutuante | Sai (também cobria o conteúdo no celular: LAY-7) |
+| Cabeçalho ("Fale conosco pelo WhatsApp") | "Loja de demonstração", que leva à página da demonstração, na mesma aba |
+| Rodapé ("Fale no WhatsApp") | "Sobre a demonstração", na mesma aba |
+| Tela de erro da loja ("Falar no WhatsApp") | Sai, junto com o convite no texto |
+| "Minha conta" (atalho de atendimento) | Sai (a área já fica fechada na demonstração) |
+| Selo do início ("WhatsApp: tire dúvidas antes do pedido") | "Atendimento: pelo WhatsApp, na loja real" |
+| Compra simulada ("Enviar comprovante no WhatsApp") | Fica desativado, com a explicação que já existia |
+
+### 7.4 Problemas encontrados e corrigidos durante a entrega
+
+- **Hidratação:** a preferência por menos movimento era lida no navegador já na primeira renderização e divergia do HTML do servidor. Agora é lida com `useSyncExternalStore`, que usa o valor do servidor durante a hidratação.
+- **O aviso do banner:** ele envolvia o conteúdo do slide. Com a sacola aberta, o Base UI mantém as regiões de aviso acessíveis, então o título e o botão do banner vazavam para o leitor de tela. O aviso virou um texto à parte.
+- **O recuo das âncoras:** a primeira versão usava `scroll-padding-top` no `<html>`. Com ele, o Chrome rolava a página ao levar o foco para as janelas fixas (sacola, menu). A troca por `scroll-margin-top` nos alvos do conteúdo resolveu. O `test:sacola` pegou o problema, e uma sonda isolou a causa.
+
+### 7.5 Testes
+
+| Bateria | Resultado |
+|---|---|
+| `test:base` (novo) | 9 de 9 no modo demonstração: `h1` e títulos, `nav` e o link para pular, o sitemap, o banner (pausa, foco, menos movimento, alvos e controles fora do texto), as âncoras, o texto mínimo, o botão da senha e o WhatsApp |
+| `test:acessibilidade` | 12 de 12, agora com o contraste nas verificações direcionadas. A referência do modo demonstração foi regravada com as 14 páginas sem violações |
+| `test:demonstracao` | 16 de 16, com a verificação do WhatsApp atualizada (nenhum acesso; a indicação no cabeçalho e no rodapé) |
+| `test:vitrine`, `test:produtos`, `test:sacola`, `test:montagem` | 12 de 12, 12 de 12, 13 de 13 e 10 de 10 no modo demonstração |
+| `test:hidratacao` (dois builds de produção) | 19 de 19 |
+| Unidade | 815 de 815; depois da revisão (§7.7), com o teste novo dos estados da cor principal: 817 de 817 |
+| Depois da revisão, no modo comum | `test:base` 9 de 9, agora exigindo também que o conteúdo fique visível abaixo do cabeçalho; acessibilidade 12 de 12; sacola 14 de 14; checkout 21 de 21; vitrine 12 de 12; produtos 12 de 12; montagem 10 de 10. Lint e tipos sem erros |
+
+### 7.6 Riscos remanescentes
+
+- **A cor muda a aparência da loja inteira:** mesmo matiz, mais escuro. A decisão é da Ana, pela comparação visual, e a reversão é um commit.
+- **O contorno do foco mais forte vale para a loja e para o painel:** é a mesma cor da marca, sem transparência; só fica mais visível.
+- **O `h1` do início e o da montagem são só para leitores de tela:** o banner troca de slide, e cada passo tem o seu título visível.
+- **O selo "Atendimento pelo WhatsApp" da faixa do cabeçalho** continua na demonstração. É descrição da loja real e não um acesso, e a faixa do topo já diz que é uma demonstração.
+
+### 7.7 Revisão antes do merge (pedido da Ana, a partir da revisão do ChatGPT)
+
+**1. Estados de mouse na cor principal.**
+- **O problema:** a comparação visual mostrava o token `primary-hover` (#7E4740), mas vários botões ainda usavam a cor principal translúcida com o mouse em cima. O texto branco ficava com:
+
+| Estado | Contraste | Onde |
+|---|---|---|
+| `/85` | 4,1:1 | produto, montagem e favoritos |
+| `/80` | 3,7:1 | componentes base de botão e selo, quando são links |
+| `/90` | 4,5 a 4,6:1, no limite | banner, cartão, início, busca e a sugestão de descrição do painel |
+
+- **A correção:** todos passaram a `primary-hover`, que dá 7,3:1. Um teste de unidade novo (`estados-da-cor-principal`) recusa a cor principal translúcida, de /20 para cima, em qualquer estado interativo. Os tons bem claros (/5 a /15), usados como fundo de destaque com texto na cor principal, continuam permitidos: medem 4,56:1 ou mais sobre o branco.
+- **O contorno padrão do foco:** era a cor do `--ring` a 50%, com 2,0 a 2,1:1 sobre os fundos claros. Isso vem de antes da paleta; com a cor antiga era ainda mais fraco. Passou à cor inteira, com 5,2 a 5,6:1, sem mudar a paleta.
+
+**2. Os três slides do banner.**
+- **Por que a avaliação anterior não bastava:**
+  - com menos movimento, o banner fica parado no primeiro slide, então só ele era avaliado;
+  - em todos os slides, o axe deixa o texto sobre degradê como "incompleto", sem medir.
+- **Como foi medido:** uma sonda mediu cada slide no computador e no celular, no pior ponto do degradê (o tom mais claro, com o brilho branco de 5% por cima). Ela cobriu o selo, o título, o destaque, a descrição, o selo "A partir de", o botão (normal, com o mouse em cima e com foco) e o contorno do foco.
+
+| Slide | Elemento | Antes | Depois |
+|---|---|---|---|
+| 2 | Selo "A partir de" (branco a 70%) | 4,24:1 | branco a 90% |
+| 3 | Selo do topo (`emerald-300`) | 4,35:1 | `emerald-200` |
+| 3 | Botão com o mouse em cima (`emerald-600`) | 3,65:1 | `emerald-800`, que escurece em vez de clarear |
+
+- **O foco:** o botão e os controles (pontos, pausa e setas) ganharam contorno branco explícito. O Chrome já desenhava um anel branco por fora do contorno padrão, mas a visibilidade não pode depender do navegador.
+- **Resultado:** nenhuma falha nos três slides, nos dois aparelhos.
+
+**3. "Pular para o conteúdo".**
+- **O problema:** o link levava o foco ao `main`, mas o navegador o alinhava ao topo da tela, atrás do cabeçalho fixo (191 px no computador e 125 px no celular). O começo da página ficava escondido em 9 de 10 casos, nas 5 páginas medidas, abertas do topo ou já roladas. O recuo das âncoras valia para os alvos dentro do `main`, e não para ele.
+- **A correção:** o `main` entrou na regra de recuo. Agora o conteúdo começa logo abaixo do cabeçalho nos 20 casos, e o foco continua no `main`.
+
+**4. Sitemap.**
+- **Domínio:** [F] o de produção é `https://essencia-arte.vercel.app`. Ele vem da variável `NEXT_PUBLIC_SITE_URL`, a mesma do robots e do `metadataBase`; o sitemap atual da produção já sai com esse domínio.
+- **Conteúdo:** só páginas públicas indexáveis:
+  - o início;
+  - a montagem;
+  - o acompanhamento;
+  - a demonstração;
+  - os produtos publicados, porque a consulta filtra a situação e rascunhos e arquivados ficam de fora.
+- **O que fica fora:** o painel, o login, a API, a conta, a busca e os favoritos.
+- **Verificação local:** os 9 endereços responderam 200 com `index, follow`.
+- **Geração:** como a consulta lê a sessão, o sitemap é gerado a cada acesso, e não congelado no build. Um produto publicado depois do deploy entra sem novo deploy.
+- **Sem mudança necessária.**
+
+## 8. Sequência
 
 1. Entrega 1: ✅ em produção desde 2027-01-02 (#109).
-2. Entrega 2: PR para revisão.
-3. Entrega 3.
+2. Entrega 2: ✅ em produção desde 2027-01-02 (#110).
+3. Entrega 3: paleta e direção aprovadas em 2027-01-02; merge depois da revisão da §7.7.
 4. Entrega 4.
 5. Avaliação geral de acessibilidade (axe em todas as páginas) e medição dos tempos.
 6. Etapa 6, com as capturas do README tiradas depois do acabamento.

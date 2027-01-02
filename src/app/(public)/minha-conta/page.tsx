@@ -4,7 +4,7 @@ import { MinhaContaContent } from "@/components/public/minha-conta-content"
 import { AccountAuth } from "@/components/public/account-auth"
 
 export const metadata: Metadata = {
-  title: "Minha Conta | Essência & Arte",
+  title: "Minha Conta",
   description: "Gerencie seus pedidos, favoritos e preferências.",
 }
 

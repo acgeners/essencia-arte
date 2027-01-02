@@ -4,7 +4,7 @@ import { getCategories, searchProducts } from "@/server/queries/catalog"
 import { ProductCard } from "@/components/public/product-card"
 
 export const metadata = {
-  title: "Busca | Essência & Arte",
+  title: "Busca",
 }
 
 export default async function SearchPage({
@@ -19,7 +19,8 @@ export default async function SearchPage({
 
   return (
     <div className="mx-auto min-h-[60vh] max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Busca</h1>
+      <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground" role="status">
         <Search className="h-4 w-4" />
         {query ? (
           <span>
@@ -44,7 +45,7 @@ export default async function SearchPage({
           </p>
           <Link
             href="/#catalogo"
-            className="mt-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary/90"
+            className="mt-2 rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary-hover"
           >
             Ver coleções
           </Link>

@@ -16,6 +16,7 @@ import {
   Clock,
   Lock,
   MessageCircle,
+  Info,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useCartStore } from "@/stores/cart-store"
@@ -78,6 +79,19 @@ export function Header({ categories }: { categories: NavCategory[] }) {
     return () => subscription.unsubscribe()
   }, [])
 
+  // Coleções: o Esc fecha e devolve o foco ao botão.
+  const botaoColecoesRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!isColecoesOpen) return
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      setIsColecoesOpen(false)
+      botaoColecoesRef.current?.focus()
+    }
+    document.addEventListener("keydown", aoTeclar)
+    return () => document.removeEventListener("keydown", aoTeclar)
+  }, [isColecoesOpen])
+
   // Fecha dropdown ao clicar fora
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -98,9 +112,9 @@ export function Header({ categories }: { categories: NavCategory[] }) {
   }
 
   return (
-    <div className="sticky top-0 z-50 w-full">
+    <div className="sticky top-0 z-50 w-full" data-cabecalho-fixo>
       {/* Top Bar. No modo demonstração (portfólio), o aviso fica aqui, na mesma altura. */}
-      <div className="bg-[#2A1810] py-1.5 text-center text-[10px] font-bold uppercase tracking-widest text-primary-foreground sm:text-xs">
+      <div className="bg-[#2A1810] px-3 py-1.5 text-center text-xs font-bold uppercase tracking-wide text-primary-foreground sm:tracking-widest">
         {emDemonstracao() ? (
           <p data-testid="faixa-demonstracao">
             Loja de demonstração • Nenhum pedido é gravado ou cobrado •{" "}
@@ -152,10 +166,11 @@ export function Header({ categories }: { categories: NavCategory[] }) {
 
           {/* Search Bar - Desktop */}
           <div className="mx-8 hidden max-w-md flex-1 md:block">
-            <form onSubmit={handleSearch} className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <form onSubmit={handleSearch} className="relative" role="search">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <input
                 type="search"
+                aria-label="Buscar produtos"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="O que você está procurando?"
@@ -189,21 +204,38 @@ export function Header({ categories }: { categories: NavCategory[] }) {
               <Heart className="h-5 w-5" />
             </Link>
 
-            {/* Fale conosco pelo WhatsApp */}
-            <a
-              href={WHATSAPP_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-left text-xs leading-tight transition-all hover:border-primary/40 hover:bg-primary/5 md:flex"
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#25D366]/10 text-[#1da851]">
-                <MessageCircle className="h-4 w-4" />
-              </span>
-              <span className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground">Fale conosco</span>
-                <span className="font-semibold text-foreground">pelo WhatsApp</span>
-              </span>
-            </a>
+            {/* Fale conosco pelo WhatsApp. Na demonstração, uma indicação discreta, na mesma
+                aba, no lugar de um "WhatsApp" que não abre conversa (etapa 5, entrega 3). */}
+            {emDemonstracao() ? (
+              <Link
+                href={PAGINA_DEMONSTRACAO}
+                className="hidden items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-left text-xs leading-tight transition-all hover:border-primary/40 hover:bg-primary/5 md:flex"
+                data-testid="indicacao-demonstracao"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <Info className="h-4 w-4" aria-hidden />
+                </span>
+                <span className="flex flex-col">
+                  <span className="text-muted-foreground">Loja de</span>
+                  <span className="font-semibold text-foreground">demonstração</span>
+                </span>
+              </Link>
+            ) : (
+              <a
+                href={WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1.5 text-left text-xs leading-tight transition-all hover:border-primary/40 hover:bg-primary/5 md:flex"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#25D366]/10 text-[#167a45]">
+                  <MessageCircle className="h-4 w-4" aria-hidden />
+                </span>
+                <span className="flex flex-col">
+                  <span className="text-muted-foreground">Fale conosco</span>
+                  <span className="font-semibold text-foreground">pelo WhatsApp</span>
+                </span>
+              </a>
+            )}
 
             {/* Meu pedido pill */}
             <button
@@ -218,13 +250,13 @@ export function Header({ categories }: { categories: NavCategory[] }) {
               <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-primary/10" aria-hidden>
                 <ShoppingBag className="h-4 w-4 text-primary" />
                 {cartCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                  <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">
                     {cartCount > 9 ? "9+" : cartCount}
                   </span>
                 )}
               </span>
               <span className="hidden flex-col text-xs leading-tight sm:flex">
-                <span className="text-[10px] text-muted-foreground">Meu pedido</span>
+                <span className="text-muted-foreground">Meu pedido</span>
                 <span className="font-semibold text-foreground">{formatBRL(cartTotal)}</span>
               </span>
               <span className="sr-only">({cartCount} {cartCount === 1 ? "peça" : "peças"} na sacola)</span>
@@ -236,8 +268,8 @@ export function Header({ categories }: { categories: NavCategory[] }) {
         <div className="hidden border-t border-border/60 bg-muted/30 md:block">
           <div className="mx-auto flex max-w-7xl items-center justify-center gap-8 px-4 py-2 sm:px-6 lg:gap-12 lg:px-8">
             {TRUST_BADGES.map((b) => (
-              <div key={b.strong} className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                <b.icon className="h-3.5 w-3.5 text-primary" />
+              <div key={b.strong} className="flex items-center gap-2 text-xs text-muted-foreground">
+                <b.icon className="h-3.5 w-3.5 text-primary" aria-hidden />
                 <span>
                   {b.label} <span className="font-semibold text-foreground">{b.strong}</span>
                 </span>
@@ -247,16 +279,19 @@ export function Header({ categories }: { categories: NavCategory[] }) {
         </div>
 
         {/* Category Nav - Desktop */}
-        <div className="hidden border-t border-border md:block">
+        <nav aria-label="Categorias" className="hidden border-t border-border md:block">
           <div className="mx-auto flex max-w-7xl items-center justify-center gap-8 h-12 px-4 sm:px-6 lg:px-8">
 
             {/* Coleções — dropdown */}
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
+                ref={botaoColecoesRef}
                 onClick={() => setIsColecoesOpen((o) => !o)}
+                aria-expanded={isColecoesOpen}
+                aria-controls="menu-colecoes"
                 className={cn(
-                  "flex items-center gap-1 text-[11px] font-semibold uppercase tracking-widest transition-all hover:text-primary",
+                  "flex items-center gap-1 text-xs font-semibold uppercase tracking-widest transition-all hover:text-primary",
                   isColecoesOpen ? "text-primary" : "text-muted-foreground"
                 )}
               >
@@ -267,12 +302,12 @@ export function Header({ categories }: { categories: NavCategory[] }) {
               </button>
 
               {isColecoesOpen && (
-                <div className="absolute left-1/2 top-full mt-3 w-80 -translate-x-1/2 rounded-[var(--radius-xl)] border border-border bg-card shadow-card">
+                <div id="menu-colecoes" className="absolute left-1/2 top-full mt-3 w-80 -translate-x-1/2 rounded-[var(--radius-xl)] border border-border bg-card shadow-card">
                   {/* Arrow */}
                   <div className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-l border-t border-border bg-card" />
 
                   <div className="p-4">
-                    <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                    <p className="mb-3 text-xs font-bold uppercase tracking-widest text-muted-foreground">
                       Nossas Coleções
                     </p>
                     <div className="grid grid-cols-2 gap-2">
@@ -290,7 +325,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                             <p className="text-sm font-semibold text-foreground group-hover:text-primary">
                               {cat.name}
                             </p>
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                               {descricaoDaCategoria(cat.slug)}
                             </p>
                           </div>
@@ -318,13 +353,13 @@ export function Header({ categories }: { categories: NavCategory[] }) {
               <Link
                 key={cat.slug}
                 href={`/?categoria=${cat.slug}#catalogo`}
-                className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground transition-all hover:text-primary"
+                className="text-xs font-semibold uppercase tracking-widest text-muted-foreground transition-all hover:text-primary"
               >
                 {cat.name}
               </Link>
             ))}
           </div>
-        </div>
+        </nav>
       </header>
 
       {/* Menu do celular: uma janela (UI-15), com foco preso dentro, Esc e o foco de volta ao botão. */}
@@ -353,7 +388,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
 
             {/* Mobile Categories */}
             <div className="space-y-1">
-              <p className="mb-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Coleções</p>
+              <p className="mb-3 text-xs font-bold uppercase tracking-widest text-muted-foreground">Coleções</p>
               {categories.map((cat) => (
                 <Link
                   key={cat.slug}
@@ -405,7 +440,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                 <ShoppingBag className="h-5 w-5 text-muted-foreground" />
                 Minha Sacola
                 {cartCount > 0 && (
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">
                     {cartCount > 9 ? "9+" : cartCount}
                   </span>
                 )}

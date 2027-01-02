@@ -22,19 +22,25 @@
   --popover: #FFFFFF;
   --popover-foreground: #2A1810;
 
-  /* Muted */
+  /* Muted. Texto secundário: #76564E (era #8A6860, 4,1:1 sobre o --muted; agora 5,4:1). */
   --muted: #F2E8E3;
-  --muted-foreground: #8A6860;
+  --muted-foreground: #76564E;
 
   /* Borders & Inputs */
   --border: #E5D2CA;
   --input: #E5D2CA;
-  --ring: #BA7A72;
+  --ring: #95574F;
 
-  /* Primary — Dusty Rose (CTA buttons, links ativos) */
-  --primary: #BA7A72;
-  --primary-hover: #A6685F;
+  /* Paleta acessível (etapa 5, entrega 3; docs/PROPOSTA-ACABAMENTO-UX.md §7): o mesmo rosé
+     cobre da marca, mais escuro onde vira texto ou fundo de texto. Branco sobre a primária:
+     5,6:1 (era 3,4:1); a primária sobre o fundo: 5,2:1 (era 3,2:1). O rosé original fica
+     em --brand, para o que é só decoração, e o --primary-claro serve ao texto rosado
+     sobre fundo escuro (7,9:1). */
+  --brand: #BA7A72;
+  --primary: #95574F;
+  --primary-hover: #7E4740;
   --primary-foreground: #FFFFFF;
+  --primary-claro: #D9A49B;
 
   /* Secondary — Rose pastel (botões secundários) */
   --secondary: #F2E8E3;
@@ -44,16 +50,16 @@
   --accent: #D4A07A;
   --accent-foreground: #2A1810;
 
-  /* Semantic */
-  --success: #6B9080;
+  /* Semantic (como texto, todos acima de 4,5:1 sobre o fundo e os tons claros deles) */
+  --success: #3B6554;
   --success-foreground: #FFFFFF;
-  --warning: #C9884A;
+  --warning: #8A5622;
   --warning-foreground: #FFFFFF;
-  --destructive: #B85050;
+  --destructive: #A23E3E;
   --destructive-foreground: #FFFFFF;
 
   /* Focus ring with alpha */
-  --ring-focus: rgba(186, 122, 114, 0.35);
+  --ring-focus: rgba(149, 87, 79, 0.35);
 
   /* Chart colors (rose gold palette) */
   --chart-1: #BA7A72;
@@ -108,6 +114,8 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-claro: var(--primary-claro);
+  --color-brand: var(--brand);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-accent: var(--accent);
@@ -179,6 +187,22 @@
   }
 }
 
+/* Âncoras abaixo do cabeçalho fixo (etapa 5, entrega 3), só no conteúdo da loja: a
+   altura real vem de --altura-cabecalho (AlturaDoCabecalho); antes da medição (o primeiro
+   carregamento com âncora), vale uma reserva próxima da altura de cada tela. É recuo nos
+   alvos (scroll-margin), e não no <html> (scroll-padding): com este, o Chrome rolava a
+   página ao levar o foco para as janelas fixas (sacola, menu), que ficam fora do <main>.
+   O próprio <main> entra na regra: é o alvo do "Pular para o conteúdo", e sem o recuo o
+   começo da página ficava atrás do cabeçalho (o foco ia, mas o conteúdo não aparecia). */
+html:has([data-cabecalho-fixo]) :is(main, main :is([id], [data-campo])) {
+  scroll-margin-top: calc(var(--altura-cabecalho, 8rem) + 0.75rem);
+}
+@media (min-width: 768px) {
+  html:has([data-cabecalho-fixo]) :is(main, main :is([id], [data-campo])) {
+    scroll-margin-top: calc(var(--altura-cabecalho, 12rem) + 0.75rem);
+  }
+}
+
 /* Smooth scrolling (when not reduced motion) */
 @media (prefers-reduced-motion: no-preference) {
   html {
@@ -213,7 +237,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;

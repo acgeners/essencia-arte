@@ -479,7 +479,7 @@ export function ProductForm({
                         <img
                           src={p.src}
                           alt={`Imagem ${i + 1}`}
-                          className="aspect-square w-full object-cover rounded-lg border border-input"
+                          className="aspect-square w-full object-cover rounded-lg border border-border"
                           onLoad={(e) => {
                             const { naturalWidth: w, naturalHeight: h } = e.currentTarget
                             if (w > 0 && h > 0) setProporcoes((atual) => (atual[p.id] === w / h ? atual : { ...atual, [p.id]: w / h }))

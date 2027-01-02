@@ -235,7 +235,7 @@ export function PagamentosDoPedido({
   }
 
   const rotulo = situacao ? ROTULO_SITUACAO[situacao.situacao] : null
-  const entrada = "rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5 text-sm"
+  const entrada = "rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1.5 text-sm"
 
   return (
     <section

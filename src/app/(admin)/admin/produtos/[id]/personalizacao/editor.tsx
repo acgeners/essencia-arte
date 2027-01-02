@@ -491,7 +491,7 @@ export function EditorDaPersonalizacao({ dados, alvo = { tipo: "produto" } }: { 
               aria-label="Escolha da biblioteca"
               value=""
               onChange={(e) => e.target.value && adicionar(campoDeEscolha(e.target.value as TipoBiblioteca))}
-              className="rounded-md border border-border bg-background px-3 py-1.5 text-sm"
+              className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
             >
               <option value="">+ Escolha da biblioteca...</option>
               {TIPOS_BIBLIOTECA.map((t) => <option key={t} value={t}>{NOMES_DA_BIBLIOTECA[t].plural}</option>)}

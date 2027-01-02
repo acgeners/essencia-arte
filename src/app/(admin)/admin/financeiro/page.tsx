@@ -61,11 +61,11 @@ export default async function AdminFinancePage({ searchParams }: { searchParams:
         <form className="mt-3 flex flex-wrap items-end gap-3 text-sm" method="get">
           <label className="space-y-1">
             <span className="block text-xs text-muted-foreground">De</span>
-            <input type="date" name="de" defaultValue={de} max={hoje} className="rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5" />
+            <input type="date" name="de" defaultValue={de} max={hoje} className="rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1.5" />
           </label>
           <label className="space-y-1">
             <span className="block text-xs text-muted-foreground">Até</span>
-            <input type="date" name="ate" defaultValue={ate} max={hoje} className="rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5" />
+            <input type="date" name="ate" defaultValue={ate} max={hoje} className="rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1.5" />
           </label>
           <button type="submit" className="rounded-[var(--radius-md)] border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">
             Ver período

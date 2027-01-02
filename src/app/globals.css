@@ -28,7 +28,9 @@
 
   /* Borders & Inputs */
   --border: #E5D2CA;
-  --input: #E5D2CA;
+  /* A borda dos campos (etapa 5, entrega 4): 3:1 contra o cartão e o creme de dentro do campo
+     (WCAG 1.4.11). Antes, #E5D2CA (1,46:1), igual à borda decorativa. */
+  --input: #A08A84;
   --ring: #95574F;
 
   /* Paleta acessível (etapa 5, entrega 3; docs/PROPOSTA-ACABAMENTO-UX.md §7): o mesmo rosé

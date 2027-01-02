@@ -20,7 +20,7 @@ export function Rotulado({ rotulo, dica, children, htmlFor }: { rotulo: string; 
     <div>
       <label htmlFor={htmlFor} className="mb-1 block text-xs font-semibold text-foreground">{rotulo}</label>
       {children}
-      {dica && <p className="mt-1 text-[11px] text-muted-foreground">{dica}</p>}
+      {dica && <p className="mt-1 text-xs text-muted-foreground">{dica}</p>}
     </div>
   )
 }
@@ -67,7 +67,7 @@ export function PrecoEntrada({
           className={cn(classeEntrada, "pl-9", !ok && "border-destructive ring-1 ring-destructive")}
         />
       </div>
-      {!ok && <p className="mt-1 text-[11px] font-medium text-destructive">Use só números, com até duas casas (ex.: 2,50).</p>}
+      {!ok && <p className="mt-1 text-xs font-medium text-destructive">Use só números, com até duas casas (ex.: 2,50).</p>}
     </Rotulado>
   )
 }
@@ -113,7 +113,7 @@ export function NumeroEntrada({
         }}
         className={cn(classeEntrada, !ok && "border-destructive ring-1 ring-destructive")}
       />
-      {!ok && <p className="mt-1 text-[11px] font-medium text-destructive">Use um número inteiro de {min} a {max}{vazioPermitido ? ", ou deixe vazio" : ""}.</p>}
+      {!ok && <p className="mt-1 text-xs font-medium text-destructive">Use um número inteiro de {min} a {max}{vazioPermitido ? ", ou deixe vazio" : ""}.</p>}
     </Rotulado>
   )
 }
@@ -132,7 +132,7 @@ export function Marcador({ rotulo, marcado, onChange, dica, desabilitado }: { ro
       />
       <label htmlFor={id} className="text-sm text-foreground">
         {rotulo}
-        {dica && <span className="block text-[11px] text-muted-foreground">{dica}</span>}
+        {dica && <span className="block text-xs text-muted-foreground">{dica}</span>}
       </label>
     </div>
   )

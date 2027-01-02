@@ -20,7 +20,7 @@ function PasswordInput({ id, name }: { id: string; name: string }) {
         autoComplete={name === "password" ? "current-password" : "new-password"}
         required
         placeholder="••••••••"
-        className="h-11 w-full rounded-lg border border-border bg-muted/40 px-4 pr-11 text-sm transition-all focus:border-primary/50 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+        className="h-11 w-full rounded-lg border border-input bg-muted/40 px-4 pr-11 text-sm transition-all focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring"
       />
       {/* LAY-7: com nome e alcançável pelo teclado (antes, sem nome e fora da ordem do Tab). */}
       <button
@@ -70,7 +70,7 @@ function LoginForm({ onSwitch }: { onSwitch: () => void }) {
             autoComplete="email"
             required
             placeholder="seu@email.com"
-            className="h-11 w-full rounded-lg border border-border bg-muted/40 px-4 text-sm transition-all focus:border-primary/50 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className="h-11 w-full rounded-lg border border-input bg-muted/40 px-4 text-sm transition-all focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
@@ -138,7 +138,7 @@ function SignupForm({ onSwitch }: { onSwitch: () => void }) {
             autoComplete="name"
             required
             placeholder="Seu nome"
-            className="h-11 w-full rounded-lg border border-border bg-muted/40 px-4 text-sm transition-all focus:border-primary/50 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className="h-11 w-full rounded-lg border border-input bg-muted/40 px-4 text-sm transition-all focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
@@ -153,7 +153,7 @@ function SignupForm({ onSwitch }: { onSwitch: () => void }) {
             autoComplete="email"
             required
             placeholder="seu@email.com"
-            className="h-11 w-full rounded-lg border border-border bg-muted/40 px-4 text-sm transition-all focus:border-primary/50 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className="h-11 w-full rounded-lg border border-input bg-muted/40 px-4 text-sm transition-all focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 

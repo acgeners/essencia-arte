@@ -1,6 +1,7 @@
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import Link from "next/link"
 import { PieChart } from "@/components/admin/pie-chart"
-import { BarChart3, FileDown, ShoppingCart, TrendingUp, XCircle } from "lucide-react"
+import { BarChart3, ShoppingCart, TrendingUp, XCircle } from "lucide-react"
 import { getStatsOrders } from "@/server/queries/admin-stats"
 import {
   PERIODS,
@@ -15,7 +16,7 @@ import { formatBRL } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 export const metadata = {
-  title: "Relatórios | Admin",
+  title: "Relatórios",
 }
 
 export default async function AdminReportsPage({
@@ -41,17 +42,10 @@ export default async function AdminReportsPage({
 
   return (
     <div className="mx-auto min-w-0 max-w-7xl space-y-6 overflow-hidden sm:space-y-8">
-      <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
-            Relatórios
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Pedidos feitos no período ({PERIODS[period].toLowerCase()}). Pago = entrada confirmada no painel.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <CabecalhoDaPagina
+        titulo="Relatórios"
+        descricao={`Pedidos feitos no período (${PERIODS[period].toLowerCase()}). Pago = entrada confirmada no painel.`}
+        acoes={
           <nav className="flex flex-wrap gap-1.5" aria-label="Período">
             {(Object.keys(PERIODS) as PeriodId[]).map((id) => (
               <Link
@@ -69,18 +63,8 @@ export default async function AdminReportsPage({
               </Link>
             ))}
           </nav>
-          <button
-            type="button"
-            disabled
-            title="Em breve"
-            className="inline-flex h-9 cursor-not-allowed items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border px-3 text-xs font-semibold text-muted-foreground opacity-70"
-          >
-            <FileDown className="h-4 w-4" />
-            Exportar
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase">Em breve</span>
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-4">
         {cards.map((card) => (

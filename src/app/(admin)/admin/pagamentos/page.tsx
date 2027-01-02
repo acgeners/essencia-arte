@@ -1,3 +1,4 @@
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import Link from "next/link"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { formatBRL } from "@/lib/format"
@@ -15,7 +16,7 @@ import {
 } from "@/lib/pagamentos/livro"
 
 export const metadata = {
-  title: "Pagamentos | Admin",
+  title: "Pagamentos",
 }
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/
@@ -41,13 +42,10 @@ export default async function AdminPagamentosPage({ searchParams }: { searchPara
 
   return (
     <div className="mx-auto min-w-0 max-w-7xl space-y-8">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">Pagamentos</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          O livro financeiro dos pedidos: o que foi recebido e o que saiu, registrado no pedido. Mostra só o que foi registrado:
-          pedidos anteriores ao registro podem ter valores que não aparecem aqui.
-        </p>
-      </div>
+      <CabecalhoDaPagina
+        titulo="Pagamentos"
+        descricao="O livro financeiro dos pedidos: o que foi recebido e o que saiu, registrado no pedido. Mostra só o que foi registrado: pedidos anteriores ao registro podem ter valores que não aparecem aqui."
+      />
 
       <section data-testid="pendencias-financeiras" className="min-w-0 overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card shadow-soft">
         <h2 className="border-b border-border p-4 font-display text-lg font-semibold text-foreground sm:px-6">Pendências</h2>
@@ -84,11 +82,11 @@ export default async function AdminPagamentosPage({ searchParams }: { searchPara
           <form className="mt-3 flex flex-wrap items-end gap-3 text-sm" method="get">
             <label className="space-y-1">
               <span className="block text-xs text-muted-foreground">De</span>
-              <input type="date" name="de" defaultValue={de} max={hoje} className="rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5" />
+              <input type="date" name="de" defaultValue={de} max={hoje} className="rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1.5" />
             </label>
             <label className="space-y-1">
               <span className="block text-xs text-muted-foreground">Até</span>
-              <input type="date" name="ate" defaultValue={ate} max={hoje} className="rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5" />
+              <input type="date" name="ate" defaultValue={ate} max={hoje} className="rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1.5" />
             </label>
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" name="sem_id" value="1" defaultChecked={soSemId} />

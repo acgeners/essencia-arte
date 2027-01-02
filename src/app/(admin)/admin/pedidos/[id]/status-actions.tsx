@@ -291,7 +291,7 @@ export function StatusActions({
                       aria-label={`Quanto de ${m.nome} volta ao estoque (0 a ${m.reservado})`}
                       value={valores[m.id] ?? ""}
                       onChange={(e) => setValores((v) => ({ ...v, [m.id]: e.target.value }))}
-                      className="w-20 rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1 text-right text-sm"
+                      className="w-20 rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1 text-right text-sm"
                     />
                   )}
                 </label>
@@ -350,9 +350,10 @@ export function StatusActions({
             <button
               type="button"
               onClick={() => setPendingWhatsApp(null)}
-              className="shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label="Fechar o aviso"
+              className="shrink-0 rounded text-muted-foreground hover:text-foreground"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden />
             </button>
           </div>
           <a
@@ -360,7 +361,7 @@ export function StatusActions({
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setPendingWhatsApp(null)}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[#25D366] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1da851]"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[#0F7A40] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0C6535]"
           >
             <MessageCircle className="h-4 w-4" />
             Enviar mensagem no WhatsApp

@@ -114,7 +114,7 @@ export function AplicacaoDeValor({
     setErro(r.error)
   }
 
-  const entrada = "rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5 text-sm"
+  const entrada = "rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1.5 text-sm"
   return (
     <div data-testid="form-aplicacao" className="space-y-3 rounded-[var(--radius-lg)] border border-border p-4 text-xs">
       <p className="text-sm font-medium text-foreground">Aplicar em outro pedido</p>

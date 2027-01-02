@@ -9,7 +9,12 @@
  *   - "Gerar sugestão": o resultado num campo editável, com os avisos (refeitos a cada
  *     edição) e "Pode melhorar com";
  *   - "Usar esta descrição" troca o texto do campo (e "Desfazer" devolve o anterior);
- *     "Descartar" fecha o painel sem tocar no campo.
+ *     "Descartar" apaga a sugestão e fecha o painel sem tocar no campo;
+ *   - o X do canto só recolhe (etapa 5, entrega 4): a sugestão, as instruções, a última
+ *     falha e um pedido em andamento continuam guardados para quando o painel for
+ *     reaberto, e reabrir não gera de novo. Recolhido, o aviso ao lado do botão acompanha
+ *     o pedido (gerando, pronta ou com falha). Antes, o X descartava sem perguntar uma
+ *     sugestão que já tinha contado na cota.
  *
  * Nada é salvo aqui: o texto só vai ao banco pelo "Salvar" do produto. Uma resposta
  * atrasada nunca é aplicada: cada pedido tem um número, só o último vale, e o pedido
@@ -66,6 +71,8 @@ export function SugestaoDeDescricao({
   const [anuncio, setAnuncio] = React.useState("")
   /** O resultado de "Usar" ou "Desfazer", ao lado do campo (com o painel fechado). */
   const [estadoDoCampo, setEstadoDoCampo] = React.useState<string | null>(null)
+  /** Fechado pelo X: ao lado do botão, o resumo do que ficou guardado (e do pedido que continua). */
+  const [recolhido, setRecolhido] = React.useState(false)
 
   const raiz = React.useRef<HTMLDivElement>(null)
   const botao = React.useRef<HTMLButtonElement>(null)
@@ -154,7 +161,9 @@ export function SugestaoDeDescricao({
 
   function abrir() {
     setAberto(true)
-    setFalha(null)
+    // A falha fica: se o pedido falhou com o painel recolhido, ela aparece ao reabrir
+    // (some ao gerar de novo, descartar ou usar).
+    setRecolhido(false)
     setInformacao(null)
     setEstadoDoCampo(null)
     void carregarCota()
@@ -209,6 +218,7 @@ export function SugestaoDeDescricao({
     // aparece ao lado do campo, com "Desfazer". As instruções e a sugestão continuam
     // guardadas para quando o painel for reaberto.
     setInformacao(null)
+    setFalha(null)
     setEstadoDoCampo(AVISO_DEPOIS_DE_USAR)
     setAberto(false)
     dadosAbertos.current = false
@@ -220,7 +230,16 @@ export function SugestaoDeDescricao({
     setAnterior(null)
     setMudancas((n) => n + 1)
     if (aberto) setInformacao("A descrição anterior voltou ao campo.")
-    else setEstadoDoCampo("A descrição anterior voltou ao campo.")
+    else {
+      setRecolhido(false)
+      setEstadoDoCampo("A descrição anterior voltou ao campo.")
+    }
+  }
+
+  function recolher() {
+    setAberto(false)
+    setRecolhido(true)
+    dadosAbertos.current = false
   }
 
   function descartar() {
@@ -239,6 +258,11 @@ export function SugestaoDeDescricao({
   const semCota = !!cotaLida?.motivo
   const tamanhoDaSugestao = sugestao ? tamanhoDaDescricao(sugestao.texto) : 0
   const tamanhoInstrucoes = tamanhoDasInstrucoes(instrucoes.trim() || null)
+  // Recolhido, o resumo segue o estado atual: muda sozinho quando o pedido termina.
+  const resumoRecolhido = gerando ? "A sugestão continua sendo gerada. Abra de novo para ver."
+    : falha ? `A sugestão não foi gerada (${falha.titulo}). Abra de novo para ver os detalhes.`
+    : sugestao ? "A sugestão ficou pronta e guardada. Abra de novo para ver."
+    : null
 
   return (
     // As instruções e a sugestão não são campos do produto: as mudanças nelas não marcam o
@@ -268,7 +292,7 @@ export function SugestaoDeDescricao({
           </button>
         )}
         <span aria-live="polite" data-testid="estado-da-descricao" className="text-xs text-muted-foreground">
-          {!aberto && estadoDoCampo}
+          {!aberto && (recolhido ? resumoRecolhido : estadoDoCampo)}
         </span>
       </div>
 
@@ -280,15 +304,15 @@ export function SugestaoDeDescricao({
               <h3 ref={titulo} tabIndex={-1} id="titulo-sugestao" className="flex items-center gap-1.5 text-sm font-semibold text-foreground focus:outline-none">
                 <Sparkles className="size-4 text-primary" aria-hidden /> Sugestão de descrição
                 {cota?.ok && cota.disponivel && cota.simulado && (
-                  <span data-testid="selo-simulado-descricao" className="rounded-full bg-warning/15 px-2 py-px text-[11px] font-semibold text-[#8a5a2b]">simulado</span>
+                  <span data-testid="selo-simulado-descricao" className="rounded-full bg-warning/15 px-2 py-px text-xs font-semibold text-warning">simulado</span>
                 )}
               </h3>
               <span data-testid="cota-sugestao" className="text-xs text-muted-foreground">
-                {cotaLida ? (() => { const t = textoDaCota(cotaLida); return <>{t.usadas}{t.motivo && <strong className="font-semibold text-[#8a5a2b]"> — {t.motivo}</strong>}</> })()
+                {cotaLida ? (() => { const t = textoDaCota(cotaLida); return <>{t.usadas}{t.motivo && <strong className="font-semibold text-warning"> — {t.motivo}</strong>}</> })()
                   : cota && !cota.ok ? cota.mensagem : cota?.ok && !cota.disponivel ? "Indisponível" : "Lendo a cota…"}
               </span>
             </div>
-            <button type="button" onClick={descartar} aria-label="Fechar a sugestão" className="grid size-7 flex-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">
+            <button type="button" onClick={recolher} aria-label="Recolher a sugestão" title="Recolher (a sugestão fica guardada)" data-testid="recolher-sugestao" className="grid size-7 flex-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">
               <X className="size-4" aria-hidden />
             </button>
           </div>
@@ -311,7 +335,7 @@ export function SugestaoDeDescricao({
               {previa?.estado === "pronta" ? (
                 <>
                   <pre data-testid="texto-dados-usados" aria-busy={previa.atualizando ? true : undefined} className={cn("max-h-56 overflow-auto font-sans text-xs whitespace-pre-wrap text-foreground/90", previa.atualizando && "opacity-60")}>{previa.texto}</pre>
-                  {previa.atualizando && <p className="mt-1 text-[11px] text-muted-foreground">Atualizando com as mudanças do formulário…</p>}
+                  {previa.atualizando && <p className="mt-1 text-xs text-muted-foreground">Atualizando com as mudanças do formulário…</p>}
                 </>
               ) : previa?.estado === "erro" ? (
                 <p className="text-xs text-destructive">{previa.mensagem}</p>
@@ -335,9 +359,9 @@ export function SugestaoDeDescricao({
               value={instrucoes}
               onChange={(e) => setInstrucoes(e.target.value)}
               placeholder="Ex.: tom mais delicado; texto curto; a peça é de resina e mede cerca de 14 cm."
-              className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+              className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
             />
-            <p className="mt-0.5 text-[11px] text-muted-foreground">Tom, extensão, estilo ou fatos da peça. {NOTA_DE_PRIVACIDADE_DA_DESCRICAO}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Tom, extensão, estilo ou fatos da peça. {NOTA_DE_PRIVACIDADE_DA_DESCRICAO}</p>
           </div>
 
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -360,7 +384,7 @@ export function SugestaoDeDescricao({
                 Cancelar
               </button>
             )}
-            {sugestao && !gerando && <span className="text-[11px] text-muted-foreground">Cada sugestão conta na cota.</span>}
+            {sugestao && !gerando && <span className="text-xs text-muted-foreground">Cada sugestão conta na cota.</span>}
           </div>
 
           <div aria-live="polite">
@@ -387,10 +411,10 @@ export function SugestaoDeDescricao({
                 rows={6}
                 value={sugestao.texto}
                 onChange={(e) => setSugestao({ ...sugestao, texto: e.target.value })}
-                className="w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
               />
               {avisos.length > 0 && (
-                <ul data-testid="avisos-sugestao" className="mt-1.5 space-y-0.5 text-xs text-[#8a5a2b]">
+                <ul data-testid="avisos-sugestao" className="mt-1.5 space-y-0.5 text-xs text-warning">
                   {avisos.map((a) => <li key={a.id} data-aviso={a.id}>⚠ {a.texto}</li>)}
                 </ul>
               )}

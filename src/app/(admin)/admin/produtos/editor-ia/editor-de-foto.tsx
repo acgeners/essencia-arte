@@ -347,7 +347,7 @@ export function EditorDeFotoIA({
               <DialogPrimitive.Title className="font-heading text-[17px] leading-tight font-semibold">Editar foto com IA</DialogPrimitive.Title>
               <DialogPrimitive.Description className="truncate text-[13px] text-muted-foreground">
                 {nomeDoProduto || "Produto novo"}
-                {simulado && <span className="ml-2 rounded-full bg-warning/15 px-2 py-px text-[11px] font-semibold text-[#8a5a2b]" data-testid="selo-simulado">Simulado: sem IA</span>}
+                {simulado && <span className="ml-2 rounded-full bg-warning/15 px-2 py-px text-xs font-semibold text-warning" data-testid="selo-simulado">Simulado: sem IA</span>}
               </DialogPrimitive.Description>
             </div>
             {/* A cota: as gerações usadas no mês (a barra começa vazia e avança) e, se não
@@ -362,9 +362,9 @@ export function EditorDeFotoIA({
                     <span className="h-1.5 w-14 flex-none overflow-hidden rounded-full bg-muted" role="meter" aria-label="Gerações utilizadas no mês" aria-valuemin={0} aria-valuemax={cota.limite} aria-valuenow={Math.min(cota.usadas, cota.limite)}>
                       <span data-testid="barra-cota" className={cn("block h-full rounded-full", t.motivo ? "bg-warning" : usado >= 80 ? "bg-warning" : "bg-primary")} style={{ width: `${usado}%` }} />
                     </span>
-                    <span className="hidden whitespace-nowrap md:inline">{t.usadas}{t.motivo && <strong className="font-semibold text-[#8a5a2b]"> — {t.motivo}</strong>}</span>
+                    <span className="hidden whitespace-nowrap md:inline">{t.usadas}{t.motivo && <strong className="font-semibold text-warning"> — {t.motivo}</strong>}</span>
                     <span className="whitespace-nowrap md:hidden">{cota.usadas}/{cota.limite} usadas</span>
-                    {t.motivo && <span className="rounded-full bg-warning/15 px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-[#8a5a2b] md:hidden">indisponível</span>}
+                    {t.motivo && <span className="rounded-full bg-warning/15 px-1.5 py-px text-xs font-semibold whitespace-nowrap text-warning md:hidden">indisponível</span>}
                   </>
                 )
               })() : erroDaCota ? <span className="text-destructive">Edição com IA indisponível</span> : <span>Lendo a cota…</span>}
@@ -503,13 +503,13 @@ export function EditorDeFotoIA({
                         <img src={v.url} alt="" className="size-full object-cover" />
                         {v.adicionada && <span className="absolute right-0.5 bottom-0.5 grid size-4 place-items-center rounded-full bg-success text-white"><Check className="size-3" aria-hidden /></span>}
                       </span>
-                      <span className={cn("text-[11px] font-semibold text-muted-foreground", v.id === selecionada && "text-primary-hover")}>V{v.n}</span>
+                      <span className={cn("text-xs font-semibold text-muted-foreground", v.id === selecionada && "text-primary-hover")}>V{v.n}</span>
                     </button>
                   ))}
                   {gerando && (
                     <div className="flex flex-none flex-col items-center gap-1" aria-hidden>
                       <span className="grid size-14 place-items-center rounded-xl bg-[#f3f2f0] text-primary shadow-[0_0_0_1px_var(--color-border)]"><Loader2 className="size-5 animate-spin" /></span>
-                      <span className="text-[11px] font-semibold text-muted-foreground">V{gerando.n}</span>
+                      <span className="text-xs font-semibold text-muted-foreground">V{gerando.n}</span>
                     </div>
                   )}
                   {versoes.length === 0 && !gerando && <p className="text-[13px] text-muted-foreground">As versões desta sessão aparecem aqui.</p>}
@@ -592,7 +592,7 @@ export function EditorDeFotoIA({
                     <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", !instrucoesAbertas && "-rotate-90")} aria-hidden />
                     <span className="flex-1">Instruções adicionais</span>
                     <span data-testid="selo-instrucoes" className={cn("rounded-full px-2 py-px text-[11.5px] font-semibold",
-                      !textoDasInstrucoes ? "bg-muted text-muted-foreground" : avisos.length ? "bg-warning/15 text-[#8a5a2b]" : "bg-success/15 text-[#4d6b5e]")}>
+                      !textoDasInstrucoes ? "bg-muted text-muted-foreground" : avisos.length ? "bg-warning/15 text-warning" : "bg-success/15 text-[#4d6b5e]")}>
                       {!textoDasInstrucoes ? "opcional" : avisos.length ? "revisar" : "em uso"}
                     </span>
                   </button>

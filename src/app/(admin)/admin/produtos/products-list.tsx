@@ -1,5 +1,7 @@
 "use client"
 
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
+import Image from "next/image"
 import { useState, useMemo } from "react"
 import Link from "next/link"
 import { Pencil, Trash2, Plus, Filter, SlidersHorizontal, Send, Archive, ArchiveRestore, ImageOff } from "lucide-react"
@@ -55,11 +57,13 @@ function resumoDaPersonalizacao(n: number): string {
 function BotaoDaPersonalizacao({ product, largo = false }: { product: Product; largo?: boolean }) {
   const n = product.personalizacao?.campos?.length ?? 0
   const resumo = resumoDaPersonalizacao(n)
-  const heranca = product.heranca === "padrao" ? ", segue o padrão da categoria" : product.heranca === "propria" ? ", própria" : ""
+  const selo = product.heranca === "padrao" ? "Padrão " : product.heranca === "propria" ? "Própria " : ""
   return (
+    // O nome começa pelo texto visível, na mesma ordem (WCAG 2.5.3; etapa 5, entrega 4): quem
+    // usa comando de voz diz o que vê. O nome do produto vem depois.
     <Link
       href={`/admin/produtos/${product.id}/personalizacao`}
-      aria-label={`Personalização de ${product.name}: ${resumo.toLowerCase()}${heranca}`}
+      aria-label={`Personalização ${selo}${resumo}, de ${product.name}`}
       data-testid="botao-personalizacao"
       className={cn(
         "inline-flex items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
@@ -69,7 +73,7 @@ function BotaoDaPersonalizacao({ product, largo = false }: { product: Product; l
     >
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <SlidersHorizontal className="h-4 w-4" aria-hidden /> Personalização
-      </span>
+      </span>{" "}
       <span className="inline-flex items-center gap-1">
         {product.heranca && (
           <span
@@ -79,12 +83,30 @@ function BotaoDaPersonalizacao({ product, largo = false }: { product: Product; l
           >
             {product.heranca === "padrao" ? "Padrão" : "Própria"}
           </span>
-        )}
+        )}{product.heranca && " "}
         <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", n === 0 ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>
           {resumo}
         </span>
       </span>
     </Link>
+  )
+}
+
+/**
+ * A capa do produto na lista (etapa 5, entrega 4): antes, a lista não tinha foto, e achar a
+ * peça dependia só do nome. Sem imagem, um quadro neutro (o selo "Sem imagem" já explica).
+ */
+function Miniatura({ product, tamanho }: { product: Product; tamanho: "p" | "m" }) {
+  const capa = (product.images ?? []).find((i) => typeof i === "string" && i.trim() !== "")
+  const lado = tamanho === "p" ? "h-12 w-12" : "h-14 w-14"
+  return (
+    <span className={cn("relative block shrink-0 overflow-hidden rounded-md border border-border bg-muted", lado)} data-testid="miniatura-produto">
+      {capa ? (
+        <Image src={capa} alt="" fill sizes="56px" className="object-cover" />
+      ) : (
+        <ImageOff className="absolute inset-0 m-auto h-5 w-5 text-muted-foreground" aria-hidden />
+      )}
+    </span>
   )
 }
 
@@ -294,14 +316,16 @@ export function ProductsList({
 
   return (
     <div className="min-w-0 space-y-4">
-      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold text-foreground">Gerenciar Produtos</h1>
-        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="flex min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm">
-            <Filter className="h-4 w-4 text-muted-foreground" />
+      <CabecalhoDaPagina
+        titulo="Produtos"
+        acoes={
+        <div className="flex w-full min-w-0 flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex min-w-0 items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-ring">
+            <Filter className="h-4 w-4 text-muted-foreground" aria-hidden />
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filtrar por categoria"
               className="min-w-0 flex-1 bg-transparent focus:outline-none sm:flex-none"
             >
               <option value="all">Todas as Categorias</option>
@@ -314,11 +338,12 @@ export function ProductsList({
             onClick={handleAddNew}
             className="flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden />
             Novo Produto
           </button>
         </div>
-      </div>
+        }
+      />
 
       {/* Onda 3: uma aba por situação; o produto novo nasce na de rascunhos. */}
       <div role="tablist" aria-label="Situação dos produtos" className="flex min-w-0 gap-1 overflow-x-auto border-b border-border" data-testid="abas-situacao">
@@ -349,7 +374,8 @@ export function ProductsList({
           return (
             <article key={product.id} className="rounded-[var(--radius-lg)] border border-border bg-card p-4 shadow-soft" data-testid="cartao-produto">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+                <Miniatura product={product} tamanho="m" />
+                <div className="min-w-0 flex-1">
                   <h2 className="truncate text-base font-semibold text-foreground">{product.name}</h2>
                   <p className="mt-1 text-sm font-semibold text-primary">{formatBRL(product.base_price)}</p>
                 </div>
@@ -408,9 +434,12 @@ export function ProductsList({
               {filteredProducts.map((product) => (
                 <tr key={product.id} className="border-b border-border hover:bg-muted/20" data-testid="linha-produto">
                   <td className="px-6 py-4 font-medium text-foreground">
-                    <div className="flex flex-col items-start gap-1">
-                      <span>{product.name}</span>
-                      <Etiquetas product={product} />
+                    <div className="flex items-center gap-3">
+                      <Miniatura product={product} tamanho="p" />
+                      <div className="flex min-w-0 flex-col items-start gap-1">
+                        <span>{product.name}</span>
+                        <Etiquetas product={product} />
+                      </div>
                     </div>
                   </td>
                   <td className="px-6 py-4">

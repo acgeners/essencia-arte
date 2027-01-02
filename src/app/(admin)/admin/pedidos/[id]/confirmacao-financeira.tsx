@@ -181,7 +181,7 @@ export function ConfirmacaoFinanceira({
     } else setErro(r.error)
   }
 
-  const entrada = "rounded-[var(--radius-sm)] border border-border bg-background px-2 py-1.5 text-sm"
+  const entrada = "rounded-[var(--radius-sm)] border border-input bg-background px-2 py-1.5 text-sm"
   return (
     <div data-testid="confirmacao-financeira" data-tipo={tipo} className="rounded-[var(--radius-lg)] border border-primary/30 bg-primary/5 p-4 text-sm">
       <p className="font-medium text-foreground">{tipo === "pagamento" ? "Confirmar o pagamento da entrada" : "Confirmar a entrega"}</p>

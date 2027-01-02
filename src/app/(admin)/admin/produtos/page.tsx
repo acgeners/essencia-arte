@@ -10,7 +10,7 @@ import { ferramentaDasDescricoesLigada, ferramentaDasFotosLigada } from "@/serve
  * Actions da página (salvar o produto) seguem o padrão.
  */
 export const metadata = {
-  title: "Gerenciar Produtos | Admin",
+  title: "Produtos",
 }
 
 type PageProps = { searchParams: Promise<{ situacao?: string | string[] }> }

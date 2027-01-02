@@ -1,5 +1,7 @@
 "use client"
 
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
+import { nomeDoTipo } from "@/lib/opcoes/tipos"
 import { useState } from "react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
@@ -57,16 +59,6 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
   const [confirmar, confirmacao] = useConfirmacao()
 
   // Agrupar por tipo
-  const TYPE_LABELS: Record<string, string> = {
-    color: "Cores",
-    glitter: "Glitters",
-    tassel_color: "Cores do tassel",
-    extra: "Adicionais",
-    material: "Materiais",
-    packaging: "Embalagens",
-    shipping: "Formas de envio",
-    outros: "Outros",
-  }
   const groupedOptions = options.reduce((acc, opt) => {
     const t = opt.type || "outros"
     if (!acc[t]) acc[t] = []
@@ -148,27 +140,25 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
 
   return (
     <div className="min-w-0 space-y-6 sm:space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-foreground">Gerenciar Opções</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Ative, desative e controle quais opções aparecem em quais produtos.
-          </p>
-        </div>
-        <button
-          onClick={() => setIsFormOpen(true)}
-          className="flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
-        >
-          <Plus className="h-4 w-4" />
-          Nova Opção
-        </button>
-      </div>
+      <CabecalhoDaPagina
+        titulo="Opções"
+        descricao="Ative, desative e controle quais opções aparecem em quais produtos."
+        acoes={
+          <button
+            onClick={() => setIsFormOpen(true)}
+            className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover sm:w-auto"
+          >
+            <Plus className="h-4 w-4" aria-hidden />
+            Nova Opção
+          </button>
+        }
+      />
 
       <div className="grid gap-8">
         {Object.entries(groupedOptions).map(([type, opts]) => (
           <div key={type} className="rounded-md border border-border bg-card overflow-hidden">
             <div className="bg-muted/50 px-4 py-3 border-b border-border sm:px-6">
-              <h2 className="font-bold text-foreground uppercase tracking-wider text-sm">{TYPE_LABELS[type] ?? type}</h2>
+              <h2 className="font-bold text-foreground uppercase tracking-wider text-sm">{nomeDoTipo(type, "grupo")}</h2>
               {type === "packaging" && (
                 <p data-testid="embalagem-fora-da-loja" className="mt-1 text-xs text-muted-foreground">
                   Não usadas na loja (OPS-9): a embalagem saiu da montagem. Os cadastros e os vínculos ficam guardados, sem efeito, até a decisão de voltar a oferecê-la.
@@ -310,7 +300,7 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
               <div className="min-w-0 text-xs text-muted-foreground">
                 <p className="text-sm font-semibold text-foreground">{vendoUsos.name}</p>
                 <p>
-                  {TYPE_LABELS[vendoUsos.type] ?? vendoUsos.type} · {vendoUsos.price ? `+ ${formatBRL(vendoUsos.price)}` : "sem adicional"} ·{" "}
+                  {nomeDoTipo(vendoUsos.type)} · {vendoUsos.price ? `+ ${formatBRL(vendoUsos.price)}` : "sem adicional"} ·{" "}
                   {vendoUsos.is_tangible ? `estoque: ${quantidade(vendoUsos)}` : "sem controle de estoque"} ·{" "}
                   <span className={vendoUsos.is_active ? "text-success" : "text-destructive"}>{vendoUsos.is_active ? "ativa" : "inativa"}</span>
                 </p>
@@ -365,12 +355,12 @@ export function OptionsList({ options, products, usos }: { options: Option[], pr
                   />
                   <span className="text-sm font-medium text-foreground">{p.name}</span>
                   {herdado ? (
-                    <span className="ml-auto text-right text-[11px] text-muted-foreground">
+                    <span className="ml-auto text-right text-xs text-muted-foreground">
                       segue o padrão de &quot;{p.padrao!.nome}&quot;:{" "}
                       <Link href={`/admin/categorias/${p.padrao!.categoria}/personalizacao`} className="text-primary hover:underline">altere no padrão</Link>
                     </span>
                   ) : presaEm(linkingOption.id).has(p.id) && (
-                    <span className="ml-auto text-[11px] text-warning">usada numa condição: não pode ser desmarcada</span>
+                    <span className="ml-auto text-xs text-warning">usada numa condição: não pode ser desmarcada</span>
                   )}
                 </label>
                 )

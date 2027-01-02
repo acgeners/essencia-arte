@@ -2,7 +2,7 @@ import { getAdminCategoriesList } from "@/server/queries/admin/categories"
 import { CategoriesList } from "./categories-list"
 
 export const metadata = {
-  title: "Gerenciar Categorias | Admin",
+  title: "Categorias",
 }
 
 export default async function AdminCategoriesPage() {

@@ -3,7 +3,7 @@ import { getDadosDoEditor } from "@/server/queries/admin/personalizacao"
 import { EditorDaPersonalizacao } from "./editor"
 
 export const metadata = {
-  title: "Personalização do produto | Admin",
+  title: "Personalização do produto",
 }
 
 type PageProps = {

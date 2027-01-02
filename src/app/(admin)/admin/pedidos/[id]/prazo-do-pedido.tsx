@@ -150,7 +150,7 @@ export function PrazoDoPedido({
             href={lembrete}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[#25D366]/40 bg-[#25D366]/10 px-4 py-2.5 text-sm font-semibold text-[#1da851] transition-colors hover:bg-[#25D366]/20"
+            className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[#0F7A40]/40 bg-[#25D366]/10 px-4 py-2.5 text-sm font-semibold text-[#0C6535] transition-colors hover:bg-[#25D366]/20"
           >
             <MessageCircle className="h-4 w-4" />
             Enviar lembrete no WhatsApp

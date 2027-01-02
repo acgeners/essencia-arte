@@ -1,5 +1,7 @@
+import type { Metadata } from "next"
 import { especificacoesDoItem, nomeDoItem } from "@/lib/pedidos/itens"
 import Link from "next/link"
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import { StatusBadge } from "@/components/ui/status-badge"
 import type { OrderStatus } from "@/lib/constants"
 import { formatBRL, formatDateTime } from "@/lib/format"
@@ -33,6 +35,14 @@ import { customerWhatsAppUrl } from "@/lib/whatsapp"
 
 interface PageProps {
   params: Promise<{ id: string }>
+}
+
+// O título da aba com o código do pedido (etapa 5, entrega 4; antes, o título genérico do
+// site). getOrderById é cacheado por requisição: a página não lê o pedido duas vezes.
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { id } = await params
+  const order = await getOrderById(id)
+  return { title: order ? `Pedido #${order.code}` : "Pedido não encontrado" }
 }
 
 export default async function AdminOrderDetailPage({ params }: PageProps) {
@@ -104,26 +114,20 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
   return (
     <AtualizacaoDoPedido>
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link
-          href="/admin/pedidos"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <ArrowLeft className="h-5 w-5" />
-          <span className="sr-only">Voltar</span>
-        </Link>
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
-            Pedido #{order.code}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Realizado em {order.created_at ? formatDateTime(order.created_at) : "—"}
-          </p>
-        </div>
-        <div className="ml-auto">
-          <StatusBadge status={order.status as OrderStatus} />
-        </div>
-      </div>
+      <CabecalhoDaPagina
+        titulo={`Pedido #${order.code}`}
+        descricao={`Realizado em ${order.created_at ? formatDateTime(order.created_at) : "—"}`}
+        selo={<StatusBadge status={order.status as OrderStatus} />}
+        voltar={
+          <Link
+            href="/admin/pedidos"
+            className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden />
+            <span className="sr-only">Voltar aos pedidos</span>
+          </Link>
+        }
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Coluna Principal - Detalhes do Pedido */}
@@ -302,15 +306,18 @@ export default async function AdminOrderDetailPage({ params }: PageProps) {
                   <p className="font-medium text-foreground">{order.customer_name}</p>
                   <p className="text-sm text-muted-foreground">{order.customer_email || "Sem e-mail"}</p>
                 </div>
-                <button
-                  onClick={undefined} // No SSR on onClick
-                  className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[#25D366]/10 px-4 py-2.5 text-sm font-medium text-[#1da851] transition-colors hover:bg-[#25D366]/20"
+                {/* Etapa 5, entrega 4: antes, um link dentro de um botão (dois elementos
+                    interativos aninhados) e o verde do texto com 2,9:1. */}
+                <a
+                  href={customerWhatsAppUrl(order.customer_phone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[#25D366]/10 px-4 py-2.5 text-sm font-medium text-[#0C6535] transition-colors hover:bg-[#25D366]/20"
                 >
-                  <Link href={customerWhatsAppUrl(order.customer_phone)} target="_blank" className="flex items-center gap-2 w-full justify-center">
-                    <MessageCircle className="h-4 w-4" />
-                    {order.customer_phone}
-                  </Link>
-                </button>
+                  <MessageCircle className="h-4 w-4" aria-hidden />
+                  <span className="sr-only">Conversar no WhatsApp: </span>
+                  {order.customer_phone}
+                </a>
                 
                 {order.customer_notes && (
                   <div className="rounded-[var(--radius-md)] bg-warning/10 p-3">

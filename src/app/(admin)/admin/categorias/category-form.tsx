@@ -65,7 +65,7 @@ export function CategoryForm({
               aria-describedby="categoria-slug"
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            <p id="categoria-slug" className="mt-1 text-[10px] text-muted-foreground">
+            <p id="categoria-slug" className="mt-1 text-xs text-muted-foreground">
               O slug (URL) será gerado automaticamente a partir do nome.
             </p>
           </div>

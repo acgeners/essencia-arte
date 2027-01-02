@@ -141,6 +141,15 @@ try {
   const reaberto = { instrucoes: await painel.getByTestId("instrucoes-sugestao").inputValue(), sugestao: await painel.getByTestId("texto-sugestao").inputValue() }
   confere(B, "reabrir o painel: as instruções e a última sugestão continuam", reaberto.instrucoes === "Tom delicado e texto curto." && reaberto.sugestao === sug1, JSON.stringify(reaberto).slice(0, 200))
   const sug2 = await gerarEEsperar()
+  // Etapa 5, entrega 4: o X do canto só recolhe. A sugestão (que já contou na cota) fica
+  // guardada e volta ao reabrir; só "Descartar" a apaga.
+  await painel.getByTestId("recolher-sugestao").click()
+  const recolhido = { painel: await painel.count(), aviso: await pa.getByTestId("estado-da-descricao").innerText(), foco: await focado(), campo: await campo.inputValue() }
+  await abrirPainel()
+  const depoisDeRecolher = await painel.getByTestId("texto-sugestao").inputValue()
+  confere(B, "o X recolhe sem descartar: o painel fecha, o aviso diz que a sugestão ficou guardada, o foco volta ao botão e, ao reabrir, a sugestão continua",
+    recolhido.painel === 0 && recolhido.aviso.includes("guardada") && recolhido.foco === "sugerir-descricao" && recolhido.campo === ORIGINAL && depoisDeRecolher === sug2,
+    `${JSON.stringify(recolhido)} | ${depoisDeRecolher.slice(0, 40)}`)
   await painel.getByTestId("descartar-sugestao").click()
   const focoAoFechar = await focado()
   confere(B, "gerar outra substitui a sugestão; descartar fecha o painel sem tocar no campo e devolve o foco ao botão", sug2 !== sug1 && (await painel.count()) === 0 && (await campo.inputValue()) === ORIGINAL && focoAoFechar === "sugerir-descricao", `${sug2.slice(0, 60)} | ${await campo.inputValue()} | ${focoAoFechar}`)
@@ -188,6 +197,52 @@ try {
   const fechou = (await campo.count()) === 0
   if (!fechou) await cancelarFormulario()
   confere(B, "as instruções não são campos do produto: com só elas mudadas, Esc fecha o formulário sem confirmação", fechou, String(fechou))
+
+  // 8c. Recolher durante a geração (etapa 5, entrega 4): o aviso ao lado do botão acompanha o
+  // pedido, e reabrir mostra o resultado, ou a falha, sem gerar de novo. O pedido fica retido
+  // aqui até ser liberado.
+  let liberar = null
+  let pedidos = 0
+  const reter = (responder) => pa.route(ROTA, async (route) => {
+    if (!ehSugestao(route.request())) return route.continue()
+    pedidos++
+    await new Promise((ok) => { liberar = ok })
+    try { await responder(route) } catch { /* o navegador cancelou o pedido */ }
+  })
+  const soltar = async () => { while (!liberar) await esperar(50); liberar(); liberar = null }
+  const estado = pa.getByTestId("estado-da-descricao")
+  await reter((route) => route.continue())
+  await editar(NOME_B)
+  await abrirPainel()
+  await painel.getByTestId("gerar-sugestao").click()
+  await painel.getByTestId("cancelar-sugestao").waitFor()
+  await painel.getByTestId("recolher-sugestao").click()
+  const durante = await estado.innerText()
+  await soltar()
+  await estado.filter({ hasText: "ficou pronta" }).waitFor()
+  const pronta = await estado.innerText()
+  const antesDeReabrir = pedidos
+  await abrirPainel()
+  const reaberta = { texto: await painel.getByTestId("texto-sugestao").inputValue(), novos: pedidos - antesDeReabrir, falha: await painel.getByTestId("falha-sugestao").count(), campo: await campo.inputValue() }
+  confere(B, "recolher durante a geração: o aviso diz que a sugestão continua sendo gerada e passa a \"pronta\" quando o pedido termina; ao reabrir, ela está lá, sem gerar de novo",
+    durante.includes("continua sendo gerada") && pronta.includes("ficou pronta") && reaberta.texto.length > 0 && reaberta.novos === 0 && reaberta.falha === 0 && reaberta.campo === ORIGINAL_B,
+    `${durante} → ${pronta} | ${JSON.stringify({ ...reaberta, texto: reaberta.texto.slice(0, 30) })}`)
+  await pa.unroute(ROTA)
+  await reter((route) => route.fulfill({ json: { ok: false, motivo: "indisponivel", titulo: "A sugestão com IA está indisponível", mensagem: "A configuração precisa de revisão. Nada foi cobrado.", contaNaCota: false, cota: null } }))
+  await painel.getByTestId("gerar-sugestao").click()
+  await painel.getByTestId("cancelar-sugestao").waitFor()
+  await painel.getByTestId("recolher-sugestao").click()
+  await soltar()
+  await estado.filter({ hasText: "não foi gerada" }).waitFor()
+  const falhouRecolhido = await estado.innerText()
+  const antesDeReabrirFalha = pedidos
+  await abrirPainel()
+  const reabertaFalha = { falha: await painel.getByTestId("falha-sugestao").innerText().catch(() => ""), anterior: await painel.getByTestId("texto-sugestao").inputValue(), novos: pedidos - antesDeReabrirFalha }
+  confere(B, "a falha com o painel recolhido: o aviso diz que a sugestão não foi gerada e por quê; ao reabrir, a falha continua à vista (com a sugestão anterior), sem gerar de novo",
+    falhouRecolhido.includes("indisponível") && reabertaFalha.falha.includes("Nada foi cobrado") && reabertaFalha.anterior === reaberta.texto && reabertaFalha.novos === 0,
+    `${falhouRecolhido} | ${JSON.stringify({ ...reabertaFalha, anterior: reabertaFalha.anterior.slice(0, 30) })}`)
+  await cancelarFormulario()
+  await pa.unroute(ROTA)
 
   // 9. O produto novo, antes do primeiro salvamento.
   await abrirLista()

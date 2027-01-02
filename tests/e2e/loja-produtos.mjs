@@ -16,8 +16,10 @@
 //
 // Uso: pnpm db:local; pnpm dev:local (ou MODO_DEMONSTRACAO=1 pnpm dev:local); pnpm test:produtos
 import { randomUUID } from "node:crypto"
+import { createRequire } from "node:module"
 import * as c from "../helpers/painel-local.mjs"
 const { APP, confere, sql, um } = c
+const { AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright")
 const B = "produtos"
 
 const rodada = randomUUID().slice(0, 6)
@@ -125,6 +127,10 @@ try {
     const principal = p.getByTestId("foto-principal")
     await principal.waitFor()
     const ajuste = await principal.locator("img").evaluate((e) => getComputedStyle(e).objectFit)
+    // Etapa 5, entrega 4: o axe na página de um produto com três fotos (na produção, o
+    // contador "1/3" dentro do botão da foto ficava fora do nome acessível; o local não
+    // pegava porque a página avaliada era a de um produto com uma foto só).
+    const axeProduto = (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map((v) => `${v.id}(${v.nodes.length})`)
     const miniaturas = p.getByRole("group", { name: `Fotos de ${placa.nome}` }).getByRole("button")
     const estadoMini = [await miniaturas.nth(0).getAttribute("aria-pressed"), await miniaturas.nth(1).getAttribute("aria-pressed")].join()
     await principal.click()
@@ -152,9 +158,9 @@ try {
       const depois = await principal.getAttribute("aria-label")
       deslize = /foto 1 de 3/.test(antes) && /foto 2 de 3/.test(depois) && (await p.getByRole("dialog").count()) === 0 ? "ok" : `FALHOU (${antes} → ${depois})`
     }
-    confere(B, `${perfil}: a foto principal aparece inteira; ampliar abre uma janela que troca de foto pelo teclado, fecha com Esc e devolve o foco; no toque, deslizar troca a foto`,
-      ajuste === "contain" && estadoMini === "true,false" && /1 de 3/.test(titulo1) && /2 de 3/.test(titulo2) && focoVolta === "foto-principal" && (perfil !== "celular" || deslize === "ok"),
-      `object-fit ${ajuste}; miniaturas ${estadoMini}; ${titulo1.replace(/\s+/g, " ").slice(0, 40)} → ${titulo2.replace(/\s+/g, " ").slice(0, 40)}; foco ${focoVolta}; deslizar ${deslize}`)
+    confere(B, `${perfil}: a foto principal aparece inteira; ampliar abre uma janela que troca de foto pelo teclado, fecha com Esc e devolve o foco; no toque, deslizar troca a foto; o axe não detecta violações na página (produto com três fotos)`,
+      ajuste === "contain" && estadoMini === "true,false" && /1 de 3/.test(titulo1) && /2 de 3/.test(titulo2) && focoVolta === "foto-principal" && (perfil !== "celular" || deslize === "ok") && axeProduto.length === 0,
+      `object-fit ${ajuste}; miniaturas ${estadoMini}; ${titulo1.replace(/\s+/g, " ").slice(0, 40)} → ${titulo2.replace(/\s+/g, " ").slice(0, 40)}; foco ${focoVolta}; deslizar ${deslize}; axe ${axeProduto.join(", ") || "sem violações"}`)
 
     // E. Relacionados só da mesma categoria.
     const semRelacionados = (await p.getByRole("heading", { name: "Você também pode gostar" }).count()) === 0

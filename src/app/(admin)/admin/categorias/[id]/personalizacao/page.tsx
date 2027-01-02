@@ -4,7 +4,7 @@ import { configuracaoVazia } from "@/lib/montagem/editor"
 import { EditorDaPersonalizacao } from "@/app/(admin)/admin/produtos/[id]/personalizacao/editor"
 
 export const metadata = {
-  title: "Padrão de personalização da categoria | Admin",
+  title: "Padrão de personalização da categoria",
 }
 
 type PageProps = {

@@ -148,7 +148,7 @@ try {
       confere(B, "início do painel: as escolhas guardadas valem depois de recarregar, sem aviso de divergência na hidratação",
         semVendas && semResumo && avisos.length === 0, `só os blocos guardados: ${semVendas && semResumo}; avisos: ${avisos.join(" | ") || "nenhum"}`)
       // Mudar uma escolha grava no aparelho (antes, gravava a cada carga).
-      await pa.getByRole("button", { name: "Personalizar Home" }).click()
+      await pa.getByRole("button", { name: "Personalizar o início" }).click()
       await pa.getByRole("button", { name: "Resumo de 30 dias" }).click()
       await pa.getByRole("heading", { name: "Últimos 30 dias" }).waitFor({ timeout: 10000 })
       const gravado = await pa.evaluate(() => JSON.parse(localStorage.getItem("essencia-arte-admin-home-widgets-v3") ?? "{}"))

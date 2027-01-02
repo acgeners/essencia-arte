@@ -96,8 +96,8 @@ export function CartaoDoCampo({
                 </>
               )}
             </span>
-            {!campo.ativo && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">Desativado</span>}
-            {campo.condicao && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">Com condição</span>}
+            {!campo.ativo && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Desativado</span>}
+            {campo.condicao && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Com condição</span>}
           </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">{resumoDoCampo(campo, opcoes, vinculos)}</span>
         </button>
@@ -159,7 +159,7 @@ export function CartaoDoCampo({
               acoes.mudar((cond ? { ...resto, condicao: cond } : resto) as Campo)
             }} />
           {campo.legado && (
-            <p className="text-[11px] text-muted-foreground">Campo da configuração inicial: as sacolas montadas antes do bloco F usam este campo para as peças antigas.</p>
+            <p className="text-xs text-muted-foreground">Campo da configuração inicial: as sacolas montadas antes do bloco F usam este campo para as peças antigas.</p>
           )}
         </fieldset>
       )}
@@ -196,7 +196,7 @@ function EdicaoDaEscolha({
           onChange={(v) => acoes.mudar({ ...campo, max: v })} onValidade={(ok) => acoes.validade(`${campo.id}:max`, ok)} />
       </div>
       {origem === "color" && (campo.max === null || campo.max > 1) && (
-        <p className="text-[11px] text-muted-foreground">Com mais de uma cor, a 1ª escolhida pelo cliente é a principal.</p>
+        <p className="text-xs text-muted-foreground">Com mais de uma cor, a 1ª escolhida pelo cliente é a principal.</p>
       )}
       {"biblioteca" in campo.origem ? (
         <ListaDaBiblioteca tipo={campo.origem.biblioteca} opcoes={opcoes} vinculos={vinculos} acoes={acoes} />
@@ -213,7 +213,7 @@ function ListaDaBiblioteca({ tipo, opcoes, vinculos, acoes }: { tipo: TipoBiblio
   return (
     <fieldset className="rounded-md border border-border p-3" data-testid="opcoes-da-biblioteca">
       <legend className="px-1 text-xs font-semibold text-foreground">Opções oferecidas neste produto</legend>
-      <p className="mb-2 text-[11px] text-muted-foreground">
+      <p className="mb-2 text-xs text-muted-foreground">
         Valem para todos os campos de {NOMES_DA_BIBLIOTECA[tipo].plural.toLowerCase()} deste produto. Preço, nome e cor se editam em Opções.
       </p>
       {doTipo.length === 0 ? (
@@ -232,8 +232,8 @@ function ListaDaBiblioteca({ tipo, opcoes, vinculos, acoes }: { tipo: TipoBiblio
                 {cor && <span className="h-4 w-4 shrink-0 rounded-full border border-border" style={{ backgroundColor: o.cor_hex ?? COR_SEM_AMOSTRA }} />}
                 <span className={cn(!o.is_active && "text-muted-foreground line-through")}>{o.name}</span>
                 {(o.price ?? 0) > 0 && <span className="text-xs text-primary">+{formatBRL(o.price ?? 0)}</span>}
-                {!o.is_active && <span className="text-[10px] text-muted-foreground">(desativada)</span>}
-                {o.is_active && !opcaoDisponivel(o) && <span className="text-[10px] text-destructive">sem estoque</span>}
+                {!o.is_active && <span className="text-xs text-muted-foreground">(desativada)</span>}
+                {o.is_active && !opcaoDisponivel(o) && <span className="text-xs text-destructive">sem estoque</span>}
               </label>
             ))}
           </div>
@@ -326,7 +326,7 @@ function ListaPropria({
                   + Condição para esta opção
                 </button>
               )}
-              {material && <span className="text-[11px] text-muted-foreground">Cada escolha desta opção usa 1 unidade de {material.name}{material.is_tangible ? "" : " (sem controle de estoque)"}.</span>}
+              {material && <span className="text-xs text-muted-foreground">Cada escolha desta opção usa 1 unidade de {material.name}{material.is_tangible ? "" : " (sem controle de estoque)"}.</span>}
             </div>
             {(e.condicao || comCondicao.has(e.id)) && (
               <EditorDeCondicao anteriores={anteriores} valor={e.condicao} opcoes={opcoes} vinculos={vinculos} quem="esta opção"

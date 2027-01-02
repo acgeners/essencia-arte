@@ -174,7 +174,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="O que você está procurando?"
-                className="h-10 w-full rounded-full border border-border bg-muted/50 pl-10 pr-4 text-sm transition-all focus:border-primary/50 focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="h-10 w-full rounded-full border border-input bg-muted/50 pl-10 pr-4 text-sm transition-all focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </form>
           </div>
@@ -382,7 +382,7 @@ export function Header({ categories }: { categories: NavCategory[] }) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="O que você está procurando?"
-                className="h-12 w-full rounded-lg border border-border bg-muted/50 pl-10 pr-4 text-base focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="h-12 w-full rounded-lg border border-input bg-muted/50 pl-10 pr-4 text-base focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </form>
 

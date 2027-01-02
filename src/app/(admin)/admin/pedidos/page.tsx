@@ -1,7 +1,8 @@
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import Link from "next/link"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { ORDER_STATUS, ORDER_STATUS_GROUPS, type OrderStatus } from "@/lib/constants"
-import { formatDateTime } from "@/lib/format"
+import { formatBRL, formatDateTime } from "@/lib/format"
 import { AlertTriangle, ChevronRight } from "lucide-react"
 import { conferirConfiguracaoPix } from "@/lib/pix"
 import { emDemonstracao } from "@/lib/demonstracao"
@@ -25,7 +26,7 @@ function PrazoNaLista({ status, createdAt, agora }: { status: string; createdAt:
       data-testid="prazo-na-lista"
       data-situacao={situacao}
       className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold",
         situacao === "no_prazo" && "bg-muted text-muted-foreground",
         situacao === "a_revisar" && "bg-warning/15 text-warning",
         situacao === "pode_cancelar" && "bg-destructive/10 text-destructive"
@@ -69,16 +70,7 @@ export default async function AdminOrdersPage({
   const pix = conferirConfiguracaoPix()
   return (
     <div className="min-w-0 space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
-            Pedidos
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Gerencie todas as suas encomendas aqui.
-          </p>
-        </div>
-      </div>
+      <CabecalhoDaPagina titulo="Pedidos" descricao="As encomendas da loja, do pagamento à entrega." />
 
       {emDemonstracao() && (
         <div role="status" data-testid="painel-demonstracao" className="flex items-start gap-3 rounded-[var(--radius-xl)] border border-border bg-muted/40 p-4 text-sm">
@@ -86,7 +78,7 @@ export default async function AdminOrdersPage({
           <div>
             <p className="font-semibold text-foreground">Modo demonstração: a loja não aceita pedidos nem gera PIX.</p>
             <p className="mt-1 text-muted-foreground">
-              Os links de WhatsApp levam à página da demonstração. Para voltar a vender, siga o procedimento em docs/PROCEDIMENTO-MODO-DEMONSTRACAO.md.
+              Os links de WhatsApp levam à página da demonstração. Voltar a vender exige desligar o modo demonstração no servidor.
             </p>
           </div>
         </div>
@@ -153,7 +145,7 @@ export default async function AdminOrdersPage({
                 <StatusBadge status={order.status as OrderStatus} size="sm" />
                 <PrazoNaLista status={order.status} createdAt={order.created_at} agora={agora} />
                 <span className="text-sm font-semibold text-primary">
-                  R$ {(order.total || 0).toFixed(2).replace(".", ",")}
+                  {formatBRL(order.total || 0)}
                 </span>
               </div>
               <p className="mt-3 truncate border-t border-border pt-3 text-sm text-muted-foreground">
@@ -209,7 +201,7 @@ export default async function AdminOrdersPage({
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-right font-medium text-foreground">
-                    R$ {(order.total || 0).toFixed(2).replace(".", ",")}
+                    {formatBRL(order.total || 0)}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-right">
                     <Link

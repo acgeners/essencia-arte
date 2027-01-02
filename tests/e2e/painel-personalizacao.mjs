@@ -69,7 +69,7 @@ try {
 
   // --- A. Lista de produtos → editor -----------------------------------------
   await pa.goto(`${APP}/admin/produtos`)
-  await pa.getByRole("link", { name: `Personalização de ${NOME_P}` }).last().click()
+  await pa.getByRole("link", { name: `, de ${NOME_P}` }).last().click()
   await pa.waitForURL(new RegExp(`/admin/produtos/${P}/personalizacao`))
   await pa.getByRole("heading", { name: `Personalização: ${NOME_P}` }).waitFor()
   const cartoes = pa.getByTestId("campo-editor")
@@ -389,7 +389,8 @@ try {
   await pa.getByRole("button", { name: "Novo Produto" }).click()
   await pa.getByLabel("Nome do Produto").fill(NOME_Q)
   await pa.getByLabel("Preço Base (R$)").fill("30")
-  await pa.getByLabel("Categoria").selectOption({ label: `Painel F3 ${RODADA}` })
+  // Na janela do formulário: a lista também tem o filtro "Filtrar por categoria" (etapa 5, entrega 4).
+  await pa.getByRole("dialog", { name: "Novo Produto" }).getByLabel("Categoria").selectOption({ label: `Painel F3 ${RODADA}` })
   await pa.getByRole("button", { name: "Salvar", exact: true }).click()
   await pa.waitForURL(/\/admin\/produtos\/[0-9a-f-]{36}\/personalizacao/)
   const Q = pa.url().match(/produtos\/([0-9a-f-]{36})\//)[1]

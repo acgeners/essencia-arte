@@ -16,21 +16,20 @@ import {
   DollarSign,
   Wallet,
   BarChart3,
-  Settings,
   ShieldCheck,
-  Plug,
   LogOut,
   Menu,
   X,
   Store,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet"
 
 const sidebarSections = [
   {
     label: "Principal",
     items: [
-      { label: "Home", href: "/admin", icon: LayoutDashboard },
+      { label: "Início", href: "/admin", icon: LayoutDashboard },
       { label: "Pedidos", href: "/admin/pedidos", icon: ShoppingCart },
       { label: "Clientes", href: "/admin/clientes", icon: Users },
     ],
@@ -50,8 +49,8 @@ const sidebarSections = [
       { label: "Financeiro", href: "/admin/financeiro", icon: DollarSign },
       { label: "Pagamentos", href: "/admin/pagamentos", icon: Wallet },
       { label: "Relatórios", href: "/admin/relatorios", icon: BarChart3 },
-      { label: "Integrações", href: "/admin/integracoes", icon: Plug },
-      { label: "Configurações", href: "/admin/configuracoes", icon: Settings },
+      // Integrações e Configurações saíram do menu (etapa 5, entrega 4): as duas páginas só
+      // tinham funções "Em breve" (alinhamento da Ana: ocultar o acesso, sem implementar).
       { label: "Segurança", href: "/admin/seguranca", icon: ShieldCheck },
     ],
   },
@@ -74,7 +73,7 @@ function AdminGreeting() {
 
   return (
     <div className="min-w-0 flex-1">
-      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+      <p className="text-xs font-medium text-muted-foreground">
         Olá,
       </p>
       <p className="truncate text-sm font-semibold text-foreground">{name}</p>
@@ -92,6 +91,15 @@ export function AdminSidebar() {
     setPaginaDaGaveta(pathname)
     setIsOpen(false)
   }
+
+  // A gaveta é só do celular: se a tela passar ao tamanho do computador com ela aberta,
+  // fecha (senão a janela continuaria modal, escondida pelo lg:hidden).
+  useEffect(() => {
+    const computador = window.matchMedia("(min-width: 1024px)")
+    const aoMudar = () => { if (computador.matches) setIsOpen(false) }
+    computador.addEventListener("change", aoMudar)
+    return () => computador.removeEventListener("change", aoMudar)
+  }, [])
 
   const isActive = (href: string) => {
     if (href === "/admin") return pathname === "/admin"
@@ -123,17 +131,11 @@ export function AdminSidebar() {
         <AdminGreeting />
       </div>
 
-      {/* Subtitle */}
-      <div className="shrink-0 px-4 py-3">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Painel Admin
-        </p>
-      </div>
-
-      <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-4" aria-label="Menu administrativo">
+      {/* Sem o subtítulo "Painel Admin" (etapa 5, entrega 4): ficava empilhado com "Principal". */}
+      <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-4 pt-4" aria-label="Menu administrativo">
         {sidebarSections.map((section) => (
           <div key={section.label}>
-            <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {section.label}
             </p>
             <div className="space-y-0.5">
@@ -142,6 +144,7 @@ export function AdminSidebar() {
                   key={item.href}
                   href={item.href}
                   onClick={() => setIsOpen(false)}
+                  aria-current={isActive(item.href) ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-sm font-medium transition-all duration-200",
                     isActive(item.href)
@@ -183,44 +186,40 @@ export function AdminSidebar() {
 
   return (
     <>
-      {/* Mobile hamburger */}
+      {/* Celular: o botão do menu */}
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="fixed left-4 top-4 z-50 flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-card shadow-soft lg:hidden"
+        className="fixed left-4 top-4 z-40 flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] bg-card shadow-soft lg:hidden"
         aria-label="Abrir menu"
+        aria-expanded={isOpen}
       >
-        <Menu className="h-5 w-5 text-foreground" />
+        <Menu className="h-5 w-5 text-foreground" aria-hidden />
       </button>
 
-      {/* Mobile drawer overlay */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-foreground/20 backdrop-blur-sm lg:hidden"
-          onClick={() => setIsOpen(false)}
-        />
-      )}
-
-      {/* Mobile drawer */}
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-sidebar transition-transform duration-300 lg:hidden",
-          isOpen ? "translate-x-0" : "-translate-x-full"
-        )}
-      >
-        <button
-          type="button"
-          onClick={() => setIsOpen(false)}
-          className="absolute right-3 top-4 flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-muted-foreground hover:text-foreground"
-          aria-label="Fechar menu"
+      {/* Celular: a gaveta é uma janela (etapa 5, entrega 4, como o menu da loja na entrega 1):
+          foco preso dentro, Esc, o resto da página inerte e o foco de volta ao botão. Antes,
+          fechada, ela só saía da tela: os links continuavam no Tab e no leitor de tela. */}
+      <Sheet open={isOpen} onOpenChange={setIsOpen}>
+        <SheetContent
+          side="left"
+          showCloseButton={false}
+          data-testid="menu-do-painel"
+          className="gap-0 bg-sidebar p-0 data-[side=left]:w-64 lg:hidden"
         >
-          <X className="h-4 w-4" />
-        </button>
-        {renderNavContent()}
-      </aside>
+          <SheetTitle className="sr-only">Menu do painel</SheetTitle>
+          <SheetClose
+            className="absolute right-3 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-muted-foreground hover:text-foreground"
+            aria-label="Fechar menu"
+          >
+            <X className="h-4 w-4" aria-hidden />
+          </SheetClose>
+          {renderNavContent()}
+        </SheetContent>
+      </Sheet>
 
-      {/* Desktop sidebar */}
-      <aside className="hidden h-dvh w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:flex lg:flex-col">
+      {/* Computador: o menu fica fixo na tela ao rolar a página (antes, subia junto com ela). */}
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:flex lg:flex-col">
         {renderNavContent()}
       </aside>
     </>

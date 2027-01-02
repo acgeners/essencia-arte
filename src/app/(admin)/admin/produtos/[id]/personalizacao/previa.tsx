@@ -145,7 +145,7 @@ export function Previa({
 
       {!fechada && (
         <div id={idCorpo} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4" data-testid="corpo-previa">
-          <p className="mb-4 text-[11px] text-muted-foreground">Como o cliente verá, com o que está nesta tela (mesmo antes de salvar). Teste à vontade: nada é gravado.</p>
+          <p className="mb-4 text-xs text-muted-foreground">Como o cliente verá, com o que está nesta tela (mesmo antes de salvar). Teste à vontade: nada é gravado.</p>
           {!valida ? (
             <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">Corrija os pontos em vermelho para ver a prévia.</p>
           ) : (
@@ -181,7 +181,7 @@ export function Previa({
               <span>Preço da peça</span><span data-testid="preco-previa">{formatBRL(total)}</span>
             </div>
             {pendencias.length > 0 && (
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 Falta{pendencias.length === 1 ? "" : "m"} {pendencias.length} ponto{pendencias.length === 1 ? "" : "s"} para concluir a peça.
               </p>
             )}

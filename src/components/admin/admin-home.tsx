@@ -13,6 +13,7 @@ import {
   Wallet,
   Wrench,
 } from "lucide-react"
+import { CabecalhoDaPagina } from "@/components/admin/cabecalho-da-pagina"
 import { RevenueChart } from "@/components/admin/revenue-chart"
 import { RecentOrdersPanel, type RecentOrder } from "@/components/admin/recent-orders-panel"
 import { PieChart } from "@/components/admin/pie-chart"
@@ -157,24 +158,21 @@ export function AdminHome({
 
   return (
     <div className="min-w-0 max-w-full space-y-6 overflow-hidden sm:space-y-8">
-      <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
-            Home
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm leading-5 text-muted-foreground sm:text-base">
-            Situação da loja a partir dos pedidos.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setCustomizing((value) => !value)}
-          className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted sm:w-auto"
-        >
-          <Settings2 className="h-4 w-4" />
-          Personalizar Home
-        </button>
-      </div>
+      <CabecalhoDaPagina
+        titulo="Início"
+        descricao="Situação da loja a partir dos pedidos."
+        acoes={
+          <button
+            type="button"
+            onClick={() => setCustomizing((value) => !value)}
+            aria-expanded={customizing}
+            className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted sm:w-auto"
+          >
+            <Settings2 className="h-4 w-4" />
+            Personalizar o início
+          </button>
+        }
+      />
 
       {customizing && (
         <section className="grid min-w-0 gap-5 rounded-[var(--radius-xl)] border border-border bg-card p-4 shadow-soft sm:p-5 lg:grid-cols-2">
@@ -266,7 +264,7 @@ export function AdminHome({
       <section className="min-w-0">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-foreground">Atalhos</h2>
-          <span className="text-xs text-muted-foreground">Edite em “Personalizar Home”</span>
+          <span className="text-xs text-muted-foreground">Edite em “Personalizar o início”</span>
         </div>
         <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {(visibleLinks.length > 0 ? visibleLinks : suggestedLinks).map((link) => (

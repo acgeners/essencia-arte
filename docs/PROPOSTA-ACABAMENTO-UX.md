@@ -186,6 +186,8 @@ A sacola e o registro das compras são do aparelho (`localStorage`) e valem para
 
 Nenhum mecanismo novo de sincronização foi introduzido.
 
+**Limitação conhecida** (aceita pela Ana em 2027-01-02, sem reabrir o checkout): continua a janela de alguns milissegundos entre uma aba gravar a sacola e as outras receberem o aviso. No caso inverso acima, a compra sai com a versão que a aba que confirma mostrava, e a versão alterada fica na sacola. O servidor continua impedindo que a mesma peça vire dois pedidos.
+
 ### 5.4 Riscos remanescentes
 
 - A sacola e o menu trocaram a animação do framer-motion pela do Base UI. O deslizar continua, a janela agora também esmaece, e a mola virou uma transição de 200 ms.
@@ -238,7 +240,7 @@ Nenhum mecanismo novo de sincronização foi introduzido.
 
 ### 6.2 Decisões técnicas
 
-- **O filtro muda o endereço com `history.replaceState`:** não refaz a página no servidor, e a lista vem inteira no HTML. Um link para `/?categoria=` refaz a página, que já chega filtrada, sem piscar.
+- **O filtro é o endereço:** a vitrine lê `?categoria=` com `useSearchParams`, sem estado próprio, e o botão só troca o endereço com `history.replaceState`, que o Next integra ao roteador. A página não é refeita no servidor, e a lista vem inteira no HTML. A primeira versão guardava o filtro num estado local iniciado pelo servidor, que divergia do endereço com o componente montado (§6.4).
 - **As setas do teclado na ampliação são ouvidas na fase de captura:** o Base UI interrompe a propagação das teclas dentro da janela (visto numa sonda), e antes disso as setas não funcionavam.
 - **A região de aviso da vitrine fica fora do ocultamento da janela da sacola:** o Base UI mantém acessíveis as regiões de aviso e os ancestrais delas, para os anúncios continuarem; o conteúdo da página continua oculto. O `test:sacola` passou a conferir o conteúdo, e não a tag `main` inteira.
 
@@ -246,9 +248,10 @@ Nenhum mecanismo novo de sincronização foi introduzido.
 
 | Bateria | Resultado |
 |---|---|
-| Unidade | 813 de 813 |
+| Unidade | 815 de 815 |
 | Lint e tipos | Sem erros |
-| `test:produtos` (novo) | 10 de 10 nos dois modos: a grade e os filtros, o cartão, os favoritos, a foto inteira e a ampliação (teclado e toque) e os relacionados |
+| `test:produtos` (novo) | 12 de 12: a grade e os filtros, o cartão, os favoritos, a foto inteira e a ampliação (teclado e toque), os relacionados, a sincronização do filtro com o endereço e uma categoria com oito produtos (§6.4) |
+| Unidade da vitrine (novo) | 2 de 2: o catálogo vazio, e uma categoria inexistente no endereço |
 | `test:vitrine` | 12 de 12 nos dois modos |
 | `test:sacola` | Comum: 14 de 14. Demonstração: 13 de 13 |
 | `test:montagem` | 10 de 10 |
@@ -259,7 +262,22 @@ Nenhum mecanismo novo de sincronização foi introduzido.
 
 **Capturas:** em [`docs/capturas/acabamento-entrega-2/`](capturas/acabamento-entrega-2/), tiradas no app local, no modo demonstração. Três produtos de ensaio, um por categoria como na produção, tinham fotos sintéticas nas proporções das fotos reais (verticais de 0,46 a 0,56, uma horizontal e uma quadrada) e foram apagados no fim. O "antes" foi tirado no código da `main` publicada. O catálogo local de exemplo tem um produto com nome de personagem de terceiros, que ficou arquivado durante as capturas e voltou a publicado no fim, pelas transições permitidas.
 
-### 6.4 Riscos remanescentes
+### 6.4 A sincronização do filtro com o endereço (verificação pedida na revisão, 2027-01-02)
+
+- **Falha reproduzida** [F]: com o componente montado, o estado local iniciado por `categoriaInicial` divergia do endereço depois do `history.replaceState`. A chave de remontagem só mudava quando mudava a categoria vinda do servidor. Quatro casos falharam no teste novo:
+  - entrar por uma categoria, trocar pelo filtro e voltar à primeira pelo cabeçalho: a grade ficava na segunda;
+  - filtrar, abrir um produto e voltar pelo navegador: o endereço tinha a categoria, e a grade mostrava tudo;
+  - com um filtro, o rodapé ("Produtos") e o logotipo: o endereço ficava sem filtro, e a grade continuava filtrada;
+  - a âncora antiga (`#letras`) trocada com a página aberta: não filtrava.
+- **Correção mínima:**
+  - o filtro passou a ser lido do endereço (`useSearchParams`);
+  - saíram o estado local, a chave de remontagem e a leitura no servidor;
+  - a âncora antiga vira `?categoria=` ao abrir a página e a cada troca de âncora.
+- **Resultado:** os quatro casos passam agora (`test:produtos`, cenário F).
+- **Sete ou mais produtos numa categoria** (cenário G): uma categoria de ensaio com oito produtos mostra os oito, em fileiras de quatro no computador, e o botão diz a quantidade.
+- **Catálogo vazio:** com mensagem própria e sem botões de filtro (teste de unidade). Esvaziar o catálogo local para um teste de navegador mexeria nos dados locais.
+
+### 6.5 Riscos remanescentes
 
 - **Foto inteira com fotos muito verticais:** ela ocupa cerca de metade da largura do quadro, com faixas laterais. É o preço de mostrar a peça inteira (decisão aprovada).
 - **Botões de filtro no celular:** com nomes longos de categoria, eles quebram em mais linhas. Com as quatro categorias da produção, cabem em duas.

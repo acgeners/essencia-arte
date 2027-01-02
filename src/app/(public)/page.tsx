@@ -5,15 +5,14 @@ import { PromoBanner } from "@/components/public/promo-banner"
 import { VitrineComFiltros } from "@/components/public/vitrine-com-filtros"
 import { menorPrecoPorCategoria } from "@/lib/vitrine"
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ categoria?: string | string[] }> }) {
+export default async function HomePage() {
   const catalog = await getFullCatalog()
-  const { categoria } = await searchParams
 
-  // Só as categorias com produto na loja, na ordem do catálogo; o filtro do endereço só vale se existir.
+  // Só as categorias com produto na loja, na ordem do catálogo. O filtro (?categoria=) a
+  // vitrine lê do endereço, no servidor e no navegador.
   const categorias = catalog.categories
     .filter((c) => catalog.products.some((p) => p.categorySlug === c.slug))
     .map((c) => ({ slug: c.slug, name: c.name }))
-  const categoriaInicial = typeof categoria === "string" && categorias.some((c) => c.slug === categoria) ? categoria : null
   // A ordem da grade segue a das categorias (como nas seções de antes).
   const ordem = new Map(categorias.map((c, i) => [c.slug, i]))
   const produtos = [...catalog.products]
@@ -29,7 +28,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <PromoBanner aPartirDe={aPartirDe} />
 
       {/* 2. Catálogo de produtos: uma grade, com filtros por categoria (etapa 5, entrega 2) */}
-      <VitrineComFiltros key={categoriaInicial ?? "todas"} categorias={categorias} produtos={produtos} categoriaInicial={categoriaInicial} />
+      <VitrineComFiltros categorias={categorias} produtos={produtos} />
 
       {/* 3. Como funciona + brand story */}
       <section id="como-funciona" className="scroll-mt-36 bg-muted/30 py-20 md:py-28">

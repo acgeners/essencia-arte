@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
+import { useSearchParams } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { ProductCard, type ProdutoDoCartao } from "@/components/public/product-card"
 
@@ -15,36 +16,42 @@ export interface CategoriaDaVitrine {
  * produto por categoria, três quartos de cada fileira ficavam vazios e seis produtos
  * ocupavam quase três telas. A grade serve a qualquer catálogo, de 6 a 60 produtos.
  *
- * O filtro fica no endereço (?categoria=), para os links de categoria do cabeçalho e
- * da página do produto; o HTML traz todos os produtos, e o filtro só esconde os outros.
- * Os links antigos (/#canetas) continuam funcionando.
+ * O filtro É o endereço (?categoria=): a vitrine o lê com useSearchParams, sem estado
+ * próprio, e o botão só troca o endereço (history.replaceState, que o Next integra ao
+ * roteador). Assim, o cabeçalho, o voltar do navegador e os links para todos os
+ * produtos mostram sempre o que o endereço diz; antes, um estado local iniciado pelo
+ * servidor divergia dele quando o componente continuava montado. O HTML traz todos os
+ * produtos, e o filtro só esconde os outros. Os links antigos (/#canetas) viram
+ * ?categoria=, ao abrir a página e a cada troca de âncora.
  */
 export function VitrineComFiltros({
   categorias,
   produtos,
-  categoriaInicial,
 }: {
   categorias: CategoriaDaVitrine[]
   produtos: ProdutoDoCartao[]
-  categoriaInicial: string | null
 }) {
-  const [filtro, setFiltro] = useState<string | null>(categoriaInicial)
   const nomeDa = new Map(categorias.map((c) => [c.slug, c.name]))
+  const doEndereco = useSearchParams()?.get("categoria") ?? null
+  const filtro = doEndereco && nomeDa.has(doEndereco) ? doEndereco : null
   const quantos = (slug: string | null) => (slug ? produtos.filter((p) => p.categorySlug === slug).length : produtos.length)
 
-  // Link antigo (/#canetas, de antes da grade única): aplica o filtro e mostra o catálogo.
+  // Link antigo (/#canetas, de antes da grade única): vira ?categoria= e mostra o catálogo.
+  const slugs = categorias.map((c) => c.slug).join("|")
   useEffect(() => {
-    if (categoriaInicial) return
-    const slug = decodeURIComponent(window.location.hash.slice(1))
-    if (!nomeDa.has(slug)) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza com o endereço, que só existe no navegador
-    setFiltro(slug)
-    document.getElementById("catalogo")?.scrollIntoView()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    const validos = new Set(slugs.split("|"))
+    function aplicarAncora() {
+      const slug = decodeURIComponent(window.location.hash.slice(1))
+      if (!validos.has(slug)) return
+      window.history.replaceState(null, "", `${window.location.pathname}?categoria=${encodeURIComponent(slug)}#catalogo`)
+      document.getElementById("catalogo")?.scrollIntoView()
+    }
+    aplicarAncora()
+    window.addEventListener("hashchange", aplicarAncora)
+    return () => window.removeEventListener("hashchange", aplicarAncora)
+  }, [slugs])
 
   function escolher(slug: string | null) {
-    setFiltro(slug)
     const url = new URL(window.location.href)
     if (slug) url.searchParams.set("categoria", slug)
     else url.searchParams.delete("categoria")
@@ -93,6 +100,12 @@ export function VitrineComFiltros({
         <p className="sr-only" aria-live="polite">
           {filtro ? `${visiveis} ${visiveis === 1 ? "produto" : "produtos"} em ${nomeDa.get(filtro) ?? filtro}` : `${visiveis} produtos`}
         </p>
+
+        {produtos.length === 0 && (
+          <p className="rounded-[var(--radius-xl)] border border-dashed border-border px-6 py-16 text-center text-sm text-muted-foreground" data-testid="vitrine-vazia">
+            Nenhum produto disponível no momento.
+          </p>
+        )}
 
         <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5 lg:grid-cols-4">
           {produtos.map((produto, i) => (
